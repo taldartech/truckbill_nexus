@@ -1,11 +1,16 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Archive, Eye, Plus } from 'lucide-react';
+import { Archive, Eye, Plus, Upload } from 'lucide-react';
+import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
     AppIndexFilters,
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
+import {
+    MasterBulkUploadDialog,
+    type MasterBulkUploadField,
+} from '@/components/masters/master-bulk-upload-dialog';
 import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { Button } from '@/components/ui/button';
@@ -43,7 +48,14 @@ type Props = {
         index: string;
         archived?: string | null;
         create: string;
+        bulk_upload?: string | null;
+        bulk_upload_template?: string | null;
     };
+    bulkUpload?: {
+        required_fields: MasterBulkUploadField[];
+        role_mandatory_fields?: MasterBulkUploadField[];
+        optional_fields: MasterBulkUploadField[];
+    } | null;
 };
 
 export default function VehiclesIndex({
@@ -52,8 +64,10 @@ export default function VehiclesIndex({
     filters,
     vehicles,
     links,
+    bulkUpload,
 }: Props) {
     const { flash } = usePage<{ flash?: { success?: string | null } }>().props;
+    const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
     const showUrl = (id: string) => `/vehicles/${id}`;
 
     return (
@@ -73,6 +87,19 @@ export default function VehiclesIndex({
                                     <Archive className="h-3.5 w-3.5" />
                                     Archived
                                 </Link>
+                            ) : null}
+                            {permissions.can_create &&
+                            links.bulk_upload &&
+                            links.bulk_upload_template &&
+                            bulkUpload ? (
+                                <button
+                                    type="button"
+                                    className="app-index-header-btn"
+                                    onClick={() => setBulkUploadOpen(true)}
+                                >
+                                    <Upload className="h-3.5 w-3.5" />
+                                    Bulk upload
+                                </button>
                             ) : null}
                             {permissions.can_create ? (
                                 <Link
@@ -253,6 +280,23 @@ export default function VehiclesIndex({
                     </div>
                 </AppIndexListCard>
             </AppIndexPage>
+            {links.bulk_upload && links.bulk_upload_template && bulkUpload ? (
+                <MasterBulkUploadDialog
+                    open={bulkUploadOpen}
+                    onOpenChange={setBulkUploadOpen}
+                    title="Bulk upload trucks"
+                    templateUrl={links.bulk_upload_template}
+                    uploadUrl={links.bulk_upload}
+                    templateFileName="trucks_bulk_upload_template.xlsx"
+                    requiredFields={bulkUpload.required_fields}
+                    roleMandatoryFields={bulkUpload.role_mandatory_fields}
+                    optionalFields={bulkUpload.optional_fields}
+                    hint="Ownership, Truck Type, Tyre Layout and Driver have Excel dropdowns. Truck Owner and Driver must already exist. Market vehicles need a Truck Number; Own vehicles also need Truck Type and Tyre Layout."
+                    onSuccess={() => {
+                        router.reload({ only: ['vehicles', 'flash'] });
+                    }}
+                />
+            ) : null}
         </>
     );
 }

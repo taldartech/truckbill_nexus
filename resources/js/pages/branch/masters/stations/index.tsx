@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Eye, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -7,6 +7,10 @@ import {
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
+import {
+    MasterBulkUploadDialog,
+    type MasterBulkUploadField,
+} from '@/components/masters/master-bulk-upload-dialog';
 import { MasterAuditRemarkDialog } from '@/components/masters/master-audit-remark-dialog';
 import { QuickCreateStationSheet } from '@/components/masters/quick-create-station-sheet';
 import { TablePagination } from '@/components/table-pagination';
@@ -43,7 +47,17 @@ type Props = {
             total: number;
         };
     };
-    links: { hub: string; index: string; store: string };
+    links: {
+        hub: string;
+        index: string;
+        store: string;
+        bulk_upload?: string | null;
+        bulk_upload_template?: string | null;
+    };
+    bulkUpload?: {
+        required_fields: MasterBulkUploadField[];
+        optional_fields: MasterBulkUploadField[];
+    } | null;
 };
 
 function geographyLabel(row: Row): string {
@@ -64,9 +78,11 @@ export default function StationsIndex({
     filters,
     stations,
     links,
+    bulkUpload,
 }: Props) {
     const { flash } = usePage<{ flash?: { success?: string | null } }>().props;
     const [createOpen, setCreateOpen] = useState(false);
+    const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
     const [deleteRow, setDeleteRow] = useState<Row | null>(null);
     const [deleteProcessing, setDeleteProcessing] = useState(false);
     const canCreate = canCreateOwnerStations ?? canManageOwnerStations;
@@ -83,14 +99,28 @@ export default function StationsIndex({
                     title="Stations"
                     toolbar={
                         canCreate ? (
-                            <Button
-                                type="button"
-                                className="app-index-header-btn h-8 gap-1.5 border-0 bg-white/15 px-3 text-white hover:bg-white/25"
-                                onClick={() => setCreateOpen(true)}
-                            >
-                                <Plus className="h-3.5 w-3.5" />
-                                Add station
-                            </Button>
+                            <span className="flex flex-wrap items-center gap-2">
+                                {links.bulk_upload &&
+                                links.bulk_upload_template &&
+                                bulkUpload ? (
+                                    <Button
+                                        type="button"
+                                        className="app-index-header-btn h-8 gap-1.5 border-0 bg-white/15 px-3 text-white hover:bg-white/25"
+                                        onClick={() => setBulkUploadOpen(true)}
+                                    >
+                                        <Upload className="h-3.5 w-3.5" />
+                                        Bulk upload
+                                    </Button>
+                                ) : null}
+                                <Button
+                                    type="button"
+                                    className="app-index-header-btn h-8 gap-1.5 border-0 bg-white/15 px-3 text-white hover:bg-white/25"
+                                    onClick={() => setCreateOpen(true)}
+                                >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Add station
+                                </Button>
+                            </span>
                         ) : null
                     }
                 >
@@ -231,6 +261,22 @@ export default function StationsIndex({
                 </AppIndexListCard>
             </AppIndexPage>
 
+            {links.bulk_upload && links.bulk_upload_template && bulkUpload ? (
+                <MasterBulkUploadDialog
+                    open={bulkUploadOpen}
+                    onOpenChange={setBulkUploadOpen}
+                    title="Bulk upload stations"
+                    templateUrl={links.bulk_upload_template}
+                    uploadUrl={links.bulk_upload}
+                    templateFileName="stations_bulk_upload_template.xlsx"
+                    requiredFields={bulkUpload.required_fields}
+                    optionalFields={bulkUpload.optional_fields}
+                    hint="State and Default Transporter have Excel dropdowns. State must already exist. Missing cities are created under the selected State."
+                    onSuccess={() => {
+                        router.reload({ only: ['stations', 'flash'] });
+                    }}
+                />
+            ) : null}
             {canCreate ? (
                 <QuickCreateStationSheet
                     open={createOpen}
