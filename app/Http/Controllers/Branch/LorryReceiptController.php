@@ -29,6 +29,7 @@ use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\TripService;
 use App\Domains\Print\Enums\PrintDocumentType;
+use App\Domains\Print\OwnFleetBiltyGstPayableBy;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
@@ -886,7 +887,7 @@ class LorryReceiptController extends Controller
                 ->orderBy('id')
                 ->get()
                 ->each(fn (LorryReceipt $lr) => $lr->setRelation('trip', $linkedTrip))
-                ->map(fn (LorryReceipt $lr): array => $this->detailPayload($lr, $maySeeFreight))
+                ->map(fn (LorryReceipt $lr): array => $this->printBiltyPayload($lr, $company, $branch, $maySeeFreight))
                 ->values()
                 ->all();
         }
@@ -898,7 +899,7 @@ class LorryReceiptController extends Controller
             PrintDocumentType::forLrWorkflowContext($lorryReceipt->workflow_context),
             [
                 ...$shell,
-                'lorryReceipt' => $this->detailPayload($lorryReceipt, $maySeeFreight),
+                'lorryReceipt' => $this->printBiltyPayload($lorryReceipt, $company, $branch, $maySeeFreight),
                 'tripLorryReceipts' => count($tripLorryReceipts) > 1 ? $tripLorryReceipts : [],
                 'urls' => [
                     'show' => route('branch.lorry-receipts.show', [$lorryReceipt], absolute: false),
@@ -1464,6 +1465,19 @@ class LorryReceiptController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function printBiltyPayload(LorryReceipt $lr, Company $company, Branch $branch, bool $maySeeFreight): array
+    {
+        $payload = $this->detailPayload($lr, $maySeeFreight);
+        if ($lr->workflow_context === LrWorkflowContext::OwnFleet) {
+            $payload['gst_payable_by'] = app(OwnFleetBiltyGstPayableBy::class)->resolve($lr, $company, $branch);
+        }
+
+        return $payload;
     }
 
     /**

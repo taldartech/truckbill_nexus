@@ -34,7 +34,7 @@
     .of-section-head td { background: #fff; color: #000; font-weight: 700; font-size: 10px; letter-spacing: 0.4px; padding: 6px 10px; border: 1px solid #000; }
     .of-grid-label { width: 22%; font-weight: 700; background: #fff; border: 1px solid #000; padding: 5px 8px; }
     .of-grid-val { width: 28%; border: 1px solid #000; padding: 5px 8px; }
-    .of-sign-wrap { width: 100%; border-collapse: collapse; margin-top: 56px; }
+    .of-sign-wrap { width: 100%; border-collapse: collapse; margin-top: 36px; }
     .of-sign-wrap td { width: 33.33%; vertical-align: top; padding: 0 18px 12px; border: none; }
     .of-sign-line { border-top: 1px solid #000; padding-top: 5px; text-align: center; font-weight: 700; font-size: 10px; }
     .of-sign-meta { font-size: 9px; line-height: 1.7; margin-top: 4px; color: #000; }
@@ -79,6 +79,16 @@
     $ewbDate = $isReal ? (string) ($d['ewb_date'] ?? '') : '09-12-2026';
     $ewbValidUntil = $isReal ? (string) ($d['ewb_valid_until'] ?? '') : '15-12-2026';
     $gstNumber = $isReal ? (string) ($d['gst_number'] ?? $consignorGstin) : '27AAACA1234B1Z2';
+    $gstPayableBy = $isReal
+        ? (is_array($d['gst_payable_by'] ?? null) ? $d['gst_payable_by'] : null)
+        : [
+            'options' => [
+                ['key' => 'consignee', 'label' => 'Consignee', 'ticked' => false],
+                ['key' => 'consignor', 'label' => 'Consignor', 'ticked' => false],
+                ['key' => 'transport_agency', 'label' => 'Transport Agency', 'ticked' => true],
+            ],
+        ];
+    $gstPayableOptions = is_array($gstPayableBy['options'] ?? null) ? $gstPayableBy['options'] : [];
     $companyGst = (string) ($company['gstin'] ?? '—');
     $companyPan = (string) ($company['pan'] ?? '—');
     $companyMobile = (string) ($company['mobile'] ?? '');
@@ -175,6 +185,19 @@
                     <td class="of-grid-label"></td><td class="of-grid-val"></td>
                 </tr>
             </table>
+
+            @if ($gstPayableOptions !== [])
+            <table class="of-table">
+                <tr>
+                    <td class="of-grid-label">GST PAYABLE BY</td>
+                    <td class="of-grid-val" colspan="3" style="letter-spacing:0.2px;">
+                        @foreach ($gstPayableOptions as $option)
+                            <span style="display:inline-block; margin-right:14px; white-space:nowrap;">{{ $option['label'] }} {{ ! empty($option['ticked']) ? '☑' : '☐' }}</span>
+                        @endforeach
+                    </td>
+                </tr>
+            </table>
+            @endif
 
             <table class="of-sign-wrap">
                 <tr>
