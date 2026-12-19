@@ -1,190 +1,220 @@
 # Development Branch Integration Report
 
-**Date:** 18 December 2026  
+**Date:** 20 December 2026  
 **Integrator:** Cursor agent (local)  
-**Recorded `main` SHA (before work):** `9abccc0a61850341d0ea825f4957e1dbde56b96a`  
-**Final local `development` SHA:** `9333e9a08bf96c9735d60e9d9dda7e1771a3f0a6`
-**Remote push of remaining fixes:** **Not performed by agent** — TruckBill absolute no-push policy. Integration merges through `cd857f7b` are already on `origin/development`; local tip is ahead with post-merge defect fixes + this report.
+**Working branch:** `development`  
+**Pre-merge `development` SHA:** `7035609ff59b568e7ed6293d156d2b0c8dc22d47`  
+**Recorded `main` SHA:** `c61fbc6df4ffe2cb93ffe80c1563d9efd34e3a8a`  
+**Remote publication:** Not performed. TruckBill absolute no-push policy remains in force. Product Owner must push `development` before GitHub Actions can run.
 
 ---
 
 ## 1. Scope and constraints
 
-- All merges and fixes performed on `development` / `review/pr-*` branches only.
-- Open PRs retargeted to `development` before integration.
-- `main` was never modified, rebased, reset, or pushed.
-- Force-push was not used.
-- PR history and contributor commits preserved via `--no-ff` merges of PR heads / review branches.
+- Current branch confirmed as `development`. Working tree was clean at the start of this batch. No stashes were present.
+- Latest remotes were fetched. Source branch SHAs were recorded and were unchanged after integration.
+- Merge order: `main` → `general_expense` → `quick_search` → `bulk_upload`.
+- All merges used `--no-ff` so contributor history is preserved.
+- `main` and the three source branches were not modified, rebased, force-pushed, or deleted.
+- Corrections and enhancements were made only on local `development`.
+
+### Source SHAs
+
+| Branch            | SHA                                        | Author / PR                                                                                   |
+| ----------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `main`            | `c61fbc6df4ffe2cb93ffe80c1563d9efd34e3a8a` | Shalin Devpura; production print / uniqueness                                                 |
+| `general_expense` | `1eab1a603f3d577223db91432459e58a5dfa476e` | Rohit Suthar; no pull request                                                                 |
+| `quick_search`    | `8ce86fd4986b49f45f2f45afe67cc146842a95ac` | Rohit Suthar; [PR #21](https://github.com/taldartech/truckbill_nexus/pull/21) → `development` |
+| `bulk_upload`     | `1417385f452be5870c18dc2a5abe496bcfebd403` | charu; [PR #20](https://github.com/taldartech/truckbill_nexus/pull/20) → `main`               |
+
+PR #21 CI: `ci` failed on Larastan; mysql / playwright-fleet-phase10 / playwright-partload succeeded. No review comments.  
+PR #20 CI: `ci` failed on Frontend check; mysql Phase 5/6 slice failed; playwright-partload failed; playwright-fleet-phase10 succeeded. No review comments.  
+`general_expense` had no associated pull request.
 
 ---
 
-## 2. Open PR inventory (at start)
+## 2. Merge sequence
 
-| PR  | Title                                         | Contributor                                                                                                                                                 | Source → Target                                                                                                   | Purpose                                                                       | Modules                                                                                   | Deps                                                                        | CI (at review)                                                           | Mergeable                 |
-| --- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------- |
-| #19 | refine(ownfleet): fuel diesel expense toggle… | TTC-Rohit                                                                                                                                                   | `fuel_expense` → `development`                                                                                    | Diesel toggle semantics, bilty expense UX, odometer validation                | OwnFleet expenses                                                                         | None                                                                        | Mixed failures noted historically                                        | MERGEABLE                 |
-| #18 | feat(ownfleet): stop-wise billing customer    | TTC-Rohit                                                                                                                                                   | `stop_wise_customer` → `development`                                                                              | Stop/leg-wise billing customer + invoice allocation                           | OwnFleet billing / invoices                                                               | Soft overlap with LC snapshots                                              | CONFLICTING vs older base                                                | CONFLICTING then resolved |
-| #17 | feat(ownfleet): ownfleet legacy reports       | TTC-Rohit                                                                                                                                                   | `ownfleet_reports` → `development`                                                                                | OwnFleet trip profitability / utilization reports                             | OwnFleet reports                                                                          | Conflicted with Phase 10 fleet asset reports                                | MERGEABLE                                                                | MERGEABLE                 |
-| #16 | Broker reports / print                        | Money `.00` loss; `active_vouchers` assert; undefined `$query` in e-way filters; undefined `$receipt` on LR update (OwnFleet bilty edit 500); Classic print | Money helper; test updates; e-way `$q` filters; LR update `$lorryReceipt->lr_number`; print state → `Maharashtra` | Extended broker reports; Classic Memo/LR; Party Bill PDF follows print config | `_legacy_refs/truckbill_broker` + print parity docs (sibling path; not vendored in Nexus) | Broker reports 23 passed; OwnFleetTripTypesBilty 17/17 after `$receipt` fix | **Merged** `ab68b569` (+ `f34f7822`, `37e4150d`, `36f46953`, `bd246c6d`) |
-
-### Merge sequence (dependency / risk ordered)
-
-1. **#19** fuel expense (isolated OwnFleet expense domain)
-2. **#18** stop-wise billing (invoice line schema overlap with LC)
-3. **#17** OwnFleet trip reports (must not delete Phase 10 fleet reports)
-4. **#16** Broker reports + classic print (largest print surface; preserve Nexus LC/Seal)
+1. **`main`** — latest production OwnFleet print, GST payable-by, copy signatures, and typed print labels. Soft-delete-aware uniqueness was already present on both `main` and pre-merge `development`.
+2. **`general_expense`** — isolated OwnFleet accounting slice; landed before search/upload so later UI work sits on the posted expense model.
+3. **`quick_search`** — read-only LR search/overview; depends on unified LR, invoices, and challans already on `development`.
+4. **`bulk_upload`** — Party / Station / Vehicle import; last because it reuses master create services and uniqueness rules.
 
 ---
 
-## 3. Per-PR results
+## 3. Per-branch results
 
-| PR  | Module                               | Issues Found                                                                                                                                                | Fixes Implemented                                                                                                                                                                        | Enhancements                                                                  | Legacy Verification                                                                                                                                                                             | Test Results                                                                | Merge Status                                                             |
-| --- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| #19 | OwnFleet expenses                    | PR removed Fuel always-diesel; broke diesel protection/report aggregation tests                                                                             | Restored toggle: Fuel opt-in; unprotected custom categories may request diesel; protected non-Fuel blocked; FleetAssetReport diesel aggregation fixed                                    | Capsule UI / bilty expense action retained from PR                            | Legacy OwnFleet diesel expense: treated as Fuel category + optional diesel flag (Nexus semantics preferred over legacy always-diesel)                                                           | ExpenseCategoryProtection + related diesel tests green after fix            | **Merged** `86ea9ce1` (+ fix `c0b27a38`)                                 |
-| #18 | OwnFleet stop-wise billing           | Merge conflict on `BrokerInvoiceLine` fillable (LC vs leg fields); PAN fixture `AACCPINV01` invalid                                                         | Kept both `lc_*` and `trip_route_leg_id` / allocation; migration `2026_12_15_000001_add_leg_wise_billing_columns_and_indexes`; LC snapshot on leg invoice lines; PAN → `AACCP1001H`      | Stop-wise customer + allocation billing landed                                | Compared to OwnFleet multi-stop billing intent in `_legacy_refs/truckbill_ownfleet` (workflow reference only)                                                                                   | OwnFleetTripTypesBilty + invoice path fixtures fixed                        | **Merged** `e85eabaf` (+ fix `3f166edf`)                                 |
-| #17 | OwnFleet trip reports + Fleet assets | PR deleted Phase 10 fleet asset reports / routes / nav / permissions                                                                                        | Restored `FleetAssetReportService`, controller, UI, routes, tests, e2e; split nav gates: `fleet_reports` (Phase 10) vs `ownfleet_reports` (trip reports); RBAC `FLEET_REPORT_*` retained | OwnFleet trip report service + UI retained                                    | Legacy OwnFleet report suite (`FleetMonthly`, `FuelPerformance`, utilization) present under `_legacy_refs/truckbill_ownfleet`; Nexus Phase 10 asset reports retained as certified Nexus surface | OwnFleetReports + Phase10 fleet report tests passed (17 tests focused)      | **Merged** `40433438` (+ restore `cc154cc3`)                             |
-| #16 | Broker reports / print               | Money `.00` loss; `active_vouchers` assert; undefined `$query` in e-way filters; undefined `$receipt` on LR update (OwnFleet bilty edit 500); Classic print | Money helper; test updates; e-way `$q` filters; LR update `$lorryReceipt->lr_number`; print state → `Maharashtra`                                                                        | Extended broker reports; Classic Memo/LR; Party Bill PDF follows print config | `_legacy_refs/truckbill_broker` + print parity docs (sibling path; not vendored in Nexus)                                                                                                       | Broker reports 23 passed; OwnFleetTripTypesBilty 17/17 after `$receipt` fix | **Merged** `ab68b569` (+ `f34f7822`, `37e4150d`, `36f46953`, `bd246c6d`) |
+| Branch            | Functionality                                                                 | Issues Found                                                                                                                                                                | Corrections                                                                                                                                                           | Enhancements                                                                                                               | Legacy Verification                                                                                                      | Tests                                                       | Merge Status      |
+| ----------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ----------------- |
+| `main`            | OwnFleet Trip Bilty print, GST payable-by, copy signatures, typed print label | Add/add conflict on `OwnFleetBiltyPrintHotfixTest.php`; conflict on `DocumentPrintAttachmentService.php`                                                                    | Kept development single-bilty print assertions and print payload fallbacks; LC Number, LC Date, and Seal Number preserved                                             | None beyond merge                                                                                                          | Print still shows recorded bilty goods rather than trip route tags                                                       | OwnFleet print hotfix tests passed                          | Merged `eb53991d` |
+| `general_expense` | Branch CRUD, report, cash/bank posting, reverse on update/delete              | Cash mode could pay from a bank account; page totals used float; Paid To search was case-sensitive; demo fixture paid cash from a bank account                              | Cash mode requires `account_kind=cash`; other non-Other modes require bank; `DecimalMoney` totals; case-insensitive Paid To; demo expense posts from the cash account | Duplicate posting remains guarded by `source_type` + `source_id` + `posting_purpose=general_expense`                       | Legacy OwnFleet monthly expenses have no payment-account posting; Nexus follows approved general-expense v1 (paid only)  | `GeneralExpenseTest` 8 passed on Postgres and MySQL         | Merged `3f0486c2` |
+| `quick_search`    | Unified LR search and overview across Broker / OwnFleet / Partload            | Search was LR-number only; oversized queries; invoice/challan leakage risk; related deleted records; PR Larastan failures; missing lookup index                             | Tenant/branch/soft-delete scoping; permission-gated invoice and challan matching; query max 100; related vehicle/party/invoice/challan search from 2 characters       | 250ms debounce, match hints, loading/empty/error, keyboard navigation; index `lorry_receipts_company_branch_lr_number_idx` | Legacy OwnFleet search is trip-number based and Partload is bilty-number based; Nexus follows approved unified LR search | `QuickBiltySearchTest` 15 passed on Postgres and MySQL      | Merged `211f0a23` |
+| `bulk_upload`     | Party / Station / Vehicle CSV+XLSX import                                     | In-file unique keys reserved before row validation; failed station/party rows could create cities; vehicle uniqueness ignored soft-deleted rows; broad exception swallowing | Unique keys reserved after full validation; city create moved to save; `whereNull('deleted_at')` on vehicle uniqueness; catch unique/validation/runtime only          | Same create services as manual master entry; row-level errors and import summary retained                                  | Templates and field guides compared with Party / Station / Truck masters; Nexus validation services remain authoritative | Party 12, Vehicle 5, Station 6 passed on Postgres and MySQL | Merged `0552d273` |
 
 ---
 
 ## 4. Merge conflicts and resolutions
 
-| Location                  | Conflict                                                              | Resolution                                                                             |
-| ------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `BrokerInvoiceLine` (#18) | Incoming leg/allocation fillables vs existing `lc_number` / `lc_date` | Kept **both** Nexus LC snapshots and stop-wise billing FKs                             |
-| Phase 10 vs #17           | PR removed fleet asset report stack                                   | Restored Phase 10; added OwnFleet trip reports beside it with separate capability keys |
-| Print merge (#16)         | Auto-merged `DocumentPrintDataProvider`, invoice print TSX            | Verified Seal Number still in print metadata; LC still on invoice print lines          |
+| Location                             | Conflict                                      | Resolution                                                                                          |
+| ------------------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `DocumentPrintAttachmentService.php` | `main` print payload vs development fallbacks | Kept development fallbacks and verified Seal / print metadata still resolve                         |
+| `OwnFleetBiltyPrintHotfixTest.php`   | Add/add from `main` and development           | Kept development single-bilty goods assertions                                                      |
+| Remaining three merges               | No textual conflicts                          | Auto-merged; ULIP, GST/MCA, Party Master, print, GST/TDS, and uniqueness files were inspected after |
+
+No incoming branch overwrote simplified `UlipService`, GST/MCA integrations, ULIP visibility, Broker / OwnFleet / Partload workflows, configurable print formats, unified Party Master, searchable selects, or company/branch permissions.
 
 ---
 
-## 5. Preserved Nexus functionality (spot-checked)
+## 5. Database migrations
 
-| Capability                        | Status after integration                                                         |
-| --------------------------------- | -------------------------------------------------------------------------------- |
-| ULIP integrations / visibility    | Untouched by PR merges (no ULIP files in PR diffs)                               |
-| GST API                           | Untouched                                                                        |
-| Partload workflows                | Untouched (format hygiene only on some Partload TS files)                        |
-| Configurable print formats        | Extended by #16 Classic layouts; Standard paths retained                         |
-| LC Number / LC Date / Seal Number | Present on bilty + invoice print; LC snapped on leg-wise invoice lines (#18 fix) |
-| Unified Party Master              | Untouched                                                                        |
-| Accounting / taxation             | Untouched (hire voucher active-status parity in #16 calculation only)            |
-| Company / branch permissions      | Fleet report permissions restored; OwnFleet reports use `REPORTS_VIEW`           |
-| Searchable selects                | Untouched                                                                        |
-| Phase 10 Fleet Asset Reports      | Restored and route/nav gated                                                     |
+| Migration                                                                          | Source                 | Notes                                                  |
+| ---------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------ |
+| `2026_12_17_150000_create_general_expenses_table`                                  | `general_expense`      | New branch-scoped expense table                        |
+| `2026_12_18_054335_add_lc_and_seal_fields_to_lorry_receipts_and_invoice_lines`     | already on development | LC / Seal preserved                                    |
+| `2026_12_18_124341_release_soft_deleted_lorry_receipt_document_number_allocations` | `main` / development   | Soft-deleted LR numbers reusable                       |
+| `2026_12_18_133907_convert_soft_delete_business_uniqueness_to_active_indexes`      | `main` / development   | Active-only uniqueness                                 |
+| `2026_12_18_134235_convert_remaining_soft_delete_uniqueness_indexes`               | `main` / development   | Remaining active-only uniqueness                       |
+| `2026_12_19_133454_add_quick_bilty_search_indexes`                                 | post-merge enhancement | Non-unique `(company_id, branch_id, lr_number)` lookup |
+
+Fresh and upgrade migrations succeeded on disposable PostgreSQL 18 (`127.0.0.1:5434`) and MySQL 8.4 (`127.0.0.1:3307`), including the new search index. DatabaseSeeder idempotency passed. `LocalDemoWorkspaceSeeder` remains the only demo seeder.
 
 ---
 
-## 6. Legacy functionality gaps / limitations
+## 6. Corrections and enhancements after merge
 
-| Area                                | Finding                                                                                                                                                                     |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `_legacy_refs` inside Nexus         | Not present as a repo path; used sibling `/Users/ttc/Sites/truckbill/_legacy_refs/{broker,ownfleet,partload,admin}` and `legacy/` mirrors                                   |
-| Broker Classic LR blade (#16)       | Does not surface Seal Number / LC fields (Standard/OwnFleet print paths do). Documented as print-variant gap — follow Print Config + Nexus bilty print for LC/Seal          |
-| OwnFleet trip reports (#17)         | Aligns with legacy report names (trip/route profitability, fuel performance, fleet monthly, utilization); exact column parity not fully audited against every legacy export |
-| Fuel diesel (#19)                   | Nexus keeps explicit diesel toggle rather than legacy implicit Fuel=diesel                                                                                                  |
-| Stop-wise billing (#18)             | Nexus allocation model; not a line-for-line port of legacy multi-customer invoice UI                                                                                        |
-| Full browser E2E of all report tabs | Not completed in this pass (CI historically failed mysql/playwright-partload on #16); automated Pest coverage used instead                                                  |
+### Business logic
 
----
+- General expenses require a cash account for Cash and a bank account for other paid modes except Other.
+- Demo general expense now pays from the demo cash account.
+- Bulk upload unique keys are reserved only after a row fully validates.
+- Station and Party bulk upload create a missing city only when the row is saved.
+- Vehicle registration uniqueness ignores soft-deleted trucks, matching manual create.
 
-## 7. Database migration changes
+### Security and isolation
 
-| Migration                                                    | Source | Notes                                                                                                     |
-| ------------------------------------------------------------ | ------ | --------------------------------------------------------------------------------------------------------- |
-| `2026_12_15_000001_add_leg_wise_billing_columns_and_indexes` | PR #18 | Adds leg/allocation billing columns + indexes; forward-only; no destructive rewrite of applied migrations |
+- Quick Bilty Search stays company + branch scoped, excludes soft-deleted LRs, and opens an auto-selected LR only inside the same tenant.
+- Invoice and challan matching require the corresponding view permissions.
+- Related vehicle, party, invoice, and challan hits skip deleted rows.
+- Search query length is capped at 100 characters (HTTP 422).
+- Bulk upload continues to require master create permission and reuses domain create services.
 
-No production/shared DB migrate commands were run. Fresh/upgrade migrate verification recorded in §8.
+### Performance and UI
 
----
+- Added `lorry_receipts_company_branch_lr_number_idx`.
+- Search UI: `maxLength` 100, 250ms debounce, Searching status, match hints, empty prompt hidden while typing, keyboard list navigation.
 
-## 8. Regression testing
+### Financial integrity
 
-### Backend (local, isolated testing DB via Pest)
+- General expense create posts one Payment voucher; update reverses then re-posts; soft delete reverses.
+- Trip expenses remain a separate posting purpose.
+- Report and page totals use `DecimalMoney`.
 
-| Check                                        | Result                                                                                                                                                                                                                                        |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Focused PR suites (#16–#19 + Phase 10)       | Passed during integration                                                                                                                                                                                                                     |
-| Full `php artisan test --compact`            | **Not completed end-to-end** (suite hung/competed with Pint; killed). Broader Feature subset used instead.                                                                                                                                    |
-| Feature OwnFleet+Broker+Print+OwnFleetAssets | **253/260 then fixed**; after LR update bugfix, OwnFleetTripTypesBilty **17/17 passed**. Focused Broker+reports+Phase10+Print address: **169/169**.                                                                                           |
-| `vendor/bin/pint`                            | Dirty files formatted via `pint --dirty`; full `pint --test` abandoned after multi-minute hang competing with Pest                                                                                                                            |
-| Larastan / PHPStan                           | **325 findings** across codebase (many pre-existing). PR #16 introduced real bugs fixed: undefined `$query` in e-way filters; undefined `$receipt` on LR update. Remaining BrokerExtendedReportService style findings documented as residual. |
-| Fresh migrate (`nexus_test`)                 | **Passed** including leg-wise billing + LC/Seal migrations (after stopping competing Pest)                                                                                                                                                    |
-| Upgrade migrate on existing test schema      | **Passed** (`Nothing to migrate`)                                                                                                                                                                                                             |
+### Test clock
 
-### Frontend
-
-| Check                 | Result                                                                                                     |
-| --------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `npm run check`       | Pass after formatting commits (pre-existing blockers cleared)                                              |
-| `npm run types:check` | **Passed** after broker reports TS fixes                                                                   |
-| `npm run build`       | **Passed**                                                                                                 |
-| Playwright full suite | **Not re-run end-to-end in this session** — prior CI failures on #16 partload/mysql noted as residual risk |
-| Responsive UI         | Manual browser QA **not** completed in this session                                                        |
-
-### Functional
-
-Cross-module Broker / OwnFleet / Partload E2E journeys: **partial** — covered by existing Pest/LegacyParity tests exercised in focused runs; full manual ERP walkthrough pending PO.
+After 18:30 UTC the company calendar date in Asia/Kolkata is the next day. Three tests filtered or dated records with UTC `now()` and failed. They now use the company business date. Assertions were not weakened.
 
 ---
 
-## 9. Pending issues and blockers
+## 7. Preserved development functionality
 
-1. **GitHub PR UI** may still show Open until PO closes PRs #16–#19 against `development`.
-2. **Agent cannot push** remaining local commits (absolute no-push): `f0c1cbac`, `36f46953`, `bd246c6d`, docs report.
-3. **Playwright / mysql CI failures** historically on #16 not fully root-caused against combined HEAD.
-4. **Classic LR print** missing LC/Seal fields (optional enhancement).
-5. **Browser QA** of new report UIs not performed here.
-6. **Full Pest suite** not completed end-to-end in this session (partial Feature suites used).
-
----
-
-## 10. Commit SHAs (integration spine)
-
-| SHA        | Message                                                   |
-| ---------- | --------------------------------------------------------- |
-| `9abccc0a` | Baseline `main` (recorded; unchanged)                     |
-| `c0b27a38` | fix(ownfleet): diesel toggle semantics after PR #19       |
-| `86ea9ce1` | merge(pr-19): land fuel expense on development            |
-| `3f166edf` | fix(ownfleet): LC on leg-wise invoice lines + PAN fixture |
-| `e85eabaf` | merge(pr-18): land stop-wise billing                      |
-| `cc154cc3` | fix(fleet): restore Phase 10 fleet asset reports          |
-| `40433438` | merge(pr-17): OwnFleet trip reports + Phase 10 preserved  |
-| `f34f7822` | fix(broker): transporter report money decimals            |
-| `37e4150d` | test(print): resolved state names on OwnFleet bilty print |
-| `ab68b569` | merge(pr-16): broker extended reports                     |
-| `b0c6704f` | style: format frontend files from PR merges               |
-| `cd857f7b` | style: pre-existing vp check blockers                     |
-| `f0c1cbac` | fix(broker): TypeScript types on extended reports UI      |
-| `36f46953` | fix(broker): e-way bill party filters on LR query         |
-| `bd246c6d` | fix(consignment): undefined $receipt on LR update         |
-| `79515b2e` | docs: DEVELOPMENT_INTEGRATION_REPORT                      |
-| `461b6557` | docs: refine integration report                           |
-| `847d70f3` | docs: set final development SHA in integration report     |
-| `5f073fc0` | docs: list tip commits in integration report spine        |
-| `9333e9a0` | docs: record verified development tip SHA                 |
+| Capability                                    | Status after integration                                       |
+| --------------------------------------------- | -------------------------------------------------------------- |
+| Simplified single-file ULIP (`UlipService`)   | Untouched by the four merges                                   |
+| GST and MCA integrations                      | Untouched                                                      |
+| ULIP feature visibility and AWS proxy support | Untouched                                                      |
+| Broker, OwnFleet and Partload workflows       | Search/overview added; operational flows retained              |
+| Configurable print formats                    | `main` print corrections kept with development fallbacks       |
+| GST and TDS calculations                      | Untouched                                                      |
+| Unified Party Master                          | Bulk upload reuses Party create                                |
+| Searchable select components                  | Untouched                                                      |
+| Company and branch permissions                | Search, expenses, and upload remain permission-gated           |
+| Soft-delete-aware uniqueness                  | Present; vehicle bulk/create now honour active-only uniqueness |
+| Accounting safeguards                         | General expense posting uses existing poster + purpose guard   |
+| LC Number, LC Date, Seal Number               | Present on LR 8 demo record and print paths                    |
 
 ---
 
-### Remote note
+## 8. Legacy verification
 
-During this session, `origin/development` advanced to include integration merges through `cd857f7b` (likely Product Owner push). Local HEAD remains ahead with post-merge defect fixes only.
+Sibling `_legacy_refs` were read and not modified:
 
-## 11. Final development branch status
+- OwnFleet Quick Search: trip-number lookup. Nexus uses unified LR search plus authorized related fields.
+- Partload Quick Search: bilty-number lookup. Nexus uses the same unified surface.
+- OwnFleet monthly / general expenses: no bank-cash posting in the inspected legacy screens. Nexus posts Dr General Business Expenses / Cr cash-bank per approved v1.
+- Party / Station / Truck masters: bulk templates follow current Nexus required/optional fields and create-service validation rather than legacy upload architecture.
+
+Where Nexus requirements differ from legacy behaviour, Nexus requirements were followed.
+
+---
+
+## 9. Regression testing
+
+Disposable databases only. Host Postgres `5432` parallel worker databases are not owned by the test role, so Pest used Docker Postgres 18 on `5434`. MySQL used Docker MySQL 8.4 on `3307`. Parallel Pest used automatic process detection (`php artisan test --parallel`) with no hardcoded process count. Playwright used the project `workers: 1` setting.
+
+| Check                                                             | Result                                                               |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Laravel Pint `--test`                                             | Passed                                                               |
+| Larastan / PHPStan                                                | Passed, 0 errors                                                     |
+| PostgreSQL parallel Pest                                          | 2374 tests, 2371 passed, 3 skipped, 25946 assertions                 |
+| PostgreSQL financial concurrency                                  | 19/19                                                                |
+| MySQL CI slices + merged modules + LegacyParity 532 + concurrency | Passed after company-date test fix; OwnFleetAssets 42/42             |
+| Fresh Postgres migrate + seed + idempotent reseed                 | Passed, including `2026_12_19_133454_add_quick_bilty_search_indexes` |
+| Existing Postgres schema upgrade                                  | `Nothing to migrate`                                                 |
+| Fresh MySQL migrate + seed + TDS reseed                           | Passed                                                               |
+| Existing MySQL schema upgrade                                     | `Nothing to migrate`                                                 |
+| `npm run check`                                                   | 1110 files formatted; 664 files lint-clean                           |
+| `npm run types:check`                                             | Passed                                                               |
+| `npm run build`                                                   | Passed                                                               |
+| Playwright smoke                                                  | 4/4                                                                  |
+| Playwright Direct Payment                                         | 5/5                                                                  |
+| Playwright Support                                                | 10/10                                                                |
+| Playwright Phase 10 fleet smoke                                   | 1/1                                                                  |
+| Playwright Phase 10 fleet transactions                            | 5/5                                                                  |
+| Playwright Partload                                               | 10/10                                                                |
+| `npm audit --audit-level=high`                                    | 0 vulnerabilities                                                    |
+| `composer audit`                                                  | No advisories                                                        |
+
+Browser QA on the disposable demo workspace verified Quick Bilty Search (max length, vehicle hits, empty state), general expense cash-account validation, party bulk-upload dialog, and LC / Seal / OwnFleet print content.
+
+---
+
+## 10. Pending issues
+
+1. Agent did not push. GitHub Actions on `development` cannot run until the Product Owner pushes.
+2. Open PRs #20 and #21 remain open until the Product Owner closes them.
+3. General expense v1 has no category master and no due/credit payable, matching the approved slice.
+4. Bulk upload commits successful rows and reports failed rows; it is not a single all-or-nothing file transaction.
+5. Broker report default date range still uses server `now()` rather than `CompanyBusinessClock`. Explicit company-date filters work; default-range parity after 18:30 UTC is a residual product follow-up.
+6. An earlier session command ran `migrate:fresh` against the local default database and wiped application data. Schema was later remigrated. Restore remains a Product Owner decision. Subsequent verification used disposable `5434` / `3307` only.
+7. Classic Broker LR print still does not surface LC / Seal; Standard / OwnFleet print paths do.
+
+---
+
+## 11. Commit SHAs
+
+Merge spine:
+
+| SHA                                        | Message                                                                        |
+| ------------------------------------------ | ------------------------------------------------------------------------------ |
+| `7035609ff59b568e7ed6293d156d2b0c8dc22d47` | Pre-merge `development`                                                        |
+| `c61fbc6df4ffe2cb93ffe80c1563d9efd34e3a8a` | `main` (unchanged)                                                             |
+| `eb53991deb4f42d292229fe64074333f8414750e` | merge: integrate main production fixes into development                        |
+| `3f0486c2795ecf2caef705cb28717343fbc8fa28` | merge: integrate general_expense into development                              |
+| `211f0a232e9f6141fadf9c17379a0799c62a34bd` | merge: integrate quick_search into development                                 |
+| `0552d273c12ea5fe73140c6efa3b7a8b4a1aa25d` | merge: integrate bulk_upload into development                                  |
+| `de544c2c37b1ae3c78ba9f4b697c6f89548e7a48` | fix(ownfleet): require matching cash or bank accounts for general expenses     |
+| `4335090e050e84e6fb9257942906bdc9cde09cbb` | fix(master): keep bulk upload uniqueness and city creation aligned with create |
+| `64fec49f56b2017626f1523e2995041ed8a49b5a` | fix(search): isolate Quick Bilty related matching and add a lookup index       |
+| `377cccc3c3e57046653cf8d5de56a6f930e1ed7b` | fix(ui): debounce Quick Bilty search and show match states                     |
+| `0b45edd9fd11f1a50917e1c3ddc0ea72834611fb` | test: cover merged expense, search, bulk upload, and company-date windows      |
+
+---
+
+## 12. Final local status
 
 - Local branch: `development`
-- Ahead of `origin/development` by post-merge defect fixes + this report (PO push required for those tips).
-- Working tree: clean after report commit (expected).
-- `main` / `origin/main`: **`9abccc0a61850341d0ea825f4957e1dbde56b96a`** (matches recorded SHA).
-
----
-
-## 12. Verified vs not verified
-
-| Verified                                                    | Not verified / limited              |
-| ----------------------------------------------------------- | ----------------------------------- |
-| PR inventory, retarget, merge sequence                      | Full Playwright matrix              |
-| Conflict resolutions without dropping Nexus features        | Interactive browser ERP walkthrough |
-| Focused Pest for reports, expenses, Phase 10, print address | Production migrate                  |
-| LC/Seal presence in Standard print + invoice lines          | Classic LR LC/Seal rendering        |
-| Nav dual gating OwnFleet vs Fleet asset reports             | Remote GitHub PR close state        |
-| `npm run check` after format                                | Remote `development` SHA (unpushed) |
+- Local tip before this documentation commit: `0b45edd9fd11f1a50917e1c3ddc0ea72834611fb`
+- `origin/development` remains `7035609f` until the Product Owner pushes.
+- `main` / `origin/main`: `c61fbc6df4ffe2cb93ffe80c1563d9efd34e3a8a`
+- Source branches unchanged at the SHAs in §1.
+- No push, force-push, or remote publication was performed.
