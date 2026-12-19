@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { Receipt } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { QuickBiltySearchBox } from '@/components/quick-bilty/quick-bilty-search-box';
 import { QuickBiltyResultsTable } from '@/components/quick-bilty/quick-bilty-results-table';
 import { QuickBiltyDetailDashboard } from '@/components/quick-bilty/quick-bilty-detail-dashboard';
@@ -25,8 +26,13 @@ export default function QuickBiltySearchPage({
     overview,
     urls,
 }: PageProps) {
-    const hasQuery = query.trim() !== '';
-    const showResultsList = hasQuery && !overview;
+    const [liveQuery, setLiveQuery] = useState(query);
+    const hasQuery = liveQuery.trim() !== '';
+    const showResultsList = query.trim() !== '' && !overview;
+
+    useEffect(() => {
+        setLiveQuery(query);
+    }, [query]);
 
     return (
         <>
@@ -42,8 +48,8 @@ export default function QuickBiltySearchPage({
                             Quick Bilty Search
                         </h1>
                         <p className="text-base text-muted-foreground">
-                            Search for a bilty number to get a quick overview of
-                            the bilty.
+                            Search by bilty number, vehicle, party, invoice or
+                            challan to open a quick overview.
                         </p>
                     </div>
                     <div className="w-full sm:max-w-md">
@@ -53,6 +59,7 @@ export default function QuickBiltySearchPage({
                             indexUrl={urls.index}
                             autofocus={!overview}
                             shownLrNumber={overview?.identity.lr_number}
+                            onQueryChange={setLiveQuery}
                         />
                     </div>
                 </div>
@@ -67,7 +74,10 @@ export default function QuickBiltySearchPage({
                                 className="size-8 text-muted-foreground"
                                 aria-hidden="true"
                             />
-                            <p>Enter a bilty number to search.</p>
+                            <p>
+                                Enter a bilty, vehicle, party, invoice or
+                                challan to search.
+                            </p>
                         </div>
                     </div>
                 ) : null}

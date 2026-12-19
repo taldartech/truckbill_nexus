@@ -5,6 +5,7 @@ export type QuickBiltyHit = {
     workflow_context: string;
     business_model: string;
     status_label: string;
+    match_hint?: string | null;
     company: { name: string };
     branch: { name: string };
     overview_url: string;

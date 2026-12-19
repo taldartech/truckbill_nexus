@@ -19,12 +19,19 @@ type Props = {
     indexUrl: string;
     autofocus?: boolean;
     shownLrNumber?: string;
+    onQueryChange?: (query: string) => void;
 };
 
 const SEARCH_CACHE_LIMIT = 20;
+const SEARCH_DEBOUNCE_MS = 250;
 
 function hitMatchesQuery(hit: QuickBiltyHit, query: string): boolean {
-    return hit.lr_number.toLowerCase().includes(query.toLowerCase());
+    const needle = query.toLowerCase();
+
+    return (
+        hit.lr_number.toLowerCase().includes(needle) ||
+        (hit.match_hint ?? '').toLowerCase().includes(needle)
+    );
 }
 
 function autoOpenHit(
@@ -62,16 +69,20 @@ export function QuickBiltySearchBox({
     indexUrl,
     autofocus = false,
     shownLrNumber,
+    onQueryChange,
 }: Props) {
     const [query, setQuery] = useState(initialQuery);
     const [error, setError] = useState<string | null>(null);
     const [hits, setHits] = useState<QuickBiltyHit[]>([]);
     const [open, setOpen] = useState(false);
     const [focused, setFocused] = useState(false);
+    const [searching, setSearching] = useState(false);
+    const [searched, setSearched] = useState(false);
     const [activeIndex, setActiveIndex] = useState(0);
     const inputRef = useRef<HTMLInputElement>(null);
     const focusedRef = useRef(false);
     const blurCloseTimerRef = useRef<number | null>(null);
+    const debounceTimerRef = useRef<number | null>(null);
     const listId = useId();
     const abortRef = useRef<AbortController | null>(null);
     const requestIdRef = useRef(0);
@@ -86,6 +97,10 @@ export function QuickBiltySearchBox({
     }, [initialQuery]);
 
     useEffect(() => {
+        onQueryChange?.(query);
+    }, [onQueryChange, query]);
+
+    useEffect(() => {
         if (autofocus) {
             inputRef.current?.focus();
         }
@@ -96,6 +111,9 @@ export function QuickBiltySearchBox({
             if (blurCloseTimerRef.current) {
                 window.clearTimeout(blurCloseTimerRef.current);
             }
+            if (debounceTimerRef.current) {
+                window.clearTimeout(debounceTimerRef.current);
+            }
             abortRef.current?.abort();
         };
     }, []);
@@ -103,12 +121,18 @@ export function QuickBiltySearchBox({
     useEffect(() => {
         const q = query.trim();
         if (q.length < 1) {
+            if (debounceTimerRef.current) {
+                window.clearTimeout(debounceTimerRef.current);
+                debounceTimerRef.current = null;
+            }
             abortRef.current?.abort();
             requestIdRef.current += 1;
             appliedQueryRef.current = '';
             setHits([]);
             setOpen(false);
             setError(null);
+            setSearching(false);
+            setSearched(false);
 
             return;
         }
@@ -133,8 +157,22 @@ export function QuickBiltySearchBox({
             }
         }
 
-        void runSearch(q);
-        // Search immediately on each keystroke; stale responses are ignored.
+        if (debounceTimerRef.current) {
+            window.clearTimeout(debounceTimerRef.current);
+        }
+        setSearching(true);
+        debounceTimerRef.current = window.setTimeout(() => {
+            debounceTimerRef.current = null;
+            void runSearch(q);
+        }, SEARCH_DEBOUNCE_MS);
+
+        return () => {
+            if (debounceTimerRef.current) {
+                window.clearTimeout(debounceTimerRef.current);
+                debounceTimerRef.current = null;
+            }
+        };
+        // Debounce live search; stale responses are ignored.
         // eslint-disable-next-line react-hooks/exhaustive-deps -- query-driven live search
     }, [query]);
 
@@ -159,6 +197,7 @@ export function QuickBiltySearchBox({
         const requestId = requestIdRef.current + 1;
         requestIdRef.current = requestId;
         setError(null);
+        setSearching(true);
 
         try {
             const url = new URL(resultsUrl, window.location.origin);
@@ -188,12 +227,13 @@ export function QuickBiltySearchBox({
             appliedQueryRef.current = q;
             setHits(nextHits);
             setActiveIndex(0);
+            setSearched(true);
 
             if (maybeAutoOpen(nextHits, q)) {
                 return;
             }
 
-            setOpen(nextHits.length > 0 && focusedRef.current);
+            setOpen(focusedRef.current);
         } catch (err) {
             if (
                 (err as Error).name === 'AbortError' ||
@@ -204,6 +244,11 @@ export function QuickBiltySearchBox({
             setError('Unable to search bilties.');
             setHits([]);
             setOpen(false);
+            setSearched(true);
+        } finally {
+            if (requestIdRef.current === requestId) {
+                setSearching(false);
+            }
         }
     }
 
@@ -287,7 +332,8 @@ export function QuickBiltySearchBox({
                             blurCloseTimerRef.current = null;
                         }, 120);
                     }}
-                    placeholder="Search by Bilty number"
+                    placeholder="Search bilty, vehicle, party, invoice or challan"
+                    maxLength={100}
                     className="h-10 pr-10 pl-9"
                     aria-autocomplete="list"
                     aria-controls={listId}
@@ -316,6 +362,12 @@ export function QuickBiltySearchBox({
             {error ? (
                 <p className="mt-1 text-sm text-red-700" role="alert">
                     {error}
+                </p>
+            ) : null}
+
+            {searching ? (
+                <p className="mt-1 text-sm text-muted-foreground" role="status">
+                    Searching…
                 </p>
             ) : null}
 
@@ -351,11 +403,23 @@ export function QuickBiltySearchBox({
                                     {hit.company.name} · {hit.branch.name} ·{' '}
                                     {hit.status_label}
                                     {hit.lr_date ? ` · ${hit.lr_date}` : ''}
+                                    {hit.match_hint
+                                        ? ` · ${hit.match_hint}`
+                                        : ''}
                                 </span>
                             </button>
                         </li>
                     ))}
                 </ul>
+            ) : null}
+
+            {open && focused && searched && !searching && hits.length === 0 ? (
+                <p
+                    className="absolute z-40 mt-1 w-full rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground shadow-md"
+                    role="status"
+                >
+                    No matching bilties.
+                </p>
             ) : null}
         </div>
     );
