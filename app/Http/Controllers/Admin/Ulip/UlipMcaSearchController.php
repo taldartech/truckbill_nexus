@@ -10,7 +10,7 @@ use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Ulip\Admin\UlipResultPresenter;
 use App\Domains\Ulip\Crm\UlipCrmGate;
 use App\Domains\Ulip\Crm\UlipLeadIntegrationService;
-use App\Domains\Ulip\Gateway\UlipGateway;
+use App\Domains\Ulip\UlipService;
 use App\Http\Controllers\Admin\Ulip\Concerns\AuthorizesUlipAdmin;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -25,7 +25,7 @@ final class UlipMcaSearchController extends Controller
     use AuthorizesUlipAdmin;
 
     public function __construct(
-        private readonly UlipGateway $gateway,
+        private readonly UlipService $ulip,
         private readonly UlipResultPresenter $presenter,
         private readonly UlipLeadIntegrationService $crmIntegration,
         private readonly InternalAuthorization $internalAuth,
@@ -47,7 +47,7 @@ final class UlipMcaSearchController extends Controller
         ]);
 
         $context = $this->internalExecutionContext($actor);
-        $result = $this->gateway->execute($context, 'MCA_03', ['cin' => $validated['cin']]);
+        $result = $this->ulip->mca03($context, $validated['cin']);
 
         return Inertia::render('admin/ulip/mca/search', array_merge($this->baseProps($actor, $request), [
             'company_result' => $this->presenter->present($result),
@@ -64,7 +64,7 @@ final class UlipMcaSearchController extends Controller
         ]);
 
         $context = $this->internalExecutionContext($actor);
-        $result = $this->gateway->execute($context, 'MCA_04', ['cin' => $validated['cin']]);
+        $result = $this->ulip->mca04($context, $validated['cin']);
 
         return Inertia::render('admin/ulip/mca/search', array_merge($this->baseProps($actor, $request), [
             'directors_result' => $this->presenter->present($result),
@@ -81,7 +81,7 @@ final class UlipMcaSearchController extends Controller
         ]);
 
         $context = $this->internalExecutionContext($actor);
-        $result = $this->gateway->execute($context, 'MCA_05', ['din' => $validated['din']]);
+        $result = $this->ulip->mca05($context, $validated['din']);
 
         return Inertia::render('admin/ulip/mca/search', array_merge($this->baseProps($actor, $request), [
             'director_result' => $this->presenter->present($result),

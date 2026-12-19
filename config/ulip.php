@@ -11,7 +11,7 @@ declare(strict_types=1);
  */
 return [
     /**
-     * Master module switch. When false, gateway rejects all executions.
+     * Master module switch. When false, UlipService rejects all executions.
      */
     'enabled' => (bool) env('ULIP_ENABLED', false),
 

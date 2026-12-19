@@ -4,7 +4,7 @@
 
 ### `ulip_apis`
 
-API catalogue: code, name, category, implementation status, enabled flag, approved purposes, consumer types, upstream path, adapter key, production authorization markers.
+API catalogue: code, name, category, implementation status, enabled flag, approved purposes, consumer types, upstream path, production authorization markers. Execution paths are defined in `UlipService`.
 
 ### `ulip_api_requests`
 

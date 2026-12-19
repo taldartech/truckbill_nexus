@@ -70,8 +70,24 @@ class UlipArchiveAuditLogsCommand extends Command
             ->count();
         $this->info("Rows inside retention window (protected): {$youngerProtected}.");
 
-        DB::statement("COMMENT ON TABLE ulip_api_requests IS 'ULIP transaction metadata; retain ≥ {$retentionDays} days per ULIP SOP'");
+        $this->recordRetentionTableComment($retentionDays);
 
         return self::SUCCESS;
+    }
+
+    private function recordRetentionTableComment(int $retentionDays): void
+    {
+        $comment = 'ULIP transaction metadata; retain ≥ '.$retentionDays.' days per ULIP SOP';
+        $driver = DB::connection()->getDriverName();
+
+        if ($driver === 'pgsql') {
+            DB::statement("COMMENT ON TABLE ulip_api_requests IS '{$comment}'");
+
+            return;
+        }
+
+        if ($driver === 'mysql') {
+            DB::statement("ALTER TABLE ulip_api_requests COMMENT = '{$comment}'");
+        }
     }
 }

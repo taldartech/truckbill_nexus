@@ -7,15 +7,16 @@ use App\Models\Ulip\UlipApi;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\UlipApiCatalogueSeeder;
-use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
-    Redis::flushdb();
+    Cache::flush();
     config([
         'ulip.enabled' => true,
         'ulip.mca_crm_purpose_enabled' => true,
     ]);
+    fakeUlipHttp();
 
     (new RbacSeeder)->run();
     (new UlipApiCatalogueSeeder)->run();

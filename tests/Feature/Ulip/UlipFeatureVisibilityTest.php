@@ -9,17 +9,18 @@ use App\Domains\Ulip\DTOs\UlipExecutionContext;
 use App\Domains\Ulip\Enums\UlipConsumerType;
 use App\Domains\Ulip\Enums\UlipImplementationStatus;
 use App\Domains\Ulip\Enums\UlipResultStatus;
-use App\Domains\Ulip\Gateway\UlipGateway;
+use App\Domains\Ulip\UlipService;
 use App\Models\CustomerWebSession;
 use App\Models\Ulip\UlipApi;
 use App\Models\Ulip\UlipApiRequest;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\UlipApiCatalogueSeeder;
-use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Cache;
 
 beforeEach(function (): void {
-    Redis::flushdb();
+    Cache::flush();
+    fakeUlipHttp();
     (new RbacSeeder)->run();
     (new UlipApiCatalogueSeeder)->run();
 });
@@ -66,15 +67,14 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
     $this->postJson(route('gstin.lookup'), ['gstin' => '06AAXCS8821M1ZF'])
         ->assertNotFound();
 
-    $result = app(UlipGateway::class)->execute(
+    $result = app(UlipService::class)->gst01(
         new UlipExecutionContext(
             user: $admin,
             consumerType: UlipConsumerType::InternalAdmin,
             purpose: 'internal_staging_test',
             correlationId: 'disabled-module',
         ),
-        'GST_01',
-        ['gstin' => '06AAXCS8821M1ZF'],
+        '06AAXCS8821M1ZF',
     );
 
     expect($result->status)->toBe(UlipResultStatus::ModuleDisabled)

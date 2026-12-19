@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Domains\Ulip\Adapters\Mca\Mca03CompanyAdapter;
-use App\Domains\Ulip\Enums\UlipResultStatus;
 use App\Domains\Ulip\Support\McaResponseSupport;
 
 test('data rows read classic mock data envelope', function () {
@@ -62,18 +60,11 @@ test('provider failure detects inner timeout error without treating as success',
     expect($failure)->not->toBeNull()
         ->and($failure['classification'])->toBe('timeout')
         ->and($failure['message'])->toContain('Time out');
-
-    $parsed = (new Mca03CompanyAdapter)->parseResponse($raw, 200);
-    expect($parsed->status)->toBe(UlipResultStatus::ProviderFailed)
-        ->and($parsed->data)->toBeNull()
-        ->and($parsed->message)->toContain('Time out');
 });
 
-test('mca03 does not return success with empty company', function () {
-    $parsed = (new Mca03CompanyAdapter)->parseResponse([
+test('empty data rows are returned for a success payload with no companies', function () {
+    expect(McaResponseSupport::dataRows([
         'message' => 'Success',
         'data' => [],
-    ], 200);
-
-    expect($parsed->status)->toBe(UlipResultStatus::NoData);
+    ]))->toBe([]);
 });

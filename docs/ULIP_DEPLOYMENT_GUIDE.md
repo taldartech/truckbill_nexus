@@ -15,7 +15,7 @@ ULIP_MCA_CRM_PURPOSE_ENABLED=false
 
 `APP_ENV` selects the audit environment label (`staging` / `production` / `testing`→mock). Deployments must use separate credentials and approved endpoints — never runtime switching.
 
-`ULIP_PROXY_URL` is optional and intended for **authorized local sandbox development** when ULIP has allowlisted the AWS instance outbound IP. It applies only inside `UlipHttpClient` (auth + all adapters). Do not set it on production app servers that already egress from an approved IP. See `docs/ULIP_DEVELOPER_GUIDE.md`.
+`ULIP_PROXY_URL` is optional and intended for **authorized local sandbox development** when ULIP has allowlisted the AWS instance outbound IP. It applies only inside `UlipService` (authentication + all APIs). Do not set it on production app servers that already egress from an approved IP. See `docs/ULIP_DEVELOPER_GUIDE.md`.
 
 ## Production checklist
 
@@ -24,7 +24,7 @@ ULIP_MCA_CRM_PURPOSE_ENABLED=false
 3. Credentials present; module enabled.
 4. `ULIP_MCA_CRM_PURPOSE_ENABLED` only after approved MCA CRM use-case.
 5. Scheduler runs `ulip:archive-audit-logs` daily.
-6. Confirm Redis available for token cache / login lock.
+6. Confirm the application cache store is available for the ULIP token cache and login lock (`CACHE_STORE=redis` in the documented deployment).
 
 ## Removed variables
 

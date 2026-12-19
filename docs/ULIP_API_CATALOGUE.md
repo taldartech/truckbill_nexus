@@ -1,7 +1,7 @@
 # ULIP API Catalogue
 
 **Source:** Registered in `ulip_apis` via `UlipApiCatalogueSeeder`.  
-**Rule:** Only APIs with an implemented adapter and operational enablement can execute. Spec shapes for Future APIs are intentionally minimal until technical documents are reviewed.
+**Rule:** Only APIs implemented in `UlipService` and operationally enabled can execute. Spec shapes for Future APIs are intentionally minimal until technical documents are reviewed.
 
 | API Code     | Category   | Name                 | Implementation         | Staging verified | Production authorized | Operational  |
 | ------------ | ---------- | -------------------- | ---------------------- | ---------------- | --------------------- | ------------ |
@@ -24,11 +24,11 @@
 
 ## MCA contracts (from ULIP MCA v4.0 — verify on staging)
 
-| Code   | Method | Path                  | Input                            | Notes                                     |
-| ------ | ------ | --------------------- | -------------------------------- | ----------------------------------------- |
-| MCA_03 | POST   | `/ulip/v1.0.0/MCA/03` | CIN (21 chars, regex in adapter) | Company + Balance Sheet rows in `data[]`  |
-| MCA_04 | POST   | `/ulip/v1.0.0/MCA/04` | CIN                              | Director list; sample includes duplicates |
-| MCA_05 | POST   | `/ulip/v1.0.0/MCA/05` | DIN (8 digits, string)           | Preserve leading zeros                    |
+| Code   | Method | Path                  | Input                                  | Notes                                     |
+| ------ | ------ | --------------------- | -------------------------------------- | ----------------------------------------- |
+| MCA_03 | POST   | `/ulip/v1.0.0/MCA/03` | CIN (21 chars, regex in `UlipService`) | Company + Balance Sheet rows in `data[]`  |
+| MCA_04 | POST   | `/ulip/v1.0.0/MCA/04` | CIN                                    | Director list; sample includes duplicates |
+| MCA_05 | POST   | `/ulip/v1.0.0/MCA/05` | DIN (8 digits, string)                 | Preserve leading zeros                    |
 
 HTTP 200 with inner “No Data” → application `NO_DATA`, still counted as dispatched.
 
@@ -39,11 +39,11 @@ HTTP 200 with inner “No Data” → application `NO_DATA`, still counted as di
 | Method  | POST                                                               |
 | Path    | `/ulip/v1.0.0/GST/01`                                              |
 | Body    | `{ "gstin": "15-character GSTIN" }` — the key is lowercase `gstin` |
-| Adapter | `App\Domains\Ulip\Adapters\Gst\Gst01Adapter`                       |
+| Service | `UlipService::gst01()`                                             |
 | Lookup  | `GstinLookupService` via `POST /gstin-lookup`                      |
 
 HTTP 200 with nested `responseStatus: ERROR` and `error: record_not_found` is No Data. A returned GSTIN that does not match the request is a failed lookup. Cancelled, suspended, and inactive registrations stay visible and are not treated as active.
 
 The same Fetch Details control is used on company create, company settings, independent branch GST, and party create/edit (including quick create). Inherited branch GST does not call ULIP. Invoices, bilties, and print formats keep their saved snapshots.
 
-Workspace users may call only GST_01, and only when they can create or edit the company, branch, or party. MCA stays Internal Team only. Customer GST verification in production stays off (`ulip.gst_verification_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. The 2021 GST specification still needs a live sandbox check before production use. Re-run `UlipApiCatalogueSeeder` to register the adapter in an existing database; it does not reset production authorization.
+Workspace users may call only GST_01, and only when they can create or edit the company, branch, or party. MCA stays Internal Team only. Customer GST verification in production stays off (`ulip.gst_verification_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. The 2021 GST specification still needs a live sandbox check before production use. Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.

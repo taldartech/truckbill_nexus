@@ -10,8 +10,8 @@ use App\Domains\Crm\Exceptions\CrmDomainException;
 use App\Domains\Crm\LeadService;
 use App\Domains\Ulip\Admin\UlipAdminContextFactory;
 use App\Domains\Ulip\DTOs\UlipResult;
-use App\Domains\Ulip\Gateway\UlipGateway;
 use App\Domains\Ulip\Support\CinNormalizer;
+use App\Domains\Ulip\UlipService;
 use App\Models\Crm\Lead;
 use App\Models\User;
 
@@ -19,7 +19,7 @@ final class UlipLeadIntegrationService
 {
     public function __construct(
         private readonly UlipCrmGate $gate,
-        private readonly UlipGateway $gateway,
+        private readonly UlipService $ulip,
         private readonly UlipAdminContextFactory $contextFactory,
         private readonly LeadService $leads,
     ) {}
@@ -93,7 +93,7 @@ final class UlipLeadIntegrationService
 
         $context = $this->contextFactory->forCrm($actor, $lead->id);
 
-        return $this->gateway->execute($context, 'MCA_03', ['cin' => $cin]);
+        return $this->ulip->mca03($context, $cin);
     }
 
     /**

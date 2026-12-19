@@ -23,7 +23,7 @@ enum UlipEnvironment: string
             'production' => self::Production,
             'staging' => self::Staging,
             // local / development use staging-labelled audit when calling ULIP;
-            // tests bind mock transport; live local needs credentials + base URL.
+            // tests fake HTTP; live local needs credentials + base URL.
             default => self::Staging,
         };
     }
