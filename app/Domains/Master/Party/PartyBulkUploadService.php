@@ -23,6 +23,7 @@ use App\Support\Import\CsvBulkUploadProcessor;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 final class PartyBulkUploadService
@@ -389,7 +390,6 @@ final class PartyBulkUploadService
             &$citiesCache,
             $defaultRoles,
             $company,
-            $actor,
         ): array {
             $errors = [];
 
@@ -479,23 +479,19 @@ final class PartyBulkUploadService
                     }
                 }
 
-                if ($existingCity === null) {
-                    try {
-                        $existingCity = $this->cities->resolveOrCreateForState($resolvedState, $cityRaw, $actor);
-                        $citiesCache[$resolvedState->id][$cityLower] = $existingCity;
-                    } catch (ValidationException $exception) {
-                        $message = collect($exception->errors())->flatten()->first();
-                        $errors[] = [
-                            'row' => $rowNumber,
-                            'field' => 'City',
-                            'value' => $cityRaw,
-                            'message' => is_string($message) ? $message : 'City could not be saved for the selected State.',
-                        ];
-                    }
+                if ($existingCity === null && mb_strlen($cityRaw) > 120) {
+                    $errors[] = [
+                        'row' => $rowNumber,
+                        'field' => 'City',
+                        'value' => $cityRaw,
+                        'message' => 'City name must be 120 characters or fewer.',
+                    ];
                 }
 
                 if ($existingCity instanceof City) {
                     $rowData['city_id'] = $existingCity->id;
+                } elseif (mb_strlen($cityRaw) <= 120) {
+                    $rowData['city_name_to_create'] = $cityRaw;
                 }
             }
 
@@ -653,12 +649,27 @@ final class PartyBulkUploadService
             $scopeBranch,
             $branch,
         ): void {
+            $cityId = $data['city_id'] ?? null;
+            $cityNameToCreate = trim((string) ($data['city_name_to_create'] ?? ''));
+            if (($cityId === null || $cityId === '') && $cityNameToCreate !== '' && filled($data['state_id'] ?? null)) {
+                $state = State::query()->whereKey($data['state_id'])->first();
+                if (! $state instanceof State) {
+                    throw new RuntimeException('State is not available for city creation.');
+                }
+                try {
+                    $cityId = $this->cities->resolveOrCreateForState($state, $cityNameToCreate, $actor)->id;
+                } catch (ValidationException $e) {
+                    $first = collect($e->errors())->flatten()->first() ?? 'City could not be saved for the selected State.';
+                    throw new RuntimeException((string) $first);
+                }
+            }
+
             $attributes = [
                 'name' => $data['name'],
                 'short_name' => filled($data['short_name'] ?? null) ? trim((string) $data['short_name']) : null,
                 'address' => $data['address'] ?? null,
                 'state_id' => $data['state_id'] ?? null,
-                'city_id' => $data['city_id'] ?? null,
+                'city_id' => $cityId,
                 'contact_person' => $data['contact_person'] ?? null,
                 'contact_number' => $data['mobile'] ?? null,
                 'email' => $data['email'] ?? null,
@@ -735,9 +746,9 @@ final class PartyBulkUploadService
                 );
             } catch (ValidationException $e) {
                 $first = collect($e->errors())->flatten()->first() ?? 'Validation failed.';
-                throw new \RuntimeException((string) $first);
+                throw new RuntimeException((string) $first);
             } catch (PartyDomainException $e) {
-                throw new \RuntimeException($e->getMessage());
+                throw new RuntimeException($e->getMessage());
             }
         };
 

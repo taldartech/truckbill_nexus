@@ -19,6 +19,7 @@ use App\Support\Import\SimpleXlsxTemplate;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 final class StationBulkUploadService
@@ -129,7 +130,6 @@ final class StationBulkUploadService
             &$citiesCache,
             $company,
             $branch,
-            $actor,
         ): array {
             $errors = [];
             $stateRaw = trim((string) ($rowData['state'] ?? ''));
@@ -163,24 +163,13 @@ final class StationBulkUploadService
                         : null;
                 }
 
-                if (! $existingCity instanceof City) {
-                    try {
-                        $existingCity = $this->cities->resolveOrCreateForState(
-                            $resolvedState,
-                            $cityRaw,
-                            $actor,
-                            'Station bulk upload',
-                        );
-                    } catch (ValidationException $exception) {
-                        $message = collect($exception->errors())->flatten()->first();
-                        $errors[] = [
-                            'row' => $rowNumber,
-                            'field' => 'City',
-                            'value' => $cityRaw,
-                            'message' => is_string($message) ? $message : 'City could not be saved for the selected State.',
-                        ];
-                        $existingCity = null;
-                    }
+                if (! $existingCity instanceof City && mb_strlen($cityRaw) > 120) {
+                    $errors[] = [
+                        'row' => $rowNumber,
+                        'field' => 'City',
+                        'value' => $cityRaw,
+                        'message' => 'City name must be 120 characters or fewer.',
+                    ];
                 }
 
                 if ($existingCity instanceof City) {
@@ -200,6 +189,11 @@ final class StationBulkUploadService
                             'message' => is_string($message) ? $message : 'City must belong to the selected State.',
                         ];
                     }
+                } elseif (mb_strlen($cityRaw) <= 120) {
+                    $rowData['state_id'] = $resolvedState->id;
+                    $rowData['state'] = $resolvedState->name;
+                    $rowData['city'] = $cityRaw;
+                    $rowData['city_name_to_create'] = $cityRaw;
                 }
             }
 
@@ -246,13 +240,30 @@ final class StationBulkUploadService
 
         $saveHandler = function (array $data, int $rowNumber) use ($actor, $company, $branch): void {
             try {
+                $cityId = $data['city_id'] ?? null;
+                $cityNameToCreate = trim((string) ($data['city_name_to_create'] ?? ''));
+                if (($cityId === null || $cityId === '') && $cityNameToCreate !== '' && filled($data['state_id'] ?? null)) {
+                    $state = State::query()->whereKey($data['state_id'])->first();
+                    if (! $state instanceof State) {
+                        throw new RuntimeException('State is not available for city creation.');
+                    }
+                    $city = $this->cities->resolveOrCreateForState(
+                        $state,
+                        $cityNameToCreate,
+                        $actor,
+                        'Station bulk upload',
+                    );
+                    $cityId = $city->id;
+                    $data['city'] = $city->name;
+                }
+
                 $station = $this->stations->create(
                     $actor,
                     $company,
                     [
                         'name' => trim((string) $data['name']),
                         'state_id' => $data['state_id'] ?? null,
-                        'city_id' => $data['city_id'] ?? null,
+                        'city_id' => $cityId,
                         'state' => $data['state'] ?? null,
                         'city' => $data['city'] ?? null,
                         'is_active' => (bool) ($data['is_active'] ?? true),
@@ -281,9 +292,9 @@ final class StationBulkUploadService
                 }
             } catch (ValidationException $e) {
                 $first = collect($e->errors())->flatten()->first() ?? 'Validation failed.';
-                throw new \RuntimeException((string) $first);
+                throw new RuntimeException((string) $first);
             } catch (MasterDomainException $e) {
-                throw new \RuntimeException($e->getMessage());
+                throw new RuntimeException($e->getMessage());
             }
         };
 

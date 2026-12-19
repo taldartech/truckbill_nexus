@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Support\Import;
 
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -127,6 +130,7 @@ final class CsvBulkUploadProcessor
             $rowErrors = [];
             $rowData = [];
             $rawValues = [];
+            $pendingUniques = [];
 
             foreach ($columnSpecs as $field => $spec) {
                 $colIndex = $headerMap[$field] ?? null;
@@ -177,7 +181,7 @@ final class CsvBulkUploadProcessor
                             ),
                         ];
                     } else {
-                        $seenInBatch[$field][$normalizedVal] = $rowNumber;
+                        $pendingUniques[$field] = $normalizedVal;
                     }
                 }
             }
@@ -222,6 +226,10 @@ final class CsvBulkUploadProcessor
                 }
 
                 continue;
+            }
+
+            foreach ($pendingUniques as $field => $normalizedVal) {
+                $seenInBatch[$field][$normalizedVal] = $rowNumber;
             }
 
             $currentChunk[] = [
@@ -334,13 +342,30 @@ final class CsvBulkUploadProcessor
             try {
                 $saveHandler($item['data'], $item['row']);
                 $successful++;
-            } catch (\Throwable $e) {
+            } catch (UniqueConstraintViolationException) {
                 $failed++;
                 $this->addError($errors, $errorCount, [
                     'row' => $item['row'],
                     'field' => 'Database',
                     'value' => '',
-                    'message' => 'Database save error: '.$e->getMessage(),
+                    'message' => 'This row conflicts with an existing record.',
+                ]);
+            } catch (ValidationException $e) {
+                $failed++;
+                $first = collect($e->errors())->flatten()->first();
+                $this->addError($errors, $errorCount, [
+                    'row' => $item['row'],
+                    'field' => 'Database',
+                    'value' => '',
+                    'message' => is_string($first) ? $first : 'Validation failed.',
+                ]);
+            } catch (RuntimeException $e) {
+                $failed++;
+                $this->addError($errors, $errorCount, [
+                    'row' => $item['row'],
+                    'field' => 'Database',
+                    'value' => '',
+                    'message' => $e->getMessage(),
                 ]);
             }
         }

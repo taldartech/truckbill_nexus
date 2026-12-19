@@ -619,6 +619,7 @@ final class VehicleService
         $exists = Vehicle::query()
             ->where('company_id', $company->id)
             ->where('registration_number', $normalized)
+            ->whereNull('deleted_at')
             ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
             ->exists();
 

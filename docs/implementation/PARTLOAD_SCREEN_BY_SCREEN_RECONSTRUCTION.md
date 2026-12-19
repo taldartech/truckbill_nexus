@@ -157,6 +157,6 @@ Nexus Station Master (`/stations`) and Truck Master (`/vehicles`) now include Bu
 - Station required columns: Station Name, State, City. Optional: Default Transporter, Active. State must already exist; missing cities are created under the matched State.
 - Truck required columns: Truck Number, Ownership (`own` / `market`). Own rows also require Truck Type and Tyre Layout. Market rows follow Rules §25: Truck Number mandatory; Truck Owner, Truck Type, Driver and Registration Date optional.
 - Templates are `.xlsx` (ZipArchive OOXML). Upload accepts `.csv` and `.xlsx`. Row errors are returned together.
-- Station bulk upload may create a missing City under an existing State. Truck Type, Tyre Layout, and parties are looked up and are not created by upload.
+- Station and Party bulk upload may create a missing City under an existing State only when the row itself is saved. A failed row does not leave a newly created city behind. Truck Type, Tyre Layout, and parties are looked up and are not created by upload. Soft-deleted truck registrations may be reused; active duplicates are rejected.
 - Station template State / Default Transporter, and Truck template Ownership / Truck Type / Tyre Layout / Driver, use Excel dropdowns. State lists existing states. Driver lists existing Drivers.
 - Truck template formats Registration Date as a date and Manufacture Year as a year number so Excel does not convert 2025 into a 1905 date.

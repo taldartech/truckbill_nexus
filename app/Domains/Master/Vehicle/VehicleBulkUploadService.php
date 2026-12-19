@@ -375,6 +375,7 @@ final class VehicleBulkUploadService
             return Vehicle::query()
                 ->where('company_id', $company->id)
                 ->where('registration_number', $normalized)
+                ->whereNull('deleted_at')
                 ->exists();
         };
 
