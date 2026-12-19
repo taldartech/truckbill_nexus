@@ -8,7 +8,7 @@
 
 - Branch CRUD for general expenses **not** linked to Trip or Truck (`general_expenses`).
 - Fields: Expense Date, Amount, Payment Mode, Bank/Cash Account, Paid To (optional, max 20), Remarks.
-- Index filters: Date Range and Payment Mode. Default range is today plus the previous 6 days. Page-based entry count and total.
+- Index filters: Date Range and Payment Mode. Default range is today plus the previous 6 days. Page-based entry count and total use `DecimalMoney` rather than floating-point sums. Report Paid To search is case-insensitive.
 - General Expense Report: From/To, Payment Mode, Bank, Paid To search; metric cards for entries and expenses total; columns Date, Mode, Bank, Paid To, Amount, Remark; Excel export of the filtered rows.
 - Soft delete + audit (`AuditedTransaction` / `AuditWriter`).
 - Accounting: Payment voucher Dr **General Business Expenses** (Indirect Expenses) / Cr bank-cash GL; `posting_purpose` = `general_expense`. Appears in P&L / Day Book / Cash-Bank Book when Accounting is active.
@@ -26,7 +26,7 @@
 
 1. Commercial gate is the OwnFleet module. Advanced Expense is not required.
 2. General expenses have no expense-type master or type field.
-3. v1 requires paid mode + bank/cash. Paid To is optional. No vendor credit payable.
+3. v1 requires a paid mode plus a visible bank/cash account. Cash mode requires a cash account. Non-cash modes other than Other require a bank account. Paid To is optional. No vendor credit payable.
 4. All general expenses map to a single Indirect Expenses ledger: **General Business Expenses**.
 5. Expense Summary report (governing list) remains a separate Phase 11 report backlog item; this slice includes a dedicated General Expense Report.
 

@@ -19,6 +19,7 @@ use App\Models\Company;
 use App\Models\GeneralExpense;
 use App\Models\PaymentMode;
 use App\Models\User;
+use App\Support\Money\DecimalMoney;
 use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -58,7 +59,7 @@ final class GeneralExpenseController extends Controller
         }
 
         $rows = collect($page->items())->map(fn (GeneralExpense $row): array => $this->expenses->present($row))->values();
-        $pageTotal = number_format((float) $rows->sum(fn (array $row): float => (float) $row['amount']), 2, '.', '');
+        $pageTotal = DecimalMoney::sum($rows->pluck('amount'));
         $permissions = $this->expensePermissions($actor, $company, $branch);
 
         if ($request->expectsJson()) {

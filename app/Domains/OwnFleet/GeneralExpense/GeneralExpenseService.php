@@ -20,6 +20,8 @@ use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
+use App\Support\Database\CaseInsensitiveLike;
+use App\Support\Money\DecimalMoney;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Carbon\CarbonImmutable;
@@ -28,6 +30,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 final class GeneralExpenseService
 {
@@ -86,9 +89,11 @@ final class GeneralExpenseService
     {
         $query = $this->filteredQuery($company, $branch, $filters);
 
+        $total = (clone $query)->selectRaw('COALESCE(SUM(amount), 0) as total_amount')->value('total_amount');
+
         return [
             'entries' => (clone $query)->count(),
-            'total_amount' => number_format((float) (clone $query)->sum('amount'), 2, '.', ''),
+            'total_amount' => DecimalMoney::normalize($total ?? '0'),
         ];
     }
 
@@ -273,7 +278,7 @@ final class GeneralExpenseService
             ->when($dateTo !== null, fn (Builder $q) => $q->whereDate('expense_date', '<=', $dateTo))
             ->when($paymentModeId !== null, fn (Builder $q) => $q->where('payment_mode_id', $paymentModeId))
             ->when($bankCashAccountId !== null, fn (Builder $q) => $q->where('paid_from_bank_cash_account_id', $bankCashAccountId))
-            ->when($paidTo !== null, fn (Builder $q) => $q->where('paid_to', 'like', '%'.$paidTo.'%'));
+            ->when($paidTo !== null, fn (Builder $q) => CaseInsensitiveLike::whereContains($q, 'paid_to', $paidTo));
     }
 
     /**
@@ -302,7 +307,8 @@ final class GeneralExpenseService
         if ($paymentModeId === '') {
             throw ValidationException::withMessages(['payment_mode_id' => 'Payment mode is required.']);
         }
-        if (! PaymentMode::query()->whereKey($paymentModeId)->where('is_active', true)->exists()) {
+        $paymentMode = PaymentMode::query()->whereKey($paymentModeId)->where('is_active', true)->first();
+        if ($paymentMode === null) {
             throw ValidationException::withMessages(['payment_mode_id' => 'Payment mode is invalid.']);
         }
 
@@ -328,6 +334,7 @@ final class GeneralExpenseService
                 'paid_from_bank_cash_account_id' => 'Bank/Cash account is not visible in this branch.',
             ]);
         }
+        $this->assertPaymentAccountKind($paymentMode, $account);
 
         $paidTo = trim((string) ($payload['paid_to'] ?? ''));
         if ($paidTo !== '' && mb_strlen($paidTo) > 20) {
@@ -344,6 +351,24 @@ final class GeneralExpenseService
             'paid_to' => $paidTo === '' ? null : $paidTo,
             'remarks' => $remarks,
         ];
+    }
+
+    private function assertPaymentAccountKind(PaymentMode $paymentMode, BankCashAccount $account): void
+    {
+        $modeCode = strtolower((string) $paymentMode->code);
+        $kind = strtolower((string) $account->account_kind);
+
+        if ($modeCode === 'cash' && $kind !== 'cash') {
+            throw ValidationException::withMessages([
+                'paid_from_bank_cash_account_id' => 'Select a cash account for Cash payments.',
+            ]);
+        }
+
+        if ($modeCode !== 'cash' && $modeCode !== 'other' && $kind !== 'bank') {
+            throw ValidationException::withMessages([
+                'paid_from_bank_cash_account_id' => 'Select a bank account for this payment mode.',
+            ]);
+        }
     }
 
     private function assertRowScope(Company $company, Branch $branch, GeneralExpense $expense): void
@@ -382,12 +407,13 @@ final class GeneralExpenseService
      */
     private function requirePositive(mixed $value, string $field, int $scale): string
     {
-        if (! is_numeric($value)) {
+        try {
+            $normalized = DecimalMoney::normalize($value, $scale);
+        } catch (InvalidArgumentException) {
             throw ValidationException::withMessages([$field => 'A valid number is required.']);
         }
 
-        $normalized = number_format((float) $value, $scale, '.', '');
-        if (bccomp($normalized, bcadd('0', '0', $scale), $scale) !== 1) {
+        if (bccomp($normalized, DecimalMoney::zero($scale), $scale) !== 1) {
             throw ValidationException::withMessages([$field => 'Value must be greater than zero.']);
         }
 

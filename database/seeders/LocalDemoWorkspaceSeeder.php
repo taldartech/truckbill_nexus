@@ -708,7 +708,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             ownership: VehicleOwnership::Market,
             sharedScope: $visibility === DataVisibility::SharedData,
         );
-        $demoBank = $this->ensureBank($company, $head, 'demo-bank:'.$company->id.':1');
+        $this->ensureBank($company, $head, 'demo-bank:'.$company->id.':1');
         $fromStation = $companyName === self::COMPANY_A_NAME
             ? $this->ensureStation($owner, 'Bhiwandi Hub', 'Maharashtra', 'Thane')
             : $this->ensureStation($owner, 'Vatva Hub', 'Gujarat', 'Ahmedabad');
@@ -750,7 +750,12 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $this->ensureActiveSubscription($contracts, $owner, $company, $modules, $addonCodes);
 
         if ($companyName === self::COMPANY_A_NAME) {
-            $this->ensureDemoGeneralExpenses($owner, $company, $head, $demoBank);
+            $this->ensureDemoGeneralExpenses(
+                $owner,
+                $company,
+                $head,
+                $this->ensureCash($company, $head, 'demo-cash:'.$company->id.':1'),
+            );
             $this->ensureExtendedPartyFixtures($parties, $owner, $company, $head);
         }
 
@@ -1818,7 +1823,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         User $owner,
         Company $company,
         Branch $branch,
-        BankCashAccount $bankAccount,
+        BankCashAccount $cashAccount,
     ): void {
         CompanyCapabilityResolver::invalidate($company);
 
@@ -1840,7 +1845,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'expense_date' => now()->toDateString(),
             'amount' => '12500.00',
             'payment_mode_id' => $paymentMode->id,
-            'paid_from_bank_cash_account_id' => $bankAccount->id,
+            'paid_from_bank_cash_account_id' => $cashAccount->id,
             'paid_to' => 'Demo Landlord',
             'remarks' => 'Local demo general expense (office rent)',
         ]);
