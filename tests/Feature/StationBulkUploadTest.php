@@ -232,6 +232,31 @@ test('station bulk upload creates a missing city under an existing state and con
         ->and(collect($response->json('errors'))->where('row', 3)->pluck('field')->all())->toContain('State');
 });
 
+test('station bulk upload does not create a city for a failed row', function (): void {
+    ['owner' => $owner, 'company' => $company, 'branch' => $branch] = stationBulkUploadWorkspace();
+    $geo = geographyIdsFor('Maharashtra', 'Pune');
+    $failedCity = 'Failed Station City '.substr(uniqid(), -6);
+
+    stationBulkUploadActAs($owner);
+    seedBranchSession($company, $branch);
+
+    $csv = implode("\n", [
+        'Station Name,State,City',
+        ','.$geo['state'].','.$failedCity,
+        'Saved Hub,'.$geo['state'].','.$geo['city'],
+    ])."\n";
+
+    $response = $this->postJson(route('branch.stations.bulk-upload'), [
+        'file' => UploadedFile::fake()->createWithContent('stations.csv', $csv),
+    ]);
+
+    $response->assertOk();
+    expect($response->json('successful'))->toBe(1)
+        ->and($response->json('failed'))->toBe(1)
+        ->and(City::query()->where('state_id', $geo['state_id'])->where('name', $failedCity)->exists())->toBeFalse()
+        ->and(Station::query()->where('name', 'Saved Hub')->exists())->toBeTrue();
+});
+
 test('station bulk upload is forbidden without create permission', function (): void {
     ['viewer' => $viewer, 'company' => $company, 'branch' => $branch] = stationBulkUploadWorkspace();
 

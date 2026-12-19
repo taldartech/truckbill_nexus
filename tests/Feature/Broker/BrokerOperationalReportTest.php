@@ -30,6 +30,9 @@ beforeEach(function () {
 test('broker operational reports render all 7 tabs, honour immediate voucher deduction, and stream csv', function () {
     $ctx = brokerWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
+    $companyNow = now(tripCompanyTimezone($ctx['company']));
+    $companyToday = tripCompanyToday($ctx);
+    $fromDate = $companyNow->copy()->subDays(7)->toDateString();
     $market = brokerCreateTransporterAndMarketVehicle($ctx);
 
     $lr = brokerCreateBrokerLrOnVehicle($ctx, $market['vehicle'], [[
@@ -65,7 +68,7 @@ test('broker operational reports render all 7 tabs, honour immediate voucher ded
         'amount' => '1000.00',
         'payment_type' => VoucherPaymentType::Advance->value,
         'payment_mode' => VoucherPaymentMode::PaidToPump->value,
-        'voucher_date' => now()->toDateString(),
+        'voucher_date' => $companyToday,
         'pump_vendor_party_id' => $pumpParty->id,
         'idempotency_key' => 'rpt-pending-voucher-1',
     ]);
@@ -91,8 +94,8 @@ test('broker operational reports render all 7 tabs, honour immediate voucher ded
 
     $dateFilters = [
         'report' => 'dispatch',
-        'from_date' => now()->subDays(7)->toDateString(),
-        'to_date' => now()->toDateString(),
+        'from_date' => $fromDate,
+        'to_date' => $companyToday,
     ];
 
     $this->get(route('branch.broker.reports.index', $dateFilters))
@@ -124,8 +127,8 @@ test('broker operational reports render all 7 tabs, honour immediate voucher ded
 
     $this->get(route('branch.broker.reports.index', [
         'report' => 'transporter',
-        'from_date' => now()->subDays(7)->toDateString(),
-        'to_date' => now()->toDateString(),
+        'from_date' => $fromDate,
+        'to_date' => $companyToday,
     ]))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
@@ -145,8 +148,8 @@ test('broker operational reports render all 7 tabs, honour immediate voucher ded
 
         $this->get(route('branch.broker.reports.index', [
             'report' => $tab,
-            'from_date' => now()->subDays(7)->toDateString(),
-            'to_date' => now()->toDateString(),
+            'from_date' => $fromDate,
+            'to_date' => $companyToday,
         ]))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
@@ -158,8 +161,8 @@ test('broker operational reports render all 7 tabs, honour immediate voucher ded
     brokerDeliverLr($lr, $ctx);
     $this->get(route('branch.broker.reports.index', [
         'report' => 'pending_memo',
-        'from_date' => now()->subDays(7)->toDateString(),
-        'to_date' => now()->toDateString(),
+        'from_date' => $fromDate,
+        'to_date' => $companyToday,
     ]))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
@@ -174,8 +177,8 @@ test('broker operational reports render all 7 tabs, honour immediate voucher ded
 
     $this->get(route('branch.broker.reports.index', [
         'report' => 'pending_memo',
-        'from_date' => now()->subDays(7)->toDateString(),
-        'to_date' => now()->toDateString(),
+        'from_date' => $fromDate,
+        'to_date' => $companyToday,
         'status' => 'in_progress',
     ]))
         ->assertOk()
@@ -189,12 +192,12 @@ test('broker operational reports render all 7 tabs, honour immediate voucher ded
     // TTC date filter workflow: inverted range swapped; >3 months clamped with flash.
     $clamped = $this->get(route('branch.broker.reports.index', [
         'report' => 'dispatch',
-        'from_date' => now()->subMonths(6)->toDateString(),
-        'to_date' => now()->toDateString(),
+        'from_date' => $companyNow->copy()->subMonths(6)->toDateString(),
+        'to_date' => $companyToday,
     ]))->assertOk();
     $clamped->assertInertia(fn (AssertableInertia $page) => $page
         ->where('report.generated', true)
-        ->where('filters.from_date', now()->subMonths(3)->toDateString())
-        ->where('filters.to_date', now()->toDateString()));
+        ->where('filters.from_date', $companyNow->copy()->subMonths(3)->toDateString())
+        ->where('filters.to_date', $companyToday));
     expect(session('error'))->toContain('Maximum allowed date range is 3 months');
 });

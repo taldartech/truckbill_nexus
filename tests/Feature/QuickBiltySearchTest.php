@@ -606,6 +606,26 @@ test('quick bilty omits separate trip card and connected trip section', function
         ->and(collect($overview['connected'])->pluck('key'))->not->toContain('trip', 'expenses', 'parties');
 });
 
+test('quick bilty search finds records by vehicle party and excludes deleted bilties', function () {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    $lr = tripCreateOwnFleetLr($ctx);
+    $vehicleNumber = (string) $ctx['vehicle']->registration_number;
+    $partyName = (string) $lr->fresh(['billingCustomer'])?->billingCustomer?->name;
+
+    $search = app(QuickBiltySearchService::class);
+    $vehicleHits = $search->search($ctx['member'], $ctx['company'], $ctx['branch'], $vehicleNumber);
+    $partyHits = $search->search($ctx['member'], $ctx['company'], $ctx['branch'], $partyName);
+
+    expect(collect($vehicleHits)->pluck('id'))->toContain($lr->id)
+        ->and(collect($partyHits)->pluck('id'))->toContain($lr->id);
+
+    $lr->delete();
+
+    expect($search->search($ctx['member'], $ctx['company'], $ctx['branch'], (string) $lr->lr_number))->toBe([])
+        ->and($search->search($ctx['member'], $ctx['company'], $ctx['branch'], $vehicleNumber))->toBe([]);
+});
+
 test('quick bilty search isolates tenant branch data', function () {
     $ctxA = tripWorkspace([SubscriptionModule::OwnFleet->value]);
     tripActivate($ctxA['company'], $ctxA['branch']);
@@ -618,4 +638,86 @@ test('quick bilty search isolates tenant branch data', function () {
         ->search($ctxB['member'], $ctxB['company'], $ctxB['branch'], (string) $lrA->lr_number);
 
     expect(collect($hits)->pluck('id'))->not->toContain($lrA->id);
+});
+
+test('quick bilty search finds invoice and challan numbers only with matching permissions', function () {
+    $invoiceCtx = ftlTestWorkspace();
+    $invoiceLr = ftlTestDeliveredOwnFleetLr($invoiceCtx);
+    $invoice = ftlTestCreate($invoiceCtx, [$invoiceLr->id], [
+        'invoice_number' => 'INV-QB-SEARCH-9',
+    ]);
+    $search = app(QuickBiltySearchService::class);
+
+    expect(collect($search->search(
+        $invoiceCtx['member'],
+        $invoiceCtx['company'],
+        $invoiceCtx['branch'],
+        (string) $invoice->invoice_number,
+    ))->pluck('id'))->toContain($invoiceLr->id);
+
+    $invoiceDenied = rbacCustomBranchPersona(
+        $invoiceCtx,
+        'quick-bilty-no-invoice-'.Str::lower(Str::random(6)),
+        'Quick Bilty No Invoice',
+        [PermissionCodes::LR_VIEW, PermissionCodes::PLATFORM_VIEW],
+    );
+    expect($search->search(
+        $invoiceDenied,
+        $invoiceCtx['company'],
+        $invoiceCtx['branch'],
+        (string) $invoice->invoice_number,
+    ))->toBe([]);
+
+    $partloadCtx = partloadWorkspace();
+    tripActivate($partloadCtx['company'], $partloadCtx['branch']);
+    $partloadLr = partloadCreateBilty($partloadCtx);
+    $challan = app(PartloadChallanService::class)->create(
+        $partloadCtx['company'],
+        $partloadCtx['branch'],
+        $partloadCtx['member'],
+        [
+            'from_station_id' => $partloadCtx['fromStation']->id,
+            'to_station_id' => $partloadCtx['toStation']->id,
+            'vehicle_id' => $partloadCtx['vehicle']->id,
+            'driver_party_id' => $partloadCtx['primaryDriver']->id,
+            'lorry_receipt_ids' => [$partloadLr->id],
+            'truck_freight' => 300,
+        ],
+    );
+    $challan->forceFill(['challan_number' => 'CH-QB-SEARCH-9'])->save();
+
+    expect(collect($search->search(
+        $partloadCtx['member'],
+        $partloadCtx['company'],
+        $partloadCtx['branch'],
+        (string) $challan->fresh()->challan_number,
+    ))->pluck('id'))->toContain($partloadLr->id)
+        ->and(collect($search->search(
+            $partloadCtx['member'],
+            $partloadCtx['company'],
+            $partloadCtx['branch'],
+            (string) $partloadCtx['vehicle']->registration_number,
+        ))->pluck('id'))->toContain($partloadLr->id);
+
+    $challanDenied = rbacCustomBranchPersona(
+        $partloadCtx,
+        'quick-bilty-no-challan-'.Str::lower(Str::random(6)),
+        'Quick Bilty No Challan',
+        [PermissionCodes::LR_VIEW, PermissionCodes::PLATFORM_VIEW],
+    );
+    expect($search->search(
+        $challanDenied,
+        $partloadCtx['company'],
+        $partloadCtx['branch'],
+        'CH-QB-SEARCH-9',
+    ))->toBe([]);
+});
+
+test('quick bilty search rejects oversized queries', function () {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    quickBiltyHttpAs($ctx['member'], $ctx);
+
+    $this->getJson(route('branch.quick-bilty-search.results', ['q' => str_repeat('A', 101)]))
+        ->assertUnprocessable();
 });

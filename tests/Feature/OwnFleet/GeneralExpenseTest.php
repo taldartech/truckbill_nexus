@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Domains\Accounting\Enums\AccountingVoucherStatus;
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
 use App\Domains\OwnFleet\Trip\TripExpenseService;
 use App\Domains\Rbac\PermissionCodes;
@@ -9,6 +10,7 @@ use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\AccountingPostingLink;
+use App\Models\AccountingVoucher;
 use App\Models\BankCashAccount;
 use App\Models\GeneralExpense;
 use App\Models\OwnerCatalogueItem;
@@ -217,6 +219,83 @@ test('ownfleet module entitles general expenses and keeps trip expenses independ
 
     expect($tripExpense)->toBeInstanceOf(TripExpense::class)
         ->and(GeneralExpense::query()->count())->toBe(0);
+});
+
+test('general expense posting reverses on update and delete', function (): void {
+    $fixtures = generalExpenseFixtures();
+    $ctx = $fixtures['ctx'];
+    accountingActAs($ctx, $ctx['member'], 'member-secret');
+
+    $create = test()->postJson(route('branch.general-expenses.store'), generalExpensePayload($fixtures));
+    $create->assertCreated();
+    $expenseId = $create->json('data.id');
+
+    $link = AccountingPostingLink::query()
+        ->where('source_type', GeneralExpense::class)
+        ->where('source_id', $expenseId)
+        ->where('posting_purpose', 'general_expense')
+        ->firstOrFail();
+    $original = AccountingVoucher::query()->findOrFail($link->accounting_voucher_id);
+    expect($original->status)->toBe(AccountingVoucherStatus::Posted)
+        ->and((string) $original->total_debit)->toBe('1500.00');
+
+    accountingActAs($ctx, $ctx['member'], 'member-secret');
+    test()->patchJson(route('branch.general-expenses.update', [$expenseId]), generalExpensePayload($fixtures, [
+        'amount' => '1750.50',
+    ]))->assertOk();
+
+    expect($original->fresh()?->status)->toBe(AccountingVoucherStatus::Reversed);
+    $updatedLink = AccountingPostingLink::query()
+        ->where('source_type', GeneralExpense::class)
+        ->where('source_id', $expenseId)
+        ->where('posting_purpose', 'general_expense')
+        ->firstOrFail();
+    $updatedVoucher = AccountingVoucher::query()->findOrFail($updatedLink->accounting_voucher_id);
+    expect($updatedVoucher->status)->toBe(AccountingVoucherStatus::Posted)
+        ->and((string) $updatedVoucher->total_debit)->toBe('1750.50')
+        ->and(TripExpense::query()->count())->toBe(0);
+
+    accountingActAs($ctx, $ctx['member'], 'member-secret');
+    test()->deleteJson(route('branch.general-expenses.destroy', [$expenseId]))->assertOk();
+
+    expect($updatedVoucher->fresh()?->status)->toBe(AccountingVoucherStatus::Reversed)
+        ->and(GeneralExpense::withTrashed()->findOrFail($expenseId)->deleted_at)->not->toBeNull();
+});
+
+test('general expenses isolate tenants and deny create without permission', function (): void {
+    $fixtures = generalExpenseFixtures();
+    $ctx = $fixtures['ctx'];
+    accountingActAs($ctx, $ctx['member'], 'member-secret');
+    $create = test()->postJson(route('branch.general-expenses.store'), generalExpensePayload($fixtures));
+    $create->assertCreated();
+    $expenseId = $create->json('data.id');
+
+    $other = generalExpenseFixtures();
+    accountingActAs($other['ctx'], $other['ctx']['member'], 'member-secret');
+    test()->get(route('branch.general-expenses.edit', [$expenseId]))->assertNotFound();
+    accountingActAs($other['ctx'], $other['ctx']['member'], 'member-secret');
+    test()->patchJson(route('branch.general-expenses.update', [$expenseId]), generalExpensePayload($other))->assertNotFound();
+
+    accountingActAs($ctx, $ctx['viewer'], 'viewer-secret');
+    test()->postJson(route('branch.general-expenses.store'), generalExpensePayload($fixtures))->assertForbidden();
+});
+
+test('general expense cash mode requires a cash account', function (): void {
+    $fixtures = generalExpenseFixtures();
+    $ctx = $fixtures['ctx'];
+    $bankAccount = BankCashAccount::query()->create([
+        'company_id' => $ctx['company']->id,
+        'branch_id' => $ctx['branch']->id,
+        'name' => 'General Expense Bank',
+        'account_kind' => 'bank',
+        'is_active' => true,
+    ]);
+    accountingActAs($ctx, $ctx['member'], 'member-secret');
+
+    test()->postJson(route('branch.general-expenses.store'), generalExpensePayload($fixtures, [
+        'paid_from_bank_cash_account_id' => $bankAccount->id,
+    ]))->assertUnprocessable()
+        ->assertJsonValidationErrors(['paid_from_bank_cash_account_id']);
 });
 
 test('paid to is optional and limited to 20 characters', function (): void {

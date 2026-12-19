@@ -5,6 +5,7 @@ use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\Master\Vehicle\VehicleService;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\OwnerCatalogueItem;
 use App\Models\User;
@@ -194,6 +195,54 @@ test('truck bulk upload reports mandatory blanks, invalid registration and dupli
         ->and($errors->where('row', 4)->pluck('field')->all())->toContain('Truck Type')
         ->and($errors->where('row', 4)->pluck('field')->all())->toContain('Tyre Layout')
         ->and($errors->where('row', 6)->pluck('message')->implode(' '))->toContain('Duplicate');
+});
+
+test('truck bulk upload rejects an active duplicate and allows a soft-deleted registration', function (): void {
+    $ws = tripWorkspace([SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value]);
+    $truckType = OwnerCatalogueItem::factory()->create([
+        'owner_user_id' => $ws['owner']->id,
+        'catalogue_type' => OwnerCatalogueType::TruckType->value,
+        'name' => 'Reuse Container',
+        'code' => null,
+        'is_active' => true,
+    ]);
+    $tyreLayout = createOwnerTyreLayout($ws['owner'], 'Reuse Layout 6W');
+    $activeReg = validVehicleRegistration('ACT1');
+    $reuseReg = validVehicleRegistration('REU1');
+
+    $active = app(VehicleService::class)->create($ws['owner'], $ws['company'], $ws['branch'], [
+        'registration_number' => $activeReg,
+        'ownership' => VehicleOwnership::Own->value,
+        'truck_type_id' => $truckType->id,
+        'tyre_layout_id' => $tyreLayout->id,
+    ], 'Seed active truck');
+    $reusable = app(VehicleService::class)->create($ws['owner'], $ws['company'], $ws['branch'], [
+        'registration_number' => $reuseReg,
+        'ownership' => VehicleOwnership::Own->value,
+        'truck_type_id' => $truckType->id,
+        'tyre_layout_id' => $tyreLayout->id,
+    ], 'Seed reusable truck');
+    app(VehicleService::class)->softDelete($ws['owner'], $reusable, 'Release registration');
+
+    vehicleBulkUploadActAs($ws['owner']);
+    seedBranchSession($ws['company'], $ws['branch']);
+
+    $csv = implode("\n", [
+        'Truck Number,Ownership,Truck Type,Tyre Layout',
+        $activeReg.',own,'.$truckType->name.','.$tyreLayout->name,
+        $reuseReg.',own,'.$truckType->name.','.$tyreLayout->name,
+    ])."\n";
+
+    $response = $this->postJson(route('branch.vehicles.bulk-upload'), [
+        'file' => UploadedFile::fake()->createWithContent('reuse.csv', $csv),
+    ]);
+
+    $response->assertOk();
+    expect($response->json('successful'))->toBe(1)
+        ->and($response->json('failed'))->toBe(1)
+        ->and(collect($response->json('errors'))->pluck('message')->implode(' '))->toContain('already exists')
+        ->and(Vehicle::query()->where('registration_number', $reuseReg)->count())->toBe(1)
+        ->and($active->fresh()?->deleted_at)->toBeNull();
 });
 
 test('truck bulk upload is forbidden without create permission', function (): void {

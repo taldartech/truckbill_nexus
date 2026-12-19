@@ -953,7 +953,7 @@ test('LEG-BRO-00399 destroy custom invoice soft deletes invoice without resettin
         'status' => BrokerInvoiceStatus::Issued,
         'payment_status' => BrokerInvoicePaymentStatus::Unpaid->value,
         'custom_invoice_type' => 'rate_difference',
-        'invoice_date' => now()->toDateString(),
+        'invoice_date' => tripCompanyToday($ctx),
         'taxable_total' => '100.00',
         'gst_amount' => '0.00',
         'invoice_total' => '100.00',
