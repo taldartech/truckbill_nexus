@@ -1930,7 +1930,7 @@ final class UnifiedPdfRenderer
                 'solidHeader' => true,
                 'compact' => false,
             ],
-            'ownfleet_bilty', 'ownfleet_modern' => [
+            'ownfleet_bilty', 'ownfleet_bilty_gst', 'ownfleet_modern' => [
                 'primary' => [0.12, 0.23, 0.54],
                 'soft' => [0.93, 0.95, 0.99],
                 'border' => [0.12, 0.23, 0.54],

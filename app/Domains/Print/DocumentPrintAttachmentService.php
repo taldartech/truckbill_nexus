@@ -250,6 +250,7 @@ final class DocumentPrintAttachmentService
 
         $viewName = match ([$type, $templateKey]) {
             [PrintDocumentType::OwnfleetBilty->value, 'ownfleet_bilty'] => 'print.template.ownfleet-bilty',
+            [PrintDocumentType::OwnfleetBilty->value, 'ownfleet_bilty_gst'] => 'print.template.ownfleet-bilty-gst',
             [PrintDocumentType::PartloadBilty->value, 'partload'] => 'print.template.partload-bilty',
             [PrintDocumentType::PartloadBilty->value, 'partload_bilingual'] => 'print.template.partload-bilingual',
             [PrintDocumentType::CustomerInvoice->value, 'standard'] => 'print.template.standard-invoice',
@@ -327,7 +328,7 @@ final class DocumentPrintAttachmentService
         }
 
         $ownfleetData = null;
-        if ($type === PrintDocumentType::OwnfleetBilty->value && $templateKey === 'ownfleet_bilty' && $subjectType === 'lorry_receipt' && $subjectId !== '') {
+        if ($type === PrintDocumentType::OwnfleetBilty->value && in_array($templateKey, ['ownfleet_bilty', 'ownfleet_bilty_gst'], true) && $subjectType === 'lorry_receipt' && $subjectId !== '') {
             $ownfleetData = $this->buildOwnFleetBiltyData($companyId, $subjectId);
         }
 

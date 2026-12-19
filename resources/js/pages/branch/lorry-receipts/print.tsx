@@ -599,7 +599,9 @@ function SingleLorryReceiptPrint({
     const isLegacyModernA = layoutVariant === 'legacy_modern_a';
     const isLegacyModernC = layoutVariant === 'legacy_modern_c';
     const isBrokerClassic = layoutVariant === 'broker_classic';
-    const isOwnFleetBilty = layoutVariant === 'ownfleet_bilty';
+    const isOwnFleetBilty =
+        layoutVariant === 'ownfleet_bilty' ||
+        layoutVariant === 'ownfleet_bilty_gst';
     const isLegacyModern =
         isLegacyModernA || isLegacyModernC || isBrokerClassic;
     const isLegacyPartload = isLegacyPartloadLayout(printTemplate);

@@ -56,6 +56,7 @@ final class DocumentSamplePreviewService
             [PrintDocumentType::LorryHire->value, 'broker_challan_hindi'] => 'print.template.broker-challan-hindi',
             [PrintDocumentType::LorryHire->value, 'broker_challan_english'] => 'print.template.broker-challan-english',
             [PrintDocumentType::OwnfleetBilty->value, 'ownfleet_bilty'] => 'print.template.ownfleet-bilty',
+            [PrintDocumentType::OwnfleetBilty->value, 'ownfleet_bilty_gst'] => 'print.template.ownfleet-bilty-gst',
             [PrintDocumentType::BrokerBilty->value, 'broker_classic'] => 'print.template.broker-classic-lr',
             [PrintDocumentType::PartloadBilty->value, 'partload'] => 'print.template.partload-bilty',
             [PrintDocumentType::PartloadBilty->value, 'partload_bilingual'] => 'print.template.partload-bilingual',
@@ -371,7 +372,7 @@ final class DocumentSamplePreviewService
         if ($templateKey === 'broker_challan_english') {
             return ['title' => 'FREIGHT CHALLAN — FORM B', 'number' => 'CH-2026-0018'];
         }
-        if ($templateKey === 'ownfleet_bilty') {
+        if ($templateKey === 'ownfleet_bilty' || $templateKey === 'ownfleet_bilty_gst') {
             return ['title' => 'LORRY RECEIPT (LR)', 'number' => 'LR-2026-0042'];
         }
         if ($templateKey === 'ownfleet_modern') {
@@ -457,7 +458,7 @@ final class DocumentSamplePreviewService
         $rateCell = $showMoney ? '₹ 1,850.00' : '—';
         $totalCell = $showMoney ? '₹ 19,500.00' : 'Hidden';
 
-        if ($templateKey === 'ownfleet_bilty') {
+        if ($templateKey === 'ownfleet_bilty' || $templateKey === 'ownfleet_bilty_gst') {
             return [
                 'copy_label' => $copy['label'],
                 'header_banner' => $showMoney ? null : 'Freight amounts hidden per Print Configuration.',

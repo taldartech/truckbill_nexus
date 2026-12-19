@@ -361,3 +361,103 @@ test('multi-point ownfleet sibling bilties keep their respective goods descripti
         ->and($descriptions)->toContain('Drums B')
         ->and(collect($descriptions)->contains(fn (?string $value): bool => is_string($value) && str_contains($value, 'Leg ')))->toBeFalse();
 });
+
+test('cloned ownfleet gst bilty template is selectable without changing the default layout', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+
+    TenantContextHolder::inject(new TenantContext(
+        companyId: $ctx['company']->id,
+        branchId: $ctx['branch']->id,
+        ownerId: (string) $ctx['company']->owner_user_id,
+    ));
+
+    $parties = app(PartyService::class);
+    $consignor = $parties->create(
+        actor: $ctx['member'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'Clone Consignor',
+            'address' => 'Ahmedabad office',
+            'contact_number' => '9811100011',
+            'state' => 'GJ',
+            'city' => 'Ahmedabad',
+        ],
+        roles: [['role' => PartyRoleType::Consignor->value, 'attributes' => []]],
+        remark: 'clone consignor',
+    );
+    $consignee = $parties->create(
+        actor: $ctx['member'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'Clone Consignee',
+            'address' => 'Jaipur depot',
+            'contact_number' => '9811100012',
+            'state' => 'RJ',
+            'city' => 'Jaipur',
+        ],
+        roles: [['role' => PartyRoleType::Consignee->value, 'attributes' => []]],
+        remark: 'clone consignee',
+    );
+    $customer = tripCreateBillingCustomer($ctx);
+
+    $lr = app(LorryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'workflow_context' => LrWorkflowContext::OwnFleet->value,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'number_mode' => 'auto',
+        'lr_date' => tripCompanyToday($ctx),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'billing_customer_party_id' => $customer->id,
+        'consignor_party_id' => $consignor->id,
+        'consignee_party_id' => $consignee->id,
+        'goods' => [[
+            'goods_type_id' => $ctx['goodsType']->id,
+            'package_type_id' => $ctx['packageType']->id,
+            'goods_description' => 'Clone cargo',
+            'package_count' => 3,
+            'actual_weight' => 1500,
+            'charged_weight' => 1500,
+            'freight_rate_type' => FreightRateType::FixedAmount->value,
+            'freight_rate' => 5000,
+        ]],
+    ]);
+
+    ownFleetGoodsHttpAs($ctx);
+    $this->get(route('branch.lorry-receipts.print', [$lr]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('branch/lorry-receipts/print')
+            ->where('printTemplate.template_key', 'ownfleet_bilty')
+            ->where('printTemplate.layout_variant', 'ownfleet_bilty'));
+
+    app(PrintTemplateConfigurationService::class)->save(
+        $ctx['owner'],
+        $ctx['company'],
+        null,
+        PrintDocumentType::OwnfleetBilty->value,
+        'ownfleet_bilty_gst',
+    );
+
+    ownFleetGoodsHttpAs($ctx);
+    $this->get(route('branch.lorry-receipts.print', [$lr]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('branch/lorry-receipts/print')
+            ->where('printTemplate.template_key', 'ownfleet_bilty_gst')
+            ->where('printTemplate.layout_variant', 'ownfleet_bilty_gst')
+            ->where('printTemplate.template_name', 'OwnFleet Trip Bilty (GST Payable By)'));
+
+    $this->get(route('branch.documents.pdf', ['lorry_receipt', $lr->id]))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf')
+        ->assertHeader('X-Print-Template-Key', 'ownfleet_bilty_gst');
+});

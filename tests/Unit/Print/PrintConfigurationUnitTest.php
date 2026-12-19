@@ -110,6 +110,7 @@ test('all cloned Broker and OwnFleet templates are registered, preserve defaults
     $expected = [
         [PrintDocumentType::BrokerBilty->value, 'broker_classic', 'broker_classic'],
         [PrintDocumentType::OwnfleetBilty->value, 'ownfleet_bilty', 'ownfleet_bilty'],
+        [PrintDocumentType::OwnfleetBilty->value, 'ownfleet_bilty_gst', 'ownfleet_bilty'],
         [PrintDocumentType::PartloadBilty->value, 'partload', 'partload'],
         [PrintDocumentType::CustomerInvoice->value, 'broker_classic', 'standard'],
         [PrintDocumentType::LorryHire->value, 'broker_challan_hindi', 'broker_challan_hindi'],
