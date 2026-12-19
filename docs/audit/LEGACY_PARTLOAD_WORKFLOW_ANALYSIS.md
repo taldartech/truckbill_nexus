@@ -87,7 +87,7 @@ Weights on bilty lines are operator-entered numerics (legacy UI labels Actual Wt
 | Delivery receipt           | No domain                                                           | **Missing**                                  |
 | Partload invoice           | Unified customer invoice — not bilty-pending picker                 | **Missing**                                  |
 | Partload vouchers          | Branch bank/voucher patterns — not entity balance AJAX              | **Partial**                                  |
-| Quick search               | No cross-doc quick search                                           | **Missing**                                  |
+| Quick search               | Unified Quick Bilty Search (`/quick-bilty-search`)                  | **Implemented**                              |
 | Partload accounting stack  | Deferred ADR-010                                                    | **Deferred**                                 |
 | Operational reports        | None                                                                | **Deferred** P11                             |
 | Enquiry → convert          | `EnquiryController::convert` supports `partload` context            | **Partial** — not inward/challan             |
@@ -104,28 +104,28 @@ Evidence: `grep` for `Challan|MainChallan|InwardRegister` under `app/` → **no 
 
 ## PLD-* summary register (for matrix)
 
-| ID     | Capability                            | Legacy                                     | Nexus                       | Classification         |
-| ------ | ------------------------------------- | ------------------------------------------ | --------------------------- | ---------------------- |
-| PLD-01 | Bilty CRUD                            | `BiltyController`                          | Unified LR partload context | Partial                |
-| PLD-02 | Bilty print                           | `BiltyController::print`                   | LR print                    | Partial                |
-| PLD-03 | Bilty GST / exemption                 | `GstCalculator`, branch settings           | LR charges — not verified   | Not Verified           |
-| PLD-04 | E-way on bilty                        | `Bilty` ewayBills                          | LR ewayBills                | Improved               |
-| PLD-05 | Challan                               | `ChallanController`                        | —                           | Missing                |
-| PLD-06 | Main challan                          | `MainChallanController`                    | —                           | Missing                |
-| PLD-07 | Inward register                       | `InwardRegisterController`                 | —                           | Missing                |
-| PLD-08 | Delivery receipt + GR lookup          | `DeliveryReceiptController`                | —                           | Missing                |
-| PLD-09 | Customer invoice from pending bilties | `InvoiceController::pendingBilties`        | Unified invoice             | Missing                |
-| PLD-10 | Vouchers + entity balance             | `VoucherController::entityBalance`         | —                           | Partial                |
-| PLD-11 | Agents + station agents               | `AgentController`, `CompanyStationAgent`   | —                           | Missing                |
-| PLD-12 | Package types / groups                | `PackageTypeController`, `GroupController` | —                           | Missing                |
-| PLD-13 | Quick search                          | `QuickSearchController`                    | —                           | Missing                |
-| PLD-14 | Loading report                        | `LoadingReportController`                  | —                           | Missing                |
-| PLD-15 | Registers (bilty/challan)             | `ReportController`                         | —                           | Deferred               |
-| PLD-16 | Accounting COA + bridge               | `Accounting\*`                             | ADR-010                     | Deferred               |
-| PLD-17 | Masters bulk/quick                    | Party/station quick routes                 | Partial owner/branch        | Partial                |
-| PLD-18 | Branch settings (GST limits)          | `BranchSettingsController`                 | Branch settings subset      | Partial                |
-| PLD-19 | Truck on challan                      | `TruckController` on challan               | Vehicles master only        | Partial                |
-| PLD-20 | Onboarding API                        | `Api\OnboardingController`                 | Nexus onboarding            | Intentional Difference |
+| ID     | Capability                            | Legacy                                     | Nexus                        | Classification         |
+| ------ | ------------------------------------- | ------------------------------------------ | ---------------------------- | ---------------------- |
+| PLD-01 | Bilty CRUD                            | `BiltyController`                          | Unified LR partload context  | Partial                |
+| PLD-02 | Bilty print                           | `BiltyController::print`                   | LR print                     | Partial                |
+| PLD-03 | Bilty GST / exemption                 | `GstCalculator`, branch settings           | LR charges — not verified    | Not Verified           |
+| PLD-04 | E-way on bilty                        | `Bilty` ewayBills                          | LR ewayBills                 | Improved               |
+| PLD-05 | Challan                               | `ChallanController`                        | —                            | Missing                |
+| PLD-06 | Main challan                          | `MainChallanController`                    | —                            | Missing                |
+| PLD-07 | Inward register                       | `InwardRegisterController`                 | —                            | Missing                |
+| PLD-08 | Delivery receipt + GR lookup          | `DeliveryReceiptController`                | —                            | Missing                |
+| PLD-09 | Customer invoice from pending bilties | `InvoiceController::pendingBilties`        | Unified invoice              | Missing                |
+| PLD-10 | Vouchers + entity balance             | `VoucherController::entityBalance`         | —                            | Partial                |
+| PLD-11 | Agents + station agents               | `AgentController`, `CompanyStationAgent`   | —                            | Missing                |
+| PLD-12 | Package types / groups                | `PackageTypeController`, `GroupController` | —                            | Missing                |
+| PLD-13 | Quick search                          | `QuickSearchController`                    | `QuickBiltySearchController` | Implemented            |
+| PLD-14 | Loading report                        | `LoadingReportController`                  | —                            | Missing                |
+| PLD-15 | Registers (bilty/challan)             | `ReportController`                         | —                            | Deferred               |
+| PLD-16 | Accounting COA + bridge               | `Accounting\*`                             | ADR-010                      | Deferred               |
+| PLD-17 | Masters bulk/quick                    | Party/station quick routes                 | Partial owner/branch         | Partial                |
+| PLD-18 | Branch settings (GST limits)          | `BranchSettingsController`                 | Branch settings subset       | Partial                |
+| PLD-19 | Truck on challan                      | `TruckController` on challan               | Vehicles master only         | Partial                |
+| PLD-20 | Onboarding API                        | `Api\OnboardingController`                 | Nexus onboarding             | Intentional Difference |
 
 **PLD totals (20 rows):** Equivalent 0 · Improved 1 · Partial 6 · Missing 10 · Deferred 2 · Not Verified 1 · Intentional Difference 1
 

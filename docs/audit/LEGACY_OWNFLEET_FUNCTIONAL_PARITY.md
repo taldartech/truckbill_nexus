@@ -276,16 +276,16 @@ Columns: **ID** | **Capability** | **Legacy evidence** | **Nexus evidence** | **
 
 ### M. Platform / shell (8)
 
-| ID  | Capability                           | Legacy evidence              | Nexus evidence                    | Classification        | Severity | Phase | Business impact                  |
-| --- | ------------------------------------ | ---------------------------- | --------------------------------- | --------------------- | -------- | ----- | -------------------------------- |
-| M01 | Standalone OwnFleet SPA shell        | Vue `vue-app` catch-all      | Inertia Branch workspace          | Improved              | Info     | 1–2   | Unified product                  |
-| M02 | Legacy subscription provisioning API | `SubscriptionGuard` patterns | Nexus entitlement resolver        | Deprecated            | Info     | 3     | Multi-repo provisioning rejected |
-| M03 | Separate goods type bulk import      | `goods-types/bulk-upload`    | Catalogue UI (no bulk)            | Partial               | P2       | 3     | Data migration                   |
-| M04 | Station bulk import                  | `stations/bulk-upload`       | No bulk on `StationController`    | Partial               | P2       | 3     | Migration                        |
-| M05 | Quick search global                  | `quick-search`               | Not implemented                   | Deferred Future Phase | P2       | 11    | Power-user UX                    |
-| M06 | In-app notification centre           | `notifications` routes       | Phase 9 deferred                  | Deferred Future Phase | Info     | 9     | Comms                            |
-| M07 | Super-admin group dashboard          | `dashboard/group`            | Owner/Internal dashboards partial | Partial               | P2       | 2A/11 | Portfolio view                   |
-| M08 | Float monetary arithmetic            | Legacy helpers               | bcmath in domain services         | Deprecated            | Info     | 5/6   | Financial integrity              |
+| ID  | Capability                           | Legacy evidence              | Nexus evidence                    | Classification        | Severity | Phase | Business impact                            |
+| --- | ------------------------------------ | ---------------------------- | --------------------------------- | --------------------- | -------- | ----- | ------------------------------------------ |
+| M01 | Standalone OwnFleet SPA shell        | Vue `vue-app` catch-all      | Inertia Branch workspace          | Improved              | Info     | 1–2   | Unified product                            |
+| M02 | Legacy subscription provisioning API | `SubscriptionGuard` patterns | Nexus entitlement resolver        | Deprecated            | Info     | 3     | Multi-repo provisioning rejected           |
+| M03 | Separate goods type bulk import      | `goods-types/bulk-upload`    | Catalogue UI (no bulk)            | Partial               | P2       | 3     | Data migration                             |
+| M04 | Station bulk import                  | `stations/bulk-upload`       | No bulk on `StationController`    | Partial               | P2       | 3     | Migration                                  |
+| M05 | Quick search global                  | `quick-search`               | Unified Quick Bilty Search        | Implemented           | P2       | —     | See `QUICK_BILTY_SEARCH_IMPLEMENTATION.md` |
+| M06 | In-app notification centre           | `notifications` routes       | Phase 9 deferred                  | Deferred Future Phase | Info     | 9     | Comms                                      |
+| M07 | Super-admin group dashboard          | `dashboard/group`            | Owner/Internal dashboards partial | Partial               | P2       | 2A/11 | Portfolio view                             |
+| M08 | Float monetary arithmetic            | Legacy helpers               | bcmath in domain services         | Deprecated            | Info     | 5/6   | Financial integrity                        |
 
 ---
 
