@@ -82,6 +82,7 @@ class HandleInertiaRequests extends Middleware
                 'toast' => $request->session()->get('toast'),
                 'tds_preview' => $request->session()->get('tds_preview'),
                 'onboarding_accept_url' => $request->session()->get('onboarding_accept_url'),
+                'enquiry_webhook_plain_token' => $request->session()->get('enquiry_webhook_plain_token'),
             ],
             'tds_preview' => $request->session()->get('tds_preview'),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',

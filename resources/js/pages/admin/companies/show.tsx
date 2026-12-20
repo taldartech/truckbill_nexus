@@ -1,6 +1,12 @@
 import { Form, Head, usePage } from '@inertiajs/react';
-import { ArrowLeft, Building2, KeyRound, UserRoundCog } from 'lucide-react';
-import { useState } from 'react';
+import {
+    ArrowLeft,
+    Building2,
+    Copy,
+    KeyRound,
+    UserRoundCog,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import {
     DetailItem,
     PortalErrorList,
@@ -23,9 +29,18 @@ import {
 import { FormSection } from '@/components/form-section';
 import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
+import { useClipboard } from '@/hooks/use-clipboard';
 import { formatDisplayDateTime } from '@/lib/dates';
 
 type Props = {
@@ -55,6 +70,7 @@ type Props = {
     }[];
     branches?: { id: string; name: string }[];
     enquiries_entitled?: boolean;
+    enquiry_webhook_endpoint?: string;
     enquiry_webhook_credentials?: {
         id: string;
         label: string | null;
@@ -98,6 +114,7 @@ export default function AdminCompanyShow({
     audit_entries,
     branches = [],
     enquiries_entitled = false,
+    enquiry_webhook_endpoint,
     enquiry_webhook_credentials = [],
     can_record_direct_payment = false,
     urls,
@@ -110,7 +127,9 @@ export default function AdminCompanyShow({
         errors?: Record<string, string>;
     }>().props;
 
-    const plainToken = flash?.enquiry_webhook_plain_token ?? null;
+    const flashedToken = flash?.enquiry_webhook_plain_token ?? null;
+    const seenFlashToken = useRef<string | null>(null);
+    const [issuedToken, setIssuedToken] = useState<string | null>(flashedToken);
     const [lifecycleOpen, setLifecycleOpen] = useState(false);
     const [transferOpen, setTransferOpen] = useState(false);
     const [transferTargetId, setTransferTargetId] = useState('');
@@ -125,6 +144,14 @@ export default function AdminCompanyShow({
     const branchName = (branchId: string | null): string =>
         branches.find((branch) => branch.id === branchId)?.name ??
         'Unassigned company queue';
+    const webhookEndpoint = enquiry_webhook_endpoint ?? '';
+
+    useEffect(() => {
+        if (flashedToken && flashedToken !== seenFlashToken.current) {
+            seenFlashToken.current = flashedToken;
+            setIssuedToken(flashedToken);
+        }
+    }, [flashedToken]);
 
     return (
         <>
@@ -211,16 +238,6 @@ export default function AdminCompanyShow({
                             description="Generate company-scoped bearer tokens. Plain token is shown once; only the prefix is stored on screen afterwards."
                             columns={2}
                         >
-                            {plainToken ? (
-                                <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 md:col-span-2">
-                                    <p className="font-medium">
-                                        Copy token now
-                                    </p>
-                                    <code className="mt-1 block font-mono text-xs break-all">
-                                        {plainToken}
-                                    </code>
-                                </div>
-                            ) : null}
                             <div className="space-y-2">
                                 <Label htmlFor="webhook-label">Label</Label>
                                 <Input
@@ -425,6 +442,15 @@ export default function AdminCompanyShow({
                     companyName={company.name}
                     branchName={branchName}
                     onClose={() => setTokenAction(null)}
+                />
+                <GeneratedWebhookTokenDialog
+                    token={issuedToken}
+                    endpointUrl={webhookEndpoint}
+                    onClose={() => {
+                        seenFlashToken.current =
+                            flashedToken ?? seenFlashToken.current;
+                        setIssuedToken(null);
+                    }}
                 />
             </PageShell>
         </>
@@ -736,5 +762,116 @@ function WebhookTokenDialog({
                 </>
             ) : null}
         </ConfirmationDialog>
+    );
+}
+
+function GeneratedWebhookTokenDialog({
+    token,
+    endpointUrl,
+    onClose,
+}: {
+    token: string | null;
+    endpointUrl: string;
+    onClose: () => void;
+}) {
+    const [, copyToClipboard] = useClipboard();
+    const [copiedField, setCopiedField] = useState<'token' | 'endpoint' | null>(
+        null,
+    );
+    const open = token !== null && token !== '';
+
+    useEffect(() => {
+        setCopiedField(null);
+    }, [token]);
+
+    async function copyValue(field: 'token' | 'endpoint', value: string) {
+        const copied = await copyToClipboard(value);
+        setCopiedField(copied ? field : null);
+    }
+
+    return (
+        <Dialog
+            open={open}
+            onOpenChange={(next) => {
+                if (!next) {
+                    setCopiedField(null);
+                    onClose();
+                }
+            }}
+        >
+            <DialogContent
+                className="sm:max-w-lg"
+                onPointerDownOutside={(event) => event.preventDefault()}
+                onInteractOutside={(event) => event.preventDefault()}
+                onEscapeKeyDown={(event) => event.preventDefault()}
+            >
+                <DialogHeader>
+                    <DialogTitle>Enquiry webhook token generated</DialogTitle>
+                    <DialogDescription>
+                        Copy and securely save this token. It will not be
+                        displayed again.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4">
+                    <div className="space-y-2">
+                        <Label htmlFor="generated-webhook-token">Token</Label>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                            <Input
+                                id="generated-webhook-token"
+                                readOnly
+                                value={token ?? ''}
+                                className="font-mono text-xs"
+                            />
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                    if (token) {
+                                        void copyValue('token', token);
+                                    }
+                                }}
+                            >
+                                <Copy className="size-4" aria-hidden />
+                                {copiedField === 'token'
+                                    ? 'Copied'
+                                    : 'Copy Token'}
+                            </Button>
+                        </div>
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="generated-webhook-endpoint">
+                            Webhook endpoint URL
+                        </Label>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                            <Input
+                                id="generated-webhook-endpoint"
+                                readOnly
+                                value={endpointUrl}
+                                className="font-mono text-xs"
+                            />
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                    if (endpointUrl) {
+                                        void copyValue('endpoint', endpointUrl);
+                                    }
+                                }}
+                            >
+                                <Copy className="size-4" aria-hidden />
+                                {copiedField === 'endpoint'
+                                    ? 'Copied'
+                                    : 'Copy URL'}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+                <DialogFooter>
+                    <Button type="button" onClick={onClose}>
+                        Close
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     );
 }
