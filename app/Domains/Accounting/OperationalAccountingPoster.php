@@ -26,6 +26,7 @@ use App\Models\BrokerInvoice;
 use App\Models\BrokerInvoicePayment;
 use App\Models\Company;
 use App\Models\DriverAdvanceEntry;
+use App\Models\GeneralExpense;
 use App\Models\GlLedger;
 use App\Models\LorryHire;
 use App\Models\LorryHireRevision;
@@ -907,6 +908,64 @@ final class OperationalAccountingPoster
             'trip_expense',
             $actor,
             'Reverse deleted Trip expense '.$expense->id,
+        );
+    }
+
+    public function postGeneralExpense(GeneralExpense $expense, User $actor, bool $allowBypass = false): void
+    {
+        $company = Company::query()->findOrFail($expense->company_id);
+        if (! $allowBypass && ! $this->shouldAutoPost($company)) {
+            return;
+        }
+
+        $expense->loadMissing(['paymentMode']);
+        $branch = Branch::query()->findOrFail($expense->branch_id);
+        $this->prepare($company);
+
+        $amount = $this->money($expense->amount);
+        if (bccomp($amount, '0', 2) !== 1) {
+            return;
+        }
+
+        $expenseLedger = $this->mapGeneralExpenseLedger($company);
+        $modeName = strtolower((string) ($expense->paymentMode !== null ? $expense->paymentMode->name : ''));
+        $creditLedger = $this->resolveCashOrBank(
+            $company,
+            $expense->paid_from_bank_cash_account_id,
+            $modeName !== '' ? $modeName : 'cash',
+        );
+
+        $this->postOperational(
+            company: $company,
+            actor: $actor,
+            header: [
+                'voucher_type' => AccountingVoucherType::Payment,
+                'voucher_date' => $expense->expense_date->toDateString(),
+                'narration' => 'General expense '.$expense->id,
+                'branch_id' => $branch->id,
+                'source_type' => GeneralExpense::class,
+                'source_id' => $expense->id,
+                'posting_purpose' => 'general_expense',
+            ],
+            lines: [
+                ['gl_ledger_id' => $expenseLedger->id, 'debit_amount' => $amount, 'credit_amount' => $this->zeroAmount(), 'narration' => 'General business expense'],
+                ['gl_ledger_id' => $creditLedger->id, 'debit_amount' => $this->zeroAmount(), 'credit_amount' => $amount, 'narration' => 'General expense payment'],
+            ],
+            branch: $branch,
+            allowControlledCorrection: $allowBypass,
+        );
+    }
+
+    public function postGeneralExpenseDeleted(GeneralExpense $expense, User $actor): void
+    {
+        $company = Company::query()->findOrFail($expense->company_id);
+        $this->reverseBySource(
+            $company,
+            GeneralExpense::class,
+            $expense->id,
+            'general_expense',
+            $actor,
+            'Reverse deleted general expense '.$expense->id,
         );
     }
 
@@ -1964,6 +2023,11 @@ final class OperationalAccountingPoster
         };
 
         return $this->ledgers->requireByName($company, $name);
+    }
+
+    private function mapGeneralExpenseLedger(Company $company): GlLedger
+    {
+        return $this->ledgers->requireByName($company, 'General Business Expenses');
     }
 
     /**

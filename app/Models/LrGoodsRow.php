@@ -14,6 +14,11 @@ use Illuminate\Support\Str;
 /**
  * @property FreightRateType $freight_rate_type
  * @property FreightRateSemantics|null $rate_semantics
+ * @property float|string|null $package_count
+ * @property float|string|null $actual_weight
+ * @property float|string|null $charged_weight
+ * @property float|string $freight_rate
+ * @property float|string $freight_amount
  * @property-read OwnerCatalogueItem|null $goodsType
  * @property-read OwnerCatalogueItem|null $packageType
  */
@@ -28,7 +33,7 @@ class LrGoodsRow extends Model
 
     protected $fillable = [
         'id', 'company_id', 'lorry_receipt_id', 'position', 'goods_type_id', 'package_type_id',
-        'goods_description', 'package_count', 'actual_weight', 'charged_weight',
+        'goods_description', 'hsn_code', 'package_count', 'actual_weight', 'charged_weight',
         'freight_rate_type', 'rate_semantics', 'freight_rate', 'freight_amount', 'goods_value',
     ];
 

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,6 +23,12 @@ use Illuminate\Support\Str;
  * @property array<string, mixed>|null $custom_invoice_details
  * @property string|null $remark
  * @property array<string, mixed>|null $gst_rate_snapshot
+ * @property string|null $lorry_hire_id
+ * @property-read Party|null $billingCustomer
+ * @property-read LorryHire|null $lorryHire
+ * @property-read Collection<int, BrokerInvoiceLine> $lines
+ * @property-read Collection<int, BrokerInvoicePayment> $payments
+ * @property-read Collection<int, BrokerInvoiceCharge> $charges
  */
 class BrokerInvoice extends Model
 {
@@ -130,6 +137,12 @@ class BrokerInvoice extends Model
     public function billingCustomer(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'billing_customer_party_id');
+    }
+
+    /** @return BelongsTo<LorryHire, $this> */
+    public function lorryHire(): BelongsTo
+    {
+        return $this->belongsTo(LorryHire::class);
     }
 
     /** @return HasMany<BrokerInvoiceCharge, $this> */

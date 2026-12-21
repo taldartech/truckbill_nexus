@@ -236,10 +236,10 @@ test('downstream Lorry Hire, TDS, Book Balance and Voucher work identically for 
 
     $consignor = app(PartyService::class)->create($ctx['owner'], $ctx['company'], null, [
         'name' => 'Stage1 Consignor', 'contact_number' => '9811100033', 'state' => 'MH', 'city' => 'Mumbai', 'is_gst_applicable' => false,
-    ], [['role' => PartyRoleType::Consignor->value]], 'c1');
+    ], [['role' => PartyRoleType::Customer->value]], 'c1');
     $consignee = app(PartyService::class)->create($ctx['owner'], $ctx['company'], null, [
         'name' => 'Stage1 Consignee', 'contact_number' => '9811100044', 'state' => 'MH', 'city' => 'Pune', 'is_gst_applicable' => false,
-    ], [['role' => PartyRoleType::Consignee->value]], 'c2');
+    ], [['role' => PartyRoleType::Customer->value]], 'c2');
     $customer = app(PartyService::class)->create($ctx['owner'], $ctx['company'], null, [
         'name' => 'Stage1 Customer', 'contact_number' => '9811100055', 'state' => 'MH', 'city' => 'Mumbai', 'is_gst_applicable' => false,
     ], [['role' => PartyRoleType::Customer->value]], 'c3');

@@ -57,7 +57,7 @@ export async function selectOptionAt(
     await field.selectOption(value);
 }
 
-async function selectOptionByLabel(
+export async function selectOptionByLabel(
     page: Page,
     selector: string,
     label: RegExp | string,
@@ -140,8 +140,9 @@ export async function fillPartloadBiltyForm(
         .locator('input[name="goods[0][package_count]"]')
         .locator('visible=true')
         .fill('5');
-    await page.getByLabel('Actual weight MT row 1').fill('1');
-    await page.getByLabel('Charged weight MT row 1').fill('1');
+    // Partload weights are KG (Broker/OwnFleet remain MT).
+    await page.getByLabel('Actual weight KG row 1').fill('1000');
+    await page.getByLabel('Charged weight KG row 1').fill('1000');
     await page
         .locator('select[name="goods[0][freight_rate_type]"]')
         .selectOption('fixed_amount')
@@ -198,11 +199,57 @@ export async function readCreatedPartloadLr(
     return { goodsDescription, lrNumber, lrPath };
 }
 
+async function dismissAddAnotherLinePrompt(
+    page: Page,
+    addAnother: boolean,
+): Promise<void> {
+    const dialog = page
+        .getByTestId('confirmation-dialog')
+        .filter({ hasText: /Add another line/i });
+    const visible = await dialog
+        .waitFor({ state: 'visible', timeout: 2_000 })
+        .then(() => true)
+        .catch(() => false);
+    if (!visible) {
+        return;
+    }
+
+    if (addAnother) {
+        await dialog.getByRole('button', { name: /^Add Line$/i }).click();
+    } else {
+        await dialog.getByRole('button', { name: /^No$/i }).click();
+    }
+    await expect(dialog).toBeHidden({ timeout: 5_000 });
+}
+
+async function selectChallanGrByNumber(
+    page: Page,
+    lrNumber: string,
+    addAnother: boolean,
+): Promise<void> {
+    const trigger = page
+        .locator('button[id^="gr_"][id$="-trigger"]')
+        .filter({ hasText: /Search GR/i })
+        .first();
+    await expect(trigger).toBeVisible({ timeout: 20_000 });
+    await trigger.click();
+
+    const escaped = lrNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const option = page
+        .getByRole('listbox')
+        .getByRole('option', { name: new RegExp(escaped, 'i') })
+        .first();
+    await expect(option).toBeVisible({ timeout: 15_000 });
+    await option.click();
+    await dismissAddAnotherLinePrompt(page, addAnother);
+}
+
 export async function fillPartloadChallanForm(
     page: Page,
     lrNumbers: string[],
 ): Promise<void> {
-    // Load unfiltered eligible list first so Partload bookings are visible.
+    // Line-based Loaded Items UI: stations first (reloads eligible pool), then
+    // Select All / per-GR combobox — not the legacy eligible-row checkboxes.
     await page.goto('/partload/challans/create');
     await expect(page.getByText(/Create Challan/i).first()).toBeVisible({
         timeout: 20_000,
@@ -213,13 +260,6 @@ export async function fillPartloadChallanForm(
         await date.fill(todayIsoDate());
     }
 
-    const eligibleRows = page.locator(
-        'table tbody tr input[type="checkbox"][aria-label^="Select"]',
-    );
-    await expect(eligibleRows.first()).toBeVisible({ timeout: 20_000 });
-
-    await expect(eligibleRows.first()).toBeVisible({ timeout: 20_000 });
-
     if ((await page.locator('#from_station_id').count()) > 0) {
         await selectOptionAt(page, '#from_station_id', 0);
     }
@@ -229,6 +269,10 @@ export async function fillPartloadChallanForm(
         });
     }
 
+    const selectAll = page.getByRole('button', { name: /^Select All$/i });
+    await expect(selectAll).toBeVisible({ timeout: 20_000 });
+    await expect(selectAll).toBeEnabled({ timeout: 20_000 });
+
     if ((await page.locator('#vehicle_id').count()) > 0) {
         await selectOptionAt(page, '#vehicle_id', 0);
     }
@@ -236,32 +280,25 @@ export async function fillPartloadChallanForm(
         await selectOptionAt(page, '#driver_party_id', 0);
     }
 
-    const rowCount = await eligibleRows.count();
-    if (lrNumbers.length > 0) {
-        let checked = 0;
-        for (const lrNumber of lrNumbers) {
-            const matchingCheckbox = page
-                .locator('table tbody tr')
-                .filter({ hasText: lrNumber })
-                .locator('input[type="checkbox"][aria-label^="Select"]')
-                .first();
-            if ((await matchingCheckbox.count()) > 0) {
-                await matchingCheckbox.check();
-                checked++;
-            }
-        }
-        if (checked === 0) {
-            const selectCount = Math.min(lrNumbers.length, rowCount);
-            for (let index = 0; index < selectCount; index++) {
-                await eligibleRows.nth(index).check();
-            }
+    const wanted = lrNumbers.filter((value) => value.trim() !== '');
+    if (wanted.length > 0) {
+        for (let index = 0; index < wanted.length; index++) {
+            await selectChallanGrByNumber(
+                page,
+                wanted[index]!,
+                index < wanted.length - 1,
+            );
         }
     } else {
-        const selectCount = Math.min(1, rowCount);
-        for (let index = 0; index < selectCount; index++) {
-            await eligibleRows.nth(index).check();
-        }
+        await selectAll.click();
     }
+
+    await expect(
+        page.locator('table tbody tr').filter({ hasText: /\S/ }).first(),
+    ).toBeVisible({ timeout: 10_000 });
+    await expect(
+        page.locator('input[name="lorry_receipt_ids[]"]').first(),
+    ).toBeAttached({ timeout: 10_000 });
 
     const truckFreight = page.locator(
         '#truck_freight, input[name="truck_freight"]',
@@ -290,17 +327,31 @@ export async function createAndDispatchPartloadChallan(
         .trim();
 
     await page.goto('/partload/main-challans/create');
-    const pick = page
-        .locator('table tbody tr')
-        .filter({ hasText: challanNumber })
-        .locator('input[type="checkbox"][aria-label^="Select"]')
-        .first();
-    await expect(pick).toBeVisible({ timeout: 20_000 });
-    await pick.check();
+    await expect(page.getByText(/Create Main Challan/i).first()).toBeVisible({
+        timeout: 20_000,
+    });
     await selectOptionAt(page, '#from_station_id', 0);
-    await selectOptionAt(page, '#to_station_id', 1);
+    await selectOptionAt(page, '#to_station_id', 1).catch(async () => {
+        await selectOptionAt(page, '#to_station_id', 0);
+    });
     await selectOptionAt(page, '#vehicle_id', 0);
     await selectOptionAt(page, '#driver_party_id', 0);
+
+    const addChallanTrigger = page.locator('#add_partload_challan-trigger');
+    await expect(addChallanTrigger).toBeVisible({ timeout: 20_000 });
+    await expect(addChallanTrigger).toBeEnabled({ timeout: 20_000 });
+    await addChallanTrigger.click();
+    const escapedChallan = challanNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const challanOption = page
+        .getByRole('listbox')
+        .getByRole('option', { name: new RegExp(escapedChallan, 'i') })
+        .first();
+    await expect(challanOption).toBeVisible({ timeout: 15_000 });
+    await challanOption.click();
+    await expect(
+        page.locator('table tbody tr').filter({ hasText: challanNumber }),
+    ).toBeVisible({ timeout: 10_000 });
+
     const mainFreight = page.locator('#truck_freight');
     if ((await mainFreight.count()) > 0) {
         await mainFreight.fill('2500');
@@ -350,27 +401,49 @@ export async function createExternalInwardRegister(
 
     await main.locator('#challan_number').fill(challanNumber);
     await selectOptionAt(page, '#from_station_id', 0);
-    await selectOptionAt(page, '#to_station_id', 0);
+    await selectOptionAt(page, '#to_station_id', 1).catch(async () => {
+        await selectOptionAt(page, '#to_station_id', 0);
+    });
     await selectOptionAt(page, '#vehicle_id', 0);
     await selectOptionAt(page, '#driver_party_id', 0);
 
-    // Line To Station index 0 matches register To Station → Delivery.
+    // Line To Station matches register To Station → Delivery disposition.
     await main.locator('#entry_gr_number').fill(deliveryGrNumber);
     await selectOptionAt(page, '#entry_from_station_id', 0);
-    await selectOptionAt(page, '#entry_to_station_id', 0);
-    await selectOptionAt(page, '#entry_consignor_party_id', 0);
-    await selectOptionAt(page, '#entry_consignee_party_id', 0);
+    await selectOptionAt(page, '#entry_to_station_id', 1).catch(async () => {
+        await selectOptionAt(page, '#entry_to_station_id', 0);
+    });
+    await selectOptionByLabel(
+        page,
+        '#entry_consignor_party_id',
+        /Alpha Consignor Mills/i,
+    ).catch(async () => {
+        await selectOptionAt(page, '#entry_consignor_party_id', 0);
+    });
+    await selectOptionByLabel(
+        page,
+        '#entry_consignee_party_id',
+        /Alpha Consignee Depot/i,
+    ).catch(async () => {
+        await selectOptionAt(page, '#entry_consignee_party_id', 0);
+    });
     await selectOptionAt(page, '#entry_goods_type_id', 0);
     await main.locator('#entry_packages').fill('5');
     await main.locator('#entry_weight_kg').fill('100');
     await main.locator('#entry_freight').fill('500');
-    await selectOptionAt(page, '#entry_agent_party_id', 0);
+    await selectOptionByLabel(
+        page,
+        '#entry_agent_party_id',
+        /Alpha Heavy Fleet Transporter/i,
+    ).catch(async () => {
+        await selectOptionAt(page, '#entry_agent_party_id', 0);
+    });
     await main.getByRole('button', { name: /Add to List/i }).click();
     await expect(main.getByText(deliveryGrNumber, { exact: true })).toBeVisible(
         { timeout: 10_000 },
     );
 
-    await main.getByRole('button', { name: /Review Inward Entry/i }).click();
+    await main.getByRole('button', { name: /^Save$/i }).click();
     await expect(
         page.getByRole('button', { name: /Confirm Inward/i }),
     ).toBeVisible({ timeout: 15_000 });
@@ -396,6 +469,12 @@ export async function createDeliveryReceiptFromPending(
         timeout: 20_000,
     });
 
+    // Exact "Create DR" only — do not match toolbar "Create Delivery Receipt".
+    const createDrControl = (scope: Page | ReturnType<Page['locator']>) =>
+        scope
+            .getByRole('link', { name: /^Create DR$/i })
+            .or(scope.getByRole('button', { name: /^Create DR$/i }));
+
     const uuidMatch = lrIdentifier?.match(
         /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
     );
@@ -405,30 +484,74 @@ export async function createDeliveryReceiptFromPending(
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
             lrIdentifier,
         );
-    const row = lrUuid
-        ? page
-              .locator('table tbody tr')
-              .filter({
-                  has: page.locator(
-                      `a[href*="lorry_receipt_id=${lrUuid}"], a[href*="${lrUuid}"]`,
-                  ),
-              })
-              .first()
-        : lrIdentifier && !isUuid
-          ? page
-                .locator('table tbody tr')
-                .filter({ hasText: lrIdentifier })
-                .first()
-          : page.locator('table tbody tr').first();
-    await expect(row).toBeVisible({ timeout: 20_000 });
-    await row
-        .getByRole('link', { name: /Delivery|DR|Create/i })
-        .first()
-        .click();
+
+    // Pending Delivery may omit GR text (Bilty column shows —); prefer a matching
+    // row when the identifier is visible, otherwise open the newest Create DR.
+    let opened = false;
+    if (lrUuid) {
+        const row = page
+            .locator('table tbody tr')
+            .filter({
+                has: page.locator(
+                    `a[href*="lorry_receipt_id=${lrUuid}"], a[href*="${lrUuid}"]`,
+                ),
+            })
+            .first();
+        if (
+            await row
+                .waitFor({ state: 'visible', timeout: 3_000 })
+                .then(() => true)
+                .catch(() => false)
+        ) {
+            await createDrControl(row).first().click();
+            opened = true;
+        }
+    } else if (lrIdentifier && !isUuid) {
+        const row = page
+            .locator('table tbody tr')
+            .filter({ hasText: lrIdentifier })
+            .first();
+        if (
+            await row
+                .waitFor({ state: 'visible', timeout: 3_000 })
+                .then(() => true)
+                .catch(() => false)
+        ) {
+            await createDrControl(row).first().click();
+            opened = true;
+        }
+    }
+
+    if (!opened) {
+        const fallback = createDrControl(page).last();
+        await expect(fallback).toBeVisible({ timeout: 20_000 });
+        await fallback.click();
+    }
 
     await expect(page.getByText(/Delivery Receipt/i).first()).toBeVisible({
         timeout: 20_000,
     });
+
+    await expect(
+        page.getByRole('heading', { name: /Create Delivery Receipt/i }),
+    ).toBeVisible({ timeout: 20_000 });
+
+    // Prefill from pending Create DR; otherwise pick the first eligible GR source.
+    const grTrigger = page.locator(
+        '#gr_source-trigger, #lorry_receipt_id-trigger',
+    );
+    if ((await grTrigger.count()) > 0) {
+        const grLabel = (await grTrigger.first().textContent()) ?? '';
+        if (/Select GR/i.test(grLabel)) {
+            await grTrigger.first().click();
+            const option = page
+                .getByRole('listbox')
+                .getByRole('option')
+                .first();
+            await expect(option).toBeVisible({ timeout: 10_000 });
+            await option.click();
+        }
+    }
 
     const mode = page.locator('#payment_mode, select[name="payment_mode"]');
     if ((await mode.count()) > 0) {
@@ -436,7 +559,12 @@ export async function createDeliveryReceiptFromPending(
             .first()
             .selectOption({ label: /Due/i })
             .catch(async () => {
-                await mode.first().selectOption('due');
+                await mode
+                    .first()
+                    .selectOption({ label: /Cash/i })
+                    .catch(async () => {
+                        await mode.first().selectOption('cash');
+                    });
             });
     }
 
@@ -444,9 +572,14 @@ export async function createDeliveryReceiptFromPending(
         await selectOptionAt(page, '#payment_due_from_party_id', 0);
     }
 
-    const save = page
-        .getByRole('button', { name: /Review Delivery Receipt/i })
-        .first();
+    if ((await page.locator('#bank_cash_account_id').count()) > 0) {
+        await selectOptionAt(page, '#bank_cash_account_id', 0).catch(
+            () => undefined,
+        );
+    }
+
+    const save = page.getByRole('button', { name: /^(Save|Review Delivery)/i });
+    await expect(save).toBeVisible({ timeout: 10_000 });
     await save.click();
     await confirmFormDialog(page);
     await expect(page).toHaveURL(/\/partload\/delivery-receipts\/[0-9a-f-]+/, {

@@ -77,13 +77,7 @@ type Props = {
     communication?: DocumentCommunicationSummary | null;
 };
 
-function Section({
-    title,
-    children,
-}: {
-    title: string;
-    children: ReactNode;
-}) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="space-y-3 rounded-md border p-4">
             <h2 className="text-sm font-semibold">{title}</h2>
@@ -153,7 +147,7 @@ export default function PartloadMainChallanShow({
             setDialogErrors([...new Set(Object.values(errors))]),
     };
 
-  return (
+    return (
         <>
             <Head title={`Main Challan ${mainChallan.main_challan_number}`} />
             <AppIndexPage>
@@ -422,7 +416,7 @@ export default function PartloadMainChallanShow({
                                             <dt className="text-muted-foreground">
                                                 {label}
                                             </dt>
-                                            <dd className="tabular-nums font-medium">
+                                            <dd className="font-medium tabular-nums">
                                                 {value}
                                             </dd>
                                         </div>
@@ -448,7 +442,10 @@ export default function PartloadMainChallanShow({
                                                 'Cash Receive',
                                                 mainChallan.cash_received,
                                             ],
-                                            ['Cash Paid', mainChallan.cash_paid],
+                                            [
+                                                'Cash Paid',
+                                                mainChallan.cash_paid,
+                                            ],
                                             [
                                                 'To (Account)',
                                                 mainChallan.to_account_party_name ??
@@ -463,7 +460,7 @@ export default function PartloadMainChallanShow({
                                             <dt className="text-muted-foreground">
                                                 {label}
                                             </dt>
-                                            <dd className="tabular-nums font-medium">
+                                            <dd className="font-medium tabular-nums">
                                                 {label === 'To (Account)'
                                                     ? value
                                                     : formatAmount(value)}

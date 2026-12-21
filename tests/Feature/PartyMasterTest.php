@@ -94,32 +94,33 @@ test('owner can create multi-role party and retain role details on removal', fun
         branch: null,
         attributes: [
             'name' => 'Acme Traders',
+            'contact_person' => 'Acme Desk',
             'contact_number' => '9876543210',
             'state' => 'Maharashtra',
             'city' => 'Pune',
         ],
         roles: [
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
-            ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
+            ['role' => PartyRoleType::GeneralVendor->value, 'attributes' => []],
         ],
     );
 
     expect($party->roles)->toHaveCount(2)
         ->and($party->branch_id)->toBeNull();
 
-    $consignor = $party->roles()->where('role', PartyRoleType::Consignor->value)->firstOrFail();
+    $vendor = $party->roles()->where('role', PartyRoleType::GeneralVendor->value)->firstOrFail();
     app(PartyService::class)->update(
         $owner,
         $party,
         [],
-        'Remove consignor role',
+        'Remove vendor role',
         [['role' => PartyRoleType::Customer->value, 'attributes' => []]],
     );
 
-    expect($consignor->fresh()->deactivated_at)->not->toBeNull()
-        ->and($consignor->fresh()->role_attributes)->toBeArray()
+    expect($vendor->fresh()->deactivated_at)->not->toBeNull()
+        ->and($vendor->fresh()->role_attributes)->toBeArray()
         ->and($party->roles()->whereNull('deactivated_at')->count())->toBe(1)
-        ->and(AuditEntry::query()->where('subject_id', $consignor->id)->where('remark', 'Remove consignor role')->exists())->toBeTrue();
+        ->and(AuditEntry::query()->where('subject_id', $vendor->id)->where('remark', 'Remove vendor role')->exists())->toBeTrue();
 });
 
 test('party endpoints enforce permissions and hide cross-company records', function () {
@@ -230,16 +231,16 @@ test('edit adds roles and blocks removing a role that existing records depend on
     );
     Enquiry::factory()->create(['company_id' => $company->id, 'customer_party_id' => $party->id]);
 
-    $service->update($owner, $party, [], 'Add consignor', [
+    $service->update($owner, $party, ['contact_person' => 'Linked Desk'], 'Add vendor', [
         ['role' => PartyRoleType::Customer->value, 'attributes' => []],
-        ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
+        ['role' => PartyRoleType::GeneralVendor->value, 'attributes' => []],
     ]);
     expect($party->roles()->whereNull('deactivated_at')->pluck('role')->sort()->values()->all())
-        ->toBe(['consignor', 'customer']);
+        ->toBe(['customer', 'general_vendor']);
 
     try {
         $service->update($owner, $party, [], 'Drop customer', [
-            ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
+            ['role' => PartyRoleType::GeneralVendor->value, 'attributes' => []],
         ]);
         $this->fail('Expected the dependent customer role to be protected.');
     } catch (ValidationException $e) {
@@ -248,7 +249,7 @@ test('edit adds roles and blocks removing a role that existing records depend on
     }
 
     expect($party->roles()->where('role', 'customer')->value('deactivated_at'))->toBeNull()
-        ->and(AuditEntry::query()->where('subject_type', PartyRole::class)->where('remark', 'Add consignor')->exists())->toBeTrue();
+        ->and(AuditEntry::query()->where('subject_type', PartyRole::class)->where('remark', 'Add vendor')->exists())->toBeTrue();
 });
 
 test('edit requires at least one role when roles are submitted', function () {

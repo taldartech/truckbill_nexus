@@ -272,8 +272,6 @@ $customer = Party::query()->where('company_id', $ofCo->id)->where('name', 'E2E B
         'is_gst_applicable' => false,
     ], [
         ['role' => PartyRoleType::Customer->value, 'attributes' => []],
-        ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
-        ['role' => PartyRoleType::Consignee->value, 'attributes' => []],
     ], 'E2E customer');
 
 if (!Vehicle::query()->where('company_id', $ofCo->id)->where('registration_number', 'MH12OF0001')->exists()) {
@@ -352,7 +350,7 @@ $makeExpiredOrGrace('${COMPANIES.graceSub}', true);
         }
         $cust = Party::query()->where('company_id', $ofCo->id)->where('name', 'E2E Billing Customer')->first();
         if ($cust !== null) {
-            foreach ([PartyRoleType::Consignor->value, PartyRoleType::Consignee->value] as $r) {
+            foreach ([PartyRoleType::Customer->value] as $r) {
                 if (!PartyRole::query()->where('party_id', $cust->id)->where('role', $r)->whereNull('deleted_at')->exists()) {
                     PartyRole::query()->create(['id' => (string) Str::uuid(), 'company_id' => $ofCo->id, 'party_id' => $cust->id, 'role' => $r, 'attributes' => []]);
                 }

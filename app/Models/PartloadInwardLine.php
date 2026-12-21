@@ -8,11 +8,22 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /**
  * @property PartloadInwardDisposition $disposition
  * @property PartloadInwardLineStatus $status
+ * @property Carbon|null $gr_date
+ * @property-read PartloadInwardRegister|null $inwardRegister
+ * @property-read LorryReceipt|null $lorryReceipt
+ * @property-read Station|null $fromStation
+ * @property-read Station|null $toStation
+ * @property-read Party|null $consignor
+ * @property-read Party|null $consignee
+ * @property-read OwnerCatalogueItem|null $goodsType
+ * @property-read Party|null $agent
+ * @property-read PartloadDeliveryReceipt|null $deliveryReceipt
  */
 class PartloadInwardLine extends Model
 {
@@ -123,6 +134,8 @@ class PartloadInwardLine extends Model
             return (string) $this->gr_number;
         }
 
-        return (string) ($this->lorryReceipt?->lr_number ?? '');
+        return $this->lorryReceipt !== null
+            ? (string) $this->lorryReceipt->lr_number
+            : '';
     }
 }

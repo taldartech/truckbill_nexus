@@ -282,7 +282,8 @@ test('unified PDF rendering produces identical template, layout, Unicode, INR, l
 
     $downloadInspect = inspectPdfBytes((string) $downloadResp->getContent());
     expect($downloadInspect['page_count'])->toBe(1)
-        ->and($downloadInspect['image_object_count'])->toBe(2) // Logo + Signature XObjects
+        ->and($downloadInspect['image_object_count'])->toBe(2) // Company logo + signature
+        ->and($downloadInspect['text'])->toContain('Digitally Managed by TruckBill (www.truckbill.in)')
         ->and($downloadInspect['text'])->toContain('श्री राम ट्रांसपोर्ट कंपनी')
         ->and($downloadInspect['text'])->toContain('भारती लॉजिस्टिक्स प्रा. लि.')
         ->and($downloadInspect['text'])->toContain('₹')

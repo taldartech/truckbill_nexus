@@ -17,7 +17,6 @@ use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceChargeType;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceParticularsMode;
 use App\Domains\OwnFleet\Invoice\TripInvoiceTdsResolver;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
-use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Models\Branch;
 use App\Models\BrokerInvoice;
 use App\Models\BrokerInvoiceCharge;
@@ -25,6 +24,7 @@ use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\Party;
+use App\Models\TripRouteLeg;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
@@ -69,8 +69,7 @@ final class FtlInvoiceService
     /**
      * Invoice party visible in the Branch.
      *
-     * Broker / OwnFleet require an active Customer role. Partload TBB invoices may bill the
-     * Consignor without requiring an extra Customer role on that party.
+     * Invoice parties must have an active Customer role in the active branch.
      */
     public function resolveCustomer(Company $company, Branch $branch, string $customerId): Party
     {
@@ -96,32 +95,9 @@ final class FtlInvoiceService
             return $party;
         }
 
-        if ($this->isPartloadTbbInvoiceParty($company, $branch, $party->id)) {
-            return $party;
-        }
-
         throw ValidationException::withMessages([
             'billing_customer_party_id' => 'Select a valid Customer.',
         ]);
-    }
-
-    /**
-     * Whether this party is (or was) the derived billing party for a Partload TBB Bilty
-     * in this branch — used to allow invoice selection without a Customer role.
-     */
-    public function isPartloadTbbInvoiceParty(Company $company, Branch $branch, string $partyId): bool
-    {
-        return LorryReceipt::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->where('workflow_context', LrWorkflowContext::Partload->value)
-            ->where('freight_payment_term', PartloadFreightPaymentTerm::ToBeBilled->value)
-            ->whereNull('deleted_at')
-            ->where(function ($query) use ($partyId): void {
-                $query->where('consignor_party_id', $partyId)
-                    ->orWhere('billing_customer_party_id', $partyId);
-            })
-            ->exists();
     }
 
     /**
@@ -146,17 +122,32 @@ final class FtlInvoiceService
     }
 
     /**
+     * @return Collection<int, TripRouteLeg>
+     */
+    public function eligibleLegs(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        Party $customer,
+        ?BrokerInvoice $invoice = null,
+    ): Collection {
+        return $this->eligibility->eligibleLegs(
+            $company,
+            $branch,
+            $customer->id,
+            $this->contextsFor($actor, $company, $branch, $invoice),
+            $invoice?->id,
+        );
+    }
+
+    /**
      * Authoritative amounts for the current selection; nothing is persisted.
      *
      * @param  list<string>  $lorryReceiptIds
      * @param  array<mixed>  $rawCharges
      * @param  array<mixed>  $rawDeductions
-     * @return array{
-     *     receipts: Collection<int, LorryReceipt>,
-     *     charges: list<array{charge_type: TripInvoiceChargeType, description: string, amount: numeric-string, tax_treatment: InvoiceAdjustmentTaxTreatment}>,
-     *     deductions: list<array{description: string, amount: numeric-string, tax_treatment: InvoiceAdjustmentTaxTreatment}>,
-     *     totals: array<string, mixed>
-     * }
+     * @param  list<string>  $tripRouteLegIds
+     * @return array<string, mixed>
      */
     public function preview(
         User $actor,
@@ -167,22 +158,25 @@ final class FtlInvoiceService
         ?BrokerInvoice $invoice = null,
         array $rawCharges = [],
         array $rawDeductions = [],
+        array $tripRouteLegIds = [],
     ): array {
-        $receipts = $this->eligibility->selectedReceipts(
+        ['receipts' => $receipts, 'legs' => $legs] = $this->eligibility->selectedItems(
             $company,
             $branch,
             $customer->id,
             $lorryReceiptIds,
+            $tripRouteLegIds,
             $this->contextsFor($actor, $company, $branch, $invoice),
             $invoice?->id,
         );
         $charges = $this->charges->normalize($rawCharges);
         $deductions = $this->charges->normalizeDeductions($rawDeductions);
         $totals = $this->withTdsMeta(
-            $this->calculator->invoiceTotals(
+            $this->calculator->invoiceTotalsForItems(
                 $company,
                 $branch,
                 $receipts,
+                $legs,
                 $customer,
                 $charges,
                 $deductions,
@@ -192,6 +186,7 @@ final class FtlInvoiceService
 
         return [
             'receipts' => $receipts,
+            'legs' => $legs,
             'charges' => $charges,
             'deductions' => $deductions,
             'totals' => $totals,
@@ -207,6 +202,7 @@ final class FtlInvoiceService
      * @param  array{
      *     billing_customer_party_id: string,
      *     lorry_receipt_ids: list<string>,
+     *     trip_route_leg_ids?: list<string>,
      *     invoice_date: string,
      *     due_date?: string|null,
      *     invoice_number: string,
@@ -233,23 +229,28 @@ final class FtlInvoiceService
             return $this->auditedTransaction->run(fn (): BrokerInvoice => $this->withTenant($company, $branch, function () use (
                 $actor, $company, $branch, $customer, $creatable, $payload, $invoiceDate, $dueDate, $remark, $requestedNumber, $particulars, $normalizedCharges, $normalizedDeductions,
             ): BrokerInvoice {
-                $receipts = $this->eligibility->selectedReceipts(
+                ['receipts' => $receipts, 'legs' => $legs] = $this->eligibility->selectedItems(
                     $company,
                     $branch,
                     $customer->id,
                     $payload['lorry_receipt_ids'],
+                    $payload['trip_route_leg_ids'] ?? [],
                     self::FTL_CONTEXTS,
                     lockForUpdate: true,
                 );
-                $this->access->assertCovers($this->contextsOf($receipts), $creatable, 'create');
+                $contexts = $this->contextsOf($receipts);
+                if ($legs->isNotEmpty() && ! in_array(LrWorkflowContext::OwnFleet, $contexts, true)) {
+                    $contexts[] = LrWorkflowContext::OwnFleet;
+                }
+                $this->access->assertCovers($contexts, $creatable, 'create');
 
                 $totals = $this->withTdsMeta(
-                    $this->calculator->invoiceTotals($company, $branch, $receipts, $customer, $normalizedCharges, $normalizedDeductions),
+                    $this->calculator->invoiceTotalsForItems($company, $branch, $receipts, $legs, $customer, $normalizedCharges, $normalizedDeductions),
                     $customer,
                 );
                 $invoiceId = (string) Str::uuid();
                 $number = $this->numbering->reserve($company, $requestedNumber, $payload['suggested_invoice_number'], $invoiceId);
-                $single = $receipts->count() === 1 ? $receipts->first() : null;
+                $single = ($receipts->count() === 1 && $legs->isEmpty()) ? $receipts->first() : null;
 
                 $invoice = BrokerInvoice::query()->create([
                     'id' => $invoiceId,
@@ -279,9 +280,17 @@ final class FtlInvoiceService
                     'created_by_user_id' => $actor->id,
                 ]);
 
-                $this->writeLines($invoice, $receipts, $totals['lines']);
+                $this->writeLines($invoice, $receipts, $totals['lines'], $legs, $totals['leg_lines']);
                 $this->writeCharges($invoice, $normalizedCharges, $normalizedDeductions);
                 $this->markInvoiced($company, $receipts->modelKeys());
+                $legLrIds = [];
+                foreach ($legs as $selectedLeg) {
+                    $legReceiptId = $selectedLeg->lorry_receipt_id;
+                    if (is_string($legReceiptId) && $legReceiptId !== '') {
+                        $legLrIds[] = $legReceiptId;
+                    }
+                }
+                $this->syncLegWiseLrStatuses($company, array_values(array_unique($legLrIds)));
 
                 $this->audit->write(
                     AuditAction::Created,
@@ -306,6 +315,7 @@ final class FtlInvoiceService
      *
      * @param  array{
      *     lorry_receipt_ids: list<string>,
+     *     trip_route_leg_ids?: list<string>,
      *     invoice_date: string,
      *     due_date?: string|null,
      *     remark?: string|null,
@@ -341,17 +351,31 @@ final class FtlInvoiceService
                 $previousReceipts = $this->assertEditable($actor, $company, $branch, $locked);
                 $editable = $this->access->editableContexts($actor, $company, $branch);
 
+                $previousLegLrIds = BrokerInvoiceLine::query()
+                    ->where('company_id', $company->id)
+                    ->where('broker_invoice_id', $locked->id)
+                    ->whereNull('deleted_at')
+                    ->whereNotNull('trip_route_leg_id')
+                    ->whereNotNull('lorry_receipt_id')
+                    ->pluck('lorry_receipt_id')
+                    ->all();
+
                 $customer = $this->resolveCustomer($company, $branch, (string) $locked->billing_customer_party_id);
-                $receipts = $this->eligibility->selectedReceipts(
+                ['receipts' => $receipts, 'legs' => $legs] = $this->eligibility->selectedItems(
                     $company,
                     $branch,
                     $customer->id,
                     $payload['lorry_receipt_ids'],
+                    $payload['trip_route_leg_ids'] ?? [],
                     self::FTL_CONTEXTS,
                     $locked->id,
                     lockForUpdate: true,
                 );
-                $this->access->assertCovers($this->contextsOf($receipts), $editable, 'edit');
+                $contexts = $this->contextsOf($receipts);
+                if ($legs->isNotEmpty() && ! in_array(LrWorkflowContext::OwnFleet, $contexts, true)) {
+                    $contexts[] = LrWorkflowContext::OwnFleet;
+                }
+                $this->access->assertCovers($contexts, $editable, 'edit');
 
                 $before = $locked->fresh(['lines'])?->toArray();
                 $previousDate = $locked->invoice_date?->toDateString();
@@ -361,7 +385,7 @@ final class FtlInvoiceService
                 }
 
                 $totals = $this->withTdsMeta(
-                    $this->calculator->invoiceTotals($company, $branch, $receipts, $customer, $normalizedCharges, $normalizedDeductions),
+                    $this->calculator->invoiceTotalsForItems($company, $branch, $receipts, $legs, $customer, $normalizedCharges, $normalizedDeductions),
                     $customer,
                 );
 
@@ -372,15 +396,20 @@ final class FtlInvoiceService
                     ->where('broker_invoice_id', $locked->id)
                     ->whereNull('deleted_at')
                     ->each(fn (BrokerInvoiceLine $line) => $line->delete());
-                $this->writeLines($locked, $receipts, $totals['lines']);
+                $this->writeLines($locked, $receipts, $totals['lines'], $legs, $totals['leg_lines']);
                 $this->replaceCharges($locked, $normalizedCharges, $normalizedDeductions);
 
                 if ($removedIds !== []) {
                     $this->revertInvoicedStatuses($company, $removedIds);
                 }
                 $this->markInvoiced($company, $addedIds);
+                $allLegParentLrIds = array_values(array_unique(array_merge(
+                    $previousLegLrIds,
+                    $legs->pluck('lorry_receipt_id')->filter()->all(),
+                )));
+                $this->syncLegWiseLrStatuses($company, $allLegParentLrIds);
 
-                $single = $receipts->count() === 1 ? $receipts->first() : null;
+                $single = ($receipts->count() === 1 && $legs->isEmpty()) ? $receipts->first() : null;
                 $locked->forceFill([
                     'lorry_receipt_id' => $single?->id,
                     'lorry_hire_id' => $single?->lorryHire?->id,
@@ -506,9 +535,16 @@ final class FtlInvoiceService
     /**
      * @param  Collection<int, LorryReceipt>  $receipts
      * @param  array<string, array{freight_amount: numeric-string, charges_amount: numeric-string, shortage_damage_amount: numeric-string, line_total: numeric-string}>  $amounts
+     * @param  Collection<int, TripRouteLeg>|null  $legs
+     * @param  array<string, array{freight_amount: numeric-string, charges_amount: numeric-string, shortage_damage_amount: numeric-string, line_total: numeric-string}>  $legAmounts
      */
-    private function writeLines(BrokerInvoice $invoice, Collection $receipts, array $amounts): void
-    {
+    private function writeLines(
+        BrokerInvoice $invoice,
+        Collection $receipts,
+        array $amounts,
+        ?Collection $legs = null,
+        array $legAmounts = [],
+    ): void {
         $position = 1;
         foreach ($this->groups->ordered($receipts) as $receipt) {
             $line = $amounts[(string) $receipt->id];
@@ -530,6 +566,74 @@ final class FtlInvoiceService
                 'amount' => $line['line_total'],
                 'position' => $position++,
             ]);
+        }
+
+        if ($legs !== null) {
+            foreach ($legs as $leg) {
+                $line = $legAmounts[(string) $leg->id];
+                $lr = $leg->lorryReceipt;
+                $from = $leg->fromStation->name ?? '';
+                $to = $leg->toStation->name ?? '';
+                $routeSuffix = ($from !== '' && $to !== '') ? " ({$from} → {$to})" : '';
+                $lrNumber = $lr !== null ? (string) $lr->lr_number : '';
+                BrokerInvoiceLine::query()->create([
+                    'id' => (string) Str::uuid(),
+                    'company_id' => $invoice->company_id,
+                    'broker_invoice_id' => $invoice->id,
+                    'lorry_receipt_id' => $leg->lorry_receipt_id,
+                    'trip_route_leg_id' => $leg->id,
+                    'lorry_hire_id' => null,
+                    'memo_number' => $lr !== null ? $lr->delivery?->memo_number : null,
+                    'pod_number' => $lr !== null ? $lr->delivery?->pod_number : null,
+                    'lc_number' => $lr !== null ? $lr->lc_number : null,
+                    'lc_date' => $lr !== null ? $lr->lc_date?->toDateString() : null,
+                    'description' => 'Bilty '.$lrNumber.' · Stop '.$leg->sequence_no.$routeSuffix,
+                    'freight_amount' => $line['freight_amount'],
+                    'charges_amount' => $line['charges_amount'],
+                    'shortage_damage_amount' => $line['shortage_damage_amount'],
+                    'line_total' => $line['line_total'],
+                    'amount' => $line['line_total'],
+                    'position' => $position++,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * @param  list<string>  $lorryReceiptIds
+     */
+    private function syncLegWiseLrStatuses(Company $company, array $lorryReceiptIds): void
+    {
+        foreach (array_values(array_unique($lorryReceiptIds)) as $lrId) {
+            $lr = LorryReceipt::query()
+                ->where('company_id', $company->id)
+                ->whereKey($lrId)
+                ->where('billing_scope', 'leg_wise')
+                ->whereNull('deleted_at')
+                ->first();
+
+            if ($lr === null || $lr->delivered_at === null) {
+                continue;
+            }
+
+            $hasUnbilledLoadedLeg = TripRouteLeg::query()
+                ->where('company_id', $company->id)
+                ->where('lorry_receipt_id', $lr->id)
+                ->where('is_empty_leg', false)
+                ->whereNull('deleted_at')
+                ->whereDoesntHave('brokerInvoiceLines', function ($line): void {
+                    $line->whereNull('deleted_at')
+                        ->whereHas('brokerInvoice', function ($inv): void {
+                            $inv->whereNull('deleted_at')
+                                ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value);
+                        });
+                })
+                ->exists();
+
+            $targetStatus = $hasUnbilledLoadedLeg ? LrStatus::Delivered : LrStatus::Invoiced;
+            if ($lr->status !== $targetStatus && in_array($lr->status, [LrStatus::Delivered, LrStatus::Invoiced], true)) {
+                $lr->forceFill(['status' => $targetStatus])->save();
+            }
         }
     }
 

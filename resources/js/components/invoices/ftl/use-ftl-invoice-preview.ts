@@ -5,6 +5,7 @@ import type { FtlCharge, FtlDeduction, FtlTotals } from './types';
 type PreviewRequest = {
     billing_customer_party_id: string;
     lorry_receipt_ids: string[];
+    trip_route_leg_ids: string[];
     invoice_id: string | null;
     charges: FtlCharge[];
     deductions: FtlDeduction[];
@@ -28,6 +29,7 @@ export function useFtlInvoicePreview({
     url,
     customerId,
     lorryReceiptIds,
+    tripRouteLegIds = [],
     invoiceId,
     charges = [],
     deductions = [],
@@ -35,6 +37,7 @@ export function useFtlInvoicePreview({
     url: string;
     customerId: string | null;
     lorryReceiptIds: string[];
+    tripRouteLegIds?: string[];
     invoiceId: string | null;
     charges?: FtlCharge[];
     deductions?: FtlDeduction[];
@@ -46,14 +49,20 @@ export function useFtlInvoicePreview({
     >({});
 
     const ids = useMemo(() => [...lorryReceiptIds].sort(), [lorryReceiptIds]);
+    const legIds = useMemo(
+        () => [...tripRouteLegIds].sort(),
+        [tripRouteLegIds],
+    );
     const key = JSON.stringify([
         customerId,
         invoiceId,
         ids,
+        legIds,
         charges,
         deductions,
     ]);
-    const enabled = customerId !== null && ids.length > 0;
+    const enabled =
+        customerId !== null && (ids.length > 0 || legIds.length > 0);
 
     useEffect(() => {
         if (!enabled || customerId === null) {
@@ -63,6 +72,7 @@ export function useFtlInvoicePreview({
         const payload: PreviewRequest = {
             billing_customer_party_id: customerId,
             lorry_receipt_ids: ids,
+            trip_route_leg_ids: legIds,
             invoice_id: invoiceId,
             charges,
             deductions,

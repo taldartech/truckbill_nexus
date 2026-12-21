@@ -1,6 +1,11 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import { Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GoodsHsnField } from '@/components/bilty/goods-hsn-field';
+import {
+    GstPayableByFields,
+    gstPayableByLabel,
+} from '@/components/bilty/gst-payable-by-fields';
 import {
     BiltyConfirmationDialog,
     type BiltyConfirmationReview,
@@ -14,6 +19,7 @@ import { PayeeConfirmationDialog } from '@/components/lorry-receipts/payee-confi
 import { usePayeeTdsPreview } from '@/components/lorry-receipts/use-payee-tds-preview';
 import { normalizeComparable } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
+import { EwaybillLookup } from '@/components/ewaybill/ewaybill-lookup';
 import InputError from '@/components/input-error';
 import {
     FREIGHT_RATE_TYPE_OPTIONS,
@@ -24,6 +30,7 @@ import {
     emptyBiltyGoods,
     isUnitsRequired,
     mapGoodsFromReceipt,
+    masterHsnCode,
     partyLocationText,
     syncGoodsRow,
     type BiltyGoodsFieldSource,
@@ -142,6 +149,7 @@ type Option = { value: string; label: string };
 type NamedOption = {
     id: string;
     name: string;
+    hsn_code?: string | null;
     city?: string | null;
     state?: string | null;
 };
@@ -195,6 +203,9 @@ type TripPlanningDetail = {
         consignee_party_id?: string | null;
         billing_customer_party_id?: string | null;
         billing_customer_name?: string | null;
+        gst_payable_by_selection?: string | null;
+        gst_payable_by_party_id?: string | null;
+        gst_payable_by_party_name?: string | null;
         is_return_leg?: boolean;
         is_empty_leg?: boolean;
         goods_type_id?: string | null;
@@ -250,6 +261,9 @@ type TripPlanningDetail = {
             ewb_number?: string | null;
             ewb_date?: string | null;
             valid_until?: string | null;
+            gst_payable_by_selection?: string | null;
+            gst_payable_by_party_id?: string | null;
+            gst_payable_by_party_name?: string | null;
         }>;
     }>;
     sibling_bilties?: Array<{
@@ -294,12 +308,16 @@ type LorryReceiptDetail = {
     reference_by?: string | null;
     reference_by_party_id?: string | null;
     reference_by_party_name?: string | null;
+    gst_payable_by_selection?: string | null;
+    gst_payable_by_party_id?: string | null;
+    gst_payable_by_party_name?: string | null;
     trip_planning?: TripPlanningDetail | null;
     goods: Array<{
         id?: string | null;
         goods_type_id: string | null;
         package_type_id: string | null;
         goods_description: string | null;
+        hsn_code?: string | null;
         package_count: string | null;
         actual_weight: string | null;
         charged_weight: string | null;
@@ -332,6 +350,10 @@ type Props = {
         stations: NamedOption[];
         goodsTypes: NamedOption[];
         packageTypes: NamedOption[];
+        gstPayableBy?: {
+            applicable: boolean;
+            options: Array<{ value: string; label: string }>;
+        };
         vehicles?: VehicleOption[];
         drivers?: PartyOption[];
         bankCashAccounts?: BankCashAccountOption[];
@@ -448,6 +470,7 @@ function formatGoodsRowReview(
         mayViewFreight ? `Freight ${formatAmount(freightPreview)}` : null,
         row.goods_value ? `Value ${formatAmount(row.goods_value)}` : null,
         row.goods_description ? `Desc ${row.goods_description}` : null,
+        row.hsn_code?.trim() ? `HSN ${row.hsn_code.trim()}` : null,
     ]
         .filter((part): part is string => part !== null)
         .join(' · ');
@@ -639,6 +662,32 @@ export default function LrForm({
         id: string;
         option: VehicleSelectOption | null;
     } | null>(null);
+    const gstPayableByApplicable =
+        formOptions.gstPayableBy?.applicable ?? false;
+    const gstPayableByOptions = formOptions.gstPayableBy?.options ?? [
+        { value: 'automatic', label: 'Automatic (Default)' },
+        { value: 'consignor', label: 'Consignor' },
+        { value: 'consignee', label: 'Consignee' },
+        { value: 'transport_agency', label: 'Transport Agency' },
+        { value: 'other', label: 'Other' },
+    ];
+    const [gstPayableBySelection, setGstPayableBySelection] = useState(
+        lorryReceipt?.gst_payable_by_selection || 'automatic',
+    );
+    const [gstPayableByPartyId, setGstPayableByPartyId] = useState(
+        lorryReceipt?.gst_payable_by_party_id ?? '',
+    );
+    const [gstPayableByParty, setGstPayableByParty] =
+        useState<PartyOption | null>(
+            lorryReceipt?.gst_payable_by_party_id
+                ? {
+                      id: lorryReceipt.gst_payable_by_party_id,
+                      name:
+                          lorryReceipt.gst_payable_by_party_name ??
+                          'Selected party',
+                  }
+                : null,
+        );
     const [billingCustomerId, setBillingCustomerId] = useState(
         lorryReceipt?.billing_customer_party_id ?? '',
     );
@@ -2257,6 +2306,11 @@ export default function LrForm({
                     consignor: legConsignor,
                     consignee: legConsignee,
                     billingCustomer: legCustomer,
+                    gstPayableBy: gstPayableByLabel(
+                        leg.gst_payable_by_selection || 'automatic',
+                        leg.gst_payable_by_party_name,
+                        gstPayableByOptions,
+                    ),
                     pickupDate: leg.pickup_date,
                     isReturnLeg,
                     isEmptyLeg: leg.is_empty_leg,
@@ -2273,6 +2327,25 @@ export default function LrForm({
                     distanceKm: leg.distance_km,
                 };
             });
+
+        const generatedBiltiesWithGst = () => {
+            const allocations = multiPointDrops.flatMap(
+                (drop) => drop.allocations,
+            );
+
+            return multiPointBalance.generatedBilties.map((bilty, index) => {
+                const allocation = allocations[index];
+
+                return {
+                    ...bilty,
+                    gstPayableBy: gstPayableByLabel(
+                        allocation?.gst_payable_by_selection || 'automatic',
+                        allocation?.gst_payable_by_party_name,
+                        gstPayableByOptions,
+                    ),
+                };
+            });
+        };
 
         if (mode === 'edit' && lorryReceipt) {
             const changes: ChangeReview[] = [];
@@ -2316,6 +2389,30 @@ export default function LrForm({
                 formOptions.billingCustomers?.find(
                     (option) => option.id === originalBillingId,
                 )?.name ?? '—';
+            if (isOwnVehicle || gstPayableByApplicable) {
+                const ownFleetGst = isOwnVehicle
+                    ? ownFleetPlanning.trip_type === 'multi_point'
+                        ? multiPointDrops[0]?.allocations[0]
+                        : roundTripLegs.find((leg) => !leg.is_empty_leg)
+                    : null;
+                pushScalarChange(
+                    changes,
+                    'GST Payable By',
+                    gstPayableByLabel(
+                        lorryReceipt.gst_payable_by_selection || 'automatic',
+                        lorryReceipt.gst_payable_by_party_name,
+                        gstPayableByOptions,
+                    ),
+                    gstPayableByLabel(
+                        ownFleetGst?.gst_payable_by_selection ||
+                            gstPayableBySelection,
+                        ownFleetGst?.gst_payable_by_party_name ||
+                            gstPayableByParty?.name,
+                        gstPayableByOptions,
+                    ),
+                    'GST',
+                );
+            }
             pushScalarChange(
                 changes,
                 'Billing Customer',
@@ -2853,7 +2950,7 @@ export default function LrForm({
                         multiPointBalance.generatedBilties.length,
                     roundTripLegsCount: roundTripLegs.length,
                     roundTripLegs: buildRoundTripLegReviews(),
-                    generatedBilties: multiPointBalance.generatedBilties,
+                    generatedBilties: generatedBiltiesWithGst(),
                     planning: {
                         tripType: ownFleetPlanning.trip_type,
                         tripTypeLabel:
@@ -2980,6 +3077,23 @@ export default function LrForm({
                 value: formatEwbReview(ewbs),
             });
         }
+        if (isOwnVehicle || gstPayableByApplicable) {
+            const ownFleetGst = isOwnVehicle
+                ? ownFleetPlanning.trip_type === 'multi_point'
+                    ? multiPointDrops[0]?.allocations[0]
+                    : roundTripLegs.find((leg) => !leg.is_empty_leg)
+                : null;
+            additional.push({
+                label: 'GST Payable By',
+                value: gstPayableByLabel(
+                    ownFleetGst?.gst_payable_by_selection ||
+                        gstPayableBySelection,
+                    ownFleetGst?.gst_payable_by_party_name ||
+                        gstPayableByParty?.name,
+                    gstPayableByOptions,
+                ),
+            });
+        }
         if (mayViewFreight && charges.length > 0) {
             additional.push({
                 label: 'Additional Charge Lines',
@@ -3068,7 +3182,7 @@ export default function LrForm({
                         3,
                     ),
                 })),
-                generatedBilties: multiPointBalance.generatedBilties,
+                generatedBilties: generatedBiltiesWithGst(),
                 totals: {
                     actualWeightMt: activeOwnFleetSummary.totalActualMt,
                     chargedWeightMt: activeOwnFleetSummary.totalChargedMt,
@@ -3417,6 +3531,39 @@ export default function LrForm({
                                                 errors.billing_customer_party_id
                                             }
                                         />
+                                        {isOwnVehicle ? null : (
+                                            <GstPayableByFields
+                                                applicable={
+                                                    gstPayableByApplicable
+                                                }
+                                                options={gstPayableByOptions}
+                                                selection={
+                                                    gstPayableBySelection
+                                                }
+                                                partyId={gstPayableByPartyId}
+                                                searchUrl={urls.parties_options}
+                                                errors={errors}
+                                                onSelectionChange={(next) => {
+                                                    setGstPayableBySelection(
+                                                        next,
+                                                    );
+                                                    if (next !== 'other') {
+                                                        setGstPayableByPartyId(
+                                                            '',
+                                                        );
+                                                        setGstPayableByParty(
+                                                            null,
+                                                        );
+                                                    }
+                                                }}
+                                                onPartyChange={
+                                                    setGstPayableByPartyId
+                                                }
+                                                onPartySelected={
+                                                    setGstPayableByParty
+                                                }
+                                            />
+                                        )}
                                     </LrfReceiptCard>
 
                                     {showVehicle ? (
@@ -3901,6 +4048,9 @@ export default function LrForm({
                                             partiesCreateUrl={
                                                 urls.parties_create
                                             }
+                                            gstPayableByOptions={
+                                                gstPayableByOptions
+                                            }
                                             errors={errors}
                                         />
                                     ) : isOwnVehicle &&
@@ -3958,6 +4108,9 @@ export default function LrForm({
                                             partiesStoreUrl={urls.parties_store}
                                             partiesCreateUrl={
                                                 urls.parties_create
+                                            }
+                                            gstPayableByOptions={
+                                                gstPayableByOptions
                                             }
                                             errors={errors}
                                         />
@@ -4058,7 +4211,7 @@ export default function LrForm({
                                                             searchUrl={
                                                                 urls.parties_options
                                                             }
-                                                            role="consignor"
+                                                            role="customer"
                                                             createStoreUrl={
                                                                 urls.parties_store
                                                             }
@@ -4066,7 +4219,7 @@ export default function LrForm({
                                                                 urls.parties_create
                                                             }
                                                             createLabel="Add"
-                                                            createRole="consignor"
+                                                            createRole="customer"
                                                             required={
                                                                 needsParties
                                                             }
@@ -4207,7 +4360,7 @@ export default function LrForm({
                                                             searchUrl={
                                                                 urls.parties_options
                                                             }
-                                                            role="consignee"
+                                                            role="customer"
                                                             createStoreUrl={
                                                                 urls.parties_store
                                                             }
@@ -4215,7 +4368,7 @@ export default function LrForm({
                                                                 urls.parties_create
                                                             }
                                                             createLabel="Add"
-                                                            createRole="consignee"
+                                                            createRole="customer"
                                                             required={
                                                                 needsParties
                                                             }
@@ -4338,6 +4491,11 @@ export default function LrForm({
                                                                                     {
                                                                                         goods_type_id:
                                                                                             next,
+                                                                                        hsn_code:
+                                                                                            masterHsnCode(
+                                                                                                goodsTypes,
+                                                                                                next,
+                                                                                            ),
                                                                                     },
                                                                                     'other',
                                                                                 )
@@ -4368,6 +4526,12 @@ export default function LrForm({
                                                                                 ]
                                                                             }
                                                                             placeholder="Search and select goods type..."
+                                                                        />
+                                                                        <GoodsHsnField
+                                                                            id={`goods_${index}_hsn`}
+                                                                            hsnCode={
+                                                                                row.hsn_code
+                                                                            }
                                                                         />
                                                                         <SearchableCombobox
                                                                             id={`goods_${index}_package_type`}
@@ -4955,152 +5119,210 @@ export default function LrForm({
                                                                             row,
                                                                             index,
                                                                         ) => (
-                                                                            <tr
+                                                                            <EwaybillLookup
                                                                                 key={
                                                                                     index
                                                                                 }
-                                                                                className="border-b border-border/70"
+                                                                                ewbNumber={
+                                                                                    row.ewb_number
+                                                                                }
+                                                                                ewbDate={
+                                                                                    row.ewb_date
+                                                                                }
+                                                                                validUntil={
+                                                                                    row.valid_until
+                                                                                }
+                                                                                onApply={(
+                                                                                    dates,
+                                                                                ) =>
+                                                                                    setEwbs(
+                                                                                        (
+                                                                                            current,
+                                                                                        ) =>
+                                                                                            current.map(
+                                                                                                (
+                                                                                                    item,
+                                                                                                    i,
+                                                                                                ) =>
+                                                                                                    i ===
+                                                                                                    index
+                                                                                                        ? {
+                                                                                                              ...item,
+                                                                                                              ...dates,
+                                                                                                          }
+                                                                                                        : item,
+                                                                                            ),
+                                                                                    )
+                                                                                }
                                                                             >
-                                                                                <td className="px-2 py-2">
-                                                                                    <Input
-                                                                                        name={`eway_bills[${index}][ewb_number]`}
-                                                                                        className="h-9"
-                                                                                        value={
-                                                                                            row.ewb_number
-                                                                                        }
-                                                                                        onChange={(
-                                                                                            e,
-                                                                                        ) =>
-                                                                                            setEwbs(
-                                                                                                (
-                                                                                                    current,
-                                                                                                ) =>
-                                                                                                    current.map(
-                                                                                                        (
-                                                                                                            item,
-                                                                                                            i,
+                                                                                {({
+                                                                                    fetchButton,
+                                                                                    panel,
+                                                                                }) => (
+                                                                                    <>
+                                                                                        <tr className="border-b border-border/70">
+                                                                                            <td className="px-2 py-2">
+                                                                                                <div className="flex items-center gap-2">
+                                                                                                    <Input
+                                                                                                        name={`eway_bills[${index}][ewb_number]`}
+                                                                                                        className="h-9"
+                                                                                                        value={
+                                                                                                            row.ewb_number
+                                                                                                        }
+                                                                                                        onChange={(
+                                                                                                            e,
                                                                                                         ) =>
-                                                                                                            i ===
-                                                                                                            index
-                                                                                                                ? {
-                                                                                                                      ...item,
-                                                                                                                      ewb_number:
-                                                                                                                          e
-                                                                                                                              .target
-                                                                                                                              .value,
-                                                                                                                  }
-                                                                                                                : item,
-                                                                                                    ),
-                                                                                            )
-                                                                                        }
-                                                                                        required
-                                                                                    />
-                                                                                </td>
-                                                                                <td className="px-2 py-2">
-                                                                                    <Input
-                                                                                        name={`eway_bills[${index}][ewb_date]`}
-                                                                                        type="date"
-                                                                                        className={
-                                                                                            dateFieldClass
-                                                                                        }
-                                                                                        value={
-                                                                                            row.ewb_date
-                                                                                        }
-                                                                                        onChange={(
-                                                                                            e,
-                                                                                        ) =>
-                                                                                            setEwbs(
-                                                                                                (
-                                                                                                    current,
-                                                                                                ) =>
-                                                                                                    current.map(
-                                                                                                        (
-                                                                                                            item,
-                                                                                                            i,
-                                                                                                        ) =>
-                                                                                                            i ===
-                                                                                                            index
-                                                                                                                ? {
-                                                                                                                      ...item,
-                                                                                                                      ewb_date:
-                                                                                                                          e
-                                                                                                                              .target
-                                                                                                                              .value,
-                                                                                                                  }
-                                                                                                                : item,
-                                                                                                    ),
-                                                                                            )
-                                                                                        }
-                                                                                    />
-                                                                                </td>
-                                                                                <td className="px-2 py-2">
-                                                                                    <Input
-                                                                                        name={`eway_bills[${index}][valid_until]`}
-                                                                                        type="date"
-                                                                                        className={
-                                                                                            dateFieldClass
-                                                                                        }
-                                                                                        value={
-                                                                                            row.valid_until
-                                                                                        }
-                                                                                        onChange={(
-                                                                                            e,
-                                                                                        ) =>
-                                                                                            setEwbs(
-                                                                                                (
-                                                                                                    current,
-                                                                                                ) =>
-                                                                                                    current.map(
-                                                                                                        (
-                                                                                                            item,
-                                                                                                            i,
-                                                                                                        ) =>
-                                                                                                            i ===
-                                                                                                            index
-                                                                                                                ? {
-                                                                                                                      ...item,
-                                                                                                                      valid_until:
-                                                                                                                          e
-                                                                                                                              .target
-                                                                                                                              .value,
-                                                                                                                  }
-                                                                                                                : item,
-                                                                                                    ),
-                                                                                            )
-                                                                                        }
-                                                                                        required
-                                                                                    />
-                                                                                </td>
-                                                                                <td className="px-2 py-2">
-                                                                                    <Button
-                                                                                        type="button"
-                                                                                        variant="destructive"
-                                                                                        size="sm"
-                                                                                        className="gap-1.5"
-                                                                                        onClick={() =>
-                                                                                            setEwbs(
-                                                                                                (
-                                                                                                    current,
-                                                                                                ) =>
-                                                                                                    current.filter(
-                                                                                                        (
-                                                                                                            _,
-                                                                                                            i,
-                                                                                                        ) =>
-                                                                                                            i !==
-                                                                                                            index,
-                                                                                                    ),
-                                                                                            )
-                                                                                        }
-                                                                                    >
-                                                                                        <Trash2
-                                                                                            className="size-3.5"
-                                                                                            aria-hidden
-                                                                                        />
-                                                                                        Remove
-                                                                                    </Button>
-                                                                                </td>
-                                                                            </tr>
+                                                                                                            setEwbs(
+                                                                                                                (
+                                                                                                                    current,
+                                                                                                                ) =>
+                                                                                                                    current.map(
+                                                                                                                        (
+                                                                                                                            item,
+                                                                                                                            i,
+                                                                                                                        ) =>
+                                                                                                                            i ===
+                                                                                                                            index
+                                                                                                                                ? {
+                                                                                                                                      ...item,
+                                                                                                                                      ewb_number:
+                                                                                                                                          e
+                                                                                                                                              .target
+                                                                                                                                              .value,
+                                                                                                                                  }
+                                                                                                                                : item,
+                                                                                                                    ),
+                                                                                                            )
+                                                                                                        }
+                                                                                                        required
+                                                                                                    />
+                                                                                                    {
+                                                                                                        fetchButton
+                                                                                                    }
+                                                                                                </div>
+                                                                                            </td>
+                                                                                            <td className="px-2 py-2">
+                                                                                                <Input
+                                                                                                    name={`eway_bills[${index}][ewb_date]`}
+                                                                                                    type="date"
+                                                                                                    className={
+                                                                                                        dateFieldClass
+                                                                                                    }
+                                                                                                    value={
+                                                                                                        row.ewb_date
+                                                                                                    }
+                                                                                                    onChange={(
+                                                                                                        e,
+                                                                                                    ) =>
+                                                                                                        setEwbs(
+                                                                                                            (
+                                                                                                                current,
+                                                                                                            ) =>
+                                                                                                                current.map(
+                                                                                                                    (
+                                                                                                                        item,
+                                                                                                                        i,
+                                                                                                                    ) =>
+                                                                                                                        i ===
+                                                                                                                        index
+                                                                                                                            ? {
+                                                                                                                                  ...item,
+                                                                                                                                  ewb_date:
+                                                                                                                                      e
+                                                                                                                                          .target
+                                                                                                                                          .value,
+                                                                                                                              }
+                                                                                                                            : item,
+                                                                                                                ),
+                                                                                                        )
+                                                                                                    }
+                                                                                                />
+                                                                                            </td>
+                                                                                            <td className="px-2 py-2">
+                                                                                                <Input
+                                                                                                    name={`eway_bills[${index}][valid_until]`}
+                                                                                                    type="date"
+                                                                                                    className={
+                                                                                                        dateFieldClass
+                                                                                                    }
+                                                                                                    value={
+                                                                                                        row.valid_until
+                                                                                                    }
+                                                                                                    onChange={(
+                                                                                                        e,
+                                                                                                    ) =>
+                                                                                                        setEwbs(
+                                                                                                            (
+                                                                                                                current,
+                                                                                                            ) =>
+                                                                                                                current.map(
+                                                                                                                    (
+                                                                                                                        item,
+                                                                                                                        i,
+                                                                                                                    ) =>
+                                                                                                                        i ===
+                                                                                                                        index
+                                                                                                                            ? {
+                                                                                                                                  ...item,
+                                                                                                                                  valid_until:
+                                                                                                                                      e
+                                                                                                                                          .target
+                                                                                                                                          .value,
+                                                                                                                              }
+                                                                                                                            : item,
+                                                                                                                ),
+                                                                                                        )
+                                                                                                    }
+                                                                                                    required
+                                                                                                />
+                                                                                            </td>
+                                                                                            <td className="px-2 py-2">
+                                                                                                <Button
+                                                                                                    type="button"
+                                                                                                    variant="destructive"
+                                                                                                    size="sm"
+                                                                                                    className="gap-1.5"
+                                                                                                    onClick={() =>
+                                                                                                        setEwbs(
+                                                                                                            (
+                                                                                                                current,
+                                                                                                            ) =>
+                                                                                                                current.filter(
+                                                                                                                    (
+                                                                                                                        _,
+                                                                                                                        i,
+                                                                                                                    ) =>
+                                                                                                                        i !==
+                                                                                                                        index,
+                                                                                                                ),
+                                                                                                        )
+                                                                                                    }
+                                                                                                >
+                                                                                                    <Trash2
+                                                                                                        className="size-3.5"
+                                                                                                        aria-hidden
+                                                                                                    />
+                                                                                                    Remove
+                                                                                                </Button>
+                                                                                            </td>
+                                                                                        </tr>
+                                                                                        {panel ? (
+                                                                                            <tr className="border-b border-border/70">
+                                                                                                <td
+                                                                                                    colSpan={
+                                                                                                        4
+                                                                                                    }
+                                                                                                    className="px-2 py-2"
+                                                                                                >
+                                                                                                    {
+                                                                                                        panel
+                                                                                                    }
+                                                                                                </td>
+                                                                                            </tr>
+                                                                                        ) : null}
+                                                                                    </>
+                                                                                )}
+                                                                            </EwaybillLookup>
                                                                         ),
                                                                     )}
                                                                 </tbody>
@@ -5850,6 +6072,7 @@ export default function LrForm({
                                 ? 'Goods Type'
                                 : 'Package Type'
                         }
+                        usesHsn={catalogueQuickCreate.kind === 'goods'}
                         storeUrl={
                             catalogueQuickCreate.kind === 'goods'
                                 ? (urls.goods_types_store ?? '')
@@ -5859,6 +6082,7 @@ export default function LrForm({
                             const option = {
                                 id: item.id,
                                 name: item.name,
+                                hsn_code: item.hsn_code ?? null,
                             };
                             if (catalogueQuickCreate.kind === 'goods') {
                                 setGoodsTypes((current) => {
@@ -5876,7 +6100,10 @@ export default function LrForm({
                                 } else if (catalogueQuickCreate.rowIndex >= 0) {
                                     applyGoodsField(
                                         catalogueQuickCreate.rowIndex,
-                                        { goods_type_id: item.id },
+                                        {
+                                            goods_type_id: item.id,
+                                            hsn_code: item.hsn_code ?? '',
+                                        },
                                         'other',
                                     );
                                 }

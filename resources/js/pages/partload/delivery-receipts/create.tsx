@@ -615,10 +615,7 @@ export default function PartloadDeliveryReceiptCreate({
                                                     searchUrl={
                                                         urls.parties_options
                                                     }
-                                                    roles={[
-                                                        'customer',
-                                                        'consignee',
-                                                    ]}
+                                                    roles={['customer']}
                                                     value={dueFromPartyId}
                                                     onValueChange={
                                                         setDueFromPartyId
@@ -635,7 +632,7 @@ export default function PartloadDeliveryReceiptCreate({
                                                             : undefined
                                                     }
                                                     createRole="customer"
-                                                    emptyMessage="No customers or consignees found."
+                                                    emptyMessage="No customers found."
                                                     error={
                                                         errors.payment_due_from_party_id
                                                     }

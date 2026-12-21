@@ -9,6 +9,7 @@ use App\Domains\Company\MasterDataVisibilityResolver;
 use App\Domains\Consignment\Dependency\CompositeLrDependencyGuard;
 use App\Domains\Consignment\Enums\FreightRateSemantics;
 use App\Domains\Consignment\Enums\FreightRateType;
+use App\Domains\Consignment\Enums\GstPayableBySelection;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\Exceptions\LorryReceiptAuthorizationException;
@@ -26,8 +27,10 @@ use App\Domains\Numbering\Exceptions\DocumentNumberConflictException;
 use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Domains\OwnFleetAssets\Documents\VehicleDocumentComplianceService;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
+use App\Domains\Print\BiltyGstPayableBy;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
+use App\Domains\Tax\EffectiveGstConfigurationResolver;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\DocumentNumberAllocation;
@@ -59,6 +62,7 @@ use App\Support\Tenant\TenantContextHolder;
 use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -78,6 +82,7 @@ final class LorryReceiptService
         private readonly SubscriptionEntitlementGate $entitlementGate = new SubscriptionEntitlementGate,
         private readonly LrFinancialImmutabilityService $financialImmutability = new LrFinancialImmutabilityService,
         private readonly OperationalAccountingPoster $accounting = new OperationalAccountingPoster,
+        private readonly BiltyGstPayableBy $gstPayableBy = new BiltyGstPayableBy(new EffectiveGstConfigurationResolver),
     ) {}
 
     private function dependencyGuard(): CompositeLrDependencyGuard
@@ -435,7 +440,7 @@ final class LorryReceiptService
                     'billing_customer_party_id' => $normalized['billing_customer_party_id'],
                     'status' => LrStatus::Pending,
                     'goods_value' => $normalized['goods_value'],
-                    'external_gr_number' => $normalized['external_gr_number'],
+                    'external_gr_number' => filled($normalized['external_gr_number']) ? $normalized['external_gr_number'] : $lrNumber,
                     'client_invoice_number' => $normalized['client_invoice_number'],
                     'lc_number' => $normalized['lc_number'],
                     'lc_date' => $normalized['lc_date'],
@@ -448,6 +453,10 @@ final class LorryReceiptService
                     'cartage_type' => $normalized['cartage_type'],
                     'cartage_account_id' => $normalized['cartage_account_id'],
                     'gst_liability_by' => $normalized['gst_liability_by'],
+                    'gst_payable_by_selection' => $normalized['gst_payable_by_selection'],
+                    'gst_payable_by_party_id' => $normalized['gst_payable_by_party_id'],
+                    'gst_payable_by_party_name' => $normalized['gst_payable_by_party_name'],
+                    'gst_payable_by_tax_liability' => $normalized['gst_payable_by_tax_liability'],
                     'less_advance_received' => $normalized['less_advance_received'],
                     'advance_payment_mode' => $normalized['advance_payment_mode'],
                     'created_by_user_id' => $actor->id,
@@ -478,6 +487,11 @@ final class LorryReceiptService
                         'lc_number' => $lr->lc_number,
                         'lc_date' => $lr->lc_date?->toDateString(),
                         'seal_number' => $lr->seal_number,
+                        'gst_payable_by_selection' => $lr->gst_payable_by_selection,
+                        'gst_payable_by_party_id' => $lr->gst_payable_by_party_id,
+                        'gst_payable_by_party_name' => $lr->gst_payable_by_party_name,
+                        'gst_payable_by_tax_liability' => $lr->gst_payable_by_tax_liability,
+                        'goods_hsn_codes' => $lr->goodsRows()->orderBy('position')->pluck('hsn_code')->all(),
                     ],
                 );
 
@@ -573,6 +587,11 @@ final class LorryReceiptService
                     'lc_number' => $lorryReceipt->lc_number,
                     'lc_date' => $lorryReceipt->lc_date?->toDateString(),
                     'seal_number' => $lorryReceipt->seal_number,
+                    'gst_payable_by_selection' => $lorryReceipt->gst_payable_by_selection,
+                    'gst_payable_by_party_id' => $lorryReceipt->gst_payable_by_party_id,
+                    'gst_payable_by_party_name' => $lorryReceipt->gst_payable_by_party_name,
+                    'gst_payable_by_tax_liability' => $lorryReceipt->gst_payable_by_tax_liability,
+                    'goods_hsn_codes' => $lorryReceipt->goodsRows()->orderBy('position')->pluck('hsn_code')->all(),
                 ];
 
                 $lorryReceipt->forceFill([
@@ -590,7 +609,7 @@ final class LorryReceiptService
                     'intended_payee_type' => $normalized['intended_payee_type'],
                     'intended_payee_party_id' => $normalized['intended_payee_party_id'],
                     'goods_value' => $normalized['goods_value'],
-                    'external_gr_number' => $normalized['external_gr_number'],
+                    'external_gr_number' => filled($normalized['external_gr_number']) ? $normalized['external_gr_number'] : $lorryReceipt->lr_number,
                     'client_invoice_number' => $normalized['client_invoice_number'],
                     'lc_number' => $normalized['lc_number'],
                     'lc_date' => $normalized['lc_date'],
@@ -603,6 +622,10 @@ final class LorryReceiptService
                     'cartage_type' => $normalized['cartage_type'],
                     'cartage_account_id' => $normalized['cartage_account_id'],
                     'gst_liability_by' => $normalized['gst_liability_by'],
+                    'gst_payable_by_selection' => $normalized['gst_payable_by_selection'],
+                    'gst_payable_by_party_id' => $normalized['gst_payable_by_party_id'],
+                    'gst_payable_by_party_name' => $normalized['gst_payable_by_party_name'],
+                    'gst_payable_by_tax_liability' => $normalized['gst_payable_by_tax_liability'],
                     'less_advance_received' => $normalized['less_advance_received'],
                     'advance_payment_mode' => $normalized['advance_payment_mode'],
                 ])->save();
@@ -624,6 +647,11 @@ final class LorryReceiptService
                         'lc_number' => $lorryReceipt->lc_number,
                         'lc_date' => $lorryReceipt->lc_date?->toDateString(),
                         'seal_number' => $lorryReceipt->seal_number,
+                        'gst_payable_by_selection' => $lorryReceipt->gst_payable_by_selection,
+                        'gst_payable_by_party_id' => $lorryReceipt->gst_payable_by_party_id,
+                        'gst_payable_by_party_name' => $lorryReceipt->gst_payable_by_party_name,
+                        'gst_payable_by_tax_liability' => $lorryReceipt->gst_payable_by_tax_liability,
+                        'goods_hsn_codes' => $lorryReceipt->goodsRows()->orderBy('position')->pluck('hsn_code')->all(),
                     ],
                 );
 
@@ -944,6 +972,7 @@ final class LorryReceiptService
 
         $this->assertWorkflowContextFields(
             $company,
+            $branch,
             $context,
             $fromText,
             $toText,
@@ -1056,6 +1085,14 @@ final class LorryReceiptService
             'cartage_type' => $this->normalizeCartageType($payload['cartage_type'] ?? null, $charges),
             'cartage_account_id' => $this->normalizeCartageAccountId($payload['cartage_account_id'] ?? null, $payload['cartage_type'] ?? null, $charges),
             ...$advanceAndGst,
+            ...$this->normalizeGstPayableBy(
+                $company,
+                $branch,
+                $payload,
+                $consignorId,
+                $consigneeId,
+                $billingCustomerId,
+            ),
             'goods_value' => $resolvedGoodsValue,
             'external_gr_number' => $this->optionalTrimmedString($payload['external_gr_number'] ?? null, 100),
             'client_invoice_number' => $this->optionalTrimmedString($payload['client_invoice_number'] ?? null, 100),
@@ -1110,8 +1147,7 @@ final class LorryReceiptService
     /**
      * Billing party visible in the Branch; `$field` keys the validation error.
      *
-     * Broker / OwnFleet require an active Customer role. Partload derives the payer from
-     * Consignor/Consignee and must not impose an extra Customer role on those parties.
+     * Billing Customer parties must have an active Customer role in the active branch.
      */
     public function assertBillingCustomer(
         Company $company,
@@ -1136,10 +1172,6 @@ final class LorryReceiptService
             throw ValidationException::withMessages([
                 $field => 'Billing Customer must belong to this company and be visible in the active branch.',
             ]);
-        }
-
-        if ($context === LrWorkflowContext::Partload) {
-            return;
         }
 
         $hasRole = PartyRole::query()
@@ -1453,6 +1485,7 @@ final class LorryReceiptService
 
     private function assertWorkflowContextFields(
         Company $company,
+        Branch $branch,
         LrWorkflowContext $context,
         ?string $fromText,
         ?string $toText,
@@ -1468,10 +1501,10 @@ final class LorryReceiptService
             $this->assertStation($company, $toStationId, 'to_station_id');
         }
         if ($consignorId !== null) {
-            $this->assertParty($company, $consignorId, 'consignor_party_id');
+            $this->assertCustomerParty($company, $branch, $consignorId, 'consignor_party_id');
         }
         if ($consigneeId !== null) {
-            $this->assertParty($company, $consigneeId, 'consignee_party_id');
+            $this->assertCustomerParty($company, $branch, $consigneeId, 'consignee_party_id');
         }
 
         match ($context) {
@@ -1618,6 +1651,7 @@ final class LorryReceiptService
             }
 
             $normalized[] = [
+                'id' => isset($row['id']) && is_string($row['id']) && $row['id'] !== '' ? $row['id'] : null,
                 'goods_type_id' => $goodsTypeId,
                 'package_type_id' => $packageTypeId,
                 'goods_description' => $this->optionalString($row['goods_description'] ?? null),
@@ -1718,8 +1752,9 @@ final class LorryReceiptService
 
     /**
      * @param  list<array<string, mixed>>  $goods
+     * @param  Collection<string, LrGoodsRow>|null  $previousRows
      */
-    private function persistGoodsRows(LorryReceipt $lr, array $goods): void
+    private function persistGoodsRows(LorryReceipt $lr, array $goods, ?Collection $previousRows = null): void
     {
         foreach ($goods as $index => $row) {
             LrGoodsRow::query()->create([
@@ -1730,6 +1765,7 @@ final class LorryReceiptService
                 'goods_type_id' => $row['goods_type_id'],
                 'package_type_id' => $row['package_type_id'],
                 'goods_description' => $row['goods_description'],
+                'hsn_code' => $this->snapshotGoodsHsn($row, $previousRows, $index),
                 'package_count' => $row['package_count'],
                 'actual_weight' => $row['actual_weight'],
                 'charged_weight' => $row['charged_weight'],
@@ -1749,8 +1785,111 @@ final class LorryReceiptService
      */
     private function replaceGoodsRows(LorryReceipt $lr, array $goods): void
     {
+        $previousRows = $lr->goodsRows()->get()->keyBy('id');
         $lr->goodsRows()->each(fn (LrGoodsRow $row) => $row->delete());
-        $this->persistGoodsRows($lr, $goods);
+        $this->persistGoodsRows($lr, $goods, $previousRows);
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @param  Collection<string, LrGoodsRow>|null  $previousRows
+     */
+    private function snapshotGoodsHsn(array $row, ?Collection $previousRows, int $index): ?string
+    {
+        $rowId = isset($row['id']) && is_string($row['id']) ? $row['id'] : null;
+        $goodsTypeId = isset($row['goods_type_id']) ? (string) $row['goods_type_id'] : null;
+
+        if ($previousRows !== null) {
+            $previous = $rowId !== null ? $previousRows->get($rowId) : null;
+            if (! $previous instanceof LrGoodsRow) {
+                $previous = $previousRows->first(
+                    fn (LrGoodsRow $candidate): bool => (int) $candidate->position === $index + 1,
+                );
+            }
+            if ($previous instanceof LrGoodsRow
+                && (string) ($previous->goods_type_id ?? '') === (string) ($goodsTypeId ?? '')) {
+                return $previous->hsn_code;
+            }
+        }
+
+        if ($goodsTypeId === null || $goodsTypeId === '') {
+            return null;
+        }
+
+        $hsn = OwnerCatalogueItem::query()->whereKey($goodsTypeId)->value('hsn_code');
+
+        return filled($hsn) ? (string) $hsn : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{
+     *     gst_payable_by_selection: string|null,
+     *     gst_payable_by_party_id: string|null,
+     *     gst_payable_by_party_name: string|null,
+     *     gst_payable_by_tax_liability: string|null
+     * }
+     */
+    private function normalizeGstPayableBy(
+        Company $company,
+        Branch $branch,
+        array $payload,
+        ?string $consignorId,
+        ?string $consigneeId,
+        ?string $billingCustomerId,
+    ): array {
+        $rawSelection = strtolower(trim((string) ($payload['gst_payable_by_selection'] ?? '')));
+        $selection = $rawSelection === ''
+            ? GstPayableBySelection::Automatic
+            : GstPayableBySelection::tryFrom($rawSelection);
+
+        if ($selection === null) {
+            throw ValidationException::withMessages([
+                'gst_payable_by_selection' => 'Select a valid GST Payable By option.',
+            ]);
+        }
+
+        $otherPartyId = $this->optionalUuid($payload['gst_payable_by_party_id'] ?? null);
+        if ($selection === GstPayableBySelection::Other) {
+            if ($otherPartyId === null) {
+                throw ValidationException::withMessages([
+                    'gst_payable_by_party_id' => 'Select a Party for GST Payable By Other.',
+                ]);
+            }
+            $visible = Party::query()
+                ->visibleInBranch($company->id, $branch->id)
+                ->whereKey($otherPartyId)
+                ->whereNull('deleted_at')
+                ->exists();
+            if (! $visible) {
+                throw ValidationException::withMessages([
+                    'gst_payable_by_party_id' => 'GST Payable By party must belong to this company and be visible in the active branch.',
+                ]);
+            }
+        } else {
+            $otherPartyId = null;
+        }
+
+        if ($selection === GstPayableBySelection::Consignor && $consignorId === null) {
+            throw ValidationException::withMessages([
+                'gst_payable_by_selection' => 'Select a Consignor before assigning GST Payable By to Consignor.',
+            ]);
+        }
+        if ($selection === GstPayableBySelection::Consignee && $consigneeId === null) {
+            throw ValidationException::withMessages([
+                'gst_payable_by_selection' => 'Select a Consignee before assigning GST Payable By to Consignee.',
+            ]);
+        }
+
+        return $this->gstPayableBy->snapshotForSave(
+            $company,
+            $branch,
+            $selection->value,
+            $otherPartyId,
+            $consignorId,
+            $consigneeId,
+            $billingCustomerId,
+        );
     }
 
     /**
@@ -1817,16 +1956,28 @@ final class LorryReceiptService
         }
     }
 
-    private function assertParty(Company $company, string $partyId, string $field): void
+    private function assertCustomerParty(Company $company, Branch $branch, string $partyId, string $field): void
     {
-        $exists = Party::query()
+        $party = Party::query()
+            ->visibleInBranch($company->id, $branch->id)
             ->whereKey($partyId)
-            ->where('company_id', $company->id)
             ->whereNull('deleted_at')
+            ->first();
+
+        if ($party === null) {
+            throw ValidationException::withMessages([$field => 'Party is invalid for this company.']);
+        }
+
+        $hasRole = PartyRole::query()
+            ->where('company_id', $company->id)
+            ->where('party_id', $party->id)
+            ->where('role', PartyRoleType::Customer->value)
+            ->whereNull('deleted_at')
+            ->whereNull('deactivated_at')
             ->exists();
 
-        if (! $exists) {
-            throw ValidationException::withMessages([$field => 'Party is invalid for this company.']);
+        if (! $hasRole) {
+            throw ValidationException::withMessages([$field => 'Party must have an active Customer role.']);
         }
     }
 
@@ -2116,13 +2267,14 @@ final class LorryReceiptService
 
     /**
      * @param  list<array{description: string, amount: numeric-string}>  $charges
+     * @return numeric-string
      */
     private function cartageAmountFromCharges(array $charges): string
     {
         $total = '0.00';
         foreach ($charges as $charge) {
-            if (strtolower(trim((string) ($charge['description'] ?? ''))) === 'cartage') {
-                $total = bcadd($total, DecimalMoney::normalize($charge['amount'] ?? 0, 2), 2);
+            if (strtolower(trim($charge['description'])) === 'cartage') {
+                $total = bcadd($total, DecimalMoney::normalize($charge['amount'], 2), 2);
             }
         }
 

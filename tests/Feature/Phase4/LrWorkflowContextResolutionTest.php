@@ -152,7 +152,7 @@ function lrContextWorkspace(): array
             'city' => 'Mumbai',
             'is_gst_applicable' => false,
         ],
-        roles: [['role' => PartyRoleType::Consignor->value]],
+        roles: [['role' => PartyRoleType::Customer->value]],
         remark: 'Create consignor',
     );
     $consignee = $parties->create(
@@ -166,7 +166,7 @@ function lrContextWorkspace(): array
             'city' => 'Pune',
             'is_gst_applicable' => false,
         ],
-        roles: [['role' => PartyRoleType::Consignee->value]],
+        roles: [['role' => PartyRoleType::Customer->value]],
         remark: 'Create consignee',
     );
 

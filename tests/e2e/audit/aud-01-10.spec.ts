@@ -375,10 +375,11 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
         await deleteButton.click();
         await expect(page.getByRole('dialog')).toBeVisible();
         await page
-            .getByRole('button', { name: /delete party/i })
-            .last()
-            .click();
-        await expect(page.getByRole('dialog')).toBeVisible();
+            .getByRole('textbox', { name: /audit remark/i })
+            .fill(deleteRemark);
+        await expect(
+            page.getByRole('button', { name: /delete party/i }).last(),
+        ).toBeEnabled();
         await page.getByRole('button', { name: 'Go Back' }).click();
         await expect(page.getByRole('dialog')).toHaveCount(0);
         await expect(page.getByText(partyName).first()).toBeVisible();
@@ -393,7 +394,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
         await expect(page.getByText(partyName).first()).toBeVisible({
             timeout: 20_000,
         });
+        await expect(page.getByText(deleteRemark)).toHaveCount(0);
         await screenshot(page, 'aud-ops-audit-after-create');
-        void deleteRemark;
     });
 });

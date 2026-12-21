@@ -32,6 +32,7 @@ export type OwnFleetRoundTripLegReview = {
     consignor: string;
     consignee: string;
     billingCustomer: string;
+    gstPayableBy?: string;
     pickupDate?: string;
     isReturnLeg: boolean;
     isEmptyLeg: boolean;
@@ -309,6 +310,35 @@ export function OwnFleetConfirmationDialog({
             changed: Boolean(changeForLabel('Billing Customer')),
             prev: changeForLabel('Billing Customer')?.previous ?? null,
         },
+        ...((): Array<{
+            label: string;
+            value: string;
+            accent: boolean;
+            changed: boolean;
+            prev: string | null;
+        }> => {
+            const gstChange = changeForLabel('GST Payable By');
+            const createGst =
+                review.mode === 'create'
+                    ? review.additional.find(
+                          (item) => item.label === 'GST Payable By',
+                      )?.value
+                    : undefined;
+            const gstValue = gstChange?.next ?? createGst;
+            if (!gstValue && !gstChange) {
+                return [];
+            }
+
+            return [
+                {
+                    label: 'GST Payable By',
+                    value: gstValue || '—',
+                    accent: false,
+                    changed: Boolean(gstChange),
+                    prev: gstChange?.previous ?? null,
+                },
+            ];
+        })(),
         {
             label: 'Reference by',
             value: planning?.referenceBy?.trim() || '—',
@@ -528,6 +558,12 @@ export function OwnFleetConfirmationDialog({
                                                       <span className="inline-block max-w-[140px] truncate align-bottom">
                                                           {review.customer}
                                                       </span>
+                                                      {b.gstPayableBy ? (
+                                                          <div className="mt-0.5 text-[11px] text-slate-500">
+                                                              GST:{' '}
+                                                              {b.gstPayableBy}
+                                                          </div>
+                                                      ) : null}
                                                   </td>
                                                   <td>
                                                       {formatDisplayDate(
@@ -601,6 +637,13 @@ export function OwnFleetConfirmationDialog({
                                                               ? '—'
                                                               : leg.billingCustomer}
                                                       </span>
+                                                      {!leg.isEmptyLeg &&
+                                                      leg.gstPayableBy ? (
+                                                          <div className="mt-0.5 text-[11px] text-slate-500">
+                                                              GST:{' '}
+                                                              {leg.gstPayableBy}
+                                                          </div>
+                                                      ) : null}
                                                   </td>
                                                   <td>
                                                       {leg.pickupDate

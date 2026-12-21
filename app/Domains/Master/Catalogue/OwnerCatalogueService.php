@@ -70,6 +70,9 @@ final class OwnerCatalogueService
                         'system_key' => $this->systemKeyForNewExpenseCategory($company, $type, $name),
                         'code' => $code,
                         'name' => $name,
+                        'hsn_code' => $type === OwnerCatalogueType::GoodsType
+                            ? HsnCode::normalize($attributes['hsn_code'] ?? null)
+                            : null,
                         'attributes' => $attributes['attributes'] ?? null,
                         'is_active' => $attributes['is_active'] ?? true,
                         'sort_order' => $attributes['sort_order'] ?? 0,
@@ -134,6 +137,10 @@ final class OwnerCatalogueService
                     }
 
                     $item->fill(collect($attributes)->only(['attributes', 'is_active', 'sort_order'])->all());
+                    if ($item->catalogue_type === OwnerCatalogueType::GoodsType->value
+                        && array_key_exists('hsn_code', $attributes)) {
+                        $item->hsn_code = HsnCode::normalize($attributes['hsn_code']);
+                    }
                     $item->save();
 
                     $this->audit->write(

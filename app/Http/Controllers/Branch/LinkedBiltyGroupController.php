@@ -521,6 +521,8 @@ class LinkedBiltyGroupController extends Controller
             'lrs.*.goods' => ['required', 'array', 'min:1'],
             'lrs.*.goods.*.id' => ['nullable', 'uuid'],
             'lrs.*.goods.*.goods_type_id' => ['required', 'uuid'],
+            'lrs.*.gst_payable_by_selection' => ['nullable', 'string', 'max:32'],
+            'lrs.*.gst_payable_by_party_id' => ['nullable', 'uuid'],
             'lrs.*.goods.*.package_type_id' => ['nullable', 'uuid'],
             'lrs.*.goods.*.goods_description' => ['nullable', 'string', 'max:255'],
             'lrs.*.goods.*.package_count' => ['nullable', 'required_if:lrs.*.goods.*.freight_rate_type,'.FreightRateType::PerPackageUnit->value, 'integer', 'min:1'],

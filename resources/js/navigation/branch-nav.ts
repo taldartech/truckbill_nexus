@@ -221,6 +221,10 @@ export function buildBranchNavigation(
             item('Daily Payments', '/broker/daily-payments', CreditCard, {
                 match: ['/broker/daily-payments'],
             }),
+        nav.general_expenses &&
+            item('General Expenses', '/general-expenses', Wallet, {
+                match: ['/general-expenses', '/general-expenses/create'],
+            }),
     ]);
 
     const fleet = filterItems([
@@ -297,18 +301,6 @@ export function buildBranchNavigation(
         nav.fleet_stock_adjustments &&
             item('Stock Adjustments', '/fleet/stock-adjustments', Sheet, {
                 match: ['/fleet/stock-adjustments'],
-            }),
-    ]);
-
-    const fleetReports = filterItems([
-        (nav.fleet_report_documents ||
-            nav.fleet_report_tyres ||
-            nav.fleet_report_batteries ||
-            nav.fleet_report_maintenance ||
-            nav.fleet_report_inventory ||
-            nav.fleet_report_vehicle_costs) &&
-            item('Fleet Reports', '/fleet/reports', FileSearch, {
-                match: ['/fleet/reports'],
             }),
     ]);
 
@@ -470,7 +462,71 @@ export function buildBranchNavigation(
             }),
     ]);
 
+    const fleetReports = filterItems([
+        (nav.fleet_report_documents ||
+            nav.fleet_report_tyres ||
+            nav.fleet_report_batteries ||
+            nav.fleet_report_maintenance ||
+            nav.fleet_report_inventory ||
+            nav.fleet_report_vehicle_costs) &&
+            item('Fleet Reports', '/fleet/reports', FileSearch, {
+                match: ['/fleet/reports'],
+            }),
+    ]);
+
     const reportItems = filterItems([
+        nav.ownfleet_reports &&
+            item(
+                'Operations',
+                '/ownfleet/reports?report=trip_profitability',
+                FileSearch,
+                {
+                    match: ['/ownfleet/reports'],
+                    matchQuery: {
+                        report: [
+                            'trip_profitability',
+                            'route_profitability',
+                            'truck_wise_trips',
+                            'driver_wise_trips',
+                        ],
+                    },
+                },
+            ),
+        nav.ownfleet_reports &&
+            item(
+                'Finance',
+                '/ownfleet/reports?report=trip_expense_summary',
+                Wallet,
+                {
+                    match: ['/ownfleet/reports'],
+                    matchQuery: {
+                        report: ['trip_expense_summary', 'fuel_performance'],
+                    },
+                },
+            ),
+        nav.ownfleet_reports &&
+            item('Fleet', '/ownfleet/reports?report=fleet_monthly', Truck, {
+                match: ['/ownfleet/reports'],
+                matchQuery: {
+                    report: ['fleet_monthly'],
+                },
+            }),
+        nav.ownfleet_reports &&
+            item(
+                'Utilization',
+                '/ownfleet/reports?report=vehicle_utilization',
+                CalendarClock,
+                {
+                    match: ['/ownfleet/reports'],
+                    matchQuery: {
+                        report: ['vehicle_utilization'],
+                    },
+                },
+            ),
+        nav.general_expenses &&
+            item('General Expense', '/general-expenses/report', FileSearch, {
+                match: ['/general-expenses/report'],
+            }),
         nav.broker_reports &&
             item('FTL Reports', '/broker/reports', FileSearch, {
                 match: ['/broker/reports'],
@@ -486,11 +542,20 @@ export function buildBranchNavigation(
             id: 'dashboard',
             label: 'Dashboard',
             pinned: true,
-            items: [
+            items: filterItems([
                 item('Dashboard', '/operations', LayoutDashboard, {
                     match: ['/operations', '/branch'],
                 }),
-            ],
+                nav.quick_bilty_search &&
+                    item(
+                        'Quick Bilty Search',
+                        '/quick-bilty-search',
+                        FileSearch,
+                        {
+                            match: ['/quick-bilty-search'],
+                        },
+                    ),
+            ]),
         },
     ];
 

@@ -516,8 +516,8 @@ class EnquiryController extends Controller
 
         $vehicleTypes = $this->catalogueOptions($company, OwnerCatalogueType::TruckType);
         $goodsTypes = $this->catalogueOptions($company, OwnerCatalogueType::GoodsType);
-        $consignors = app(PartyOptionQuery::class)->forRoles($company, $branch, PartyRoleType::Consignor);
-        $consignees = app(PartyOptionQuery::class)->forRoles($company, $branch, PartyRoleType::Consignee);
+        $consignors = app(PartyOptionQuery::class)->forRoles($company, $branch, PartyRoleType::Customer);
+        $consignees = app(PartyOptionQuery::class)->forRoles($company, $branch, PartyRoleType::Customer);
 
         return Inertia::render('branch/enquiries/create', [
             'company' => ['id' => $company->id, 'name' => $company->name],
@@ -621,8 +621,8 @@ class EnquiryController extends Controller
 
         $partyOptions = app(PartyOptionQuery::class);
         $customers = $partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 100, selectedId: $enquiry->customer_party_id);
-        $consignors = $partyOptions->forRoles($company, $branch, PartyRoleType::Consignor, 100, selectedId: $enquiry->consignor_party_id);
-        $consignees = $partyOptions->forRoles($company, $branch, PartyRoleType::Consignee, 100, selectedId: $enquiry->consignee_party_id);
+        $consignors = $partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 100, selectedId: $enquiry->consignor_party_id);
+        $consignees = $partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 100, selectedId: $enquiry->consignee_party_id);
 
         $bookingVehicleId = is_array($bookingDetails['draft'] ?? null) ? ($bookingDetails['draft']['vehicle_id'] ?? null) : null;
         $bookingDriverId = is_array($bookingDetails['draft'] ?? null) ? ($bookingDetails['draft']['driver_party_id'] ?? null) : null;

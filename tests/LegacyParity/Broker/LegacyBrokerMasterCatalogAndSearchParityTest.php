@@ -945,7 +945,7 @@ test('[LEG-BRO-00265] consignees search matches name address and city without cr
         'state_id' => $state->id,
         'city_id' => $city->id,
         'contact_number' => '9000000001',
-    ], [['role' => PartyRoleType::Consignee->value]], 'Init');
+    ], [['role' => PartyRoleType::Customer->value]], 'Init');
 
     app(PartyService::class)->create($ctxA['owner'], $ctxA['company'], null, [
         'name' => 'Plain Name Ltd',
@@ -953,7 +953,7 @@ test('[LEG-BRO-00265] consignees search matches name address and city without cr
         'state' => 'Uttarakhand',
         'city' => 'Dehradun',
         'contact_number' => '9000000002',
-    ], [['role' => PartyRoleType::Consignee->value]], 'Init');
+    ], [['role' => PartyRoleType::Customer->value]], 'Init');
 
     app(PartyService::class)->create($ctxB['owner'], $ctxB['company'], null, [
         'name' => 'Vikas Other Co',
@@ -961,11 +961,11 @@ test('[LEG-BRO-00265] consignees search matches name address and city without cr
         'state' => 'Uttarakhand',
         'city' => 'Haridwar',
         'contact_number' => '9000000003',
-    ], [['role' => PartyRoleType::Consignee->value]], 'Init');
+    ], [['role' => PartyRoleType::Customer->value]], 'Init');
 
     masterCatalogActAs($ctxA, 'member');
 
-    $res = $this->getJson(route('branch.parties.options', ['role' => PartyRoleType::Consignee->value, 'q' => 'Vikas', 'limit' => 20]))
+    $res = $this->getJson(route('branch.parties.options', ['role' => PartyRoleType::Customer->value, 'q' => 'Vikas', 'limit' => 20]))
         ->assertOk();
 
     $names = collect($res->json('data'))->pluck('name')->all();

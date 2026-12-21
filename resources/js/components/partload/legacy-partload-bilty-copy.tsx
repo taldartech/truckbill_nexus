@@ -3,7 +3,10 @@ import {
     formatWeightKg,
     formatQuantity,
 } from '@/lib/display-format';
+import { GstPayableByTicks } from '@/components/bilty/gst-payable-by-ticks';
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import { partloadCompanyAddressLine } from '@/components/partload/partload-legacy-print-chrome';
+import { goodsDescriptionWithHsn } from '@/lib/bilty-goods';
 
 type PrintCopy = {
     key: string;
@@ -26,6 +29,7 @@ type GoodsRow = {
     goods_label?: string | null;
     goods_description: string | null;
     goods_type_name?: string | null;
+    hsn_code?: string | null;
     package_count: string | null;
     actual_weight: string | null;
     charged_weight: string | null;
@@ -62,6 +66,10 @@ type LorryReceipt = {
     private_marka?: string | null;
     goods_value: string | null;
     goods: GoodsRow[];
+    gst_payable_by?: {
+        applicable: boolean;
+        options: Array<{ key: string; label: string; ticked: boolean }>;
+    } | null;
     eway_bills: EwayBill[];
     additional_charges: AdditionalCharge[];
     freight_total: string;
@@ -121,8 +129,12 @@ function formatLegacyBiltyDate(lrDate: string | null): string {
 }
 
 function goodsDescription(row: GoodsRow): string {
-    return (
-        row.goods_label || row.goods_description || row.goods_type_name || '—'
+    const description =
+        row.goods_label || row.goods_description || row.goods_type_name || '—';
+
+    return goodsDescriptionWithHsn(
+        description,
+        description.includes('HSN ') ? '' : row.hsn_code,
     );
 }
 
@@ -536,6 +548,19 @@ export function LegacyPartloadBiltyCopy({
                                     </td>
                                 </tr>
                             ) : null}
+                            {lorryReceipt.gst_payable_by?.applicable ? (
+                                <tr>
+                                    <td colSpan={3}>
+                                        <GstPayableByTicks
+                                            applicable
+                                            options={
+                                                lorryReceipt.gst_payable_by
+                                                    .options
+                                            }
+                                        />
+                                    </td>
+                                </tr>
+                            ) : null}
                         </tbody>
                     </table>
                     <table className="pl-print-table">
@@ -625,9 +650,7 @@ export function LegacyPartloadBiltyCopy({
                     </div>
                 </div>
             </div>
-            <div className="mt-0.5 text-right text-[7px] leading-none font-bold text-slate-600">
-                Digitally Managed by TruckBill (www.truckbill.in)
-            </div>
+            <TruckBillPrintBrand />
         </div>
     );
 }

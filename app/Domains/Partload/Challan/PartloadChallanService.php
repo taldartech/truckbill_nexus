@@ -172,6 +172,7 @@ final class PartloadChallanService
      *     cartage_dalali_pf?: numeric-string|float|int|null,
      *     gst_amount?: numeric-string|float|int|null,
      *     to_account_party_id?: string|null,
+     *     delivery_at_party_id?: string|null,
      *     remark?: string|null,
      *     dispatch?: bool,
      * }  $payload
@@ -408,6 +409,7 @@ final class PartloadChallanService
             ->where('status', LrStatus::Pending->value)
             ->whereNull('deleted_at')
             ->whereNull('cancelled_at')
+            ->whereDoesntHave('partloadDeliveryReceipt', fn (Builder $q) => $q->whereNull('deleted_at'))
             ->with(['billingCustomer', 'consignor', 'consignee', 'fromStation', 'toStation', 'goodsRows.goodsType', 'additionalCharges'])
             ->orderBy('lr_date')
             ->orderBy('lr_number');
@@ -610,6 +612,7 @@ final class PartloadChallanService
      *     cartage_dalali_pf?: numeric-string|float|int|null,
      *     gst_amount?: numeric-string|float|int|null,
      *     to_account_party_id?: string|null,
+     *     delivery_at_party_id?: string|null,
      *     remark?: string|null,
      *     dispatch?: bool,
      * }  $payload
@@ -1295,19 +1298,13 @@ final class PartloadChallanService
     }
 
     /**
-     * @param  list<array{
-     *     lorry_receipt_id: string|null,
-     *     partload_inward_line_id: string|null,
-     *     freight_amount: string
-     * }>  $lineSnapshots
-     * @param  Collection<int, LorryReceipt>  $bilties
-     */
-    /**
      * Stored crossing on the Challan header, or line-derived crossing when the header is zero.
+     *
+     * @return numeric-string
      */
     public function resolvedCrossingFreight(PartloadChallan $challan): string
     {
-        $stored = number_format((float) $challan->crossing_freight, 2, '.', '');
+        $stored = DecimalMoney::normalize($challan->crossing_freight, 2);
         if (bccomp($stored, '0.00', 2) !== 0) {
             return $stored;
         }
@@ -1322,19 +1319,28 @@ final class PartloadChallanService
             $lineSnapshots[] = [
                 'lorry_receipt_id' => $line->lorry_receipt_id,
                 'partload_inward_line_id' => $line->partload_inward_line_id,
-                'freight_amount' => (string) $line->freight_amount,
+                'freight_amount' => DecimalMoney::normalize($line->freight_amount, 2),
             ];
         }
 
         $bilties = $challan->lines
-            ->map(fn ($line) => $line->lorryReceipt)
-            ->filter()
+            ->map(static fn (PartloadChallanLine $line): ?LorryReceipt => $line->lorryReceipt)
+            ->filter(static fn (?LorryReceipt $lr): bool => $lr instanceof LorryReceipt)
             ->unique('id')
             ->values();
 
         return $this->sumCrossingFreightFromLineSnapshots($lineSnapshots, $bilties);
     }
 
+    /**
+     * @param  list<array{
+     *     lorry_receipt_id: string|null,
+     *     partload_inward_line_id: string|null,
+     *     freight_amount: numeric-string|string
+     * }>  $lineSnapshots
+     * @param  Collection<int, LorryReceipt>  $bilties
+     * @return numeric-string
+     */
     private function sumCrossingFreightFromLineSnapshots(array $lineSnapshots, Collection $bilties): string
     {
         $biltyById = $bilties->keyBy('id');

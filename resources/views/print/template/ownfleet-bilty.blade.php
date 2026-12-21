@@ -16,14 +16,6 @@
         color: #000;
         padding: 8px;
     }
-    .of-brand {
-        font-size: 7px;
-        text-align: right;
-        margin-top: 2px;
-        font-weight: 700;
-        color: #475569;
-        line-height: 1;
-    }
     .of-header { width: 100%; border-collapse: collapse; }
     .of-header td { padding: 10px 12px; vertical-align: top; background: #fff; color: #000; border: none; }
     .of-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
@@ -79,6 +71,19 @@
     $ewbDate = $isReal ? (string) ($d['ewb_date'] ?? '') : '09-12-2026';
     $ewbValidUntil = $isReal ? (string) ($d['ewb_valid_until'] ?? '') : '15-12-2026';
     $gstNumber = $isReal ? (string) ($d['gst_number'] ?? $consignorGstin) : '27AAACA1234B1Z2';
+    $gstPayableBy = $isReal
+        ? (is_array($d['gst_payable_by'] ?? null) ? $d['gst_payable_by'] : null)
+        : [
+            'applicable' => true,
+            'options' => [
+                ['key' => 'consignee', 'label' => 'Consignee', 'ticked' => false],
+                ['key' => 'consignor', 'label' => 'Consignor', 'ticked' => false],
+                ['key' => 'transport_agency', 'label' => 'Transport Agency', 'ticked' => true],
+            ],
+        ];
+    $gstPayableOptions = is_array($gstPayableBy['options'] ?? null) && ! empty($gstPayableBy['applicable'])
+        ? $gstPayableBy['options']
+        : [];
     $companyGst = (string) ($company['gstin'] ?? '—');
     $companyPan = (string) ($company['pan'] ?? '—');
     $companyMobile = (string) ($company['mobile'] ?? '');
@@ -176,6 +181,19 @@
                 </tr>
             </table>
 
+            @if ($gstPayableOptions !== [])
+            <table class="of-table">
+                <tr>
+                    <td class="of-grid-label">GST PAYABLE BY</td>
+                    <td class="of-grid-val" colspan="3" style="letter-spacing:0.2px;">
+                        @foreach ($gstPayableOptions as $option)
+                            <span style="display:inline-block; margin-right:14px; white-space:nowrap;">{{ $option['label'] }} {{ ! empty($option['ticked']) ? '☑' : '☐' }}</span>
+                        @endforeach
+                    </td>
+                </tr>
+            </table>
+            @endif
+
             <table class="of-sign-wrap">
                 <tr>
                     <td>
@@ -197,7 +215,7 @@
             </table>
         </div>
     </div>
-    <div class="of-brand">Digitally Managed by TruckBill (www.truckbill.in)</div>
+    @include('print.template.partials.truckbill-brand')
     </div>
 </div>
 @endforeach

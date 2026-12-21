@@ -9,17 +9,20 @@ use App\Domains\Ulip\DTOs\UlipExecutionContext;
 use App\Domains\Ulip\Enums\UlipConsumerType;
 use App\Domains\Ulip\Enums\UlipImplementationStatus;
 use App\Domains\Ulip\Enums\UlipResultStatus;
-use App\Domains\Ulip\Gateway\UlipGateway;
+use App\Domains\Ulip\UlipService;
 use App\Models\CustomerWebSession;
 use App\Models\Ulip\UlipApi;
 use App\Models\Ulip\UlipApiRequest;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\UlipApiCatalogueSeeder;
-use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Cache;
 
 beforeEach(function (): void {
-    Redis::flushdb();
+    Cache::flush();
+    config(['inertia.ssr.enabled' => false]);
+    fakeUlipHttp();
+    config(['inertia.ssr.enabled' => false]);
     (new RbacSeeder)->run();
     (new UlipApiCatalogueSeeder)->run();
 });
@@ -55,6 +58,10 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
         ->assertInertia(fn ($page) => $page
             ->where('ulip.enabled', false)
             ->where('ulip.features.gstin_lookup', false)
+            ->where('ulip.features.ewaybill_lookup', false)
+            ->where('ulip.features.sarathi_lookup', false)
+            ->where('ulip.features.tgsarathi_lookup', false)
+            ->where('ulip.features.udyam_lookup', false)
             ->where('ulip.features.mca', false));
 
     $owner = User::factory()->customer()->create();
@@ -66,15 +73,29 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
     $this->postJson(route('gstin.lookup'), ['gstin' => '06AAXCS8821M1ZF'])
         ->assertNotFound();
 
-    $result = app(UlipGateway::class)->execute(
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+    $this->postJson(route('ewaybill.lookup'), ['ewb_no' => '101000609218'])
+        ->assertNotFound();
+
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+    $this->postJson(route('sarathi.lookup'), ['dl_number' => 'UP9620110001440'])
+        ->assertNotFound();
+
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+    $this->postJson(route('udyam.lookup'), ['udyam_no' => 'UDYAM-AP-01-0019566'])
+        ->assertNotFound();
+
+    $result = app(UlipService::class)->gst01(
         new UlipExecutionContext(
             user: $admin,
             consumerType: UlipConsumerType::InternalAdmin,
             purpose: 'internal_staging_test',
             correlationId: 'disabled-module',
         ),
-        'GST_01',
-        ['gstin' => '06AAXCS8821M1ZF'],
+        '06AAXCS8821M1ZF',
     );
 
     expect($result->status)->toBe(UlipResultStatus::ModuleDisabled)
@@ -97,6 +118,12 @@ test('enabled ulip shares only catalogue-enabled features', function (): void {
         ->assertInertia(fn ($page) => $page
             ->where('ulip.enabled', true)
             ->where('ulip.features.gstin_lookup', false)
+            ->where('ulip.features.ewaybill_lookup', true)
+            ->where('ulip.features.sarathi_lookup', true)
+            ->where('ulip.features.sarathi_number_lookup', true)
+            ->where('ulip.features.sarathi_dob_lookup', true)
+            ->where('ulip.features.tgsarathi_lookup', true)
+            ->where('ulip.features.udyam_lookup', true)
             ->where('ulip.features.mca', true));
 
     $this->actingAs($admin)
@@ -131,6 +158,63 @@ test('enabled gst feature allows gst lookup when catalogue permits it', function
     seedBranchSession($company, $branch);
 
     $this->postJson(route('gstin.lookup'), ['gstin' => '06AAXCS8821M1ZF'])
+        ->assertOk()
+        ->assertJsonPath('status', 'success');
+});
+
+test('enabled e-way bill feature allows lookup when catalogue permits it', function (): void {
+    config(['ulip.enabled' => true]);
+
+    UlipApi::query()->where('code', 'EWAYBILL_01')->update([
+        'is_enabled' => true,
+        'implementation_status' => UlipImplementationStatus::Implemented,
+    ]);
+
+    $owner = User::factory()->customer()->create();
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Eway On Co');
+    $branch = $company->branches()->firstOrFail();
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('ewaybill.lookup'), ['ewb_no' => '101000609218'])
+        ->assertOk()
+        ->assertJsonPath('status', 'success');
+});
+
+test('enabled sarathi feature allows lookup when catalogue permits it', function (): void {
+    config(['ulip.enabled' => true]);
+
+    UlipApi::query()->whereIn('code', ['SARATHI_01', 'SARATHI_02'])->update([
+        'is_enabled' => true,
+        'implementation_status' => UlipImplementationStatus::Implemented,
+    ]);
+
+    $owner = User::factory()->customer()->create();
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Sarathi On Co');
+    $branch = $company->branches()->firstOrFail();
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('sarathi.lookup'), ['dl_number' => 'UP9620110001440'])
+        ->assertOk()
+        ->assertJsonPath('status', 'success');
+});
+
+test('enabled udyam feature allows lookup when catalogue permits it', function (): void {
+    config(['ulip.enabled' => true]);
+
+    UlipApi::query()->where('code', 'UDYAM_01')->update([
+        'is_enabled' => true,
+        'implementation_status' => UlipImplementationStatus::Implemented,
+    ]);
+
+    $owner = User::factory()->customer()->create();
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Udyam On Co');
+    $branch = $company->branches()->firstOrFail();
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('udyam.lookup'), ['udyam_no' => 'UDYAM-AP-01-0019566'])
         ->assertOk()
         ->assertJsonPath('status', 'success');
 });

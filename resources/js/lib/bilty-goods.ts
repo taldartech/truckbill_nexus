@@ -18,6 +18,7 @@ export type BiltyGoodsRow = {
     goods_type_id: string;
     package_type_id: string;
     goods_description: string;
+    hsn_code?: string;
     package_count: string;
     weight_per_unit: string;
     actual_weight: string;
@@ -42,6 +43,7 @@ export type PersistedBiltyGoodsRow = {
     goods_type_id: string | null;
     package_type_id: string | null;
     goods_description: string | null;
+    hsn_code?: string | null;
     package_count: string | number | null;
     actual_weight: string | null;
     charged_weight: string | null;
@@ -56,6 +58,7 @@ export function emptyBiltyGoods(): BiltyGoodsRow {
         goods_type_id: '',
         package_type_id: '',
         goods_description: '',
+        hsn_code: '',
         package_count: '',
         weight_per_unit: '',
         actual_weight: '',
@@ -192,6 +195,7 @@ export function mapGoodsFromReceipt(
             goods_type_id: row.goods_type_id ?? '',
             package_type_id: row.package_type_id ?? '',
             goods_description: row.goods_description ?? '',
+            hsn_code: row.hsn_code ?? '',
             package_count: formatPackageCount(packageCount),
             weight_per_unit: normalizeWpuMtFromFormState(
                 wpuMtFromActualMt(actualMt, packageCount),
@@ -235,6 +239,30 @@ export function goodsRowsToPayload(
 
         return payload;
     });
+}
+
+export function masterHsnCode(
+    goodsTypes: Array<{ id: string; hsn_code?: string | null }>,
+    goodsTypeId: string,
+): string {
+    return (
+        goodsTypes.find((item) => item.id === goodsTypeId)?.hsn_code?.trim() ??
+        ''
+    );
+}
+
+export function goodsDescriptionWithHsn(
+    description: string,
+    hsnCode?: string | null,
+): string {
+    const code = hsnCode?.trim() ?? '';
+    if (code === '') {
+        return description;
+    }
+
+    const trimmed = description.trim();
+
+    return trimmed === '' ? `HSN ${code}` : `${trimmed} (HSN ${code})`;
 }
 
 export function partyLocationText(

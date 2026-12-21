@@ -10,6 +10,7 @@ use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\Dependency\CompositeLrDependencyGuard;
 use App\Domains\Consignment\Enums\FreightRateSemantics;
 use App\Domains\Consignment\Enums\FreightRateType;
+use App\Domains\Consignment\Enums\GstPayableBySelection;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\Exceptions\LorryReceiptAuthorizationException;
@@ -29,7 +30,6 @@ use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\TripService;
 use App\Domains\Print\Enums\PrintDocumentType;
-use App\Domains\Print\OwnFleetBiltyGstPayableBy;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
@@ -847,7 +847,7 @@ class LorryReceiptController extends Controller
             'additionalCharges',
             'consignor',
             'consignee',
-            'billingCustomer',
+            'billingCustomer' => fn ($query) => $query->withTrashed(),
             'fromStation',
             'toStation',
             'vehicle',
@@ -875,7 +875,7 @@ class LorryReceiptController extends Controller
                     'additionalCharges',
                     'consignor',
                     'consignee',
-                    'billingCustomer',
+                    'billingCustomer' => fn ($query) => $query->withTrashed(),
                     'fromStation',
                     'toStation',
                     'vehicle',
@@ -998,6 +998,7 @@ class LorryReceiptController extends Controller
             'routeLegs.consignee',
             'routeLegs.goodsType',
             'routeLegs.packageType',
+            'routeLegs.billingCustomer',
             'routeLegs.lorryReceipt.billingCustomer',
             'pickups.station',
             'pickups.consignor',
@@ -1092,6 +1093,8 @@ class LorryReceiptController extends Controller
             'route_legs.*.consignor_party_id' => ['nullable', 'uuid'],
             'route_legs.*.consignee_party_id' => ['nullable', 'uuid'],
             'route_legs.*.billing_customer_party_id' => ['nullable', 'uuid'],
+            'route_legs.*.gst_payable_by_selection' => ['nullable', 'string', Rule::enum(GstPayableBySelection::class)],
+            'route_legs.*.gst_payable_by_party_id' => ['nullable', 'uuid'],
             'route_legs.*.pickup_date' => ['nullable', 'date'],
             'route_legs.*.is_return_leg' => ['sometimes', 'boolean'],
             'route_legs.*.is_empty_leg' => ['sometimes', 'boolean'],
@@ -1137,6 +1140,8 @@ class LorryReceiptController extends Controller
             'multi_point_drops.*.allocations.*.ewb_number' => ['nullable', 'string', 'max:64'],
             'multi_point_drops.*.allocations.*.ewb_expiry' => ['nullable', 'date'],
             'multi_point_drops.*.allocations.*.goods_value' => ['nullable', 'numeric', 'min:0'],
+            'multi_point_drops.*.allocations.*.gst_payable_by_selection' => ['nullable', 'string', Rule::enum(GstPayableBySelection::class)],
+            'multi_point_drops.*.allocations.*.gst_payable_by_party_id' => ['nullable', 'uuid'],
             'intended_payee_type' => ['nullable', Rule::in(['owner', 'agency'])],
             'intended_payee_party_id' => ['nullable', 'uuid'],
             'from_text' => ['nullable', 'string', 'max:255'],
@@ -1401,7 +1406,9 @@ class LorryReceiptController extends Controller
                 'kind' => 'manage_expenses',
                 'label' => 'Manage Expenses',
                 'url' => route('branch.trips.expenses', [$trip], absolute: false),
-                'expenses_url' => route('branch.trips.expenses', [$trip], absolute: false),
+                'expenses_url' => $lr->status !== LrStatus::Delivered && $activeInvoice === null
+                    ? route('branch.trips.expenses', [$trip], absolute: false)
+                    : null,
                 'change_status_url' => $nextStatus !== null
                     && $capabilities->allowsMutate($company, CompanyCapabilities::OWNFLEET_LR)
                     ? route('branch.lorry-receipts.change-status', [$lr], absolute: false)
@@ -1472,12 +1479,7 @@ class LorryReceiptController extends Controller
      */
     private function printBiltyPayload(LorryReceipt $lr, Company $company, Branch $branch, bool $maySeeFreight): array
     {
-        $payload = $this->detailPayload($lr, $maySeeFreight);
-        if ($lr->workflow_context === LrWorkflowContext::OwnFleet) {
-            $payload['gst_payable_by'] = app(OwnFleetBiltyGstPayableBy::class)->resolve($lr, $company, $branch);
-        }
-
-        return $payload;
+        return $this->detailPayload($lr, $maySeeFreight);
     }
 
     /**
@@ -1562,17 +1564,20 @@ class LorryReceiptController extends Controller
                     'id' => $leg->id,
                     'sequence_no' => $leg->sequence_no,
                     'from_station_id' => $leg->from_station_id,
-                    'from_station_name' => $leg->fromStation?->name,
+                    'from_station_name' => $leg->fromStation->name,
                     'to_station_id' => $leg->to_station_id,
-                    'to_station_name' => $leg->toStation?->name,
+                    'to_station_name' => $leg->toStation->name,
                     'consignor_party_id' => $leg->consignor_party_id,
                     'consignor_name' => $leg->consignor?->name,
                     'consignee_party_id' => $leg->consignee_party_id,
                     'consignee_name' => $leg->consignee?->name,
                     'lorry_receipt_id' => $leg->lorry_receipt_id,
                     'lr_number' => $leg->lorryReceipt?->lr_number,
-                    'billing_customer_party_id' => $leg->lorryReceipt?->billing_customer_party_id,
-                    'billing_customer_name' => $leg->lorryReceipt?->billingCustomer?->name,
+                    'billing_customer_party_id' => $leg->billing_customer_party_id ?? $leg->lorryReceipt?->billing_customer_party_id,
+                    'billing_customer_name' => ($leg->billingCustomer ?? $leg->lorryReceipt?->billingCustomer)?->name,
+                    'gst_payable_by_selection' => $leg->lorryReceipt?->gst_payable_by_selection,
+                    'gst_payable_by_party_id' => $leg->lorryReceipt?->gst_payable_by_party_id,
+                    'gst_payable_by_party_name' => $leg->lorryReceipt?->gst_payable_by_party_name,
                     'pickup_date' => $leg->pickup_date?->toDateString(),
                     'is_return_leg' => $leg->is_return_leg,
                     'is_empty_leg' => $leg->is_empty_leg,
@@ -1642,6 +1647,9 @@ class LorryReceiptController extends Controller
                             'ewb_number' => $a->ewb_number,
                             'ewb_expiry' => $a->ewb_expiry?->toDateString(),
                             'goods_value' => $a->goods_value !== null ? (string) $a->goods_value : null,
+                            'gst_payable_by_selection' => $a->lorryReceipt?->gst_payable_by_selection,
+                            'gst_payable_by_party_id' => $a->lorryReceipt?->gst_payable_by_party_id,
+                            'gst_payable_by_party_name' => $a->lorryReceipt?->gst_payable_by_party_name,
                         ])->values()->all(),
                     ];
                 })->values()->all()

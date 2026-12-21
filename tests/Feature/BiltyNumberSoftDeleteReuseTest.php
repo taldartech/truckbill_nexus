@@ -57,7 +57,7 @@ function biltyBrokerPayload(array &$ctx, array $overrides = []): array
                 'city' => 'Mumbai',
                 'is_gst_applicable' => false,
             ],
-            roles: [['role' => PartyRoleType::Consignor->value]],
+            roles: [['role' => PartyRoleType::Customer->value]],
             remark: 'Reuse consignor',
         );
         $consignee = app(PartyService::class)->create(
@@ -71,7 +71,7 @@ function biltyBrokerPayload(array &$ctx, array $overrides = []): array
                 'city' => 'Pune',
                 'is_gst_applicable' => false,
             ],
-            roles: [['role' => PartyRoleType::Consignee->value]],
+            roles: [['role' => PartyRoleType::Customer->value]],
             remark: 'Reuse consignee',
         );
         $customer = app(PartyService::class)->create(

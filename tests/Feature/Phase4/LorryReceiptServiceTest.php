@@ -163,7 +163,7 @@ function lrWorkspace(bool $withPermissions = true): array
             'city' => 'Mumbai',
             'is_gst_applicable' => false,
         ],
-        roles: [['role' => PartyRoleType::Consignor->value]],
+        roles: [['role' => PartyRoleType::Customer->value]],
         remark: 'Create consignor',
     );
     $consignee = $parties->create(
@@ -177,7 +177,7 @@ function lrWorkspace(bool $withPermissions = true): array
             'city' => 'Pune',
             'is_gst_applicable' => false,
         ],
-        roles: [['role' => PartyRoleType::Consignee->value]],
+        roles: [['role' => PartyRoleType::Customer->value]],
         remark: 'Create consignee',
     );
     $billingCustomer = $parties->create(

@@ -6,15 +6,15 @@ Every applicable user-facing Select supports search + select through shared comp
 
 ## Shared components
 
-| Component                                                 | Role                                                                              |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `resources/js/components/searchable-combobox.tsx`         | Core searchable control, remote preload/search, Quick Add header                  |
-| `resources/js/components/searchable-party-select.tsx`     | Party roles (Customer, Consignor, Consignee, Transporter, Driver, Pump Vendor, …) |
-| `resources/js/components/searchable-vehicle-select.tsx`   | Vehicles                                                                          |
-| `resources/js/components/searchable-station-select.tsx`   | Stations + station Quick Create                                                   |
-| `resources/js/components/geography/state-city-fields.tsx` | State → City dependent pair                                                       |
-| `resources/js/components/quick-add-control.tsx`           | Header-row green Add for non-combobox fields                                      |
-| `resources/js/components/quick-add-sheet.tsx`             | `QuickAddField` / `QuickAddInlineAction` (green)                                  |
+| Component                                                 | Role                                                                                                                                      |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `resources/js/components/searchable-combobox.tsx`         | Core searchable control, remote preload/search, Quick Add header                                                                          |
+| `resources/js/components/searchable-party-select.tsx`     | Party roles (Customer, Transporter, Driver, Pump Vendor, …). Billing Customer, Consignor and Consignee selectors search Customer parties. |
+| `resources/js/components/searchable-vehicle-select.tsx`   | Vehicles                                                                                                                                  |
+| `resources/js/components/searchable-station-select.tsx`   | Stations + station Quick Create                                                                                                           |
+| `resources/js/components/geography/state-city-fields.tsx` | State → City dependent pair                                                                                                               |
+| `resources/js/components/quick-add-control.tsx`           | Header-row green Add for non-combobox fields                                                                                              |
+| `resources/js/components/quick-add-sheet.tsx`             | `QuickAddField` / `QuickAddInlineAction` (green)                                                                                          |
 
 ## Approved layout
 

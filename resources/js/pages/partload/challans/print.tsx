@@ -7,6 +7,7 @@ import {
     PartloadChallanSheet,
     formatChallanDate,
 } from '@/components/partload/partload-challan-sheet';
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import {
     formatAmount,
     formatWeightKg,
@@ -113,7 +114,6 @@ export default function PartloadChallanPrint({
                 backHref={urls.show}
                 printLabel="Print Challan"
                 pdfDownloadUrl={urls.pdf}
-                hideFooterBranding={isClonedChallan}
             >
                 {isClonedChallan ? (
                     <PartloadChallanSheet
@@ -362,7 +362,9 @@ export default function PartloadChallanPrint({
                                         <td className="text-center">
                                             {formatQuantity(line.packages)}
                                         </td>
-                                        <td>{formatWeightKg(line.weight_kg)}</td>
+                                        <td>
+                                            {formatWeightKg(line.weight_kg)}
+                                        </td>
                                         <td>
                                             {line.freight_payment_term ?? '—'}
                                         </td>
@@ -386,7 +388,8 @@ export default function PartloadChallanPrint({
                                 {formatQuantity(challan.total_packages)}
                             </p>
                             <p>
-                                Weight: {formatWeightKg(challan.total_weight_kg)}
+                                Weight:{' '}
+                                {formatWeightKg(challan.total_weight_kg)}
                             </p>
                             <p>Paid Frt: {formatAmount(challan.paid_amount)}</p>
                             <p>
@@ -442,6 +445,7 @@ export default function PartloadChallanPrint({
                                 {isSummary ? 'Gate Pass Copy' : 'Office Copy'}
                             </p>
                         ) : null}
+                        <TruckBillPrintBrand />
                     </>
                 )}
             </PartloadLegacyPrintShell>

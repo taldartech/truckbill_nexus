@@ -13,6 +13,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MobileNumberInput } from '@/components/ui/mobile-number-input';
 import { GstinLookup } from '@/components/gst/gstin-lookup';
+import {
+    UdyamLookup,
+    type UdyamAppliedValues,
+} from '@/components/udyam/udyam-lookup';
 import { StateCityFields } from '@/components/geography/state-city-fields';
 import { readCanQuickCreateGeography } from '@/lib/geography-permissions';
 import { CompanyOwnerPageShell } from '@/components/owner/owner-page-header';
@@ -69,6 +73,8 @@ type OwnerSettingsProps = {
     canEditProfile: boolean;
     gstSchemeLocked?: boolean;
     gstSchemeLockReason?: string;
+    gstRegistrationUpgradeAllowed?: boolean;
+    gstRegistrationUpgradeReason?: string;
     deferredSections: DeferredSection[];
     links: {
         dashboard: string;
@@ -90,6 +96,8 @@ export default function OwnerSettings({
     canEditProfile,
     gstSchemeLocked = false,
     gstSchemeLockReason = 'Cannot change GST scheme. Invoices have been created for the current financial year.',
+    gstRegistrationUpgradeAllowed = false,
+    gstRegistrationUpgradeReason = 'This company is GST Unregistered. You may register for GST now. The update applies to future invoices only.',
     deferredSections,
     links,
 }: OwnerSettingsProps) {
@@ -109,8 +117,39 @@ export default function OwnerSettings({
         company.registered_address ?? '',
     );
     const [pin, setPin] = useState(company.pin ?? '');
+    const [contactPerson, setContactPerson] = useState(
+        company.contact_person ?? '',
+    );
+    const [email, setEmail] = useState(company.email ?? '');
     const [gstin, setGstin] = useState(company.gstin ?? '');
     const needsGstin = gstType !== 'unregistered';
+
+    function applyUdyam(applied: UdyamAppliedValues): void {
+        if (applied.name) {
+            setCompanyName(applied.name);
+        }
+        if (applied.contactPerson) {
+            setContactPerson(applied.contactPerson);
+        }
+        if (applied.email) {
+            setEmail(applied.email);
+        }
+        if (applied.address) {
+            setRegisteredAddress(applied.address);
+        }
+        if (applied.pincode) {
+            setPin(applied.pincode);
+        }
+        if (applied.stateId) {
+            setStateId(applied.stateId);
+            setStateName(applied.stateName ?? '');
+            setCityId(applied.cityId ?? '');
+            setCityName(applied.cityName ?? '');
+        } else if (applied.cityId) {
+            setCityId(applied.cityId);
+            setCityName(applied.cityName ?? '');
+        }
+    }
 
     return (
         <>
@@ -151,6 +190,19 @@ export default function OwnerSettings({
                             >
                                 {({ processing, errors }) => (
                                     <>
+                                        <UdyamLookup
+                                            current={{
+                                                name: companyName,
+                                                contactPerson,
+                                                email,
+                                                address: registeredAddress,
+                                                pincode: pin,
+                                                stateName,
+                                                cityName,
+                                            }}
+                                            showPincode
+                                            onApply={applyUdyam}
+                                        />
                                         <AppFormGrid cols={3}>
                                             <Field
                                                 id="name"
@@ -241,9 +293,8 @@ export default function OwnerSettings({
                                                 id="contact_person"
                                                 label="Contact person"
                                                 name="contact_person"
-                                                defaultValue={
-                                                    company.contact_person ?? ''
-                                                }
+                                                value={contactPerson}
+                                                onChange={setContactPerson}
                                                 error={errors.contact_person}
                                             />
                                             <div className="space-y-2">
@@ -275,9 +326,8 @@ export default function OwnerSettings({
                                                 label="Email"
                                                 name="email"
                                                 type="email"
-                                                defaultValue={
-                                                    company.email ?? ''
-                                                }
+                                                value={email}
+                                                onChange={setEmail}
                                                 error={errors.email}
                                             />
                                         </AppFormGrid>
@@ -289,6 +339,16 @@ export default function OwnerSettings({
                                                     className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
                                                 >
                                                     {gstSchemeLockReason}
+                                                </p>
+                                            ) : null}
+                                            {gstRegistrationUpgradeAllowed ? (
+                                                <p
+                                                    role="note"
+                                                    className="mb-3 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200"
+                                                >
+                                                    {
+                                                        gstRegistrationUpgradeReason
+                                                    }
                                                 </p>
                                             ) : null}
                                             <AppFormGrid cols={4}>

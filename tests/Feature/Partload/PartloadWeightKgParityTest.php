@@ -59,8 +59,8 @@ it('stores and reports Partload weights in KG with weight_kg rate semantics', fu
         $ctx['branch'],
         'bilty_register',
         [
-            'from_date' => now()->startOfMonth()->toDateString(),
-            'to_date' => now()->toDateString(),
+            'from_date' => now(tripCompanyTimezone($ctx['company']))->startOfMonth()->toDateString(),
+            'to_date' => tripCompanyToday($ctx),
         ],
         maySeeFreight: true,
     );

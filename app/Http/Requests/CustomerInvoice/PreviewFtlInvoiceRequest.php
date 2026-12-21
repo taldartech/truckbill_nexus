@@ -17,8 +17,10 @@ class PreviewFtlInvoiceRequest extends FormRequest
     {
         return [
             'billing_customer_party_id' => ['required', 'uuid'],
-            'lorry_receipt_ids' => ['required', 'array', 'min:1', 'max:500'],
+            'lorry_receipt_ids' => ['required_without:trip_route_leg_ids', 'array', 'max:500'],
             'lorry_receipt_ids.*' => ['required', 'uuid', 'distinct'],
+            'trip_route_leg_ids' => ['required_without:lorry_receipt_ids', 'array', 'max:500'],
+            'trip_route_leg_ids.*' => ['required', 'uuid', 'distinct'],
             'invoice_id' => ['nullable', 'uuid'],
             'particulars_mode' => ['nullable', 'string', 'in:separate_lines,combined_freight'],
             'charges' => ['nullable', 'array'],
@@ -49,7 +51,15 @@ class PreviewFtlInvoiceRequest extends FormRequest
      */
     public function lorryReceiptIds(): array
     {
-        return array_values(array_map('strval', (array) $this->validated('lorry_receipt_ids')));
+        return array_values(array_map('strval', (array) $this->validated('lorry_receipt_ids', [])));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function tripRouteLegIds(): array
+    {
+        return array_values(array_map('strval', (array) $this->validated('trip_route_leg_ids', [])));
     }
 
     /**

@@ -107,8 +107,8 @@ function lbwActors(array $ctx): array
     return [
         'customerA' => $party('Customer A', PartyRoleType::Customer, 'Surat'),
         'customerB' => $party('Customer B', PartyRoleType::Customer, 'Surat'),
-        'consignor' => $party('Consignor', PartyRoleType::Consignor, 'Surat'),
-        'consignee' => $party('Consignee', PartyRoleType::Consignee, 'Surat'),
+        'consignor' => $party('Consignor', PartyRoleType::Customer, 'Surat'),
+        'consignee' => $party('Consignee', PartyRoleType::Customer, 'Surat'),
         'transporter' => $transporter,
         'vehicle' => Vehicle::query()->create([
             'company_id' => $ctx['company']->id,

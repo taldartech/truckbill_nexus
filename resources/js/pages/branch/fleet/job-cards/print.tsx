@@ -2,6 +2,7 @@ import { Head, Link } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 
 type Props = {
     document: {
@@ -126,6 +127,7 @@ export default function JobCardPrint({
                             ))}
                         </div>
                     ) : null}
+                    <TruckBillPrintBrand />
                 </div>
             </PrintDocumentShell>
         </>

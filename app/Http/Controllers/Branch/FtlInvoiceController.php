@@ -24,6 +24,7 @@ use App\Models\BrokerInvoiceCharge;
 use App\Models\BrokerInvoiceLine;
 use App\Models\Company;
 use App\Models\Party;
+use App\Models\TripRouteLeg;
 use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Presentation\FtlInvoicePresentation;
@@ -86,8 +87,22 @@ class FtlInvoiceController extends Controller
             'groups' => $customer === null
                 ? []
                 : $this->presentation->groups($eligibleReceipts, $maySeeFreight),
+            'eligibleLegs' => $customer === null
+                ? []
+                : $this->invoices->eligibleLegs($actor, $company, $branch, $customer)->map(fn (TripRouteLeg $leg): array => [
+                    'id' => $leg->id,
+                    'lorry_receipt_id' => $leg->lorry_receipt_id,
+                    'lr_number' => $leg->lorryReceipt?->lr_number,
+                    'sequence_no' => $leg->sequence_no,
+                    'from_station_name' => $leg->fromStation->name,
+                    'to_station_name' => $leg->toStation->name,
+                    'freight_amount' => $maySeeFreight ? (string) $leg->freight_amount : null,
+                    'charged_weight' => (string) $leg->charged_weight,
+                    'goods_description' => $leg->goods_description,
+                ])->values()->all(),
             'entryCopy' => $entryCopy,
             'selectedLorryReceiptIds' => [],
+            'selectedTripRouteLegIds' => [],
             'previous' => null,
             'defaults' => [
                 'invoice_date' => CarbonImmutable::now($this->timezone($company))->toDateString(),
@@ -121,6 +136,7 @@ class FtlInvoiceController extends Controller
                 $invoice,
                 $request->charges(),
                 $request->deductions(),
+                $request->tripRouteLegIds(),
             );
         } catch (FtlInvoiceConflictException $e) {
             throw ValidationException::withMessages(['lorry_receipt_ids' => $e->getMessage()]);

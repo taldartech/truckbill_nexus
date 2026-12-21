@@ -12,6 +12,7 @@ import {
 import { FormSection } from '@/components/form-section';
 import { StateCityFields } from '@/components/geography/state-city-fields';
 import InputError from '@/components/input-error';
+import { GoodsHsnField } from '@/components/bilty/goods-hsn-field';
 import { QuickCreateCatalogueSheet } from '@/components/masters/quick-create-catalogue-sheet';
 import { PageShell } from '@/components/page-shell';
 import {
@@ -36,7 +37,7 @@ type Props = {
     customers: PartyOption[];
     consignors: PartyOption[];
     consignees: PartyOption[];
-    goods_types: { id: string; name: string }[];
+    goods_types: { id: string; name: string; hsn_code?: string | null }[];
     vehicle_types: { id: string; name: string }[];
     urls: {
         index: string;
@@ -76,6 +77,14 @@ export default function BranchEnquiryCreate({
     const [goodsTypeId, setGoodsTypeId] = useState('');
     const [extraGoodsTypes, setExtraGoodsTypes] = useState<ComboboxOption[]>(
         [],
+    );
+    const [goodsHsnById, setGoodsHsnById] = useState<Record<string, string>>(
+        () =>
+            Object.fromEntries(
+                goods_types
+                    .filter((row) => Boolean(row.hsn_code))
+                    .map((row) => [row.id, row.hsn_code ?? '']),
+            ),
     );
     const [extraVehicleTypes, setExtraVehicleTypes] = useState<
         ComboboxOption[]
@@ -245,6 +254,12 @@ export default function BranchEnquiryCreate({
                                             }
                                         />
                                     </div>
+                                    <div className="lg:col-span-2">
+                                        <GoodsHsnField
+                                            id="enquiry_goods_hsn"
+                                            hsnCode={goodsHsnById[goodsTypeId]}
+                                        />
+                                    </div>
                                     <div className="space-y-2 lg:col-span-2">
                                         <div className="flex min-h-5 items-center">
                                             <Label htmlFor="weight_mt" required>
@@ -346,13 +361,13 @@ export default function BranchEnquiryCreate({
                                         label="Consignor"
                                         options={consignors}
                                         searchUrl={urls.parties_options}
-                                        role="consignor"
+                                        role="customer"
                                         value={consignorParty?.id ?? ''}
                                         onPartyChange={selectConsignor}
                                         createStoreUrl={urls.parties_store}
                                         createHref={urls.parties_create}
                                         createLabel="Add"
-                                        createRole="consignor"
+                                        createRole="customer"
                                         error={errors?.consignor_party_id}
                                     />
                                     <SearchablePartySelect
@@ -361,13 +376,13 @@ export default function BranchEnquiryCreate({
                                         label="Consignee"
                                         options={consignees}
                                         searchUrl={urls.parties_options}
-                                        role="consignee"
+                                        role="customer"
                                         value={consigneeParty?.id ?? ''}
                                         onPartyChange={selectConsignee}
                                         createStoreUrl={urls.parties_store}
                                         createHref={urls.parties_create}
                                         createLabel="Add"
-                                        createRole="consignee"
+                                        createRole="customer"
                                         error={errors?.consignee_party_id}
                                     />
                                 </div>
@@ -495,10 +510,17 @@ export default function BranchEnquiryCreate({
                     onOpenChange={setGoodsQuickCreateOpen}
                     title="Goods Type"
                     storeUrl={urls.goods_types_store}
+                    usesHsn
                     onCreated={(item) => {
                         const option = { id: item.id, label: item.name };
                         setExtraGoodsTypes((current) => [...current, option]);
                         setGoodsTypeId(item.id);
+                        if (item.hsn_code) {
+                            setGoodsHsnById((current) => ({
+                                ...current,
+                                [item.id]: item.hsn_code ?? '',
+                            }));
+                        }
                     }}
                 />
             ) : null}

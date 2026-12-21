@@ -90,16 +90,13 @@ function ResultPanel({
                 </p>
             ) : hasCompanyFields(result.data?.company) ? (
                 <dl className="grid gap-1 text-sm sm:grid-cols-2">
-                    {Object.entries(result.data!.company!).map(
-                        ([key, value]) =>
-                            value != null && value !== '' ? (
-                                <div key={key}>
-                                    <dt className="text-muted-foreground">
-                                        {key}
-                                    </dt>
-                                    <dd>{value}</dd>
-                                </div>
-                            ) : null,
+                    {Object.entries(result.data!.company!).map(([key, value]) =>
+                        value != null && value !== '' ? (
+                            <div key={key}>
+                                <dt className="text-muted-foreground">{key}</dt>
+                                <dd>{value}</dd>
+                            </div>
+                        ) : null,
                     )}
                 </dl>
             ) : result.data?.directors && result.data.directors.length > 0 ? (

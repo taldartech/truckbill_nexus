@@ -23,6 +23,10 @@ class UlipApiCatalogueSeeder extends Seeder
         }
 
         $this->upsertGst($mcaEnabled);
+        $this->upsertEwaybill($mcaEnabled);
+        $this->upsertSarathi($mcaEnabled);
+        $this->upsertTgsarathi($mcaEnabled);
+        $this->upsertUdyam($mcaEnabled);
     }
 
     /**
@@ -67,12 +71,6 @@ class UlipApiCatalogueSeeder extends Seeder
                 'description' => 'E-Challan lookup (Pending Implementation).',
             ]),
             array_merge($pending, [
-                'code' => 'EWAYBILL_01',
-                'name' => 'E-Way Bill lookup',
-                'category' => 'E-Way Bill',
-                'description' => 'E-Way Bill lookup (Pending Implementation).',
-            ]),
-            array_merge($pending, [
                 'code' => 'FASTAG_01',
                 'name' => 'FASTag API 01',
                 'category' => 'FASTag',
@@ -106,24 +104,6 @@ class UlipApiCatalogueSeeder extends Seeder
                 'description' => 'MCA director profile lookup.',
             ]),
             array_merge($pending, [
-                'code' => 'SARATHI_01',
-                'name' => 'SARATHI API 01',
-                'category' => 'SARATHI',
-                'description' => 'SARATHI API 01 (Pending Implementation).',
-            ]),
-            array_merge($pending, [
-                'code' => 'SARATHI_02',
-                'name' => 'SARATHI API 02',
-                'category' => 'SARATHI',
-                'description' => 'SARATHI API 02 (Pending Implementation).',
-            ]),
-            array_merge($pending, [
-                'code' => 'TGSARATHI_01',
-                'name' => 'TG SARATHI',
-                'category' => 'TGSARATHI',
-                'description' => 'TG SARATHI (Pending Implementation).',
-            ]),
-            array_merge($pending, [
                 'code' => 'TGVAHAN_01',
                 'name' => 'TG VAHAN',
                 'category' => 'TGVAHAN',
@@ -134,12 +114,6 @@ class UlipApiCatalogueSeeder extends Seeder
                 'name' => 'Toll charges',
                 'category' => 'Toll',
                 'description' => 'Toll charges (Pending Implementation).',
-            ]),
-            array_merge($pending, [
-                'code' => 'UDYAM_01',
-                'name' => 'Udyam lookup',
-                'category' => 'Udyam',
-                'description' => 'Udyam lookup (Pending Implementation).',
             ]),
             array_merge($pending, [
                 'code' => 'VAHAN_04',
@@ -194,6 +168,225 @@ class UlipApiCatalogueSeeder extends Seeder
             'description' => 'GSTIN business information lookup.',
             'adapter_key' => 'gst_01',
             'upstream_path' => '/ulip/v1.0.0/GST/01',
+            'implementation_status' => UlipImplementationStatus::Implemented,
+            'supported_consumer_types' => array_values(array_unique(array_merge(
+                is_array($existing->supported_consumer_types) ? $existing->supported_consumer_types : [],
+                ['internal_admin', 'workspace'],
+            ))),
+            'approved_purposes' => array_values(array_unique(array_merge(
+                is_array($existing->approved_purposes) ? $existing->approved_purposes : [],
+                $purposes,
+            ))),
+            'production_authorization_status' => $existing->production_authorization_status ?: 'not_authorized',
+        ]);
+
+        if ($wasPending) {
+            $existing->is_enabled = $enabledOutsideProduction;
+            $existing->staging_verification_status = $existing->staging_verification_status ?: 'pending';
+        }
+
+        $existing->save();
+    }
+
+    /**
+     * Promote EWAYBILL_01 without resetting an existing enablement or production authorization.
+     */
+    private function upsertEwaybill(bool $enabledOutsideProduction): void
+    {
+        $purposes = [
+            'business_ewaybill_lookup',
+            'internal_staging_test',
+            'internal_admin_probe',
+        ];
+
+        $existing = UlipApi::query()->where('code', 'EWAYBILL_01')->first();
+        if ($existing === null) {
+            UlipApi::query()->create([
+                'code' => 'EWAYBILL_01',
+                'name' => 'E-Way Bill lookup',
+                'category' => 'E-Way Bill',
+                'description' => 'E-Way Bill lookup by 12-digit EWB number.',
+                'adapter_key' => 'ewaybill_01',
+                'upstream_path' => '/ulip/v1.0.0/EWAYBILL/01',
+                'implementation_status' => UlipImplementationStatus::Implemented,
+                'staging_verification_status' => 'pending',
+                'production_authorization_status' => 'not_authorized',
+                'is_enabled' => $enabledOutsideProduction,
+                'supported_consumer_types' => ['internal_admin', 'workspace'],
+                'approved_purposes' => $purposes,
+            ]);
+
+            return;
+        }
+
+        $wasPending = $existing->implementation_status !== UlipImplementationStatus::Implemented;
+        $existing->forceFill([
+            'name' => 'E-Way Bill lookup',
+            'category' => 'E-Way Bill',
+            'description' => 'E-Way Bill lookup by 12-digit EWB number.',
+            'adapter_key' => 'ewaybill_01',
+            'upstream_path' => '/ulip/v1.0.0/EWAYBILL/01',
+            'implementation_status' => UlipImplementationStatus::Implemented,
+            'supported_consumer_types' => array_values(array_unique(array_merge(
+                is_array($existing->supported_consumer_types) ? $existing->supported_consumer_types : [],
+                ['internal_admin', 'workspace'],
+            ))),
+            'approved_purposes' => array_values(array_unique(array_merge(
+                is_array($existing->approved_purposes) ? $existing->approved_purposes : [],
+                $purposes,
+            ))),
+            'production_authorization_status' => $existing->production_authorization_status ?: 'not_authorized',
+        ]);
+
+        if ($wasPending) {
+            $existing->is_enabled = $enabledOutsideProduction;
+            $existing->staging_verification_status = $existing->staging_verification_status ?: 'pending';
+        }
+
+        $existing->save();
+    }
+
+    /**
+     * Promote SARATHI_01 and SARATHI_02 without resetting enablement or production authorization.
+     */
+    private function upsertSarathi(bool $enabledOutsideProduction): void
+    {
+        $this->upsertImplementedApi(
+            'SARATHI_01',
+            'SARATHI API 01',
+            'SARATHI',
+            'Driving licence lookup by DL number and date of birth.',
+            'sarathi_01',
+            '/ulip/v1.0.0/SARATHI/01',
+            $enabledOutsideProduction,
+        );
+        $this->upsertImplementedApi(
+            'SARATHI_02',
+            'SARATHI API 02',
+            'SARATHI',
+            'Driving licence lookup by DL number.',
+            'sarathi_02',
+            '/ulip/v1.0.0/SARATHI/02',
+            $enabledOutsideProduction,
+        );
+    }
+
+    /**
+     * Promote TGSARATHI_01 without resetting enablement or production authorization.
+     */
+    private function upsertTgsarathi(bool $enabledOutsideProduction): void
+    {
+        $this->upsertImplementedApi(
+            'TGSARATHI_01',
+            'TG SARATHI',
+            'TGSARATHI',
+            'Telangana driving licence lookup by DL number.',
+            'tgsarathi_01',
+            '/ulip/v1.0.0/TGSARATHI/01',
+            $enabledOutsideProduction,
+        );
+    }
+
+    /**
+     * Promote UDYAM_01 without resetting an existing enablement or production authorization.
+     */
+    private function upsertUdyam(bool $enabledOutsideProduction): void
+    {
+        $purposes = [
+            'business_udyam_verification',
+            'internal_staging_test',
+            'internal_admin_probe',
+        ];
+
+        $existing = UlipApi::query()->where('code', 'UDYAM_01')->first();
+        if ($existing === null) {
+            UlipApi::query()->create([
+                'code' => 'UDYAM_01',
+                'name' => 'Udyam lookup',
+                'category' => 'Udyam',
+                'description' => 'Udyam lookup by Udyam registration number.',
+                'adapter_key' => 'udyam_01',
+                'upstream_path' => '/ulip/v1.0.0/UDYAM/01',
+                'implementation_status' => UlipImplementationStatus::Implemented,
+                'staging_verification_status' => 'pending',
+                'production_authorization_status' => 'not_authorized',
+                'is_enabled' => $enabledOutsideProduction,
+                'supported_consumer_types' => ['internal_admin', 'workspace'],
+                'approved_purposes' => $purposes,
+            ]);
+
+            return;
+        }
+
+        $wasPending = $existing->implementation_status !== UlipImplementationStatus::Implemented;
+        $existing->forceFill([
+            'name' => 'Udyam lookup',
+            'category' => 'Udyam',
+            'description' => 'Udyam lookup by Udyam registration number.',
+            'adapter_key' => 'udyam_01',
+            'upstream_path' => '/ulip/v1.0.0/UDYAM/01',
+            'implementation_status' => UlipImplementationStatus::Implemented,
+            'supported_consumer_types' => array_values(array_unique(array_merge(
+                is_array($existing->supported_consumer_types) ? $existing->supported_consumer_types : [],
+                ['internal_admin', 'workspace'],
+            ))),
+            'approved_purposes' => array_values(array_unique(array_merge(
+                is_array($existing->approved_purposes) ? $existing->approved_purposes : [],
+                $purposes,
+            ))),
+            'production_authorization_status' => $existing->production_authorization_status ?: 'not_authorized',
+        ]);
+
+        if ($wasPending) {
+            $existing->is_enabled = $enabledOutsideProduction;
+            $existing->staging_verification_status = $existing->staging_verification_status ?: 'pending';
+        }
+
+        $existing->save();
+    }
+
+    private function upsertImplementedApi(
+        string $code,
+        string $name,
+        string $category,
+        string $description,
+        string $adapterKey,
+        string $upstreamPath,
+        bool $enabledOutsideProduction,
+    ): void {
+        $purposes = [
+            'business_sarathi_verification',
+            'internal_staging_test',
+            'internal_admin_probe',
+        ];
+
+        $existing = UlipApi::query()->where('code', $code)->first();
+        if ($existing === null) {
+            UlipApi::query()->create([
+                'code' => $code,
+                'name' => $name,
+                'category' => $category,
+                'description' => $description,
+                'adapter_key' => $adapterKey,
+                'upstream_path' => $upstreamPath,
+                'implementation_status' => UlipImplementationStatus::Implemented,
+                'staging_verification_status' => 'pending',
+                'production_authorization_status' => 'not_authorized',
+                'is_enabled' => $enabledOutsideProduction,
+                'supported_consumer_types' => ['internal_admin', 'workspace'],
+                'approved_purposes' => $purposes,
+            ]);
+
+            return;
+        }
+
+        $wasPending = $existing->implementation_status !== UlipImplementationStatus::Implemented;
+        $existing->forceFill([
+            'name' => $name,
+            'category' => $category,
+            'description' => $description,
+            'adapter_key' => $adapterKey,
+            'upstream_path' => $upstreamPath,
             'implementation_status' => UlipImplementationStatus::Implemented,
             'supported_consumer_types' => array_values(array_unique(array_merge(
                 is_array($existing->supported_consumer_types) ? $existing->supported_consumer_types : [],

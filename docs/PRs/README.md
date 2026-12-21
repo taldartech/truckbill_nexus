@@ -78,3 +78,7 @@ See [CI_REMEDIATION_REGISTER.md](./CI_REMEDIATION_REGISTER.md).
 | Campaign B after #11–#15 + Larastan/TS + Partload e2e fixes | `NEXUS_TEST_DB_PORT=5433 composer ci:preflight` | exit **0** |
 
 Remote CI on final HEAD `42a8405a` (run `49132190702`) passed `ci`, `mysql`, `playwright-partload`, and `playwright-fleet-phase10`. Local and `origin/main` match. Absolute **no-push** from this workflow. Phase 11 was not started.
+
+## ULIP API integration review — 22 December 2026
+
+Rohit Suthar’s `ulip_api_intigration` branch was merged locally into `development`. The developer review is [ULIP_API_INTEGRATION_REVIEW.md](./ULIP_API_INTEGRATION_REVIEW.md). Technical ULIP operating notes remain in `docs/ULIP_*.md`. Absolute **no-push**.

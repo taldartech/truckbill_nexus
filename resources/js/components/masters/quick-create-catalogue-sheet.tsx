@@ -19,17 +19,20 @@ export type QuickCreatedCatalogueItem = {
     id: string;
     name: string;
     code?: string | null;
+    hsn_code?: string | null;
     system_key?: string | null;
 };
 
 type Draft = {
     name: string;
     code: string;
+    hsn_code: string;
 };
 
 const EMPTY: Draft = {
     name: '',
     code: '',
+    hsn_code: '',
 };
 
 type Props = {
@@ -38,6 +41,7 @@ type Props = {
     title: string;
     storeUrl: string;
     usesCode?: boolean;
+    usesHsn?: boolean;
     sheetDescription?: string;
     onCreated: (item: QuickCreatedCatalogueItem) => void;
 };
@@ -59,6 +63,7 @@ function parseCreatedItem(json: unknown): QuickCreatedCatalogueItem | null {
         id: payload.data.id,
         name: payload.data.name,
         code: payload.data.code ?? null,
+        hsn_code: payload.data.hsn_code ?? null,
         system_key: payload.data.system_key ?? null,
     };
 }
@@ -72,6 +77,7 @@ export function QuickCreateCatalogueSheet({
     title,
     storeUrl,
     usesCode = false,
+    usesHsn = false,
     sheetDescription = 'Create a catalogue item without leaving this form.',
     onCreated,
 }: Props) {
@@ -119,6 +125,9 @@ export function QuickCreateCatalogueSheet({
         if (usesCode) {
             payload.code = draft.code.trim();
         }
+        if (usesHsn && draft.hsn_code.trim() !== '') {
+            payload.hsn_code = draft.hsn_code.trim();
+        }
 
         const created = await request.create(
             storeUrl,
@@ -145,8 +154,10 @@ export function QuickCreateCatalogueSheet({
                 formError={formError ?? request.failure?.message}
             >
                 <QuickAddGrid
-                    cols={usesCode ? 2 : 1}
-                    className={usesCode ? '@sm:grid-cols-[1fr_9rem]' : ''}
+                    cols={usesCode || usesHsn ? 2 : 1}
+                    className={
+                        usesCode || usesHsn ? '@sm:grid-cols-[1fr_9rem]' : ''
+                    }
                 >
                     <QuickAddField
                         label="Name"
@@ -176,6 +187,22 @@ export function QuickCreateCatalogueSheet({
                                 value={draft.code}
                                 onChange={(event) =>
                                     update('code', event.target.value)
+                                }
+                            />
+                        </QuickAddField>
+                    ) : null}
+                    {usesHsn ? (
+                        <QuickAddField
+                            label="HSN Code"
+                            htmlFor="catalogue-hsn"
+                            error={request.fieldErrors.hsn_code}
+                        >
+                            <Input
+                                id="catalogue-hsn"
+                                value={draft.hsn_code}
+                                inputMode="numeric"
+                                onChange={(event) =>
+                                    update('hsn_code', event.target.value)
                                 }
                             />
                         </QuickAddField>
@@ -218,6 +245,12 @@ export function QuickCreateCatalogueSheet({
                             {
                                 label: 'Code',
                                 value: usesCode ? draft.code.trim() : null,
+                            },
+                            {
+                                label: 'HSN Code',
+                                value: usesHsn
+                                    ? draft.hsn_code.trim() || '—'
+                                    : null,
                             },
                         ]}
                     />

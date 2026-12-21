@@ -6,6 +6,7 @@ use App\Domains\Consignment\Enums\FreightRateSemantics;
 use App\Domains\Consignment\Enums\FreightRateType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -22,6 +23,7 @@ use Illuminate\Support\Str;
  * @property string $to_station_id
  * @property string|null $consignor_party_id
  * @property string|null $consignee_party_id
+ * @property string|null $billing_customer_party_id
  * @property Carbon|null $pickup_date
  * @property bool $is_return_leg
  * @property bool $is_empty_leg
@@ -40,6 +42,12 @@ use Illuminate\Support\Str;
  * @property Carbon|null $ewaybill_expiry
  * @property float|string|null $distance_km
  * @property float|string|null $expected_mileage_km_per_liter
+ * @property-read LorryReceipt|null $lorryReceipt
+ * @property-read Station $fromStation
+ * @property-read Station $toStation
+ * @property-read Party|null $billingCustomer
+ * @property-read Party|null $consignor
+ * @property-read Party|null $consignee
  */
 class TripRouteLeg extends Model
 {
@@ -59,6 +67,7 @@ class TripRouteLeg extends Model
         'to_station_id',
         'consignor_party_id',
         'consignee_party_id',
+        'billing_customer_party_id',
         'pickup_date',
         'is_return_leg',
         'is_empty_leg',
@@ -143,6 +152,18 @@ class TripRouteLeg extends Model
     public function consignee(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'consignee_party_id');
+    }
+
+    /** @return BelongsTo<Party, $this> */
+    public function billingCustomer(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'billing_customer_party_id');
+    }
+
+    /** @return HasMany<BrokerInvoiceLine, $this> */
+    public function brokerInvoiceLines(): HasMany
+    {
+        return $this->hasMany(BrokerInvoiceLine::class, 'trip_route_leg_id');
     }
 
     /** @return BelongsTo<OwnerCatalogueItem, $this> */

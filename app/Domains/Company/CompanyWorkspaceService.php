@@ -6,6 +6,7 @@ use App\Domains\Accounting\CostCentreProvisioningService;
 use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Company\Enums\BranchGstMode;
 use App\Domains\Company\Enums\DataVisibility;
+use App\Domains\Company\Enums\GstRegistrationType;
 use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Geography\GeographyLookupService;
@@ -172,9 +173,17 @@ final class CompanyWorkspaceService
             $gstTypeChanged = ($company->gst_registration_type?->value) !== $normalized['gst_registration_type'];
             $taxLiabilityChanged = ($company->tax_liability?->value) !== $normalized['tax_liability'];
             if (($gstTypeChanged || $taxLiabilityChanged) && $this->hasInvoicesInCurrentFinancialYear($company)) {
-                throw new CompanyDomainException(
-                    'Cannot change GST scheme. Invoices have been created for the current financial year.',
-                );
+                $upgradingFromUnregistered = $company->gst_registration_type === GstRegistrationType::Unregistered
+                    && in_array($normalized['gst_registration_type'], [
+                        GstRegistrationType::Regular->value,
+                        GstRegistrationType::Composition->value,
+                    ], true);
+
+                if (! $upgradingFromUnregistered) {
+                    throw new CompanyDomainException(
+                        'Cannot change GST scheme. Invoices have been created for the current financial year.',
+                    );
+                }
             }
         }
 
@@ -876,6 +885,18 @@ final class CompanyWorkspaceService
             'branch_id' => $assignment->branch_id,
             'deactivated_at' => $assignment->deactivated_at?->toISOString(),
         ];
+    }
+
+    public function gstSchemeLocked(Company $company): bool
+    {
+        return $this->hasInvoicesInCurrentFinancialYear($company)
+            && $company->gst_registration_type !== GstRegistrationType::Unregistered;
+    }
+
+    public function allowsUnregisteredGstUpgrade(Company $company): bool
+    {
+        return $company->gst_registration_type === GstRegistrationType::Unregistered
+            && $this->hasInvoicesInCurrentFinancialYear($company);
     }
 
     public function hasInvoicesInCurrentFinancialYear(Company $company): bool

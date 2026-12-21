@@ -9,6 +9,7 @@ import {
     Truck,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { GoodsHsnField } from '@/components/bilty/goods-hsn-field';
 import { QuickCreateCatalogueSheet } from '@/components/masters/quick-create-catalogue-sheet';
 import {
     SearchableCombobox,
@@ -32,6 +33,7 @@ import {
     emptyBiltyGoods,
     goodsRowsToPayload,
     mapGoodsFromReceipt,
+    masterHsnCode,
     syncGoodsRow,
     type BiltyGoodsFieldSource,
     type BiltyGoodsRow,
@@ -215,7 +217,7 @@ export function BookingDetailsSection({
     );
 
     const [extraGoodsTypes, setExtraGoodsTypes] = useState<
-        { id: string; name: string }[]
+        { id: string; name: string; hsn_code?: string | null }[]
     >([]);
     const [extraPackageTypes, setExtraPackageTypes] = useState<
         { id: string; name: string }[]
@@ -702,8 +704,8 @@ export function BookingDetailsSection({
                         id="bd-consignor"
                         name="consignor_party_id"
                         label="Consignor"
-                        role="consignor"
-                        createRole="consignor"
+                        role="customer"
+                        createRole="customer"
                         options={masters.consignors}
                         searchUrl={masters.urls.parties_options}
                         createStoreUrl={masters.urls.parties_store}
@@ -718,8 +720,8 @@ export function BookingDetailsSection({
                         id="bd-consignee"
                         name="consignee_party_id"
                         label="Consignee"
-                        role="consignee"
-                        createRole="consignee"
+                        role="customer"
+                        createRole="customer"
                         options={masters.consignees}
                         searchUrl={masters.urls.parties_options}
                         createStoreUrl={masters.urls.parties_store}
@@ -837,7 +839,13 @@ export function BookingDetailsSection({
                             onValueChange={(next) =>
                                 updateBiltyGoodsRow(
                                     idx,
-                                    { goods_type_id: next },
+                                    {
+                                        goods_type_id: next,
+                                        hsn_code: masterHsnCode(
+                                            allGoodsTypes,
+                                            next,
+                                        ),
+                                    },
                                     'other',
                                 )
                             }
@@ -854,6 +862,11 @@ export function BookingDetailsSection({
                                       }
                                     : undefined
                             }
+                        />
+
+                        <GoodsHsnField
+                            id={`bd-goods-hsn-${idx}`}
+                            hsnCode={row.hsn_code}
                         />
 
                         <div className="space-y-1">
@@ -1400,6 +1413,7 @@ export function BookingDetailsSection({
                             ? 'Goods Type'
                             : 'Package Type'
                     }
+                    usesHsn={catalogueQuick.kind === 'goods_type'}
                     onCreated={(created) => {
                         if (catalogueQuick.kind === 'goods_type') {
                             setExtraGoodsTypes((prev) =>
@@ -1409,7 +1423,10 @@ export function BookingDetailsSection({
                             );
                             updateBiltyGoodsRow(
                                 catalogueQuick.rowIndex,
-                                { goods_type_id: created.id },
+                                {
+                                    goods_type_id: created.id,
+                                    hsn_code: created.hsn_code ?? '',
+                                },
                                 'other',
                             );
                         } else {

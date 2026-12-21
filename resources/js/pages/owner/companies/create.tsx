@@ -6,6 +6,10 @@ import {
     useFormConfirmation,
 } from '@/components/form-confirmation/use-form-confirmation';
 import { GstinLookup } from '@/components/gst/gstin-lookup';
+import {
+    UdyamLookup,
+    type UdyamAppliedValues,
+} from '@/components/udyam/udyam-lookup';
 import { StateCityFields } from '@/components/geography/state-city-fields';
 import {
     OwnerCompanyConfirmationDialog,
@@ -72,6 +76,8 @@ export default function OwnerCompanyCreate({
     const [pan, setPan] = useState('');
     const [registeredAddress, setRegisteredAddress] = useState('');
     const [pin, setPin] = useState('');
+    const [contactPerson, setContactPerson] = useState(defaults.contact_person);
+    const [email, setEmail] = useState(defaults.email);
     const [gstin, setGstin] = useState('');
     const [createBranch, setCreateBranch] = useState(
         defaults.create_initial_branch,
@@ -95,6 +101,33 @@ export default function OwnerCompanyCreate({
         setup: [],
         bank: null,
     });
+    function applyUdyam(applied: UdyamAppliedValues): void {
+        if (applied.name) {
+            setCompanyName(applied.name);
+        }
+        if (applied.contactPerson) {
+            setContactPerson(applied.contactPerson);
+        }
+        if (applied.email) {
+            setEmail(applied.email);
+        }
+        if (applied.address) {
+            setRegisteredAddress(applied.address);
+        }
+        if (applied.pincode) {
+            setPin(applied.pincode);
+        }
+        if (applied.stateId) {
+            setStateId(applied.stateId);
+            setStateName(applied.stateName ?? '');
+            setCityId(applied.cityId ?? '');
+            setCityName(applied.cityName ?? '');
+        } else if (applied.cityId) {
+            setCityId(applied.cityId);
+            setCityName(applied.cityName ?? '');
+        }
+    }
+
     const confirmation = useFormConfirmation(COMPANY_FORM_ID, (data) => {
         const registration = formText(data, 'gst_registration_type');
         const rateId = formText(data, 'gst_rate_id');
@@ -206,6 +239,21 @@ export default function OwnerCompanyCreate({
                                         description="Legal identity and registered address."
                                         columns={2}
                                     >
+                                        <div className="md:col-span-2">
+                                            <UdyamLookup
+                                                current={{
+                                                    name: companyName,
+                                                    contactPerson,
+                                                    email,
+                                                    address: registeredAddress,
+                                                    pincode: pin,
+                                                    stateName,
+                                                    cityName,
+                                                }}
+                                                showPincode
+                                                onApply={applyUdyam}
+                                            />
+                                        </div>
                                         <Field
                                             id="name"
                                             label="Company name"
@@ -442,9 +490,8 @@ export default function OwnerCompanyCreate({
                                             id="contact_person"
                                             label="Contact person"
                                             name="contact_person"
-                                            defaultValue={
-                                                defaults.contact_person
-                                            }
+                                            value={contactPerson}
+                                            onChange={setContactPerson}
                                             error={errors.contact_person}
                                         />
                                         <>
@@ -477,7 +524,8 @@ export default function OwnerCompanyCreate({
                                                 label="Email"
                                                 name="email"
                                                 type="email"
-                                                defaultValue={defaults.email}
+                                                value={email}
+                                                onChange={setEmail}
                                                 error={errors.email}
                                             />
                                         </>

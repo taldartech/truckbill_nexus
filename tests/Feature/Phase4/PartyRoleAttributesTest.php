@@ -209,7 +209,7 @@ test('driver-only create does not default GST applicable to true', function () {
         ->and($party->gstin)->toBeNull();
 });
 
-test('customer and consignor multi-role create shares common party fields', function () {
+test('customer create shares common party fields', function () {
     ['owner' => $owner, 'company' => $company] = partyRoleAttrsWorkspace();
     $this->actingAs($owner);
 
@@ -226,13 +226,12 @@ test('customer and consignor multi-role create shares common party fields', func
         ],
         roles: [
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
-            ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
         ],
     );
 
-    expect($party->roles)->toHaveCount(2)
+    expect($party->roles)->toHaveCount(1)
         ->and($party->roles->pluck('role')->sort()->values()->all())
-        ->toBe(['consignor', 'customer']);
+        ->toBe(['customer']);
 });
 
 test('edit common fields without losing transporter attributes', function () {
@@ -300,7 +299,7 @@ test('edit common fields without losing transporter attributes', function () {
         ]);
 });
 
-test('add consignee role to existing party via update sync', function () {
+test('obsolete consignee role maps to customer on update', function () {
     ['owner' => $owner, 'company' => $company] = partyRoleAttrsWorkspace();
     $this->actingAs($owner);
     $service = app(PartyService::class);
@@ -329,15 +328,15 @@ test('add consignee role to existing party via update sync', function () {
             'state' => 'Delhi',
             'city' => 'New Delhi',
         ],
-        'Add consignee role',
+        'Keep customer role',
         [
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
-            ['role' => PartyRoleType::Consignee->value, 'attributes' => []],
+            ['role' => 'consignee', 'attributes' => []],
         ],
     );
 
     expect($updated->roles()->whereNull('deactivated_at')->pluck('role')->sort()->values()->all())
-        ->toBe(['consignee', 'customer']);
+        ->toBe(['customer']);
 });
 
 test('rejects unknown role attributes', function () {

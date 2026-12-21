@@ -183,7 +183,7 @@ final class ChartOfAccountsBootstrapService
                 'name' => 'Indirect Expenses',
                 'nature' => AccountNature::Expense,
                 'sort_order' => 95,
-                'ledgers' => ['Software Subscription Expense'],
+                'ledgers' => ['Software Subscription Expense', 'General Business Expenses'],
             ],
             [
                 'name' => 'Capital Account',

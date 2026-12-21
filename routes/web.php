@@ -72,6 +72,7 @@ use App\Http\Controllers\Branch\DriverAdvanceController;
 use App\Http\Controllers\Branch\DriverMasterController;
 use App\Http\Controllers\Branch\EnquiryController;
 use App\Http\Controllers\Branch\FtlInvoiceController;
+use App\Http\Controllers\Branch\GeneralExpenseController;
 use App\Http\Controllers\Branch\LinkedBiltyGroupController;
 use App\Http\Controllers\Branch\LorryHireController;
 use App\Http\Controllers\Branch\LorryHireEditController;
@@ -92,6 +93,7 @@ use App\Http\Controllers\Branch\OwnFleetAssets\StockTransferController;
 use App\Http\Controllers\Branch\OwnFleetAssets\TyreController;
 use App\Http\Controllers\Branch\OwnFleetAssets\VehicleDocumentController;
 use App\Http\Controllers\Branch\OwnFleetAssets\WorkshopController;
+use App\Http\Controllers\Branch\OwnFleetReportController;
 use App\Http\Controllers\Branch\PartloadBiltyController;
 use App\Http\Controllers\Branch\PartloadChallanController;
 use App\Http\Controllers\Branch\PartloadDeliveryReceiptController;
@@ -103,6 +105,7 @@ use App\Http\Controllers\Branch\PartloadPendingDeliveryController;
 use App\Http\Controllers\Branch\PartloadPendingLoadingController;
 use App\Http\Controllers\Branch\PartloadReportController;
 use App\Http\Controllers\Branch\PartyController;
+use App\Http\Controllers\Branch\QuickBiltySearchController;
 use App\Http\Controllers\Branch\StationController;
 use App\Http\Controllers\Branch\StationeryDocumentPdfController;
 use App\Http\Controllers\Branch\SupportTicketAttachmentController as BranchSupportTicketAttachmentController;
@@ -115,6 +118,7 @@ use App\Http\Controllers\Branch\VehicleController;
 use App\Http\Controllers\Branch\VehicleDriverController;
 use App\Http\Controllers\Branch\VendorExpensePaymentController;
 use App\Http\Controllers\CommunicationCallbackController;
+use App\Http\Controllers\EwaybillLookupController;
 use App\Http\Controllers\GstinLookupController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HomeController;
@@ -135,6 +139,8 @@ use App\Http\Controllers\Owner\OwnerSubscriptionsController;
 use App\Http\Controllers\Owner\OwnerUsersController;
 use App\Http\Controllers\Owner\SupportTicketAttachmentController as OwnerSupportTicketAttachmentController;
 use App\Http\Controllers\Owner\SupportTicketController as OwnerSupportTicketController;
+use App\Http\Controllers\SarathiLookupController;
+use App\Http\Controllers\UdyamLookupController;
 use App\Http\Controllers\Webhooks\EnquiryWebhookController;
 use App\Http\Controllers\Webhooks\RazorpayWebhookController;
 use App\Http\Controllers\Workspace\EnterBranchController;
@@ -243,6 +249,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/gstin-lookup', GstinLookupController::class)
         ->middleware(['ulip.enabled:gstin_lookup', 'throttle:30,1'])
         ->name('gstin.lookup');
+    Route::post('/ewaybill-lookup', EwaybillLookupController::class)
+        ->middleware(['ulip.enabled:ewaybill_lookup', 'throttle:30,1'])
+        ->name('ewaybill.lookup');
+    Route::post('/sarathi-lookup', SarathiLookupController::class)
+        ->middleware(['ulip.enabled:sarathi_lookup', 'throttle:30,1'])
+        ->name('sarathi.lookup');
+    Route::post('/udyam-lookup', UdyamLookupController::class)
+        ->middleware(['ulip.enabled:udyam_lookup', 'throttle:30,1'])
+        ->name('udyam.lookup');
     Route::get('/management/branches', OwnerGlobalBranchesController::class)->name('owner.branches.all');
     // Global Create Branch — explicit Company target via route/query (not WorkspaceSession).
     Route::get('/management/branches/create', [OwnerBranchesController::class, 'createGlobal'])
@@ -513,6 +528,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::get('/trips/archived', [TripController::class, 'archivedIndex'])->name('branch.trips.archived');
 
+        Route::middleware('company.capability:lr.unified+partload.lr')->group(function () {
+            Route::get('/quick-bilty-search', [QuickBiltySearchController::class, 'index'])->name('branch.quick-bilty-search.index');
+            Route::get('/quick-bilty-search/results', [QuickBiltySearchController::class, 'results'])->name('branch.quick-bilty-search.results');
+            Route::get('/quick-bilty-search/{lorryReceipt}', [QuickBiltySearchController::class, 'show'])->name('branch.quick-bilty-search.show');
+        });
+
         Route::middleware('company.capability:lr.unified')->group(function () {
             Route::get('/lorry-receipts', [LorryReceiptController::class, 'index'])->name('branch.lorry-receipts.index');
             Route::get('/lorry-receipts/create', [LorryReceiptController::class, 'create'])->name('branch.lorry-receipts.create');
@@ -540,6 +561,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::middleware('company.capability:broker.lr')->group(function () {
             Route::get('/broker/reports', [BrokerReportController::class, 'index'])->name('branch.broker.reports.index');
             Route::get('/broker/reports/export', [BrokerReportController::class, 'export'])->name('branch.broker.reports.export');
+            Route::get('/broker/reports/lr-copy-export', [BrokerReportController::class, 'lrCopyExport'])->name('branch.broker.reports.lr-copy-export');
+            Route::get('/broker/reports/memo-copy-print', [BrokerReportController::class, 'memoCopyPrint'])->name('branch.broker.reports.memo-copy-print');
         });
 
         Route::middleware('company.capability:broker.lorry_hire')->group(function () {
@@ -791,6 +814,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::patch('/trips/{trip}/expenses/{expense}', [TripController::class, 'updateExpense'])->name('branch.trips.expenses.update');
             Route::delete('/trips/{trip}/expenses/{expense}', [TripController::class, 'destroyExpense'])->name('branch.trips.expenses.destroy');
             Route::get('/trips/{trip}/driver-settlement/print', [TripController::class, 'printDriverSettlement'])->name('branch.trips.driver-settlement.print');
+            Route::get('/ownfleet/reports', [OwnFleetReportController::class, 'index'])->name('branch.ownfleet.reports.index');
+            Route::get('/ownfleet/reports/export', [OwnFleetReportController::class, 'export'])->name('branch.ownfleet.reports.export');
         });
 
         Route::middleware('company.capability:customer_invoices')->group(function () {
@@ -849,6 +874,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('company.capability:masters.vehicles')->group(function () {
             Route::get('/vehicles', [VehicleController::class, 'index'])->name('branch.vehicles.index');
+            Route::get('/vehicles/bulk-upload/template', [VehicleController::class, 'bulkUploadTemplate'])
+                ->middleware('company.capability:masters.vehicles,mutate')
+                ->name('branch.vehicles.bulk-upload.template');
+            Route::post('/vehicles/bulk-upload', [VehicleController::class, 'bulkUpload'])
+                ->middleware('company.capability:masters.vehicles,mutate')
+                ->name('branch.vehicles.bulk-upload');
             Route::get('/vehicles/archived', [VehicleController::class, 'archivedIndex'])->name('branch.vehicles.archived');
             Route::get('/vehicles/archived/{vehicle}', [VehicleController::class, 'archivedShow'])->name('branch.vehicles.archived.show');
             Route::get('/vehicles/options', [VehicleController::class, 'options'])->name('branch.vehicles.options');
@@ -877,6 +908,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('company.capability:masters.stations')->group(function () {
             Route::get('/stations', [StationController::class, 'index'])->name('branch.stations.index');
+            Route::get('/stations/bulk-upload/template', [StationController::class, 'bulkUploadTemplate'])
+                ->middleware('company.capability:masters.stations,mutate')
+                ->name('branch.stations.bulk-upload.template');
+            Route::post('/stations/bulk-upload', [StationController::class, 'bulkUpload'])
+                ->middleware('company.capability:masters.stations,mutate')
+                ->name('branch.stations.bulk-upload');
             Route::get('/stations/create', [StationController::class, 'create'])->name('branch.stations.create');
             Route::post('/stations', [StationController::class, 'store'])->name('branch.stations.store');
             Route::get('/stations/{station}', [StationController::class, 'show'])->name('branch.stations.show');
@@ -921,6 +958,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::middleware('company.capability:ownfleet.expense_categories')->group(function () {
             Route::get('/expense-categories', [CatalogueController::class, 'expenseCategories'])->name('branch.expense-categories.index');
             Route::post('/expense-categories', [CatalogueController::class, 'storeExpenseCategories'])->name('branch.expense-categories.store');
+        });
+
+        Route::middleware('company.capability:ownfleet.general_expenses')->group(function () {
+            Route::get('/general-expenses', [GeneralExpenseController::class, 'index'])->name('branch.general-expenses.index');
+            Route::get('/general-expenses/report', [GeneralExpenseController::class, 'report'])->name('branch.general-expenses.report');
+            Route::get('/general-expenses/report/export', [GeneralExpenseController::class, 'exportReport'])->name('branch.general-expenses.report.export');
+            Route::get('/general-expenses/create', [GeneralExpenseController::class, 'create'])->name('branch.general-expenses.create');
+            Route::post('/general-expenses', [GeneralExpenseController::class, 'store'])->name('branch.general-expenses.store');
+            Route::get('/general-expenses/{generalExpense}/edit', [GeneralExpenseController::class, 'edit'])->name('branch.general-expenses.edit');
+            Route::patch('/general-expenses/{generalExpense}', [GeneralExpenseController::class, 'update'])->name('branch.general-expenses.update');
+            Route::delete('/general-expenses/{generalExpense}', [GeneralExpenseController::class, 'destroy'])->name('branch.general-expenses.destroy');
         });
 
         Route::middleware('company.capability:ownfleet.trip_expenses')->group(function () {

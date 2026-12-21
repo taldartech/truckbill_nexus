@@ -131,8 +131,8 @@ class TripController extends Controller
                 $routeStops = $trip->routeLegs
                     ->sortBy('sequence_no')
                     ->flatMap(fn ($leg): array => array_filter([
-                        $leg->fromStation?->name,
-                        $leg->toStation?->name,
+                        $leg->fromStation->name,
+                        $leg->toStation->name,
                     ]))
                     ->values();
                 $lrFrom = $lr?->fromStation?->name;
@@ -977,8 +977,8 @@ class TripController extends Controller
                 ? $trip->routeLegs->map(fn ($leg): array => [
                     'id' => $leg->id,
                     'sequence_no' => $leg->sequence_no,
-                    'from_station_name' => $leg->fromStation?->name,
-                    'to_station_name' => $leg->toStation?->name,
+                    'from_station_name' => $leg->fromStation->name,
+                    'to_station_name' => $leg->toStation->name,
                     'is_return_leg' => (bool) $leg->is_return_leg,
                     'is_empty_leg' => (bool) $leg->is_empty_leg,
                     'actual_weight' => $leg->actual_weight,
@@ -1259,8 +1259,8 @@ class TripController extends Controller
             'profit' => $this->profitPayload($trip, $maySeeFreight),
             'formOptions' => [
                 'stations' => $this->stationOptions($company),
-                'consignors' => $this->partyRoleOptions($company, $branch, PartyRoleType::Consignor),
-                'consignees' => $this->partyRoleOptions($company, $branch, PartyRoleType::Consignee),
+                'consignors' => $this->partyRoleOptions($company, $branch, PartyRoleType::Customer),
+                'consignees' => $this->partyRoleOptions($company, $branch, PartyRoleType::Customer),
                 ...$this->expenseFormOptions($company, $branch),
             ],
             'permissions' => $this->tripPermissions($actor, $company, $branch, $maySeeFreight),
@@ -1437,8 +1437,8 @@ class TripController extends Controller
                     ? $trip->routeLegs->map(fn ($leg): array => [
                         'id' => $leg->id,
                         'sequence_no' => $leg->sequence_no,
-                        'from_station_name' => $leg->fromStation?->name,
-                        'to_station_name' => $leg->toStation?->name,
+                        'from_station_name' => $leg->fromStation->name,
+                        'to_station_name' => $leg->toStation->name,
                         'is_return_leg' => (bool) $leg->is_return_leg,
                         'is_empty_leg' => (bool) $leg->is_empty_leg,
                         'actual_weight' => $leg->actual_weight,

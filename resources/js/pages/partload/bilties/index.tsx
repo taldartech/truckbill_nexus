@@ -265,7 +265,7 @@ export default function PartloadBiltiesIndex({
                                 label="Consignor"
                                 options={filterOptions.consignors}
                                 searchUrl={urls.parties_options}
-                                role="consignor"
+                                role="customer"
                                 value={consignorPartyId}
                                 onValueChange={setConsignorPartyId}
                                 emptyMessage="No consignors found."
@@ -278,7 +278,7 @@ export default function PartloadBiltiesIndex({
                                 label="Consignee"
                                 options={filterOptions.consignees}
                                 searchUrl={urls.parties_options}
-                                role="consignee"
+                                role="customer"
                                 value={consigneePartyId}
                                 onValueChange={setConsigneePartyId}
                                 emptyMessage="No consignees found."

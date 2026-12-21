@@ -85,7 +85,7 @@ final class UlipLogsController extends Controller
                 'result_status' => $row->result_status,
                 'was_dispatched' => $row->was_dispatched,
                 'duration_ms' => $row->duration_ms,
-                'requested_at' => $row->requested_at?->toIso8601String(),
+                'requested_at' => $row->requested_at->toIso8601String(),
                 'user' => $row->user === null ? null : [
                     'id' => $row->user->id,
                     'name' => $row->user->name,

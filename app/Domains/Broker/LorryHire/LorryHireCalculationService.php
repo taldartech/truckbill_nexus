@@ -262,9 +262,14 @@ final class LorryHireCalculationService
     public function dispatchPaymentSummary(LorryHire $hire, ?string $asOnDate = null): array
     {
         $hire->loadMissing(['vouchers', 'adjustments', 'bookBalanceEntries', 'customAmounts']);
+
+        // TTC / hire balance parity: Pending, In Progress and Paid all count as soon as the voucher exists.
+        $activeStatuses = [VoucherStatus::Pending, VoucherStatus::InProgress, VoucherStatus::Paid];
         $vouchers = $asOnDate !== null
-            ? $this->vouchersOnOrBefore($hire->vouchers, $asOnDate)
-            : $hire->vouchers->filter(fn (TransporterVoucher $voucher): bool => $voucher->status === VoucherStatus::Paid);
+            ? $this->activeVouchersOnOrBefore($hire->vouchers, $asOnDate)
+            : $hire->vouchers->filter(
+                fn (TransporterVoucher $voucher): bool => in_array($voucher->status, $activeStatuses, true),
+            );
 
         $cash = '0.00';
         $bank = '0.00';
@@ -273,7 +278,7 @@ final class LorryHireCalculationService
         $totalPaid = '0.00';
 
         foreach ($vouchers as $voucher) {
-            if ($voucher->status !== VoucherStatus::Paid) {
+            if (! in_array($voucher->status, $activeStatuses, true)) {
                 continue;
             }
             $amount = $this->money($voucher->amount);
@@ -290,9 +295,10 @@ final class LorryHireCalculationService
             }
         }
 
+        $summary = $this->summarize($hire);
         $balance = $asOnDate !== null
-            ? $this->balanceDueAsOn($hire, $asOnDate)
-            : $this->summarize($hire)['balance_due'];
+            ? bcsub($summary['net_payable'], $totalPaid, 2)
+            : $summary['balance_due'];
 
         return [
             'cash' => $cash,
@@ -634,13 +640,41 @@ final class LorryHireCalculationService
                 return false;
             }
 
-            $date = $voucher->voucher_date;
-            if ($date === null) {
+            return $this->voucherOccursOnOrBefore($voucher, $end);
+        })->values();
+    }
+
+    /**
+     * Active hire vouchers (Pending / In Progress / Paid) dated on or before the cutoff — TTC Dispatch parity.
+     *
+     * @param  Collection<int, TransporterVoucher>  $vouchers
+     * @return Collection<int, TransporterVoucher>
+     */
+    private function activeVouchersOnOrBefore(Collection $vouchers, string $asOnDate): Collection
+    {
+        $end = Carbon::parse($asOnDate)->endOfDay();
+        $activeStatuses = [VoucherStatus::Pending, VoucherStatus::InProgress, VoucherStatus::Paid];
+
+        return $vouchers->filter(function (TransporterVoucher $voucher) use ($end, $activeStatuses): bool {
+            if (! in_array($voucher->status, $activeStatuses, true)) {
                 return false;
             }
 
-            return $date->copy()->endOfDay()->lte($end);
+            return $this->voucherOccursOnOrBefore($voucher, $end);
         })->values();
+    }
+
+    /**
+     * TTC FreightBooking::paymentOccursOnOrBefore — voucher_date, else created_at.
+     */
+    private function voucherOccursOnOrBefore(TransporterVoucher $voucher, Carbon $end): bool
+    {
+        $date = $voucher->voucher_date ?? $voucher->created_at;
+        if ($date === null) {
+            return false;
+        }
+
+        return $date->copy()->endOfDay()->lte($end);
     }
 
     /**

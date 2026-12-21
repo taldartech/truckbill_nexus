@@ -7,6 +7,7 @@ import {
     PartloadChallanSheet,
     formatChallanDate,
 } from '@/components/partload/partload-challan-sheet';
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import {
     formatAmount,
     formatWeightKg,
@@ -204,7 +205,6 @@ export default function PartloadMainChallanPrint({
                 printLabel="Print Main Challan"
                 pdfDownloadUrl={urls.pdf}
                 className={isManifest ? 'mx-auto max-w-6xl' : undefined}
-                hideFooterBranding={isClonedMainChallan}
             >
                 {isClonedMainChallan ? (
                     <PartloadChallanSheet
@@ -667,6 +667,7 @@ export default function PartloadMainChallanPrint({
                                 ) : null}
                             </div>
                         </footer>
+                        <TruckBillPrintBrand />
                     </>
                 )}
             </PartloadLegacyPrintShell>

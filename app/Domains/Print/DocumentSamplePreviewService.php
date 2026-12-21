@@ -9,6 +9,7 @@ use App\Domains\Print\Pdf\UnifiedPdfRenderer;
 use App\Models\Company;
 use App\Support\Files\PrivateFileService;
 use App\Support\Files\StoredFile;
+use App\Support\Formatting\DisplayNumberFormatter;
 use InvalidArgumentException;
 
 /**
@@ -387,7 +388,7 @@ final class DocumentSamplePreviewService
 
         return match ($type) {
             PrintDocumentType::BrokerBilty->value => ['title' => 'BROKER LORRY RECEIPT / BILTY', 'number' => 'LR-2026-0042'],
-            PrintDocumentType::OwnfleetBilty->value => ['title' => 'OWNFLEET LORRY RECEIPT / BILTY', 'number' => 'LR-2026-0042'],
+            PrintDocumentType::OwnfleetBilty->value => ['title' => 'CONSIGNMENT NOTE / BILTY', 'number' => 'LR-2026-0042'],
             PrintDocumentType::PartloadBilty->value => ['title' => 'PARTLOAD BILTY', 'number' => 'PB-2026-0042'],
             PrintDocumentType::LorryHire->value => ['title' => 'LORRY HIRE AGREEMENT', 'number' => 'LH-2026-0018'],
             PrintDocumentType::VoucherPayment->value => ['title' => 'TRANSPORTER VOUCHER', 'number' => 'TV-2026-0091'],
@@ -457,11 +458,12 @@ final class DocumentSamplePreviewService
         $freightCell = $showMoney ? '₹ 18,500.00' : '—';
         $rateCell = $showMoney ? '₹ 1,850.00' : '—';
         $totalCell = $showMoney ? '₹ 19,500.00' : 'Hidden';
+        $sampleWeight = $this->sampleBiltyWeight($type);
 
         if ($templateKey === 'ownfleet_bilty' || $templateKey === 'ownfleet_bilty_gst') {
             return [
                 'copy_label' => $copy['label'],
-                'header_banner' => $showMoney ? null : 'Freight amounts hidden per Print Configuration.',
+                'header_banner' => $showMoney ? null : 'Freight amounts hidden.',
                 'meta_pairs' => [
                     ['label' => 'Vehicle No.', 'value' => 'MH-12-AB-4567'],
                     ['label' => 'Origin → Destination', 'value' => 'Mumbai → Pune'],
@@ -482,7 +484,7 @@ final class DocumentSamplePreviewService
                             ['label' => 'Freight Charges', 'width' => 26, 'align' => 'right'],
                         ],
                         'rows' => [
-                            ['1', 'Industrial Machinery Parts (Boxes)', '20', '10000 KG', $showMoney ? '₹ 18,500.00' : '( TO BE BILLED )'],
+                            ['1', 'Industrial Machinery Parts (Boxes)', '20', $sampleWeight, $showMoney ? '₹ 18,500.00' : '( TO BE BILLED )'],
                         ],
                     ],
                 ],
@@ -490,7 +492,7 @@ final class DocumentSamplePreviewService
                     ? [['label' => 'Total Freight', 'value' => '₹ 18,500.00', 'bold' => true]]
                     : [],
                 'amount_in_words' => $showMoney ? 'Rupees Eighteen Thousand Five Hundred Only' : null,
-                'notes' => ['OwnFleet Trip Bilty format with colored header & party bands.'],
+                'notes' => ['Goods carried at owner\'s risk unless insured separately.'],
                 'footer_left' => 'Consignor Signature · Consignee Signature',
                 'footer_right' => "For {$companyName}",
             ];
@@ -513,13 +515,13 @@ final class DocumentSamplePreviewService
                 'columns' => [
                     ['label' => '#', 'width' => 6, 'align' => 'left'],
                     ['label' => 'Particulars / Description', 'width' => 42, 'align' => 'left'],
-                    ['label' => 'Pkgs / Qty', 'width' => 12, 'align' => 'right'],
+                    ['label' => 'Packages', 'width' => 12, 'align' => 'right'],
                     ['label' => 'Weight', 'width' => 12, 'align' => 'right'],
                     ['label' => 'Rate', 'width' => 14, 'align' => 'right'],
                     ['label' => 'Amount', 'width' => 14, 'align' => 'right'],
                 ],
                 'rows' => [
-                    ['1', 'Industrial Machinery Parts (Boxes)', '20', '10000 KG', $rateCell, $freightCell],
+                    ['1', 'Industrial Machinery Parts (Boxes)', '20', $sampleWeight, $rateCell, $freightCell],
                 ],
             ],
         ];
@@ -534,18 +536,28 @@ final class DocumentSamplePreviewService
 
         return [
             'copy_label' => $copy['label'],
-            'header_banner' => $showMoney ? null : 'Freight amounts hidden per Print Configuration.',
+            'header_banner' => $showMoney ? null : 'Freight amounts hidden.',
             'meta_pairs' => $metaPairs,
             'party_boxes' => $partyBoxes,
             'tables' => $tables,
             'summary_rows' => $summaryRows,
             'amount_in_words' => $showMoney ? 'Rupees Nineteen Thousand Five Hundred Only' : null,
             'notes' => [
-                'Sample preview generated with configured template, paper size, orientation, copy & freight settings.',
+                'Goods carried at owner\'s risk unless insured separately.',
             ],
             'footer_left' => 'E. & O.E. Subject to local jurisdiction.',
             'footer_right' => "For {$companyName}",
         ];
+    }
+
+    /**
+     * OwnFleet Bilty / LR samples display MT; Partload and other sample tables keep their existing unit.
+     */
+    private function sampleBiltyWeight(string $type): string
+    {
+        return $type === PrintDocumentType::OwnfleetBilty->value
+            ? DisplayNumberFormatter::kgAsMt(10000)
+            : '10000 KG';
     }
 
     /**

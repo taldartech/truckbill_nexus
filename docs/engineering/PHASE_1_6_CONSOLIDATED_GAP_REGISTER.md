@@ -85,7 +85,7 @@ OwnFleet attendance, tyres, batteries, maintenance, monthly overhead (67+ OF row
 
 ### Phase 11
 
-Broker reports BRK-R01…R21 (except hub substitutes), OF-L01…L08, tyre/maintenance reports, BRK-R19/R20, **BRK-VP09 bank payout export**, OF-C06 expense bulk import pack, quick search (OF-M05).
+Broker reports BRK-R01…R21 (except hub substitutes), OF-L01…L08, tyre/maintenance reports, BRK-R19/R20, **BRK-VP09 bank payout export**, OF-C06 expense bulk import pack. Quick search (OF-M05) **Implemented** as Unified Quick Bilty Search — see `docs/implementation/QUICK_BILTY_SEARCH_IMPLEMENTATION.md`.
 
 ### Phase 3 EX / external
 

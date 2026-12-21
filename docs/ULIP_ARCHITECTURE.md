@@ -1,18 +1,18 @@
 # ULIP Architecture & Configuration
 
-**Status:** Simplified integration layer (not an API management platform)  
-**Baseline commits:** `46361349` … `2adbc4c7`
+**Status:** Centralized integration (`UlipService`)  
+**API calling code:** `app/Domains/Ulip/UlipService.php`
 
 ## Essential components
 
-| Component         | Responsibility                                        |
-| ----------------- | ----------------------------------------------------- |
-| `UlipClient`      | Authentication, token reuse, HTTP transport           |
-| `UlipGateway`     | Access validation, API execution, transaction logging |
-| `UlipApiRegistry` | Catalogue resolution + adapter registration           |
-| API adapters      | Request validation, payload build, response mapping   |
+| Component                 | Responsibility                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `UlipService`             | Authentication, token cache, HTTP, proxy, validation, parsing, retry, execution |
+| `UlipAccessService`       | RBAC, catalogue purposes, production gates                                      |
+| `UlipAuditService`        | Request logs and dispatch tracking                                              |
+| `UlipFeatureAvailability` | `ULIP_ENABLED` visibility and backend block                                     |
 
-Supporting pieces: `UlipAccessService` (RBAC + approved purposes), `UlipAuditService` (request logs), Redis token cache with login lock.
+Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, `gst01()`, `ewaybill01()`, `sarathi01()`, `sarathi02()`, `tgsarathi01()`, and `udyam01()`. CRM, GST, E-Way Bill, SARATHI/TGSARATHI, and Udyam workflows stay in `UlipLeadIntegrationService`, `GstinLookupService`, `EwaybillLookupService`, `SarathiLookupService`, and `UdyamLookupService`. Those lookup services map a successful provider result onto form fields. They do not open a second ULIP HTTP client.
 
 ## Environment configuration
 
@@ -22,7 +22,7 @@ Preferred deployment secrets:
 - `ULIP_USERNAME`
 - `ULIP_PASSWORD`
 
-Also required for operational gates (not “technical knobs”):
+Also required for operational gates:
 
 | Variable                       | Purpose                                                     |
 | ------------------------------ | ----------------------------------------------------------- |
@@ -36,25 +36,21 @@ Staging vs production is derived from `APP_ENV` via `UlipEnvironment::fromApp()`
 
 Technical defaults (not env-configurable): connect/request timeouts, token TTL (~25 min), TLS verify, audit retention (≥365 days).
 
-### Removed configuration
-
-Manual ULIP environment selection, `ULIP_FORCE_MOCK`, configurable token lifetime/sliding refresh, Redis prefixes, timeouts, retries, quota timezone, audit retention env, and other redundant knobs.
-
 ### Transport rules
 
-- Automated tests bind `MockUlipTransport` when `APP_ENV=testing`.
-- Production never silently falls back to mock.
-- Missing credentials outside mock → clear unavailable / authentication-failed result.
-- Optional `ULIP_PROXY_URL` applies only inside `UlipHttpClient` (auth + all APIs); empty = direct. Proxy failures do not fall back to a direct path.
+- Automated tests fake ULIP HTTP responses. Production never silently falls back to mock data.
+- Missing credentials return a clear unavailable / authentication-failed result.
+- Optional `ULIP_PROXY_URL` applies only inside `UlipService` (auth + all APIs); empty = direct. Proxy failures do not fall back to a direct path.
+- Only configured ULIP hosts and implemented endpoint paths can be requested.
 
 ## Request lifecycle
 
 1. Module / credentials / production gate / catalogue / RBAC / purpose checks.
-2. Adapter validation.
+2. Input validation for the implemented API.
 3. Persist audit attempt (`prepared`).
-4. Resolve bearer token (reuse Redis cache; login lock for concurrent auth).
+4. Resolve bearer token (reuse cache key `ulip:{environment}:token`; login lock for concurrent auth).
 5. Mark `dispatch_initiated`, then HTTP POST.
-6. Parse via adapter; complete audit (`completed` / `dispatch_uncertain` / etc.).
+6. Parse the API response; complete audit (`completed` / `dispatch_uncertain` / etc.).
 7. On provider 401: invalidate token once and retry.
 
 Timeouts after dispatch initiation are recorded as **uncertain** with `was_dispatched=true` (never as undispatched).

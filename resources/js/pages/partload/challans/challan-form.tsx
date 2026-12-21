@@ -1247,7 +1247,40 @@ export default function PartloadChallanForm({
                                             </tbody>
                                         </table>
                                     </div>
-                                    <div className="flex justify-end pt-2">
+                                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() =>
+                                                handleAddFor(ADD_FOR_ALL)
+                                            }
+                                            disabled={
+                                                unusedPoolRows.length === 0
+                                            }
+                                        >
+                                            Select All
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => {
+                                                skipAddLinePromptRef.current = true;
+                                                setLines([emptyLine()]);
+                                                queueMicrotask(() => {
+                                                    skipAddLinePromptRef.current = false;
+                                                });
+                                            }}
+                                            disabled={
+                                                lines.filter(
+                                                    (line) =>
+                                                        line.optionKey !== '',
+                                                ).length === 0
+                                            }
+                                        >
+                                            Clear
+                                        </Button>
                                         <Button
                                             type="button"
                                             variant="outline"

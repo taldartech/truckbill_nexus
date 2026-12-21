@@ -26,6 +26,7 @@ use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Weight\OperationalWeight;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -98,7 +99,10 @@ final class BrokerAdjustmentService
             'detention' => $money(BrokerAdjustmentType::Detention),
             'deviation' => $money(BrokerAdjustmentType::Deviation),
             'misc_expense' => $money(BrokerAdjustmentType::MiscExpense),
-            'unloading_weight' => $unloading !== null ? $this->presentAdjustmentDecimal($unloading->new_weight, 3) : '',
+            // Form field is MT; storage remains canonical KG.
+            'unloading_weight' => $unloading !== null && $unloading->new_weight !== null
+                ? OperationalWeight::kgToMt($unloading->new_weight)
+                : '',
             'shortage' => $money(BrokerAdjustmentType::Shortage),
             'damage' => $money(BrokerAdjustmentType::Damage),
         ];
@@ -619,10 +623,10 @@ final class BrokerAdjustmentService
     private function syncUnloadingWeight(LorryHire $hire, User $actor, mixed $rawValue, ?string $remark = null): void
     {
         $existing = $this->activeForHire($hire, BrokerAdjustmentType::UnloadingWeight);
-        $weight = $this->optionalPositiveDecimal($rawValue, 3);
+        $weightMt = $this->optionalPositiveDecimal($rawValue, 3);
         $reason = $remark ?? $existing?->reason;
 
-        if ($weight === null) {
+        if ($weightMt === null) {
             if ($existing !== null) {
                 $this->removeAdjustment($existing, $hire, $actor);
             }
@@ -630,8 +634,11 @@ final class BrokerAdjustmentService
             return;
         }
 
+        // Hire form collects unloading weight in MT; adjustments / freight calc use KG.
+        $weightKg = OperationalWeight::mtToKg($weightMt);
+
         $payload = [
-            'new_weight' => $weight,
+            'new_weight' => $weightKg,
             'reason' => $reason,
             'occurred_at' => $existing?->occurred_at?->toDateString(),
         ];
@@ -641,7 +648,7 @@ final class BrokerAdjustmentService
                 $existing,
                 $hire,
                 $actor,
-                $weight,
+                $weightKg,
                 $reason,
                 $existing->occurred_at?->toDateString(),
             );
@@ -1023,17 +1030,6 @@ final class BrokerAdjustmentService
         }
 
         return $this->money($value);
-    }
-
-    private function presentAdjustmentDecimal(mixed $value, int $scale): string
-    {
-        if (! filled($value)) {
-            return '';
-        }
-
-        $formatted = number_format((float) $value, $scale, '.', '');
-
-        return rtrim(rtrim($formatted, '0'), '.');
     }
 
     private function normalizeFixedField(mixed $value, int $scale): ?string

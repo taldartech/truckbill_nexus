@@ -25,6 +25,7 @@ class OwnerCatalogueItem extends Model
         'system_key',
         'code',
         'name',
+        'hsn_code',
         'attributes',
         'is_active',
         'sort_order',

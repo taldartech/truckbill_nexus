@@ -163,7 +163,7 @@ function setupBrokerBookingWorkspace(): array
         'state' => 'MH',
         'city' => 'Mumbai',
         'is_gst_applicable' => false,
-    ], [['role' => PartyRoleType::Consignor->value, 'attributes' => []]], 'Consignor');
+    ], [['role' => PartyRoleType::Customer->value, 'attributes' => []]], 'Consignor');
 
     $consignee = $parties->create($owner, $company, null, [
         'name' => 'Apex Warehouse',
@@ -171,7 +171,7 @@ function setupBrokerBookingWorkspace(): array
         'state' => 'MH',
         'city' => 'Pune',
         'is_gst_applicable' => false,
-    ], [['role' => PartyRoleType::Consignee->value, 'attributes' => []]], 'Consignee');
+    ], [['role' => PartyRoleType::Customer->value, 'attributes' => []]], 'Consignee');
 
     $transporter1 = $parties->create($owner, $company, null, [
         'name' => 'Alpha Roadlines',

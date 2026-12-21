@@ -1057,9 +1057,7 @@ export default function PartloadMainChallanForm({
                                                     <span
                                                         className={`min-w-28 text-right text-base font-bold tabular-nums ${netTotal < 0 ? 'text-destructive' : 'text-[#2FB36F]'}`}
                                                     >
-                                                        {formatAmount(
-                                                            netTotal,
-                                                        )}
+                                                        {formatAmount(netTotal)}
                                                     </span>
                                                 </div>
                                             </div>

@@ -8,6 +8,7 @@ import {
     formatAmountInWords,
     formatQuantity,
 } from '@/lib/display-format';
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import {
     isLegacyPartloadLayout,
     type PrintTemplateProps,
@@ -377,9 +378,7 @@ export default function PartloadDeliveryReceiptPrint({
                     <div className="mt-4 flex items-end justify-between text-[11px]">
                         <span>Prepared By: {branch.name}</span>
                         <span>Godown Gate Keeper / Security</span>
-                        <span className="text-slate-500">
-                            Digitally Managed by TruckBill
-                        </span>
+                        <TruckBillPrintBrand />
                     </div>
                 </div>
 

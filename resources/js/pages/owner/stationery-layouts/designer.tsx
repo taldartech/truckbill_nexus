@@ -1164,7 +1164,7 @@ export default function StationeryLayoutDesigner({
     const [applyNewToAllCopies, setApplyNewToAllCopies] = useState(true);
     const [branchId, setBranchId] = useState('');
     const [dragKey, setDragKey] = useState<string | null>(null);
-    const [historyTick, setHistoryTick] = useState(0);
+    const [historyCursor, setHistoryCursor] = useState(0);
 
     const historyRef = useRef<LayoutJson[]>([initialLayout]);
     const historyIndexRef = useRef(0);
@@ -1192,7 +1192,7 @@ export default function StationeryLayoutDesigner({
         const merged = [...trimmed, normalized].slice(-HISTORY_MAX);
         historyRef.current = merged;
         historyIndexRef.current = merged.length - 1;
-        setHistoryTick((value) => value + 1);
+        setHistoryCursor(historyIndexRef.current);
     }, []);
 
     const undo = useCallback(() => {
@@ -1203,7 +1203,7 @@ export default function StationeryLayoutDesigner({
         setLayoutJson(
             ensurePrintOffset(historyRef.current[historyIndexRef.current]),
         );
-        setHistoryTick((value) => value + 1);
+        setHistoryCursor(historyIndexRef.current);
     }, []);
 
     const redo = useCallback(() => {
@@ -1214,13 +1214,11 @@ export default function StationeryLayoutDesigner({
         setLayoutJson(
             ensurePrintOffset(historyRef.current[historyIndexRef.current]),
         );
-        setHistoryTick((value) => value + 1);
+        setHistoryCursor(historyIndexRef.current);
     }, []);
 
-    const canUndo = historyIndexRef.current > 0;
-    const canRedo = historyIndexRef.current < historyRef.current.length - 1;
-
-    void historyTick;
+    const canUndo = historyCursor > 0;
+    const canRedo = historyCursor < historyRef.current.length - 1;
 
     const selected = useMemo(
         () =>

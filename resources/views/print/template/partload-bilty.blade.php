@@ -197,6 +197,25 @@
             </table>
         </div>
 
+        @php
+            $gstPayable = is_array($page['gst_payable_by'] ?? null) ? $page['gst_payable_by'] : null;
+            $gstPayableOptions = is_array($gstPayable['options'] ?? null) && ! empty($gstPayable['applicable'])
+                ? $gstPayable['options']
+                : [];
+        @endphp
+        @if ($gstPayableOptions !== [])
+        <table class="pl-bi-table" style="border-top:none;">
+            <tr>
+                <td colspan="3" style="border-top:none;">
+                    <b>GST PAYABLE BY</b>
+                    @foreach ($gstPayableOptions as $option)
+                        <span style="display:inline-block; margin-left:10px; white-space:nowrap;">{{ $option['label'] }} {{ ! empty($option['ticked']) ? '☑' : '☐' }}</span>
+                    @endforeach
+                </td>
+            </tr>
+        </table>
+        @endif
+
         <table class="pl-bi-table" style="border-top:none;">
             <tr>
                 <td style="width:55%; border-top:none;"><b>Private Marka:</b></td>
@@ -226,7 +245,7 @@
         </table>
         <div style="font-size:9px; font-weight:700; margin-top:3px;">{{ $copy['label'] }}</div>
     </div>
-    <div class="pl-bi-brand">Digitally Managed by TruckBill (www.truckbill.in)</div>
+    @include('print.template.partials.truckbill-brand')
 </div>
 @endforeach
 </div>

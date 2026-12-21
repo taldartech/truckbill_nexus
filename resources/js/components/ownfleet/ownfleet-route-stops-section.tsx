@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { EwaybillLookup } from '@/components/ewaybill/ewaybill-lookup';
 import InputError from '@/components/input-error';
 import {
     SearchableCombobox,
@@ -18,7 +19,12 @@ import {
     SearchablePartySelect,
     type PartyOption,
 } from '@/components/searchable-party-select';
-import { computeFreightPreview } from '@/lib/bilty-goods';
+import { computeFreightPreview, masterHsnCode } from '@/lib/bilty-goods';
+import { GoodsHsnField } from '@/components/bilty/goods-hsn-field';
+import {
+    GstPayableByFields,
+    type GstPayableByOption,
+} from '@/components/bilty/gst-payable-by-fields';
 import { formatAmount } from '@/lib/display-format';
 import {
     mtToKg,
@@ -36,7 +42,7 @@ import {
 } from '@/lib/ownfleet-trip';
 import { cn } from '@/lib/utils';
 
-type NamedOption = { id: string; name: string };
+type NamedOption = { id: string; name: string; hsn_code?: string | null };
 
 type Props = {
     legs: RoundTripLegDraft[];
@@ -62,6 +68,7 @@ type Props = {
     partiesOptionsUrl?: string | null;
     partiesStoreUrl?: string | null;
     partiesCreateUrl?: string | null;
+    gstPayableByOptions?: GstPayableByOption[];
     errors: Record<string, string | undefined>;
 };
 
@@ -86,6 +93,7 @@ export function OwnFleetRouteStopsSection({
     partiesOptionsUrl,
     partiesStoreUrl,
     partiesCreateUrl,
+    gstPayableByOptions = [],
     errors,
 }: Props) {
     const [expandedKey, setExpandedKey] = useState<string>(
@@ -345,7 +353,7 @@ export function OwnFleetRouteStopsSection({
             outwardBillingCustomerId,
         );
         const isStopCustomerCustom =
-            tripType === 'round_trip' &&
+            (tripType === 'round_trip' || tripType === 'one_way') &&
             !leg.is_empty_leg &&
             (Boolean(stopWiseCustomerOpen[leg._key]) ||
                 leg.billing_customer_party_id !== '');
@@ -516,11 +524,12 @@ export function OwnFleetRouteStopsSection({
                     <div className="trf-leg__fields">
                         {/* Row 1 Col 1: Customer / Stop-wise Customer */}
                         <div
-                            className="trf-lf"
+                            className="trf-lf self-start"
                             data-testid={`round-trip-segment-${index}-billing-customer`}
                         >
-                            <div className="trf-field-head">
-                                {tripType === 'round_trip' &&
+                            <div className="trf-field-head mb-1.5">
+                                {(tripType === 'round_trip' ||
+                                    tripType === 'one_way') &&
                                 !leg.is_empty_leg ? (
                                     <button
                                         type="button"
@@ -559,10 +568,20 @@ export function OwnFleetRouteStopsSection({
                                         Customer
                                     </span>
                                 )}
+                                {isStopCustomerCustom && partiesCreateUrl && (
+                                    <a
+                                        href={partiesCreateUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="ml-auto shrink-0 text-xs font-semibold whitespace-nowrap text-emerald-600 hover:text-emerald-700"
+                                    >
+                                        + Add
+                                    </a>
+                                )}
                             </div>
 
                             {isStopCustomerCustom ? (
-                                <>
+                                <div className="[&>div>div:first-child]:hidden">
                                     <SearchablePartySelect
                                         id={`leg_${index}_billing_customer`}
                                         name={`route_legs[${index}][billing_customer_party_id]`}
@@ -570,10 +589,6 @@ export function OwnFleetRouteStopsSection({
                                         options={billingCustomers}
                                         searchUrl={partiesOptionsUrl}
                                         role="customer"
-                                        createStoreUrl={partiesStoreUrl}
-                                        createHref={partiesCreateUrl}
-                                        createLabel="Add"
-                                        createRole="customer"
                                         value={leg.billing_customer_party_id}
                                         onValueChange={(nextId) => {
                                             const match = billingCustomers.find(
@@ -598,7 +613,7 @@ export function OwnFleetRouteStopsSection({
                                         }}
                                         emptyMessage="Select customer..."
                                     />
-                                </>
+                                </div>
                             ) : (
                                 <>
                                     <input
@@ -634,11 +649,11 @@ export function OwnFleetRouteStopsSection({
                                 label="Consignor (From)"
                                 options={consignors}
                                 searchUrl={partiesOptionsUrl}
-                                role="consignor"
+                                role="customer"
                                 createStoreUrl={partiesStoreUrl}
                                 createHref={partiesCreateUrl}
                                 createLabel="Add"
-                                createRole="consignor"
+                                createRole="customer"
                                 value={leg.consignor_party_id}
                                 disabled={leg.is_empty_leg}
                                 onValueChange={(nextId) =>
@@ -658,11 +673,11 @@ export function OwnFleetRouteStopsSection({
                                 label="Consignee (To)"
                                 options={consignees}
                                 searchUrl={partiesOptionsUrl}
-                                role="consignee"
+                                role="customer"
                                 createStoreUrl={partiesStoreUrl}
                                 createHref={partiesCreateUrl}
                                 createLabel="Add"
-                                createRole="consignee"
+                                createRole="customer"
                                 value={leg.consignee_party_id}
                                 disabled={leg.is_empty_leg}
                                 onValueChange={(nextId) =>
@@ -673,6 +688,67 @@ export function OwnFleetRouteStopsSection({
                                 emptyMessage="Select consignee"
                             />
                         </div>
+
+                        {!leg.is_empty_leg &&
+                        (tripType === 'round_trip' ||
+                            legs.findIndex((item) => !item.is_empty_leg) ===
+                                index) ? (
+                            <div
+                                className="trf-lf col-span-full"
+                                data-testid={`round-trip-segment-${index}-gst-payable-by`}
+                            >
+                                <GstPayableByFields
+                                    applicable
+                                    visible
+                                    options={gstPayableByOptions}
+                                    selection={
+                                        leg.gst_payable_by_selection ||
+                                        'automatic'
+                                    }
+                                    partyId={leg.gst_payable_by_party_id}
+                                    searchUrl={partiesOptionsUrl}
+                                    selectionName={`route_legs[${index}][gst_payable_by_selection]`}
+                                    partyName={`route_legs[${index}][gst_payable_by_party_id]`}
+                                    idPrefix={`leg_${index}_gst_payable_by`}
+                                    errors={{
+                                        [`route_legs[${index}][gst_payable_by_selection]`]:
+                                            errors[
+                                                `route_legs.${index}.gst_payable_by_selection`
+                                            ] ?? '',
+                                        [`route_legs[${index}][gst_payable_by_party_id]`]:
+                                            errors[
+                                                `route_legs.${index}.gst_payable_by_party_id`
+                                            ] ?? '',
+                                    }}
+                                    onSelectionChange={(next) =>
+                                        updateLeg(index, {
+                                            gst_payable_by_selection: next,
+                                            gst_payable_by_party_id:
+                                                next === 'other'
+                                                    ? leg.gst_payable_by_party_id
+                                                    : '',
+                                            gst_payable_by_party_name:
+                                                next === 'other'
+                                                    ? leg.gst_payable_by_party_name
+                                                    : '',
+                                        })
+                                    }
+                                    onPartyChange={(nextId) =>
+                                        updateLeg(index, {
+                                            gst_payable_by_party_id: nextId,
+                                        })
+                                    }
+                                    onPartySelected={(party) =>
+                                        updateLeg(index, {
+                                            gst_payable_by_party_id:
+                                                party?.id ?? '',
+                                            gst_payable_by_party_name:
+                                                party?.name ?? '',
+                                        })
+                                    }
+                                />
+                            </div>
+                        ) : null}
 
                         {/* Row 1 Col 4: Pickup Date */}
                         <div className="trf-lf">
@@ -745,6 +821,13 @@ export function OwnFleetRouteStopsSection({
                                               }
                                             : undefined
                                     }
+                                />
+                                <GoodsHsnField
+                                    id={`leg_${index}_hsn`}
+                                    hsnCode={masterHsnCode(
+                                        goodsTypes,
+                                        leg.goods_type_id,
+                                    )}
                                 />
                             </div>
 
@@ -1078,100 +1161,125 @@ export function OwnFleetRouteStopsSection({
                     </div>
 
                     {/* Bottom Meta Strip: E-Way Bill · Expiry · KM/LTR · Distance */}
-                    <div className="trf-leg__meta">
-                        <div className="trf-leg__meta-group">
-                            <label className="trf-leg__meta-inline">
-                                <span>E-Way Bill:</span>
-                                <input
-                                    type="text"
-                                    placeholder="Optional"
-                                    disabled={leg.is_empty_leg}
-                                    name={`route_legs[${index}][ewaybill_no]`}
-                                    value={leg.ewaybill_no}
-                                    onChange={(e) =>
-                                        updateLeg(index, {
-                                            ewaybill_no: e.target.value,
-                                        })
-                                    }
-                                    className="trf-meta-input w-28"
-                                />
-                            </label>
-                            <label className="trf-leg__meta-inline">
-                                <span>Expiry:</span>
-                                <input
-                                    type="date"
-                                    disabled={leg.is_empty_leg}
-                                    name={`route_legs[${index}][ewaybill_expiry]`}
-                                    value={leg.ewaybill_expiry}
-                                    onChange={(e) =>
-                                        updateLeg(index, {
-                                            ewaybill_expiry: e.target.value,
-                                        })
-                                    }
-                                    className="trf-meta-input w-34"
-                                />
-                            </label>
-                        </div>
-                        <div className="trf-leg__meta-group">
-                            <label className="trf-leg__meta-inline">
-                                <span>KM/LTR:</span>
-                                <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    placeholder="0"
-                                    name={`route_legs[${index}][expected_mileage_km_per_liter]`}
-                                    value={leg.expected_mileage_km_per_liter}
-                                    onChange={(e) =>
-                                        updateLeg(index, {
-                                            expected_mileage_km_per_liter:
-                                                sanitizeDecimalDraft(
-                                                    e.target.value,
-                                                ),
-                                        })
-                                    }
-                                    onBlur={(e) =>
-                                        updateLeg(index, {
-                                            expected_mileage_km_per_liter:
-                                                normalizeEditableDecimal(
-                                                    e.target.value,
-                                                    2,
-                                                ),
-                                        })
-                                    }
-                                    className="trf-meta-input w-16"
-                                />
-                            </label>
-                            <label className="trf-leg__meta-inline">
-                                <span>Distance:</span>
-                                <input
-                                    id={`leg_${index}_distance`}
-                                    type="text"
-                                    inputMode="decimal"
-                                    placeholder="0"
-                                    name={`route_legs[${index}][distance_km]`}
-                                    value={leg.distance_km}
-                                    onChange={(e) =>
-                                        updateLeg(index, {
-                                            distance_km: sanitizeDecimalDraft(
-                                                e.target.value,
-                                            ),
-                                        })
-                                    }
-                                    onBlur={(e) =>
-                                        updateLeg(index, {
-                                            distance_km:
-                                                normalizeEditableDecimal(
-                                                    e.target.value,
-                                                    1,
-                                                ),
-                                        })
-                                    }
-                                    className="trf-meta-input w-20"
-                                />
-                                <span>KM</span>
-                            </label>
-                        </div>
-                    </div>
+                    <EwaybillLookup
+                        ewbNumber={leg.ewaybill_no}
+                        validUntil={leg.ewaybill_expiry}
+                        onApply={(dates) => {
+                            if (dates.valid_until) {
+                                updateLeg(index, {
+                                    ewaybill_expiry: dates.valid_until,
+                                });
+                            }
+                        }}
+                    >
+                        {({ fetchButton, panel }) => (
+                            <div className="space-y-2">
+                                <div className="trf-leg__meta">
+                                    <div className="trf-leg__meta-group">
+                                        <label className="trf-leg__meta-inline">
+                                            <span>E-Way Bill:</span>
+                                            <input
+                                                type="text"
+                                                placeholder="Optional"
+                                                disabled={leg.is_empty_leg}
+                                                name={`route_legs[${index}][ewaybill_no]`}
+                                                value={leg.ewaybill_no}
+                                                onChange={(e) =>
+                                                    updateLeg(index, {
+                                                        ewaybill_no:
+                                                            e.target.value,
+                                                    })
+                                                }
+                                                className="trf-meta-input w-28"
+                                            />
+                                            {leg.is_empty_leg
+                                                ? null
+                                                : fetchButton}
+                                        </label>
+                                        <label className="trf-leg__meta-inline">
+                                            <span>Expiry:</span>
+                                            <input
+                                                type="date"
+                                                disabled={leg.is_empty_leg}
+                                                name={`route_legs[${index}][ewaybill_expiry]`}
+                                                value={leg.ewaybill_expiry}
+                                                onChange={(e) =>
+                                                    updateLeg(index, {
+                                                        ewaybill_expiry:
+                                                            e.target.value,
+                                                    })
+                                                }
+                                                className="trf-meta-input w-34"
+                                            />
+                                        </label>
+                                    </div>
+                                    <div className="trf-leg__meta-group">
+                                        <label className="trf-leg__meta-inline">
+                                            <span>KM/LTR:</span>
+                                            <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                placeholder="0"
+                                                name={`route_legs[${index}][expected_mileage_km_per_liter]`}
+                                                value={
+                                                    leg.expected_mileage_km_per_liter
+                                                }
+                                                onChange={(e) =>
+                                                    updateLeg(index, {
+                                                        expected_mileage_km_per_liter:
+                                                            sanitizeDecimalDraft(
+                                                                e.target.value,
+                                                            ),
+                                                    })
+                                                }
+                                                onBlur={(e) =>
+                                                    updateLeg(index, {
+                                                        expected_mileage_km_per_liter:
+                                                            normalizeEditableDecimal(
+                                                                e.target.value,
+                                                                2,
+                                                            ),
+                                                    })
+                                                }
+                                                className="trf-meta-input w-16"
+                                            />
+                                        </label>
+                                        <label className="trf-leg__meta-inline">
+                                            <span>Distance:</span>
+                                            <input
+                                                id={`leg_${index}_distance`}
+                                                type="text"
+                                                inputMode="decimal"
+                                                placeholder="0"
+                                                name={`route_legs[${index}][distance_km]`}
+                                                value={leg.distance_km}
+                                                onChange={(e) =>
+                                                    updateLeg(index, {
+                                                        distance_km:
+                                                            sanitizeDecimalDraft(
+                                                                e.target.value,
+                                                            ),
+                                                    })
+                                                }
+                                                onBlur={(e) =>
+                                                    updateLeg(index, {
+                                                        distance_km:
+                                                            normalizeEditableDecimal(
+                                                                e.target.value,
+                                                                1,
+                                                            ),
+                                                    })
+                                                }
+                                                className="trf-meta-input w-20"
+                                            />
+                                            <span>KM</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                {panel}
+                            </div>
+                        )}
+                    </EwaybillLookup>
                 </div>
             </div>
         );

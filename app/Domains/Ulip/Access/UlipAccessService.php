@@ -91,6 +91,33 @@ final class UlipAccessService
         }
 
         if (
+            $api->category === 'E-Way Bill'
+            && $purpose === 'business_ewaybill_lookup'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.ewaybill_lookup_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
+            in_array($api->category, ['SARATHI', 'TGSARATHI'], true)
+            && $purpose === 'business_sarathi_verification'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.sarathi_verification_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
+            $api->category === 'Udyam'
+            && $purpose === 'business_udyam_verification'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.udyam_verification_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
             $environment === UlipEnvironment::Production
             && in_array($purpose, self::STAGING_ONLY_PURPOSES, true)
         ) {
@@ -120,20 +147,32 @@ final class UlipAccessService
         }
 
         if ($apiModel->category === 'GST') {
-            return $this->canVerifyGstin($user, $context);
+            return $this->canUseWorkspaceLookup($user, $context, 'business_gstin_verification');
+        }
+
+        if ($apiModel->category === 'E-Way Bill') {
+            return $this->canUseWorkspaceLookup($user, $context, 'business_ewaybill_lookup');
+        }
+
+        if (in_array($apiModel->category, ['SARATHI', 'TGSARATHI'], true)) {
+            return $this->canUseWorkspaceLookup($user, $context, 'business_sarathi_verification');
+        }
+
+        if ($apiModel->category === 'Udyam') {
+            return $this->canUseWorkspaceLookup($user, $context, 'business_udyam_verification');
         }
 
         return $user->isInternal()
             && $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
     }
 
-    private function canVerifyGstin(User $user, ?UlipExecutionContext $context): bool
+    private function canUseWorkspaceLookup(User $user, ?UlipExecutionContext $context, string $purpose): bool
     {
         if ($user->isInternal()) {
             return $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
         }
 
-        if (! $user->isCustomer() || $context === null || $context->purpose !== 'business_gstin_verification') {
+        if (! $user->isCustomer() || $context === null || $context->purpose !== $purpose) {
             return false;
         }
 

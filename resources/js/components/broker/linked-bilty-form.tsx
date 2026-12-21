@@ -1,6 +1,11 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { GoodsHsnField } from '@/components/bilty/goods-hsn-field';
+import {
+    GstPayableByFields,
+    gstPayableByLabel,
+} from '@/components/bilty/gst-payable-by-fields';
 import {
     LinkedBiltyConfirmationDialog,
     type LinkedBiltyReview,
@@ -43,6 +48,7 @@ import {
     packageCountError,
     goodsRowsToPayload,
     mapGoodsFromReceipt,
+    masterHsnCode,
     partyLocationText,
     syncGoodsRow,
     type BiltyGoodsFieldSource,
@@ -73,7 +79,7 @@ import {
     formatWeightMt,
 } from '@/lib/display-format';
 
-type NamedOption = { id: string; name: string };
+type NamedOption = { id: string; name: string; hsn_code?: string | null };
 type PayeeType = 'owner' | 'agency' | '';
 
 type StationOption = {
@@ -98,6 +104,9 @@ type MemberValues = {
     lc_number: string | null;
     lc_date: string | null;
     seal_number: string | null;
+    gst_payable_by_selection?: string | null;
+    gst_payable_by_party_id?: string | null;
+    gst_payable_by_party_name?: string | null;
     goods: PersistedBiltyGoodsRow[];
 };
 
@@ -134,6 +143,10 @@ export type LinkedBiltyFormProps = {
         billingCustomers?: PartyOption[];
         stations?: StationOption[];
         goodsTypes: NamedOption[];
+        gstPayableBy?: {
+            applicable: boolean;
+            options: Array<{ value: string; label: string }>;
+        };
         vehicles?: VehicleSelectOption[];
     };
     permissions: {
@@ -176,6 +189,9 @@ type CardState = {
     lc_date: string;
     seal_number: string;
     billing_customer_party_id: string;
+    gst_payable_by_selection: string;
+    gst_payable_by_party_id: string;
+    gst_payable_by_party_name: string;
     consignor_party_id: string;
     consignee_party_id: string;
     from_station_id: string;
@@ -208,6 +224,9 @@ function emptyCard(): CardState {
         lc_date: '',
         seal_number: '',
         billing_customer_party_id: '',
+        gst_payable_by_selection: 'automatic',
+        gst_payable_by_party_id: '',
+        gst_payable_by_party_name: '',
         consignor_party_id: '',
         consignee_party_id: '',
         from_station_id: '',
@@ -232,6 +251,10 @@ function cardFromValues(member: MemberValues): CardState {
         lc_date: member.lc_date ?? '',
         seal_number: member.seal_number ?? '',
         billing_customer_party_id: member.billing_customer_party_id ?? '',
+        gst_payable_by_selection:
+            member.gst_payable_by_selection || 'automatic',
+        gst_payable_by_party_id: member.gst_payable_by_party_id ?? '',
+        gst_payable_by_party_name: member.gst_payable_by_party_name ?? '',
         consignor_party_id: member.consignor_party_id ?? '',
         consignee_party_id: member.consignee_party_id ?? '',
         from_station_id: member.from_station_id ?? '',
@@ -270,6 +293,7 @@ function goodsSummaryText(
                 `Charged ${formatWeightMt(row.charged_weight)}`,
                 `Rate ${formatRate(row.freight_rate)} (${freightRateTypeLabel(row.freight_rate_type)})`,
                 row.goods_description ? `Desc ${row.goods_description}` : null,
+                row.hsn_code?.trim() ? `HSN ${row.hsn_code.trim()}` : null,
             ]
                 .filter((part): part is string => part !== null)
                 .join(' · '),
@@ -661,6 +685,23 @@ export function LinkedBiltyForm({
                 partyName(card.billing_customer_party_id),
                 section,
             );
+            if (formOptions.gstPayableBy?.applicable) {
+                pushChange(
+                    changes,
+                    'GST Payable By',
+                    gstPayableByLabel(
+                        original.gst_payable_by_selection || 'automatic',
+                        original.gst_payable_by_party_name,
+                        formOptions.gstPayableBy.options,
+                    ),
+                    gstPayableByLabel(
+                        card.gst_payable_by_selection,
+                        card.gst_payable_by_party_name,
+                        formOptions.gstPayableBy.options,
+                    ),
+                    section,
+                );
+            }
             pushChange(
                 changes,
                 'Consignor',
@@ -911,6 +952,14 @@ export function LinkedBiltyForm({
                       ? { lr_number: card.lr_number.trim() }
                       : {}),
                 billing_customer_party_id: card.billing_customer_party_id,
+                gst_payable_by_selection: formOptions.gstPayableBy?.applicable
+                    ? card.gst_payable_by_selection
+                    : null,
+                gst_payable_by_party_id:
+                    formOptions.gstPayableBy?.applicable &&
+                    card.gst_payable_by_selection === 'other'
+                        ? card.gst_payable_by_party_id || null
+                        : null,
                 consignor_party_id: card.consignor_party_id,
                 consignee_party_id: card.consignee_party_id,
                 from_station_id: card.from_station_id || null,
@@ -1385,6 +1434,7 @@ export function LinkedBiltyForm({
                                             }
                                             formOptions={formOptions}
                                             goodsTypeOptions={goodsTypeOptions}
+                                            goodsTypes={goodsTypes}
                                             stationOptions={stationOptions}
                                             canQuickCreateGoods={Boolean(
                                                 permissions.can_quick_create_catalogues &&
@@ -1598,19 +1648,27 @@ export function LinkedBiltyForm({
                         }}
                         title="Goods Type"
                         storeUrl={urls.goods_types_store}
+                        usesHsn
                         onCreated={(item: QuickCreatedCatalogueItem) => {
                             setGoodsTypes((current) =>
                                 current.some((entry) => entry.id === item.id)
                                     ? current
                                     : [
                                           ...current,
-                                          { id: item.id, name: item.name },
+                                          {
+                                              id: item.id,
+                                              name: item.name,
+                                              hsn_code: item.hsn_code ?? null,
+                                          },
                                       ],
                             );
                             applyGoodsField(
                                 catalogueTarget.card,
                                 catalogueTarget.row,
-                                { goods_type_id: item.id },
+                                {
+                                    goods_type_id: item.id,
+                                    hsn_code: item.hsn_code ?? '',
+                                },
                                 'other',
                             );
                             setCatalogueTarget(null);
@@ -1694,6 +1752,7 @@ type LinkedBiltyCardProps = {
     mayViewFreight: boolean;
     formOptions: LinkedBiltyFormProps['formOptions'];
     goodsTypeOptions: ComboboxOption[];
+    goodsTypes: NamedOption[];
     stationOptions: ComboboxOption[];
     canQuickCreateGoods: boolean;
     canQuickCreateStation: boolean;
@@ -1722,6 +1781,7 @@ function LinkedBiltyCard({
     mayViewFreight,
     formOptions,
     goodsTypeOptions,
+    goodsTypes,
     stationOptions,
     canQuickCreateGoods,
     canQuickCreateStation,
@@ -1905,6 +1965,75 @@ function LinkedBiltyCard({
                                     `${prefix}.billing_customer_party_id`,
                                 )}
                             />
+                            <GstPayableByFields
+                                applicable={
+                                    formOptions.gstPayableBy?.applicable ??
+                                    false
+                                }
+                                options={
+                                    formOptions.gstPayableBy?.options ?? [
+                                        {
+                                            value: 'automatic',
+                                            label: 'Automatic',
+                                        },
+                                        {
+                                            value: 'consignor',
+                                            label: 'Consignor',
+                                        },
+                                        {
+                                            value: 'consignee',
+                                            label: 'Consignee',
+                                        },
+                                        {
+                                            value: 'transport_agency',
+                                            label: 'Transport Agency',
+                                        },
+                                        { value: 'other', label: 'Other' },
+                                    ]
+                                }
+                                selection={card.gst_payable_by_selection}
+                                partyId={card.gst_payable_by_party_id}
+                                searchUrl={urls.parties_options}
+                                idPrefix={`${idPrefix}_gst_payable_by`}
+                                selectionName={`${prefix}.gst_payable_by_selection`}
+                                partyName={`${prefix}.gst_payable_by_party_id`}
+                                errors={{
+                                    [`${prefix}.gst_payable_by_selection`]:
+                                        errorFor(
+                                            `${prefix}.gst_payable_by_selection`,
+                                        ) ?? '',
+                                    [`${prefix}.gst_payable_by_party_id`]:
+                                        errorFor(
+                                            `${prefix}.gst_payable_by_party_id`,
+                                        ) ?? '',
+                                }}
+                                onSelectionChange={(next) =>
+                                    onChange({
+                                        gst_payable_by_selection: next,
+                                        gst_payable_by_party_id:
+                                            next === 'other'
+                                                ? card.gst_payable_by_party_id
+                                                : '',
+                                        gst_payable_by_party_name:
+                                            next === 'other'
+                                                ? card.gst_payable_by_party_name
+                                                : '',
+                                    })
+                                }
+                                onPartyChange={(next) =>
+                                    onChange({
+                                        gst_payable_by_party_id: next,
+                                    })
+                                }
+                                onPartySelected={(party) =>
+                                    onChange({
+                                        gst_payable_by_party_id:
+                                            party?.id ?? '',
+                                        gst_payable_by_party_name:
+                                            party?.name ?? '',
+                                    })
+                                }
+                            />
                         </div>
                     </div>
 
@@ -1919,11 +2048,11 @@ function LinkedBiltyCard({
                                 label="Consignor"
                                 options={formOptions.consignors}
                                 searchUrl={urls.parties_options}
-                                role="consignor"
+                                role="customer"
                                 createStoreUrl={urls.parties_store}
                                 createHref={urls.parties_create}
                                 createLabel="Add"
-                                createRole="consignor"
+                                createRole="customer"
                                 required
                                 value={card.consignor_party_id}
                                 onValueChange={(next) =>
@@ -1945,11 +2074,11 @@ function LinkedBiltyCard({
                                 label="Consignee"
                                 options={formOptions.consignees}
                                 searchUrl={urls.parties_options}
-                                role="consignee"
+                                role="customer"
                                 createStoreUrl={urls.parties_store}
                                 createHref={urls.parties_create}
                                 createLabel="Add"
-                                createRole="consignee"
+                                createRole="customer"
                                 required
                                 value={card.consignee_party_id}
                                 onValueChange={(next) =>
@@ -2078,6 +2207,7 @@ function LinkedBiltyCard({
                                     row={row}
                                     mayViewFreight={mayViewFreight}
                                     goodsTypeOptions={goodsTypeOptions}
+                                    goodsTypes={goodsTypes}
                                     canRemove={card.goods.length > 1}
                                     onQuickCreateGoods={
                                         canQuickCreateGoods
@@ -2105,6 +2235,7 @@ type GoodsRowFieldsProps = {
     row: BiltyGoodsRow;
     mayViewFreight: boolean;
     goodsTypeOptions: ComboboxOption[];
+    goodsTypes: NamedOption[];
     canRemove: boolean;
     onQuickCreateGoods?: () => void;
     errorFor: (key: string) => string | undefined;
@@ -2121,6 +2252,7 @@ function GoodsRowFields({
     row,
     mayViewFreight,
     goodsTypeOptions,
+    goodsTypes,
     canRemove,
     onQuickCreateGoods,
     errorFor,
@@ -2195,7 +2327,13 @@ function GoodsRowFields({
                     options={goodsTypeOptions}
                     value={row.goods_type_id}
                     onValueChange={(next) =>
-                        onField({ goods_type_id: next }, 'other')
+                        onField(
+                            {
+                                goods_type_id: next,
+                                hsn_code: masterHsnCode(goodsTypes, next),
+                            },
+                            'other',
+                        )
                     }
                     clearable
                     placeholder="Select goods type…"
@@ -2207,6 +2345,7 @@ function GoodsRowFields({
                             : undefined
                     }
                 />
+                <GoodsHsnField id={`${idPrefix}_hsn`} hsnCode={row.hsn_code} />
                 <div className="space-y-1 xl:col-span-2">
                     <Label
                         htmlFor={`${idPrefix}_description`}

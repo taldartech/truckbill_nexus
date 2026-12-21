@@ -12,6 +12,11 @@ use Illuminate\Support\Str;
 /**
  * @property PartloadDeliveryPaymentMode $payment_mode
  * @property Carbon|null $dr_date
+ * @property-read Party|null $consignee
+ * @property-read LorryReceipt|null $lorryReceipt
+ * @property-read PartloadInwardLine|null $inwardLine
+ * @property-read Party|null $dueFromParty
+ * @property-read BankCashAccount|null $bankCashAccount
  */
 class PartloadDeliveryReceipt extends Model
 {

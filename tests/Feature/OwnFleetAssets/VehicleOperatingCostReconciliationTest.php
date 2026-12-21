@@ -59,7 +59,6 @@ test('vehicle operating cost reconciles authoritative sources without double cou
     $businessDate = CarbonImmutable::parse(tripCompanyToday($ctx), tripCompanyTimezone($company));
     $periodFrom = $businessDate->subDays(6);
     $periodTo = $businessDate->addDays(25);
-    $periodEndReadingAt = $businessDate->setTime(18, 0);
 
     // Seed period start odometer before operational activity.
     app(VehicleOdometerService::class)->recordReading(
@@ -178,7 +177,7 @@ test('vehicle operating cost reconciles authoritative sources without double cou
         actor: $owner,
         odometerKm: '101000.0',
         eventType: 'manual',
-        recordedAt: $periodEndReadingAt,
+        recordedAt: CarbonImmutable::now('UTC'),
         remark: 'Period end reading',
     );
 

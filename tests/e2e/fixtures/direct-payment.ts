@@ -45,7 +45,7 @@ export async function activateSubscriptionViaDirectPayment(
     await page.goto(createUrl, { waitUntil: 'networkidle' });
     await expect(
         page.getByRole('heading', {
-            name: /Record Payment & Activate Subscription/i,
+            name: /^Record payment$/i,
         }),
     ).toBeVisible({ timeout: 20_000 });
 
@@ -56,7 +56,7 @@ export async function activateSubscriptionViaDirectPayment(
         await page.waitForURL(/customer_company=/, { timeout: 15_000 });
         await expect(
             page.getByRole('heading', {
-                name: /Record Payment & Activate Subscription/i,
+                name: /^Record payment$/i,
             }),
         ).toBeVisible({ timeout: 15_000 });
     }

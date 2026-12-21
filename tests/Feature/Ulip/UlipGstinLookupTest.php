@@ -6,13 +6,10 @@ use App\Domains\Auth\WebSessionService;
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\RoleAssignmentService;
-use App\Domains\Ulip\Client\UlipClient;
-use App\Domains\Ulip\Contracts\UlipTransport;
 use App\Domains\Ulip\DTOs\UlipExecutionContext;
-use App\Domains\Ulip\DTOs\UlipHttpResponse;
 use App\Domains\Ulip\Enums\UlipConsumerType;
 use App\Domains\Ulip\Enums\UlipResultStatus;
-use App\Domains\Ulip\Gateway\UlipGateway;
+use App\Domains\Ulip\UlipService;
 use App\Models\CustomerWebSession;
 use App\Models\Role;
 use App\Models\State;
@@ -20,11 +17,12 @@ use App\Models\Ulip\UlipApiRequest;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\UlipApiCatalogueSeeder;
-use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Cache;
 
 beforeEach(function (): void {
-    Redis::flushdb();
+    Cache::flush();
     config(['ulip.enabled' => true]);
+    fakeUlipHttp();
     (new RbacSeeder)->run();
     (new UlipApiCatalogueSeeder)->run();
 });
@@ -130,7 +128,7 @@ test('a branch viewer cannot look up a gstin and cannot run mca', function () {
     $this->postJson(route('admin.ulip.mca.company'), ['cin' => 'U01100AP2018PTC107442'])
         ->assertForbidden();
 
-    $mca = app(UlipGateway::class)->execute(
+    $mca = app(UlipService::class)->mca03(
         new UlipExecutionContext(
             user: $viewer,
             consumerType: UlipConsumerType::Crm,
@@ -139,8 +137,7 @@ test('a branch viewer cannot look up a gstin and cannot run mca', function () {
             companyId: $company->id,
             branchId: $branch->id,
         ),
-        'MCA_03',
-        ['cin' => 'U01100AP2018PTC107442'],
+        'U01100AP2018PTC107442',
     );
 
     expect($mca->status)->toBe(UlipResultStatus::AccessDenied)
@@ -159,25 +156,14 @@ test('customer gst verification stays blocked in production until authorized', f
         'ulip.base_url' => 'https://www.ulipstaging.dpiit.gov.in',
     ]);
 
-    app()->instance(UlipTransport::class, new class implements UlipTransport
-    {
-        public function request(string $method, string $path, array $headers, ?array $json): UlipHttpResponse
-        {
-            return new UlipHttpResponse(200, ['token' => 'not-used'], '');
-        }
-    });
-    app()->forgetInstance(UlipGateway::class);
-    app()->forgetInstance(UlipClient::class);
-
-    $result = app(UlipGateway::class)->execute(
+    $result = app(UlipService::class)->gst01(
         new UlipExecutionContext(
             user: $owner,
             consumerType: UlipConsumerType::Workspace,
             purpose: 'business_gstin_verification',
             correlationId: 'gst-prod',
         ),
-        'GST_01',
-        ['gstin' => '06AAXCS8821M1ZF'],
+        '06AAXCS8821M1ZF',
     );
 
     expect($result->status)->toBe(UlipResultStatus::PurposeRejected)

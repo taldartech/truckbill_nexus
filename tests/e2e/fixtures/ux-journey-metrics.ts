@@ -355,7 +355,31 @@ export async function assertUxJourneyMeterSelfTest(page: Page): Promise<void> {
 
     await setMeterActive(page, false);
 
-    void meter;
+    const measurement = await collectUxJourneyMetrics(
+        page,
+        'meter-self-test',
+        'after',
+        meter.startedAt,
+        meter.inertiaVisits,
+        meter.networkRequests,
+    );
+
+    expect(measurement.source).toBe('measured');
+    expect(measurement.clicks, 'collected click counter').toBe(5);
+    expect(
+        measurement.keyboardInteractions,
+        'collected keyboard counter',
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+        measurement.manualFieldEntries,
+        'collected field entry counter',
+    ).toBeGreaterThanOrEqual(3);
+    expect(
+        measurement.repeatedDataEntry,
+        'collected repeated field touch counter',
+    ).toBeGreaterThanOrEqual(1);
+    expect(measurement.networkRequests).toBeGreaterThanOrEqual(1);
+    expect(measurement.journeyDurationMs).toBeGreaterThanOrEqual(0);
 }
 
 export async function collectUxJourneyMetrics(

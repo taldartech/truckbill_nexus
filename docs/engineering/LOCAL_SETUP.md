@@ -74,6 +74,22 @@ npm run types:check
 npm run build
 ```
 
+Default Pest runs use automatic parallel process detection:
+
+```bash
+php artisan test --parallel
+```
+
+Do not hardcode `--processes`. Laravel/ParaTest detect available CPU resources. Each parallel worker uses an isolated test database (`nexus_test_test_{token}` on PostgreSQL) plus per-worker cache, Redis prefix, session, and storage paths.
+
+Keep these sequential:
+
+- Financial concurrency tests: `php artisan test --group=concurrency`
+- Playwright E2E: `playwright.config.ts` uses `workers: 1` because journeys share one `php artisan serve` process and one `nexus_test` database
+- MySQL CI grants the disposable test user permission to create per-worker databases before parallel Pest runs
+- ParaTest accepts one path argument; MySQL CI therefore runs each certification path in its own `php artisan test --parallel` invocation
+- Concurrency-only files such as `InvoiceFinancialConcurrencyTest` stay in the sequential `--group=concurrency` run
+
 ## Database seeding
 
 ### Production / fresh install (default)

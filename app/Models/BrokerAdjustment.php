@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 /**
  * @property BrokerAdjustmentType $type
  * @property string $amount
+ * @property string|null $new_weight
  * @property Carbon|null $occurred_at
  */
 class BrokerAdjustment extends Model

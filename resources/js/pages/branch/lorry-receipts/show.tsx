@@ -73,6 +73,10 @@ type LorryReceipt = {
     intended_payee_type?: string | null;
     intended_payee_party_name?: string | null;
     goods_value: string | null;
+    gst_payable_by?: {
+        applicable: boolean;
+        display: string;
+    } | null;
     external_gr_number?: string | null;
     client_invoice_number?: string | null;
     lc_number?: string | null;
@@ -90,6 +94,7 @@ type LorryReceipt = {
         goods_type_name?: string | null;
         goods_description: string | null;
         goods_label?: string | null;
+        hsn_code?: string | null;
         package_count: string | null;
         actual_weight: string | null;
         charged_weight: string | null;
@@ -603,6 +608,15 @@ export default function LorryReceiptShow({
                                         label="Consignee"
                                         value={lorryReceipt.consignee_name}
                                     />
+                                    {lorryReceipt.gst_payable_by?.applicable ? (
+                                        <FbInfoItem
+                                            label="GST Payable By"
+                                            value={
+                                                lorryReceipt.gst_payable_by
+                                                    .display
+                                            }
+                                        />
+                                    ) : null}
                                     <FbInfoItem
                                         label="Goods value"
                                         value={formatAmount(
@@ -853,10 +867,9 @@ export default function LorryReceiptShow({
                                     title="Round Trip Route Legs"
                                     count={linkedTrip.route_legs.length}
                                     headers={[
-                                        'Leg',
+                                        'Stop',
                                         'Route',
                                         'Billing Customer',
-                                        'Bilty No.',
                                         'Cargo / Status',
                                         'Weight (act. / chg.)',
                                         ...(mayViewFreight ? ['Freight'] : []),
@@ -886,15 +899,6 @@ export default function LorryReceiptShow({
                                             >
                                                 {leg.billing_customer_name ??
                                                     '—'}
-                                            </td>
-                                            <td className="px-2.5 py-2 whitespace-nowrap">
-                                                {leg.lr_number ?? '—'}
-                                                {leg.lorry_receipt_id ===
-                                                lorryReceipt.id ? (
-                                                    <span className="ml-1.5 text-xs text-slate-500">
-                                                        (current)
-                                                    </span>
-                                                ) : null}
                                             </td>
                                             <td className="px-2.5 py-2">
                                                 {leg.is_empty_leg
@@ -1027,16 +1031,32 @@ export default function LorryReceiptShow({
                                 ]}
                                 empty="No goods lines on this bilty."
                             >
-                                {lorryReceipt.goods.map((row) => (
+                                {lorryReceipt.goods.map((row, index) => (
                                     <tr
                                         key={row.id}
                                         className="border-t border-slate-100"
                                     >
                                         <td className="px-2.5 py-2 break-words">
-                                            {row.goods_label ||
-                                                row.goods_description ||
-                                                row.goods_type_name ||
-                                                '—'}
+                                            {[
+                                                lorryReceipt.workflow_context ===
+                                                'own_fleet'
+                                                    ? `Stop ${index + 1}`
+                                                    : `#${index + 1}`,
+                                                row.goods_type_name,
+                                                lorryReceipt.workflow_context ===
+                                                    'own_fleet' &&
+                                                row.goods_description &&
+                                                /^Leg \d+:/.test(
+                                                    row.goods_description,
+                                                )
+                                                    ? null
+                                                    : row.goods_description,
+                                                row.hsn_code
+                                                    ? `HSN ${row.hsn_code}`
+                                                    : null,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' · ')}
                                         </td>
                                         <td className="px-2.5 py-2 whitespace-nowrap">
                                             {row.package_count ?? '—'}

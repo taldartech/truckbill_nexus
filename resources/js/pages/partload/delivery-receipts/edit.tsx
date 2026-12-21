@@ -533,16 +533,13 @@ export default function PartloadDeliveryReceiptEdit({
                                                     name="payment_due_from_party_id"
                                                     label="Payment Due From"
                                                     options={dueFromParties}
-                                                    roles={[
-                                                        'customer',
-                                                        'consignee',
-                                                    ]}
+                                                    roles={['customer']}
                                                     value={dueFromPartyId}
                                                     onValueChange={
                                                         setDueFromPartyId
                                                     }
                                                     required
-                                                    emptyMessage="No customers or consignees found."
+                                                    emptyMessage="No customers found."
                                                     error={
                                                         errors.payment_due_from_party_id
                                                     }

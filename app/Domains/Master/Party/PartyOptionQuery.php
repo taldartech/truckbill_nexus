@@ -2,13 +2,10 @@
 
 namespace App\Domains\Master\Party;
 
-use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Master\Party\Enums\DriverType;
 use App\Domains\Master\Party\Enums\PartyRoleType;
-use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Models\Branch;
 use App\Models\Company;
-use App\Models\LorryReceipt;
 use App\Models\Party;
 
 /**
@@ -22,7 +19,7 @@ final class PartyOptionQuery
 
     /**
      * @param  PartyRoleType|list<PartyRoleType>  $roles
-     * @return list<array{id: string, name: string, short_name: string, city: string|null, state: string|null, city_id: string|null, state_id: string|null, contact_number: string|null, transporter_declaration_received?: bool|null, driver_type?: string|null, license_number?: string|null, license_expiry?: string|null}>
+     * @return list<array{id: string, name: string, short_name: string, city: string|null, state: string|null, city_id: string|null, state_id: string|null, contact_number: string|null, gstin: string|null, default_bilty_charge: string|null, default_bilty_charge_type: string, default_surcharge: string|null, default_surcharge_type: string, default_handling_charge: string|null, default_handling_charge_type: string, transporter_declaration_received?: bool|null, driver_type?: string|null, license_number?: string|null, license_expiry?: string|null}>
      */
     public function forRoles(
         Company $company,
@@ -113,8 +110,7 @@ final class PartyOptionQuery
     }
 
     /**
-     * Invoice party options: active Customer roles plus Partload TBB Consignors
-     * that may not carry a Customer role (PO Partload billing derivation).
+     * Invoice party options: parties with an active Customer role.
      *
      * @return list<array{id: string, name: string, short_name: string, city: string|null, state: string|null, city_id: string|null, state_id: string|null, contact_number: string|null, gstin: string|null, default_bilty_charge: string|null, default_bilty_charge_type: string, default_surcharge: string|null, default_surcharge_type: string, default_handling_charge: string|null, default_handling_charge_type: string}>
      */
@@ -125,115 +121,14 @@ final class PartyOptionQuery
         ?string $query = null,
         ?string $selectedId = null,
     ): array {
-        $limit = max(1, min(300, $limit));
-        $customers = $this->forRoles(
+        return $this->forRoles(
             $company,
             $branch,
             PartyRoleType::Customer,
-            $limit,
+            max(1, min(300, $limit)),
             $query,
             $selectedId,
         );
-
-        $seen = [];
-        foreach ($customers as $option) {
-            $seen[$option['id']] = true;
-        }
-
-        $consignorIds = LorryReceipt::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->where('workflow_context', LrWorkflowContext::Partload->value)
-            ->where('freight_payment_term', PartloadFreightPaymentTerm::ToBeBilled->value)
-            ->whereNull('deleted_at')
-            ->whereNotNull('consignor_party_id')
-            ->distinct()
-            ->pluck('consignor_party_id')
-            ->filter(static fn (mixed $id): bool => is_string($id) && $id !== '' && ! isset($seen[$id]))
-            ->values()
-            ->all();
-
-        if ($consignorIds === []) {
-            return $customers;
-        }
-
-        $remaining = max(0, $limit - count($customers));
-        $needsSelected = $selectedId !== null && $selectedId !== '' && ! isset($seen[$selectedId]);
-        if ($remaining === 0 && ! $needsSelected) {
-            return $customers;
-        }
-
-        $builder = Party::query()
-            ->visibleInBranch($company->id, $branch->id)
-            ->whereNull('deleted_at')
-            ->whereIn('id', $consignorIds)
-            ->limit(max(1, $remaining > 0 ? $remaining : 1));
-
-        $parties = $this->search->apply($builder, $query ?? '')
-            ->get([
-                'id',
-                'name',
-                'short_name',
-                'city',
-                'state',
-                'city_id',
-                'state_id',
-                'contact_number',
-                'gstin',
-                'default_bilty_charge',
-                'default_bilty_charge_type',
-                'default_surcharge',
-                'default_surcharge_type',
-                'default_handling_charge',
-                'default_handling_charge_type',
-            ]);
-
-        $extras = [];
-        foreach ($parties as $party) {
-            if (isset($seen[$party->id]) || ($remaining === 0 && $party->id !== $selectedId)) {
-                continue;
-            }
-            if ($remaining === 0 && $party->id === $selectedId) {
-                $extras[] = $this->optionPayload($party, [PartyRoleType::Consignor->value]);
-                $seen[$party->id] = true;
-                break;
-            }
-            $extras[] = $this->optionPayload($party, [PartyRoleType::Consignor->value]);
-            $seen[$party->id] = true;
-            if (count($extras) >= $remaining) {
-                break;
-            }
-        }
-
-        if ($needsSelected && ! isset($seen[$selectedId]) && in_array($selectedId, $consignorIds, true)) {
-            $selected = Party::query()
-                ->visibleInBranch($company->id, $branch->id)
-                ->whereNull('deleted_at')
-                ->whereKey($selectedId)
-                ->first([
-                    'id',
-                    'name',
-                    'short_name',
-                    'city',
-                    'state',
-                    'city_id',
-                    'state_id',
-                    'contact_number',
-                    'gstin',
-                    'default_bilty_charge',
-                    'default_bilty_charge_type',
-                    'default_surcharge',
-                    'default_surcharge_type',
-                    'default_handling_charge',
-                    'default_handling_charge_type',
-                ]);
-
-            if ($selected !== null) {
-                array_unshift($extras, $this->optionPayload($selected, [PartyRoleType::Consignor->value]));
-            }
-        }
-
-        return array_values(array_merge($customers, $extras));
     }
 
     /**
@@ -242,10 +137,10 @@ final class PartyOptionQuery
      */
     private function roleValues(PartyRoleType|array $roles): array
     {
-        return array_map(
-            static fn (PartyRoleType $role): string => $role->value,
+        return array_values(array_unique(array_map(
+            static fn (PartyRoleType $role): string => $role->canonicalMasterRole()->value,
             is_array($roles) ? $roles : [$roles],
-        );
+        )));
     }
 
     /**

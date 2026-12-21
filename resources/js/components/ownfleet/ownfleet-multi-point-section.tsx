@@ -7,6 +7,7 @@ import {
     X,
 } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
+import { EwaybillLookup } from '@/components/ewaybill/ewaybill-lookup';
 import InputError from '@/components/input-error';
 import {
     SearchableCombobox,
@@ -16,6 +17,10 @@ import {
     SearchablePartySelect,
     type PartyOption,
 } from '@/components/searchable-party-select';
+import {
+    GstPayableByFields,
+    type GstPayableByOption,
+} from '@/components/bilty/gst-payable-by-fields';
 import { computeFreightPreview } from '@/lib/bilty-goods';
 import { formatAmount } from '@/lib/display-format';
 import {
@@ -62,6 +67,7 @@ type Props = {
     partiesOptionsUrl?: string | null;
     partiesStoreUrl?: string | null;
     partiesCreateUrl?: string | null;
+    gstPayableByOptions?: GstPayableByOption[];
     errors: Record<string, string | undefined>;
 };
 
@@ -82,6 +88,7 @@ export function OwnFleetMultiPointSection({
     partiesOptionsUrl,
     partiesStoreUrl,
     partiesCreateUrl,
+    gstPayableByOptions = [],
     errors,
 }: Props) {
     const sectionRef = useRef<HTMLDivElement>(null);
@@ -307,6 +314,28 @@ export function OwnFleetMultiPointSection({
         updateDrop(dropIndex, { allocations: nextAllocs });
     };
 
+    const syncGstPayableByAcrossAllocations = (
+        patch: Partial<
+            Pick<
+                MultiPointAllocationDraft,
+                | 'gst_payable_by_selection'
+                | 'gst_payable_by_party_id'
+                | 'gst_payable_by_party_name'
+            >
+        >,
+    ) => {
+        onChangePickupsAndDrops(
+            pickups,
+            drops.map((drop) => ({
+                ...drop,
+                allocations: drop.allocations.map((allocation) => ({
+                    ...allocation,
+                    ...patch,
+                })),
+            })),
+        );
+    };
+
     const pickupOptionsForAlloc = (
         drop: MultiPointDropDraft,
         currentAlloc: MultiPointAllocationDraft,
@@ -452,10 +481,10 @@ export function OwnFleetMultiPointSection({
                         </span>
                     </div>
                     <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                        Generates {balance.generatedBilties.length}{' '}
+                        1 Bilty · {balance.generatedBilties.length}{' '}
                         {balance.generatedBilties.length === 1
-                            ? 'Bilty'
-                            : 'Bilties'}
+                            ? 'Allocation'
+                            : 'Allocations'}
                     </span>
                 </div>
 
@@ -542,11 +571,11 @@ export function OwnFleetMultiPointSection({
                                         label="Consignor"
                                         options={consignors}
                                         searchUrl={partiesOptionsUrl}
-                                        role="consignor"
+                                        role="customer"
                                         createStoreUrl={partiesStoreUrl}
                                         createHref={partiesCreateUrl}
                                         createLabel="Add"
-                                        createRole="consignor"
+                                        createRole="customer"
                                         value={pickup.consignor_party_id}
                                         onValueChange={(nextId) =>
                                             updatePickup(pIdx, {
@@ -757,11 +786,11 @@ export function OwnFleetMultiPointSection({
                                         label="Consignee"
                                         options={consignees}
                                         searchUrl={partiesOptionsUrl}
-                                        role="consignee"
+                                        role="customer"
                                         createStoreUrl={partiesStoreUrl}
                                         createHref={partiesCreateUrl}
                                         createLabel="Add"
-                                        createRole="consignee"
+                                        createRole="customer"
                                         value={drop.consignee_party_id}
                                         onValueChange={(nextId) =>
                                             updateDrop(dIdx, {
@@ -772,6 +801,73 @@ export function OwnFleetMultiPointSection({
                                     />
                                 </div>
                             </div>
+
+                            {dIdx === 0 &&
+                            drops[0]?.allocations[0] !== undefined ? (
+                                <div
+                                    className="trf-lf"
+                                    data-testid="multi-point-gst-payable-by"
+                                >
+                                    <GstPayableByFields
+                                        applicable
+                                        visible
+                                        options={gstPayableByOptions}
+                                        selection={
+                                            drops[0].allocations[0]
+                                                .gst_payable_by_selection ||
+                                            'automatic'
+                                        }
+                                        partyId={
+                                            drops[0].allocations[0]
+                                                .gst_payable_by_party_id
+                                        }
+                                        searchUrl={partiesOptionsUrl}
+                                        selectionName="multi_point_drops[0][allocations][0][gst_payable_by_selection]"
+                                        partyName="multi_point_drops[0][allocations][0][gst_payable_by_party_id]"
+                                        idPrefix="mp_alloc_0_0_gst_payable_by"
+                                        errors={{
+                                            'multi_point_drops[0][allocations][0][gst_payable_by_selection]':
+                                                errors[
+                                                    'multi_point_drops.0.allocations.0.gst_payable_by_selection'
+                                                ] ?? '',
+                                            'multi_point_drops[0][allocations][0][gst_payable_by_party_id]':
+                                                errors[
+                                                    'multi_point_drops.0.allocations.0.gst_payable_by_party_id'
+                                                ] ?? '',
+                                        }}
+                                        onSelectionChange={(next) =>
+                                            syncGstPayableByAcrossAllocations({
+                                                gst_payable_by_selection: next,
+                                                gst_payable_by_party_id:
+                                                    next === 'other'
+                                                        ? drops[0]
+                                                              .allocations[0]
+                                                              .gst_payable_by_party_id
+                                                        : '',
+                                                gst_payable_by_party_name:
+                                                    next === 'other'
+                                                        ? drops[0]
+                                                              .allocations[0]
+                                                              .gst_payable_by_party_name
+                                                        : '',
+                                            })
+                                        }
+                                        onPartyChange={(nextId) =>
+                                            syncGstPayableByAcrossAllocations({
+                                                gst_payable_by_party_id: nextId,
+                                            })
+                                        }
+                                        onPartySelected={(party) =>
+                                            syncGstPayableByAcrossAllocations({
+                                                gst_payable_by_party_id:
+                                                    party?.id ?? '',
+                                                gst_payable_by_party_name:
+                                                    party?.name ?? '',
+                                            })
+                                        }
+                                    />
+                                </div>
+                            ) : null}
 
                             {/* From pickups* allocations */}
                             <div className="tmp-allocations">
@@ -1156,177 +1252,247 @@ export function OwnFleetMultiPointSection({
                                             </div>
 
                                             {/* Line 2: Distance | Packages | E-way bill | E-way expiry | Goods/declared value */}
-                                            <div className="tmp-allocation__line tmp-allocation__line--cargo">
-                                                <div className="trf-lf">
-                                                    <label className="trf-lf__lbl">
-                                                        Distance (km)
-                                                    </label>
-                                                    <input
-                                                        type="text"
-                                                        inputMode="decimal"
-                                                        placeholder="0"
-                                                        name={`multi_point_drops[${dIdx}][allocations][${aIdx}][distance]`}
-                                                        value={alloc.distance}
-                                                        onChange={(e) =>
-                                                            updateAllocation(
-                                                                dIdx,
-                                                                aIdx,
-                                                                {
-                                                                    distance:
-                                                                        sanitizeDecimalDraft(
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                        ),
-                                                                },
-                                                            )
-                                                        }
-                                                        onBlur={(e) =>
-                                                            updateAllocation(
-                                                                dIdx,
-                                                                aIdx,
-                                                                {
-                                                                    distance:
-                                                                        normalizeEditableDecimal(
-                                                                            e
-                                                                                .target
-                                                                                .value,
-                                                                            1,
-                                                                        ),
-                                                                },
-                                                            )
-                                                        }
-                                                        className="trf-input"
-                                                    />
-                                                </div>
+                                            <EwaybillLookup
+                                                ewbNumber={alloc.ewb_number}
+                                                validUntil={alloc.ewb_expiry}
+                                                onApply={(dates) => {
+                                                    if (dates.valid_until) {
+                                                        updateAllocation(
+                                                            dIdx,
+                                                            aIdx,
+                                                            {
+                                                                ewb_expiry:
+                                                                    dates.valid_until,
+                                                            },
+                                                        );
+                                                    }
+                                                }}
+                                            >
+                                                {({ fetchButton, panel }) => (
+                                                    <div className="space-y-2">
+                                                        <div className="tmp-allocation__line tmp-allocation__line--cargo">
+                                                            <div className="trf-lf">
+                                                                <label className="trf-lf__lbl">
+                                                                    Distance
+                                                                    (km)
+                                                                </label>
+                                                                <input
+                                                                    type="text"
+                                                                    inputMode="decimal"
+                                                                    placeholder="0"
+                                                                    name={`multi_point_drops[${dIdx}][allocations][${aIdx}][distance]`}
+                                                                    value={
+                                                                        alloc.distance
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        updateAllocation(
+                                                                            dIdx,
+                                                                            aIdx,
+                                                                            {
+                                                                                distance:
+                                                                                    sanitizeDecimalDraft(
+                                                                                        e
+                                                                                            .target
+                                                                                            .value,
+                                                                                    ),
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    onBlur={(
+                                                                        e,
+                                                                    ) =>
+                                                                        updateAllocation(
+                                                                            dIdx,
+                                                                            aIdx,
+                                                                            {
+                                                                                distance:
+                                                                                    normalizeEditableDecimal(
+                                                                                        e
+                                                                                            .target
+                                                                                            .value,
+                                                                                        1,
+                                                                                    ),
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    className="trf-input"
+                                                                />
+                                                            </div>
 
-                                                <div className="trf-lf">
-                                                    <label className="trf-lf__lbl">
-                                                        Packages
-                                                    </label>
-                                                    <input
-                                                        type="text"
-                                                        inputMode="numeric"
-                                                        placeholder="0"
-                                                        name={`multi_point_drops[${dIdx}][allocations][${aIdx}][package_count]`}
-                                                        value={
-                                                            alloc.package_count
-                                                        }
-                                                        onChange={(e) =>
-                                                            updateAllocation(
-                                                                dIdx,
-                                                                aIdx,
-                                                                {
-                                                                    package_count:
-                                                                        e.target.value.replace(
-                                                                            /\D/g,
-                                                                            '',
-                                                                        ),
-                                                                },
-                                                            )
-                                                        }
-                                                        className="trf-input"
-                                                    />
-                                                </div>
+                                                            <div className="trf-lf">
+                                                                <label className="trf-lf__lbl">
+                                                                    Packages
+                                                                </label>
+                                                                <input
+                                                                    type="text"
+                                                                    inputMode="numeric"
+                                                                    placeholder="0"
+                                                                    name={`multi_point_drops[${dIdx}][allocations][${aIdx}][package_count]`}
+                                                                    value={
+                                                                        alloc.package_count
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        updateAllocation(
+                                                                            dIdx,
+                                                                            aIdx,
+                                                                            {
+                                                                                package_count:
+                                                                                    e.target.value.replace(
+                                                                                        /\D/g,
+                                                                                        '',
+                                                                                    ),
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    className="trf-input"
+                                                                />
+                                                            </div>
 
-                                                <div className="trf-lf">
-                                                    <label className="trf-lf__lbl">
-                                                        E-way bill
-                                                    </label>
-                                                    <input
-                                                        type="text"
-                                                        placeholder="E-way bill no."
-                                                        name={`multi_point_drops[${dIdx}][allocations][${aIdx}][ewb_number]`}
-                                                        value={alloc.ewb_number}
-                                                        onChange={(e) =>
-                                                            updateAllocation(
-                                                                dIdx,
-                                                                aIdx,
-                                                                {
-                                                                    ewb_number:
-                                                                        e.target
-                                                                            .value,
-                                                                },
-                                                            )
-                                                        }
-                                                        className="trf-input"
-                                                    />
-                                                </div>
-
-                                                <div className="trf-lf">
-                                                    <label className="trf-lf__lbl">
-                                                        E-way expiry
-                                                    </label>
-                                                    <input
-                                                        type="date"
-                                                        name={`multi_point_drops[${dIdx}][allocations][${aIdx}][ewb_expiry]`}
-                                                        value={alloc.ewb_expiry}
-                                                        onChange={(e) =>
-                                                            updateAllocation(
-                                                                dIdx,
-                                                                aIdx,
-                                                                {
-                                                                    ewb_expiry:
-                                                                        e.target
-                                                                            .value,
-                                                                },
-                                                            )
-                                                        }
-                                                        className="trf-input"
-                                                    />
-                                                </div>
-
-                                                <div className="trf-lf">
-                                                    <label className="trf-lf__lbl">
-                                                        Goods / declared value
-                                                        (₹)
-                                                    </label>
-                                                    <div className="trf-num-field trf-num-field--prefix">
-                                                        <span className="trf-num-field__prefix">
-                                                            ₹
-                                                        </span>
-                                                        <input
-                                                            type="text"
-                                                            inputMode="decimal"
-                                                            placeholder="0.00"
-                                                            name={`multi_point_drops[${dIdx}][allocations][${aIdx}][goods_value]`}
-                                                            value={
-                                                                alloc.goods_value
-                                                            }
-                                                            onChange={(e) =>
-                                                                updateAllocation(
-                                                                    dIdx,
-                                                                    aIdx,
+                                                            <div className="trf-lf">
+                                                                <label className="trf-lf__lbl">
+                                                                    E-way bill
+                                                                </label>
+                                                                <div className="flex items-center gap-2">
+                                                                    <input
+                                                                        type="text"
+                                                                        placeholder="E-way bill no."
+                                                                        name={`multi_point_drops[${dIdx}][allocations][${aIdx}][ewb_number]`}
+                                                                        value={
+                                                                            alloc.ewb_number
+                                                                        }
+                                                                        onChange={(
+                                                                            e,
+                                                                        ) =>
+                                                                            updateAllocation(
+                                                                                dIdx,
+                                                                                aIdx,
+                                                                                {
+                                                                                    ewb_number:
+                                                                                        e
+                                                                                            .target
+                                                                                            .value,
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                        className="trf-input"
+                                                                    />
                                                                     {
-                                                                        goods_value:
-                                                                            sanitizeDecimalDraft(
-                                                                                e
-                                                                                    .target
-                                                                                    .value,
-                                                                            ),
-                                                                    },
-                                                                )
-                                                            }
-                                                            onBlur={(e) =>
-                                                                updateAllocation(
-                                                                    dIdx,
-                                                                    aIdx,
-                                                                    {
-                                                                        goods_value:
-                                                                            normalizeEditableDecimal(
-                                                                                e
-                                                                                    .target
-                                                                                    .value,
-                                                                                2,
-                                                                            ),
-                                                                    },
-                                                                )
-                                                            }
-                                                            className="trf-input"
-                                                        />
+                                                                        fetchButton
+                                                                    }
+                                                                </div>
+                                                            </div>
+
+                                                            <div className="trf-lf">
+                                                                <label className="trf-lf__lbl">
+                                                                    E-way expiry
+                                                                </label>
+                                                                <input
+                                                                    type="date"
+                                                                    name={`multi_point_drops[${dIdx}][allocations][${aIdx}][ewb_expiry]`}
+                                                                    value={
+                                                                        alloc.ewb_expiry
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        updateAllocation(
+                                                                            dIdx,
+                                                                            aIdx,
+                                                                            {
+                                                                                ewb_expiry:
+                                                                                    e
+                                                                                        .target
+                                                                                        .value,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    className="trf-input"
+                                                                />
+                                                            </div>
+
+                                                            <div className="trf-lf">
+                                                                <label className="trf-lf__lbl">
+                                                                    Goods /
+                                                                    declared
+                                                                    value (₹)
+                                                                </label>
+                                                                <div className="trf-num-field trf-num-field--prefix">
+                                                                    <span className="trf-num-field__prefix">
+                                                                        ₹
+                                                                    </span>
+                                                                    <input
+                                                                        type="text"
+                                                                        inputMode="decimal"
+                                                                        placeholder="0.00"
+                                                                        name={`multi_point_drops[${dIdx}][allocations][${aIdx}][goods_value]`}
+                                                                        value={
+                                                                            alloc.goods_value
+                                                                        }
+                                                                        onChange={(
+                                                                            e,
+                                                                        ) =>
+                                                                            updateAllocation(
+                                                                                dIdx,
+                                                                                aIdx,
+                                                                                {
+                                                                                    goods_value:
+                                                                                        sanitizeDecimalDraft(
+                                                                                            e
+                                                                                                .target
+                                                                                                .value,
+                                                                                        ),
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                        onBlur={(
+                                                                            e,
+                                                                        ) =>
+                                                                            updateAllocation(
+                                                                                dIdx,
+                                                                                aIdx,
+                                                                                {
+                                                                                    goods_value:
+                                                                                        normalizeEditableDecimal(
+                                                                                            e
+                                                                                                .target
+                                                                                                .value,
+                                                                                            2,
+                                                                                        ),
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                        className="trf-input"
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        {panel}
                                                     </div>
-                                                </div>
-                                            </div>
+                                                )}
+                                            </EwaybillLookup>
+                                            {dIdx === 0 && aIdx === 0 ? null : (
+                                                <>
+                                                    <input
+                                                        type="hidden"
+                                                        name={`multi_point_drops[${dIdx}][allocations][${aIdx}][gst_payable_by_selection]`}
+                                                        value={
+                                                            alloc.gst_payable_by_selection ||
+                                                            'automatic'
+                                                        }
+                                                    />
+                                                    <input
+                                                        type="hidden"
+                                                        name={`multi_point_drops[${dIdx}][allocations][${aIdx}][gst_payable_by_party_id]`}
+                                                        value={
+                                                            alloc.gst_payable_by_party_id
+                                                        }
+                                                    />
+                                                </>
+                                            )}
                                         </div>
                                     );
                                 })}

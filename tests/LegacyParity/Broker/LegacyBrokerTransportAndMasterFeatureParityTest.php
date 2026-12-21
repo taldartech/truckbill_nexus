@@ -126,7 +126,7 @@ function transportParityBrokerLrForPayee(array $ctx, Party $transporter): LorryR
         'state' => 'MH',
         'city' => 'Mumbai',
         'is_gst_applicable' => false,
-    ], [['role' => PartyRoleType::Consignor->value]], 'Consignor');
+    ], [['role' => PartyRoleType::Customer->value]], 'Consignor');
 
     $consignee = app(PartyService::class)->create($ctx['owner'], $ctx['company'], null, [
         'name' => 'TP Consignee '.Str::random(4),
@@ -134,7 +134,7 @@ function transportParityBrokerLrForPayee(array $ctx, Party $transporter): LorryR
         'state' => 'MH',
         'city' => 'Pune',
         'is_gst_applicable' => false,
-    ], [['role' => PartyRoleType::Consignee->value]], 'Consignee');
+    ], [['role' => PartyRoleType::Customer->value]], 'Consignee');
 
     $customer = app(PartyService::class)->create($ctx['owner'], $ctx['company'], null, [
         'name' => 'TP Customer '.Str::random(4),

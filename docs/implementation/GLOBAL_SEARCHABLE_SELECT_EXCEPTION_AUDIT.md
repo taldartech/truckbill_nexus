@@ -6,37 +6,37 @@
 
 ## Summary
 
-| Metric                                                   |    Count | Notes                                                                         |
-| -------------------------------------------------------- | -------: | ----------------------------------------------------------------------------- |
-| Page modules using shared searchable wrappers            |   **22+** | `SearchableCombobox` / Party / Vehicle / Station / Ledger / BankCash         |
-| Native `<select>` occurrences under `resources/js/pages` + `components` | **~470** | Mostly justified exceptions (enums / filters / contextual short lists)       |
-| Convertible master / large-dataset selects (remaining)   |  **~150** | After this batch’s P0/P1 conversions; see backlog below                       |
-| Justified native exceptions                              |  **~300** | Short enums, pagination, dense filters, table-row enums                       |
-| Product screens statically reviewed                      |   **216** | Full ledger                                                                   |
+| Metric                                                                  |    Count | Notes                                                                  |
+| ----------------------------------------------------------------------- | -------: | ---------------------------------------------------------------------- |
+| Page modules using shared searchable wrappers                           |  **22+** | `SearchableCombobox` / Party / Vehicle / Station / Ledger / BankCash   |
+| Native `<select>` occurrences under `resources/js/pages` + `components` | **~470** | Mostly justified exceptions (enums / filters / contextual short lists) |
+| Convertible master / large-dataset selects (remaining)                  | **~150** | After this batch’s P0/P1 conversions; see backlog below                |
+| Justified native exceptions                                             | **~300** | Short enums, pagination, dense filters, table-row enums                |
+| Product screens statically reviewed                                     |  **216** | Full ledger                                                            |
 
 ## Shared components
 
-| Component | Role |
-| --- | --- |
-| `searchable-combobox.tsx` | Core searchable control |
-| `searchable-party-select.tsx` | Parties (+ `purpose=ftl_invoice` for Partload TBB consignors) |
-| `searchable-vehicle-select.tsx` | Vehicles |
-| `searchable-station-select.tsx` | Stations |
-| `accounting/searchable-ledger-select.tsx` | GL / bank ledgers |
-| `searchable-bank-cash-select.tsx` | Bank / cash accounts (**this batch**) |
+| Component                                 | Role                                                          |
+| ----------------------------------------- | ------------------------------------------------------------- |
+| `searchable-combobox.tsx`                 | Core searchable control                                       |
+| `searchable-party-select.tsx`             | Parties (+ `purpose=ftl_invoice` for Partload TBB consignors) |
+| `searchable-vehicle-select.tsx`           | Vehicles                                                      |
+| `searchable-station-select.tsx`           | Stations                                                      |
+| `accounting/searchable-ledger-select.tsx` | GL / bank ledgers                                             |
+| `searchable-bank-cash-select.tsx`         | Bank / cash accounts (**this batch**)                         |
 
 ## This batch — conversions
 
-| Surface | Change |
-| --- | --- |
-| Partload bilty paid/cartage bank | `SearchableBankCashSelect` |
-| Partload delivery receipt bank/cash | `SearchableBankCashSelect` |
-| Broker voucher edit bank account | `SearchableBankCashSelect` |
-| Accounting BRS bank ledger filter | `SearchableLedgerSelect` |
-| OwnFleet multi-point stations + goods | `SearchableCombobox` |
-| OwnFleet route-stop goods type | `SearchableCombobox` |
-| Trip expenses bank / vendor / driver | `SearchableBankCashSelect` + `SearchablePartySelect` |
-| FTL invoice customer options | Customers **plus** Partload TBB consignors without Customer role (`purpose=ftl_invoice`) |
+| Surface                               | Change                                                                                   |
+| ------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Partload bilty paid/cartage bank      | `SearchableBankCashSelect`                                                               |
+| Partload delivery receipt bank/cash   | `SearchableBankCashSelect`                                                               |
+| Broker voucher edit bank account      | `SearchableBankCashSelect`                                                               |
+| Accounting BRS bank ledger filter     | `SearchableLedgerSelect`                                                                 |
+| OwnFleet multi-point stations + goods | `SearchableCombobox`                                                                     |
+| OwnFleet route-stop goods type        | `SearchableCombobox`                                                                     |
+| Trip expenses bank / vendor / driver  | `SearchableBankCashSelect` + `SearchablePartySelect`                                     |
+| FTL invoice customer options          | Customers **plus** Partload TBB consignors without Customer role (`purpose=ftl_invoice`) |
 
 ## Legitimate native `<select>` categories
 
@@ -52,11 +52,11 @@
 
 ## Remaining convertible backlog (priority)
 
-| Priority | Scope | Examples |
-| --- | --- | --- |
-| P0 residual | Fleet / accounting forms | Activation ledger lines; fleet install store/part pickers |
-| P1 | Masters / admin | Station transporter, vehicle truck type/tyre layout (documented exception), CRM assignees |
-| P2 | Index filter strips | Partload/Broker register party/vehicle/station filters |
+| Priority    | Scope                    | Examples                                                                                  |
+| ----------- | ------------------------ | ----------------------------------------------------------------------------------------- |
+| P0 residual | Fleet / accounting forms | Activation ledger lines; fleet install store/part pickers                                 |
+| P1          | Masters / admin          | Station transporter, vehicle truck type/tyre layout (documented exception), CRM assignees |
+| P2          | Index filter strips      | Partload/Broker register party/vehicle/station filters                                    |
 
 Documented exceptions retained until PO prioritizes catalogue-row UX:
 

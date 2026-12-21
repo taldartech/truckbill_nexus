@@ -437,23 +437,24 @@ test.describe('Subscription administration, Party Master and validation UX', () 
         const page = await sessionPage(browser, OWNER);
         await openPartyFromRegister(page, 'Demo Party 2 Demo Logistics Alpha');
         const roles = page.getByLabel('Roles');
-        await expect(roles).toContainText('Consignor');
-        await expect(roles).toContainText('Consignee');
+        await expect(roles).toContainText('Customer');
+        await expect(roles).not.toContainText('Consignor');
     });
 
     test('11. a role is added through the Edit form', async ({ browser }) => {
         const page = await sessionPage(browser, OWNER);
         await openPartyFromRegister(page, 'Alpha Consignor Mills');
         await page.getByRole('link', { name: 'Edit party' }).click();
-        await page.getByRole('checkbox', { name: 'Consignee' }).click();
-        await page.locator('#remark').fill('E2E add consignee role');
+        await page.getByRole('checkbox', { name: 'General Vendor' }).click();
+        await page.locator('#contact_person').fill('Alpha Desk');
+        await page.locator('#remark').fill('E2E add vendor role');
         await page.getByRole('button', { name: 'Save' }).click();
         await page.getByRole('button', { name: 'Confirm & Update' }).click();
         await expect(page.getByTestId('party-name')).toHaveText(
             'Alpha Consignor Mills',
             { timeout: 15_000 },
         );
-        await expect(page.getByLabel('Roles')).toContainText('Consignee');
+        await expect(page.getByLabel('Roles')).toContainText('General Vendor');
     });
 
     test('12. register filters, columns and delete with remark', async ({
@@ -599,7 +600,7 @@ test.describe('Subscription administration, Party Master and validation UX', () 
         const page = await sessionPage(browser, OWNER);
         await openPartyFromRegister(page, 'Alpha Retail Customer');
         await page.getByRole('link', { name: 'Edit party' }).click();
-        await page.getByRole('checkbox', { name: 'Consignor' }).click();
+        await page.getByRole('checkbox', { name: 'General Vendor' }).click();
         await page.getByRole('checkbox', { name: 'Customer' }).click();
         await page.locator('#remark').fill('E2E try removing customer');
         await page.getByRole('button', { name: 'Save' }).click();

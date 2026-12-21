@@ -47,6 +47,10 @@ type Props = {
         cartage_account_name: string | null;
         freight_payment_term_label: string | null;
         gst_liability_by: string | null;
+        gst_payable_by?: {
+            applicable: boolean;
+            display: string;
+        } | null;
         less_advance_received: string | null;
         advance_payment_mode: string | null;
         goods_value: string | null;
@@ -623,6 +627,12 @@ export default function PartloadBiltyShow({
                                         <div className="text-xs text-muted-foreground">
                                             GST Liability:{' '}
                                             {bilty.gst_liability_by}
+                                        </div>
+                                    ) : null}
+                                    {bilty.gst_payable_by?.applicable ? (
+                                        <div className="text-xs text-muted-foreground">
+                                            GST Payable By:{' '}
+                                            {bilty.gst_payable_by.display}
                                         </div>
                                     ) : null}
                                 </div>

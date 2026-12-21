@@ -118,7 +118,7 @@ final class OwnFleetBiltyTripOrchestrator
                     legs: $roundTripLegs,
                     topPayload: $payload,
                     existingLrs: [$lr],
-                    isNewManualNumber: true,
+                    isNewManualNumber: filled($payload['lr_number'] ?? $payload['manual_number'] ?? null),
                 );
 
                 return [
@@ -168,6 +168,22 @@ final class OwnFleetBiltyTripOrchestrator
             }
 
             $lockedTrip = Trip::query()->whereKey($trip->id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
+
+            $hasActiveInvoice = BrokerInvoiceLine::query()
+                ->where('company_id', $lorryReceipt->company_id)
+                ->where('lorry_receipt_id', $lorryReceipt->id)
+                ->whereNull('deleted_at')
+                ->whereHas('brokerInvoice', function ($inv): void {
+                    $inv->whereNull('deleted_at')
+                        ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value);
+                })
+                ->exists();
+
+            if ($hasActiveInvoice) {
+                throw ValidationException::withMessages([
+                    'lorry_receipt' => 'This bilty has active customer invoice(s) and cannot be edited until those invoices are cancelled.',
+                ]);
+            }
 
             $targetTripType = filled($payload['trip_type'] ?? null)
                 ? trim((string) $payload['trip_type'])
@@ -385,6 +401,8 @@ final class OwnFleetBiltyTripOrchestrator
             'vehicle_id' => $payload['vehicle_id'] ?? null,
             'driver_party_id' => $payload['driver_party_id'] ?? null,
             'billing_customer_party_id' => $payload['billing_customer_party_id'] ?? null,
+            'gst_payable_by_selection' => $firstAlloc['gst_payable_by_selection'] ?? ($payload['gst_payable_by_selection'] ?? null),
+            'gst_payable_by_party_id' => $firstAlloc['gst_payable_by_party_id'] ?? ($payload['gst_payable_by_party_id'] ?? null),
             'lr_date' => $payload['lr_date'] ?? $firstAlloc['lr_date'],
             'from_station_id' => $firstAlloc['from_station_id'],
             'to_station_id' => $firstAlloc['to_station_id'],

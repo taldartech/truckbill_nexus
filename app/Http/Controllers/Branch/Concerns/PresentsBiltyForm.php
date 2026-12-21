@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Branch\Concerns;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Consignment\Enums\FreightRateType;
+use App\Domains\Consignment\Enums\GstPayableBySelection;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\Support\FreightRateTypeCatalog;
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
@@ -13,6 +14,8 @@ use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Master\Vehicle\VehicleOptionQuery;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyGoodsDescription;
+use App\Domains\Print\BiltyGoodsHsn;
+use App\Domains\Print\BiltyGstPayableBy;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\PrintTemplateResolver;
 use App\Domains\Rbac\PermissionAuthorizer;
@@ -70,8 +73,8 @@ trait PresentsBiltyForm
 
         return [
             'rateTypeOptions' => FreightRateTypeCatalog::inertiaOptions(),
-            'consignors' => $partyOptions->forRoles($company, $branch, PartyRoleType::Consignor, 300),
-            'consignees' => $partyOptions->forRoles($company, $branch, PartyRoleType::Consignee, 300),
+            'consignors' => $partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 300),
+            'consignees' => $partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 300),
             'billingCustomers' => $partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 300),
             'stations' => $stations->map(fn (Station $station): array => [
                 'id' => $station->id,
@@ -80,6 +83,10 @@ trait PresentsBiltyForm
                 'state' => $station->state,
             ])->values()->all(),
             'goodsTypes' => $this->catalogueOptions($company, OwnerCatalogueType::GoodsType),
+            'gstPayableBy' => [
+                'applicable' => app(BiltyGstPayableBy::class)->isApplicable($company, $branch),
+                'options' => GstPayableBySelection::formOptions(),
+            ],
             'packageTypes' => $this->catalogueOptions($company, OwnerCatalogueType::PackageType),
             'vehicles' => $vehicles,
             'drivers' => $capabilities->allowsRead($company, CompanyCapabilities::MASTERS_PARTIES_DRIVER_ROLE)
@@ -139,10 +146,12 @@ trait PresentsBiltyForm
     }
 
     /**
-     * @return list<array{id: string, name: string}>
+     * @return list<array{id: string, name: string, hsn_code?: string|null}>
      */
     private function catalogueOptions(Company $company, OwnerCatalogueType $type): array
     {
+        $columns = $type === OwnerCatalogueType::GoodsType ? ['id', 'name', 'hsn_code'] : ['id', 'name'];
+
         return array_values(OwnerCatalogueItem::query()
             ->where('owner_user_id', $company->owner_user_id)
             ->where('catalogue_type', $type->value)
@@ -150,8 +159,15 @@ trait PresentsBiltyForm
             ->whereNull('deleted_at')
             ->orderBy('name')
             ->limit(200)
-            ->get(['id', 'name'])
-            ->map(fn (OwnerCatalogueItem $item): array => ['id' => (string) $item->id, 'name' => (string) $item->name])
+            ->get($columns)
+            ->map(function (OwnerCatalogueItem $item) use ($type): array {
+                $option = ['id' => (string) $item->id, 'name' => (string) $item->name];
+                if ($type === OwnerCatalogueType::GoodsType) {
+                    $option['hsn_code'] = $item->hsn_code;
+                }
+
+                return $option;
+            })
             ->all());
     }
 
@@ -237,7 +253,10 @@ trait PresentsBiltyForm
             'reference_by' => ['nullable', 'string', 'max:255'],
             'reference_by_party_id' => ['nullable', 'uuid'],
             'goods' => ['required', 'array', 'min:1'],
+            'goods.*.id' => ['nullable', 'uuid'],
             'goods.*.goods_type_id' => ['nullable', 'uuid'],
+            'gst_payable_by_selection' => ['nullable', 'string', Rule::enum(GstPayableBySelection::class)],
+            'gst_payable_by_party_id' => ['nullable', 'uuid'],
             'goods.*.package_type_id' => ['nullable', 'uuid'],
             'goods.*.goods_description' => ['nullable', 'string', 'max:255'],
             'goods.*.package_count' => ['nullable', 'required_if:goods.*.freight_rate_type,'.FreightRateType::PerPackageUnit->value, 'integer', 'min:1'],
@@ -361,6 +380,11 @@ trait PresentsBiltyForm
             'freight_payment_term' => $lr->freight_payment_term?->value,
             'freight_payment_term_label' => $lr->freight_payment_term?->label(),
             'gst_liability_by' => $lr->gst_liability_by,
+            'gst_payable_by_selection' => $lr->gst_payable_by_selection,
+            'gst_payable_by_party_id' => $lr->gst_payable_by_party_id,
+            'gst_payable_by_party_name' => $lr->gst_payable_by_party_name,
+            'gst_payable_by_tax_liability' => $lr->gst_payable_by_tax_liability,
+            'gst_payable_by' => $this->resolvedGstPayableBy($lr),
             'less_advance_received' => $freightPresentation->presentAmount($lr->less_advance_received, $maySeeFreight),
             'advance_payment_mode' => $lr->advance_payment_mode,
             'delivered_at' => $lr->delivered_at?->toIso8601String(),
@@ -388,7 +412,8 @@ trait PresentsBiltyForm
                     'goods_type_name' => $typeName,
                     'package_type_name' => $row->packageType?->name,
                     'goods_description' => $description,
-                    'goods_label' => $goodsLabel,
+                    'goods_label' => BiltyGoodsHsn::appendToDescription($goodsLabel, $row->hsn_code),
+                    'hsn_code' => $row->hsn_code,
                     'package_count' => $row->package_count,
                     'actual_weight' => $row->actual_weight,
                     'charged_weight' => $row->charged_weight,
@@ -508,5 +533,18 @@ trait PresentsBiltyForm
             'copies' => $copies,
             'gstSummary' => $maySeeFreight ? $gstSummary : null,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function resolvedGstPayableBy(LorryReceipt $lr): ?array
+    {
+        $lr->loadMissing(['company', 'branch', 'gstPayableByParty', 'billingCustomer', 'consignor', 'consignee']);
+        if ($lr->company === null || $lr->branch === null) {
+            return null;
+        }
+
+        return app(BiltyGstPayableBy::class)->resolve($lr, $lr->company, $lr->branch);
     }
 }

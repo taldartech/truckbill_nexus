@@ -168,6 +168,7 @@ class CompanyLifecycleController extends Controller
             'branches' => $branches,
             'enquiries_entitled' => app(CompanyCapabilityResolver::class)
                 ->allowsRead($company, CompanyCapabilities::ENQUIRIES),
+            'enquiry_webhook_endpoint' => route('webhooks.enquiries'),
             'enquiry_webhook_credentials' => $webhookCredentials->map(fn (CompanyEnquiryWebhookCredential $row): array => [
                 'id' => $row->id,
                 'label' => $row->label,

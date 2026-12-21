@@ -24,7 +24,6 @@ use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\DocumentNumberSequence;
-use App\Models\LorryReceipt;
 use App\Models\OwnerCatalogueItem;
 use App\Models\PartloadInwardLine;
 use App\Models\PartloadInwardRegister;
@@ -229,7 +228,7 @@ final class PartloadInwardService
             $driverName = Party::query()->whereKey($driverPartyId)->value('name');
         }
 
-        $lineRows = $payload['lines'] ?? [];
+        $lineRows = $payload['lines'];
         if ($lineRows === []) {
             throw ValidationException::withMessages([
                 'lines' => 'Add at least one Goods Receipt line.',
@@ -378,7 +377,8 @@ final class PartloadInwardService
      *     challan_number?: string|null,
      *     challan_date?: string|null,
      *     driver_name?: string|null,
-     *     lines?: list<array{id: string, disposition?: string, packages?: numeric-string|float|int|null, weight_kg?: numeric-string|float|int|null, is_damaged?: bool, remark?: string|null}>
+     *     lines?: list<array{id: string, disposition?: string, packages?: numeric-string|float|int|null, weight_kg?: numeric-string|float|int|null, is_damaged?: bool, remark?: string|null}>,
+     *     edit_remark?: string|null
      * }  $payload
      */
     public function update(Company $company, Branch $branch, User $actor, PartloadInwardRegister $inward, array $payload): PartloadInwardRegister
@@ -420,7 +420,7 @@ final class PartloadInwardService
                     $this->syncExternalInwardUpdate($company, $branch, $locked, $existingLines, $payload);
                 } else {
                     foreach ($payload['lines'] ?? [] as $index => $row) {
-                        $line = $existingLines->get($row['id'] ?? '');
+                        $line = $existingLines->get($row['id']);
                         if ($line === null) {
                             throw ValidationException::withMessages([
                                 "lines.{$index}.id" => 'Inward line was not found on this register.',
@@ -642,76 +642,6 @@ final class PartloadInwardService
             'total_delivery_freight' => $delivery,
             'total_crossing_freight' => $crossing,
         ])->save();
-    }
-
-    /**
-     * @return array{freight: numeric-string, basis_of_booking: string, home_delivery_charge: numeric-string, private_marka: string|null, agent_name: string}
-     */
-    private function goodsReceiptSnapshot(LorryReceipt $lr): array
-    {
-        $this->assertGoodsReceiptComplete($lr);
-
-        return [
-            'freight' => DecimalMoney::normalize($lr->freight_total, 2),
-            'basis_of_booking' => $lr->freight_payment_term->label(),
-            'home_delivery_charge' => '0.00',
-            'private_marka' => filled($lr->reference_by) ? trim((string) $lr->reference_by) : null,
-            'agent_name' => trim((string) $lr->billingCustomer?->name),
-        ];
-    }
-
-    private function assertGoodsReceiptComplete(LorryReceipt $lr): void
-    {
-        $missing = [];
-        if (! filled($lr->lr_number)) {
-            $missing[] = 'G.R. No.';
-        }
-        if ($lr->lr_date === null) {
-            $missing[] = 'Date';
-        }
-        if (! filled($lr->from_station_id)) {
-            $missing[] = 'From Station';
-        }
-        if (! filled($lr->to_station_id)) {
-            $missing[] = 'To Station';
-        }
-        if (! filled($lr->consignor_party_id)) {
-            $missing[] = 'Consignor';
-        }
-        if (! filled($lr->consignee_party_id)) {
-            $missing[] = 'Consignee';
-        }
-        if ($this->goodsName($lr) === null) {
-            $missing[] = 'Goods Name';
-        }
-        if ($lr->freight_payment_term === null) {
-            $missing[] = 'Basis of Booking';
-        }
-        if (! filled($lr->billing_customer_party_id) || ! filled($lr->billingCustomer?->name)) {
-            $missing[] = 'Agent';
-        }
-
-        if ($missing === []) {
-            return;
-        }
-
-        $number = filled($lr->lr_number) ? $lr->lr_number : 'line';
-        throw ValidationException::withMessages([
-            'lines' => 'Bilty '.$number.' is missing Goods Receipt fields: '.implode(', ', $missing).'.',
-        ]);
-    }
-
-    private function goodsName(LorryReceipt $lr): ?string
-    {
-        $row = $lr->goodsRows->whereNull('deleted_at')->sortBy('position')->first();
-        if ($row === null) {
-            return null;
-        }
-
-        $name = $row->goodsType?->name ?: $row->goods_description;
-        $name = is_string($name) ? trim($name) : '';
-
-        return $name !== '' ? $name : null;
     }
 
     private function assertEntitled(Company $company): void
@@ -1079,8 +1009,8 @@ final class PartloadInwardService
 
         $consignorId = (string) ($row['consignor_party_id'] ?? '');
         $consigneeId = (string) ($row['consignee_party_id'] ?? '');
-        $this->requireParty($company, $consignorId, "lines.{$index}.consignor_party_id", PartyRoleType::Consignor);
-        $this->requireParty($company, $consigneeId, "lines.{$index}.consignee_party_id", PartyRoleType::Consignee);
+        $this->requireParty($company, $consignorId, "lines.{$index}.consignor_party_id", PartyRoleType::Customer);
+        $this->requireParty($company, $consigneeId, "lines.{$index}.consignee_party_id", PartyRoleType::Customer);
 
         $goodsTypeId = (string) ($row['goods_type_id'] ?? '');
         $this->requireGoodsType($company, $goodsTypeId, "lines.{$index}.goods_type_id");

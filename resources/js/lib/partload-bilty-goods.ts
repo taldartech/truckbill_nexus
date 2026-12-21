@@ -1,4 +1,3 @@
-import { DEFAULT_FREIGHT_RATE_TYPE } from '@/lib/freight-rate-type-options';
 import {
     formatPackageCount,
     normalizeEditableDecimal,
@@ -61,7 +60,9 @@ export function wpuKgFromActualKg(
  * Client freight preview for Partload KG weights.
  * `weight_mt` semantics (historical Nexus Partload rows) still divide by 1000 until migrated.
  */
-export function computePartloadFreightPreview(row: BiltyGoodsRow): number | null {
+export function computePartloadFreightPreview(
+    row: BiltyGoodsRow,
+): number | null {
     const rate = parseNumeric(row.freight_rate);
     if (rate === null) {
         return null;
@@ -165,6 +166,7 @@ export function mapPartloadGoodsFromReceipt(
             goods_type_id: row.goods_type_id ?? '',
             package_type_id: row.package_type_id ?? '',
             goods_description: row.goods_description ?? '',
+            hsn_code: row.hsn_code ?? '',
             package_count: formatPackageCount(packageCount),
             weight_per_unit: wpuKgFromActualKg(actualKg, packageCount),
             actual_weight: actualKg,

@@ -6,6 +6,7 @@ use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use Database\Factories\LorryReceiptFactory;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,6 +20,7 @@ use Illuminate\Support\Str;
  * @property LrWorkflowContext $workflow_context
  * @property LrStatus $status
  * @property Carbon|null $lr_date
+ * @property Carbon|null $lc_date
  * @property Carbon|null $delivered_at
  * @property Carbon|null $cancelled_at
  * @property PartloadFreightPaymentTerm|null $freight_payment_term
@@ -26,8 +28,17 @@ use Illuminate\Support\Str;
  * @property-read Party|null $billingCustomer
  * @property-read Party|null $consignor
  * @property-read Party|null $consignee
+ * @property-read Party|null $driver
+ * @property-read Party|null $referenceByParty
  * @property-read Station|null $fromStation
  * @property-read Station|null $toStation
+ * @property-read LorryHire|null $lorryHire
+ * @property-read Vehicle|null $vehicle
+ * @property-read BrokerDelivery|null $delivery
+ * @property-read Branch|null $branch
+ * @property-read Collection<int, LrGoodsRow> $goodsRows
+ * @property-read Collection<int, LrEwayBill> $ewayBills
+ * @property-read Collection<int, BrokerInvoiceLine> $brokerInvoiceLines
  */
 class LorryReceipt extends Model
 {
@@ -47,11 +58,13 @@ class LorryReceipt extends Model
         'consignor_party_id', 'consignee_party_id', 'vehicle_id', 'driver_party_id',
         'trip_id', 'trip_sequence_no', 'trip_pickup_code', 'trip_drop_code',
         'intended_payee_type', 'intended_payee_party_id',
-        'billing_customer_party_id',
+        'billing_customer_party_id', 'billing_scope',
         'status', 'goods_value',
         'freight_total', 'additional_charges_total', 'freight_payment_term',
         'cartage_type', 'cartage_account_id',
-        'gst_liability_by', 'less_advance_received', 'advance_payment_mode',
+        'gst_liability_by', 'gst_payable_by_selection', 'gst_payable_by_party_id',
+        'gst_payable_by_party_name', 'gst_payable_by_tax_liability',
+        'less_advance_received', 'advance_payment_mode',
         'created_by_user_id',
         'delivered_at', 'cancelled_at', 'cancellation_remark',
     ];
@@ -134,6 +147,12 @@ class LorryReceipt extends Model
     public function billingCustomer(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'billing_customer_party_id');
+    }
+
+    /** @return BelongsTo<Party, $this> */
+    public function gstPayableByParty(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'gst_payable_by_party_id');
     }
 
     /** @return BelongsTo<Party, $this> */

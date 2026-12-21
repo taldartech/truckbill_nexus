@@ -129,7 +129,7 @@ function customInvoiceSeedLr(array $ctx, string $lrNumber = 'LR-CUSTOM-001'): ar
             'city' => 'Jaipur',
             'is_gst_applicable' => false,
         ],
-        roles: [['role' => PartyRoleType::Consignor->value]],
+        roles: [['role' => PartyRoleType::Customer->value]],
         remark: 'Custom consignor',
     );
     $consignee = $parties->create(
@@ -143,7 +143,7 @@ function customInvoiceSeedLr(array $ctx, string $lrNumber = 'LR-CUSTOM-001'): ar
             'city' => 'Udaipur',
             'is_gst_applicable' => false,
         ],
-        roles: [['role' => PartyRoleType::Consignee->value]],
+        roles: [['role' => PartyRoleType::Customer->value]],
         remark: 'Custom consignee',
     );
 

@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 final class PartyRoleAttributeValidator
 {
     /** @var list<string> */
-    private const CUSTOMER_FAMILY = ['customer', 'consignor', 'consignee'];
+    private const CUSTOMER_FAMILY = ['customer'];
 
     /** Transporter and Truck Owner carry identical tax / TDS attributes. */
     private const PAYABLE_ATTRIBUTE_KEYS = [

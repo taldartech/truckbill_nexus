@@ -8,8 +8,8 @@ use App\Domains\Geography\GeographyLookupService;
 use App\Domains\Ulip\DTOs\UlipExecutionContext;
 use App\Domains\Ulip\Enums\UlipConsumerType;
 use App\Domains\Ulip\Enums\UlipResultStatus;
-use App\Domains\Ulip\Gateway\UlipGateway;
 use App\Domains\Ulip\Support\GstinNormalizer;
+use App\Domains\Ulip\UlipService;
 use App\Models\State;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
 final class GstinLookupService
 {
     public function __construct(
-        private readonly UlipGateway $gateway,
+        private readonly UlipService $ulip,
         private readonly GeographyLookupService $geography,
     ) {}
 
@@ -42,7 +42,7 @@ final class GstinLookupService
             ];
         }
 
-        $result = $this->gateway->execute(
+        $result = $this->ulip->gst01(
             new UlipExecutionContext(
                 user: $user,
                 consumerType: UlipConsumerType::Workspace,
@@ -51,8 +51,7 @@ final class GstinLookupService
                 companyId: $companyId,
                 branchId: $branchId,
             ),
-            'GST_01',
-            ['gstin' => $normalized],
+            $normalized,
         );
 
         if ($result->status === UlipResultStatus::AccessDenied || $result->status === UlipResultStatus::PurposeRejected) {

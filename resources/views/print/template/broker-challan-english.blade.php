@@ -80,6 +80,7 @@
             <span>Driver / Transporter Signature</span>
             <span>For {{ $company['name'] }}</span>
         </div>
+        @include('print.template.partials.truckbill-brand')
     </div>
 </div>
 @endsection

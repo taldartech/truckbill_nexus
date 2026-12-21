@@ -25,7 +25,7 @@ final class CustomerInvoiceTaxFooting
      *     grand_total: string
      * }
      */
-    public function build(BrokerInvoice $invoice, iterable $adjustments): array
+    public function build(BrokerInvoice $invoice, iterable $adjustments, bool $hideGstDetails = false): array
     {
         $chargeLines = [];
         $deductionLines = [];
@@ -42,7 +42,7 @@ final class CustomerInvoiceTaxFooting
             $rows[] = $this->row(
                 'charge:'.$charge->id,
                 'charge',
-                'Add: '.$charge->description.' (Before GST)',
+                'Add: '.$charge->description.($hideGstDetails ? '' : ' (Before GST)'),
                 $this->money($charge->amount),
                 'before_gst',
             );
@@ -61,7 +61,7 @@ final class CustomerInvoiceTaxFooting
             $rows[] = $this->row(
                 'deduction:'.$deduction->id,
                 'deduction',
-                'Less: '.$deduction->description.' (Before GST)',
+                'Less: '.$deduction->description.($hideGstDetails ? '' : ' (Before GST)'),
                 $this->negate($this->money($deduction->amount)),
                 'before_gst',
             );
@@ -84,23 +84,25 @@ final class CustomerInvoiceTaxFooting
 
         $rows[] = $this->row('taxable', 'taxable', 'Taxable Value', $taxable, 'tax');
 
-        foreach ([
-            'cgst' => ['CGST', 'cgst_amount', 'cgst_rate'],
-            'sgst' => ['SGST', 'sgst_amount', 'sgst_rate'],
-            'igst' => ['IGST', 'igst_amount', 'igst_rate'],
-        ] as $kind => [$label, $amountKey, $rateKey]) {
-            $amount = $this->money($snapshot[$amountKey] ?? '0');
-            if (bccomp($amount, '0', 2) !== 1) {
-                continue;
+        if (! $hideGstDetails) {
+            foreach ([
+                'cgst' => ['CGST', 'cgst_amount', 'cgst_rate'],
+                'sgst' => ['SGST', 'sgst_amount', 'sgst_rate'],
+                'igst' => ['IGST', 'igst_amount', 'igst_rate'],
+            ] as $kind => [$label, $amountKey, $rateKey]) {
+                $amount = $this->money($snapshot[$amountKey] ?? '0');
+                if (bccomp($amount, '0', 2) !== 1) {
+                    continue;
+                }
+
+                $rate = isset($snapshot[$rateKey]) && $snapshot[$rateKey] !== ''
+                    ? (string) $snapshot[$rateKey]
+                    : null;
+                $rows[] = $this->row($kind, $kind, $label, $amount, 'tax', $rate);
             }
 
-            $rate = isset($snapshot[$rateKey]) && $snapshot[$rateKey] !== ''
-                ? (string) $snapshot[$rateKey]
-                : null;
-            $rows[] = $this->row($kind, $kind, $label, $amount, 'tax', $rate);
+            $rows[] = $this->row('gst', 'gst', 'Total GST', $gst, 'tax');
         }
-
-        $rows[] = $this->row('gst', 'gst', 'Total GST', $gst, 'tax');
 
         if (bccomp($roundOff, '0', 2) !== 0) {
             $rows[] = $this->row('round_off', 'round_off', 'Round Off', $roundOff, 'after_gst');

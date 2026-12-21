@@ -95,8 +95,10 @@ export function QuickCreatePartySheet({
         ...initialDriver(undefined),
         driver_type: driverTypeSelectable ? 'permanent' : 'temporary',
     });
-    const title = ROLE_TITLES[role];
-    const selectedRoles = useMemo(() => [role], [role]);
+    const masterRole: QuickCreatePartyRole =
+        role === 'consignor' || role === 'consignee' ? 'customer' : role;
+    const title = ROLE_TITLES[masterRole];
+    const selectedRoles = useMemo(() => [masterRole], [masterRole]);
     const roleIndex = useMemo(
         () => roleIndexMap(selectedRoles),
         [selectedRoles],
@@ -126,8 +128,8 @@ export function QuickCreatePartySheet({
     const request = useQuickAddRequest(title.toLowerCase());
 
     const roleOptions = useMemo(
-        () => [{ value: role, label: title }],
-        [role, title],
+        () => [{ value: masterRole, label: title }],
+        [masterRole, title],
     );
 
     const tdsPreview = useTransporterTdsPreview({

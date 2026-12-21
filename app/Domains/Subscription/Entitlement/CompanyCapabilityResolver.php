@@ -239,6 +239,7 @@ final class CompanyCapabilityResolver
             CompanyCapabilities::OWNFLEET_TRUCK_TYPES => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_TYRE_LAYOUTS => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_EXPENSE_CATEGORIES => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
+            CompanyCapabilities::OWNFLEET_GENERAL_EXPENSES => ['read' => $hasOwnFleetRead, 'mutate' => $mutationsAllowed && $hasOwnFleet],
             CompanyCapabilities::OWNFLEET_VEHICLE_DOCUMENTS => ['read' => $hasVehicleDocumentsRead, 'mutate' => $hasVehicleDocuments],
             CompanyCapabilities::OWNFLEET_TYRES => ['read' => $hasTyresRead, 'mutate' => $hasTyres],
             CompanyCapabilities::OWNFLEET_BATTERIES => ['read' => $hasBatteriesRead, 'mutate' => $hasBatteries],
@@ -378,8 +379,6 @@ final class CompanyCapabilityResolver
     {
         $roles = [
             PartyRoleType::Customer,
-            PartyRoleType::Consignor,
-            PartyRoleType::Consignee,
         ];
 
         $canTransporter = $this->allowsRead($company, CompanyCapabilities::BROKER_LR)
@@ -470,8 +469,12 @@ final class CompanyCapabilityResolver
         return [
             // Operations sidebar
             'bilty_register' => $capRead(CompanyCapabilities::LR_UNIFIED) && $perm(PermissionCodes::LR_VIEW),
+            'quick_bilty_search' => $perm(PermissionCodes::LR_VIEW) && (
+                $capRead(CompanyCapabilities::LR_UNIFIED) || $canPartload
+            ),
             'create_bilty' => $capMutate(CompanyCapabilities::LR_UNIFIED) && $perm(PermissionCodes::LR_CREATE),
             'ownfleet_trips' => $capRead(CompanyCapabilities::OWNFLEET_TRIPS) && $perm(PermissionCodes::TRIP_VIEW),
+            'general_expenses' => $capRead(CompanyCapabilities::OWNFLEET_GENERAL_EXPENSES) && $perm(PermissionCodes::GENERAL_EXPENSE_VIEW),
             'archived_trips' => ($capRead(CompanyCapabilities::OWNFLEET_TRIPS) && $perm(PermissionCodes::TRIP_VIEW))
                 || ($capRead(CompanyCapabilities::BROKER_LR) && $perm(PermissionCodes::LR_VIEW))
                 || ($canPartload && $perm(PermissionCodes::LR_VIEW)),
@@ -580,6 +583,7 @@ final class CompanyCapabilityResolver
                 || $capRead(CompanyCapabilities::OWNFLEET_MAINTENANCE)
                 || $capRead(CompanyCapabilities::OWNFLEET_INVENTORY)
             ) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
+            'ownfleet_reports' => $capRead(CompanyCapabilities::OWNFLEET_TRIPS) && $perm(PermissionCodes::REPORTS_VIEW),
             'fleet_report_documents' => $capRead(CompanyCapabilities::OWNFLEET_VEHICLE_DOCUMENTS) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
             'fleet_report_tyres' => $capRead(CompanyCapabilities::OWNFLEET_TYRES) && $perm(PermissionCodes::FLEET_REPORT_VIEW),
             'fleet_report_batteries' => $capRead(CompanyCapabilities::OWNFLEET_BATTERIES) && $perm(PermissionCodes::FLEET_REPORT_VIEW),

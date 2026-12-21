@@ -240,13 +240,13 @@ final class StationeryDataOnlyPdfRenderer
         $hideZero = (bool) ($region['hide_zero_charges'] ?? true);
         $filtered = [];
         foreach ($rows as $row) {
-            $amount = (float) ($row['amount'] ?? 0);
+            $amount = (float) $row['amount'];
             if ($hideZero && abs($amount) < 0.00001) {
                 continue;
             }
             $filtered[] = [
-                'charge_particular' => (string) ($row['particular'] ?? ''),
-                'charge_amount' => $this->stringify($row['amount'] ?? ''),
+                'charge_particular' => (string) $row['particular'],
+                'charge_amount' => $this->stringify($row['amount']),
             ];
         }
         $this->drawGoodsRegion($region, $filtered, $copyOx, $copyOy, $cal);

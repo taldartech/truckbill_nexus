@@ -200,8 +200,8 @@ function enquiryRouteParty(Company $company, PartyRoleType $role, ?City $city): 
 
 test('manual enquiry derives each route side from the consignor and consignee master location', function () {
     ['owner' => $owner, 'company' => $company, 'branch' => $branch, 'geo' => $geo, 'base' => $base] = enquiryRouteFixture();
-    $consignor = enquiryRouteParty($company, PartyRoleType::Consignor, $geo['mumbai']);
-    $consignee = enquiryRouteParty($company, PartyRoleType::Consignee, $geo['pune']);
+    $consignor = enquiryRouteParty($company, PartyRoleType::Customer, $geo['mumbai']);
+    $consignee = enquiryRouteParty($company, PartyRoleType::Customer, $geo['pune']);
 
     $enquiry = app(EnquiryService::class)->createManual($company, $branch, $owner, [
         ...$base,
@@ -221,8 +221,8 @@ test('manual enquiry derives each route side from the consignor and consignee ma
 
 test('manual enquiry uses the submitted route for a side whose party has no master location', function () {
     ['owner' => $owner, 'company' => $company, 'branch' => $branch, 'geo' => $geo, 'base' => $base] = enquiryRouteFixture();
-    $consignor = enquiryRouteParty($company, PartyRoleType::Consignor, $geo['mumbai']);
-    $consignee = enquiryRouteParty($company, PartyRoleType::Consignee, null);
+    $consignor = enquiryRouteParty($company, PartyRoleType::Customer, $geo['mumbai']);
+    $consignee = enquiryRouteParty($company, PartyRoleType::Customer, null);
 
     $enquiry = app(EnquiryService::class)->createManual($company, $branch, $owner, [
         ...$base,
@@ -238,7 +238,7 @@ test('manual enquiry uses the submitted route for a side whose party has no mast
 
 test('manual enquiry requires the destination when the consignee has no master location', function () {
     ['owner' => $owner, 'company' => $company, 'branch' => $branch, 'geo' => $geo, 'base' => $base] = enquiryRouteFixture();
-    $consignor = enquiryRouteParty($company, PartyRoleType::Consignor, $geo['mumbai']);
+    $consignor = enquiryRouteParty($company, PartyRoleType::Customer, $geo['mumbai']);
 
     expect(fn () => app(EnquiryService::class)->createManual($company, $branch, $owner, [
         ...$base,
@@ -266,13 +266,13 @@ test('replacing the consignor on edit recomputes the origin from the new party',
     ['owner' => $owner, 'company' => $company, 'branch' => $branch, 'geo' => $geo, 'base' => $base] = enquiryRouteFixture();
     $enquiry = app(EnquiryService::class)->createManual($company, $branch, $owner, [
         ...$base,
-        'consignor_party_id' => enquiryRouteParty($company, PartyRoleType::Consignor, $geo['mumbai'])->id,
+        'consignor_party_id' => enquiryRouteParty($company, PartyRoleType::Customer, $geo['mumbai'])->id,
         'to_state_id' => $geo['state']->id,
         'to_city_id' => $geo['mumbai']->id,
     ]);
 
     $updated = app(EnquiryService::class)->updateManual($company, $branch, $enquiry, $owner, [
-        'consignor_party_id' => enquiryRouteParty($company, PartyRoleType::Consignor, $geo['pune'])->id,
+        'consignor_party_id' => enquiryRouteParty($company, PartyRoleType::Customer, $geo['pune'])->id,
     ], 'Consignor changed');
 
     expect($updated->from_city_id)->toBe($geo['pune']->id)

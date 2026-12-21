@@ -148,15 +148,15 @@ export function SearchablePartySelect({
     const quickCreateRole =
         createRole ??
         (role === 'customer' ||
-        role === 'consignor' ||
-        role === 'consignee' ||
         role === 'transporter' ||
         role === 'truck_owner' ||
         role === 'driver' ||
         role === 'pump_vendor' ||
         role === 'general_vendor'
             ? role
-            : undefined);
+            : role === 'consignor' || role === 'consignee'
+              ? 'customer'
+              : undefined);
     const canQuickCreate = Boolean(
         createStoreUrl && createStoreUrl !== '' && quickCreateRole,
     );
@@ -164,12 +164,16 @@ export function SearchablePartySelect({
     const buildSearchParams = useCallback(
         (query: string, selectedId: string) => {
             const params = new URLSearchParams();
+            const canonicalRole = (value: string): string =>
+                value === 'consignor' || value === 'consignee'
+                    ? 'customer'
+                    : value;
             if (role) {
-                params.set('role', role);
+                params.set('role', canonicalRole(role));
             }
             if (roles && roles.length > 0) {
                 for (const item of roles) {
-                    params.append('roles[]', item);
+                    params.append('roles[]', canonicalRole(item));
                 }
             }
             if (purpose && purpose.trim() !== '') {

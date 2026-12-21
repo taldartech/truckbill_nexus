@@ -177,8 +177,8 @@ test.describe('Party confirmation dialog shows the applicable TDS', () => {
         await loginAndEnterBrokerBranch(page);
         await page.goto('/parties/create');
 
-        await chooseOnlyRole(page, 'Consignor');
-        await page.locator('#name').fill('E2E No TDS Consignor');
+        await chooseOnlyRole(page, 'Customer');
+        await page.locator('#name').fill('E2E No TDS Customer');
         await page.locator('#contact_number').fill('9000000323');
         await selectGeography(page);
         await page.getByRole('button', { name: 'Save', exact: true }).click();

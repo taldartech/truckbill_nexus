@@ -52,11 +52,11 @@ final class EnquiryIntakeSupport
         }
 
         if ($consignorPartyId !== null) {
-            $this->assertPartyRole($company, $consignorPartyId, PartyRoleType::Consignor, 'consignor_party_id');
+            $this->assertPartyRole($company, $consignorPartyId, PartyRoleType::Customer, 'consignor_party_id');
         }
 
         if ($consigneePartyId !== null) {
-            $this->assertPartyRole($company, $consigneePartyId, PartyRoleType::Consignee, 'consignee_party_id');
+            $this->assertPartyRole($company, $consigneePartyId, PartyRoleType::Customer, 'consignee_party_id');
         }
 
         if ($customerPartyId === null && ($partyName === null || $partyName === '')

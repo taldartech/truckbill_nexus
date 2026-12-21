@@ -462,7 +462,7 @@ final class TripExpenseService
         if ($isDiesel) {
             $litres = $this->requirePositive($payload['diesel_litres'] ?? null, 'diesel_litres', 3);
             $rate = $this->requirePositive($payload['diesel_rate_per_litre'] ?? null, 'diesel_rate_per_litre', 4);
-            $odometer = $this->requireNonNegative($payload['diesel_odometer'] ?? null, 'diesel_odometer', 1);
+            $odometer = $this->optionalNonNegative($payload['diesel_odometer'] ?? null, 'diesel_odometer', 1);
             $amount = $this->money(bcmul($litres, $rate, 6));
 
             $plannedQty = $this->optionalNonNegative($payload['planned_diesel_quantity'] ?? null, 'planned_diesel_quantity', 3);
@@ -574,17 +574,24 @@ final class TripExpenseService
         $protected = ProtectedExpenseCategory::tryFrom((string) $category->system_key)
             ?? ProtectedExpenseCategory::fromDisplayName((string) $category->name);
 
+        // Protected Fuel may be plain amount or litres×rate via the diesel toggle.
         if ($protected === ProtectedExpenseCategory::Fuel) {
-            return true;
+            return $requested;
         }
 
-        if ($protected === ProtectedExpenseCategory::Rto && $requested) {
+        // Other protected categories (e.g. RTO) cannot be recorded as diesel.
+        if ($protected !== null && $requested) {
             throw ValidationException::withMessages([
-                'is_diesel' => 'RTO expenses cannot be recorded as diesel.',
+                'is_diesel' => 'Consider as Diesel Expense is only available for the Fuel category.',
             ]);
         }
 
-        return $protected === ProtectedExpenseCategory::Rto ? false : $requested;
+        if ($protected !== null) {
+            return false;
+        }
+
+        // Unprotected custom categories may still opt into diesel tracking (API / legacy fixtures).
+        return $requested;
     }
 
     private function assertCanEdit(Trip $trip, User $actor): void

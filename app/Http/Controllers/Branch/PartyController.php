@@ -50,7 +50,6 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Party Master Inertia UI + JSON adapters (PO-P3-UI-AUTH).
@@ -129,6 +128,10 @@ class PartyController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
         $status = $filters['status'] ?? 'active';
+        $rawRole = $filters['role'] ?? null;
+        $roleFilter = $rawRole instanceof PartyRoleType
+            ? $rawRole->canonicalMasterRole()->value
+            : (is_string($rawRole) ? PartyRoleType::canonicalizeMasterValue($rawRole) : null);
 
         try {
             $page = $this->parties->search(
@@ -136,7 +139,7 @@ class PartyController extends Controller
                 company: $company,
                 branch: $branch,
                 query: $filters['q'] ?? null,
-                role: $filters['role'] ?? null,
+                role: $roleFilter,
                 perPage: (int) ($filters['per_page'] ?? 15),
                 stateId: $filters['state_id'] ?? null,
                 city: $filters['city'] ?? null,
@@ -183,7 +186,7 @@ class PartyController extends Controller
             'permissions' => $permissions,
             'filters' => [
                 'q' => $filters['q'] ?? '',
-                'role' => $filters['role'] ?? '',
+                'role' => $roleFilter ?? '',
                 'state_id' => $filters['state_id'] ?? '',
                 'city' => $filters['city'] ?? '',
                 'status' => $status,
@@ -247,14 +250,21 @@ class PartyController extends Controller
         Company $company,
         Branch $branch,
         PartyBulkUploadService $bulkUpload,
-    ): StreamedResponse {
+    ): \Symfony\Component\HttpFoundation\Response {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $permissions = $this->masterPermissions($actor, $company, $branch, $this->access, $this->authorizer);
         if (! $permissions['can_create']) {
             abort(403, 'Not authorized to create parties.');
         }
 
-        return $bulkUpload->downloadTemplate();
+        $roles = array_values(array_unique(array_filter(
+            array_map(
+                static fn (mixed $r): ?string => is_string($r) ? PartyRoleType::canonicalizeMasterValue($r) : null,
+                (array) $request->query('roles', []),
+            ),
+        )));
+
+        return $bulkUpload->downloadTemplate($roles);
     }
 
     public function bulkUpload(
@@ -270,17 +280,26 @@ class PartyController extends Controller
         }
 
         $validated = $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt', 'extensions:csv,txt', 'max:5120'],
+            'file' => ['required', 'file', 'extensions:csv,txt,xlsx', 'max:5120'],
+            'roles' => ['sometimes', 'array', 'max:8'],
+            'roles.*' => [Rule::enum(PartyRoleType::class)],
         ], [
-            'file.mimes' => 'The uploaded file must be a CSV file (.csv).',
-            'file.extensions' => 'The uploaded file must be a CSV file (.csv).',
+            'file.extensions' => 'The uploaded file must be a CSV (.csv) or Excel (.xlsx) file.',
         ]);
+
+        $defaultRoles = array_values(array_unique(array_filter(
+            array_map(
+                static fn (mixed $r): ?string => is_string($r) ? PartyRoleType::canonicalizeMasterValue($r) : null,
+                (array) ($validated['roles'] ?? []),
+            ),
+        )));
 
         $result = $bulkUpload->processUpload(
             actor: $actor,
             company: $company,
             branch: $branch,
             file: $validated['file'],
+            defaultRoles: $defaultRoles,
         );
 
         return response()->json($result);
@@ -307,10 +326,12 @@ class PartyController extends Controller
         $roleInputs = $validated['roles'] ?? [$validated['role']];
         $roles = [];
         foreach ($roleInputs as $roleInput) {
-            $roles[] = $roleInput instanceof PartyRoleType
+            $role = $roleInput instanceof PartyRoleType
                 ? $roleInput
                 : PartyRoleType::from((string) $roleInput);
+            $roles[] = $role->canonicalMasterRole();
         }
+        $roles = array_values(array_unique($roles, SORT_REGULAR));
 
         $this->assertPartyRolesAllowed(
             $company,
@@ -325,7 +346,7 @@ class PartyController extends Controller
         $query = $validated['q'] ?? null;
         $selectedId = $validated['selected_id'] ?? null;
 
-        // FTL invoice party picker: Customers plus Partload TBB Consignors without Customer role.
+        // FTL invoice party picker: parties with an active Customer role.
         if (($validated['purpose'] ?? null) === 'ftl_invoice'
             && count($roles) === 1
             && $roles[0] === PartyRoleType::Customer
@@ -505,8 +526,8 @@ class PartyController extends Controller
 
         $roleOptions = $this->partyRoleOptions($company);
         $allowedRoleValues = array_column($roleOptions, 'value');
-        $requestedRole = $request->string('default_role')->toString();
-        $defaultRoles = in_array($requestedRole, $allowedRoleValues, true)
+        $requestedRole = PartyRoleType::canonicalizeMasterValue($request->string('default_role')->toString());
+        $defaultRoles = is_string($requestedRole) && in_array($requestedRole, $allowedRoleValues, true)
             ? [$requestedRole]
             : null;
 
@@ -1170,13 +1191,17 @@ class PartyController extends Controller
         foreach ($roles as $role) {
             $value = $role['role'];
             $roleValue = $value instanceof \BackedEnum ? (string) $value->value : (string) $value;
-            $normalized[] = [
-                'role' => $roleValue,
+            $canonical = PartyRoleType::canonicalizeMasterValue($roleValue) ?? $roleValue;
+            if (isset($normalized[$canonical])) {
+                continue;
+            }
+            $normalized[$canonical] = [
+                'role' => $canonical,
                 'attributes' => $this->normalizeIncomingRoleAttributes($role['attributes'] ?? []),
             ];
         }
 
-        return $normalized;
+        return array_values($normalized);
     }
 
     /**

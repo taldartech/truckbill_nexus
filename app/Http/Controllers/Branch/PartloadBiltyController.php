@@ -117,8 +117,8 @@ class PartloadBiltyController extends Controller
                 'to_date' => now()->endOfMonth()->toDateString(),
             ],
             'filterOptions' => [
-                'consignors' => $partyOptions->forRoles($company, $branch, PartyRoleType::Consignor, 300),
-                'consignees' => $partyOptions->forRoles($company, $branch, PartyRoleType::Consignee, 300),
+                'consignors' => $partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 300),
+                'consignees' => $partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 300),
                 'paymentTerms' => collect(PartloadFreightPaymentTerm::cases())
                     ->reject(fn (PartloadFreightPaymentTerm $term): bool => $term === PartloadFreightPaymentTerm::Foc)
                     ->map(fn (PartloadFreightPaymentTerm $term): array => [
@@ -706,7 +706,7 @@ class PartloadBiltyController extends Controller
         }
 
         // When company GST is 0%, GST Liability is not applicable.
-        if ((float) ($this->gstSettingsPayload($company, $branch)['gst_rate_percent'] ?? 0) <= 0) {
+        if ((float) $this->gstSettingsPayload($company, $branch)['gst_rate_percent'] <= 0) {
             $payload['gst_liability_by'] = null;
         }
 

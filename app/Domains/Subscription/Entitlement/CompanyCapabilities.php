@@ -43,6 +43,8 @@ final class CompanyCapabilities
 
     public const OWNFLEET_EXPENSE_CATEGORIES = 'ownfleet.expense_categories';
 
+    public const OWNFLEET_GENERAL_EXPENSES = 'ownfleet.general_expenses';
+
     // OwnFleet Asset Management, Maintenance, Workshop & Inventory (Phase 10)
     public const OWNFLEET_VEHICLE_DOCUMENTS = 'ownfleet.vehicle_documents';
 
@@ -134,6 +136,7 @@ final class CompanyCapabilities
             self::OWNFLEET_TRUCK_TYPES,
             self::OWNFLEET_TYRE_LAYOUTS,
             self::OWNFLEET_EXPENSE_CATEGORIES,
+            self::OWNFLEET_GENERAL_EXPENSES,
             self::OWNFLEET_VEHICLE_DOCUMENTS,
             self::OWNFLEET_TYRES,
             self::OWNFLEET_BATTERIES,

@@ -437,8 +437,6 @@ function archivedCreatePartloadLr(array $ctx): LorryReceipt
         ],
         roles: [
             ['role' => PartyRoleType::Customer->value],
-            ['role' => PartyRoleType::Consignor->value],
-            ['role' => PartyRoleType::Consignee->value],
         ],
         remark: 'Partload archived test customer',
     );

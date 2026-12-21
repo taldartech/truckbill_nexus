@@ -195,8 +195,6 @@ $customer = $parties->create(
     ],
     roles: [
         ['role' => PartyRoleType::Customer->value],
-        ['role' => PartyRoleType::Consignor->value],
-        ['role' => PartyRoleType::Consignee->value],
     ],
     remark: 'E2E Broker Customer',
 );

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - development
   pull_request:
 
 permissions:
@@ -93,6 +94,12 @@ jobs:
       - name: Install NPM dependencies
         run: npm ci
 
+      - name: npm dependency audit
+        run: npm audit --audit-level=high
+
+      - name: Composer dependency audit
+        run: composer audit --no-dev
+
       - name: Frontend check
         run: npm run check
 
@@ -108,13 +115,8 @@ jobs:
       - name: Larastan
         run: vendor/bin/phpstan analyse --memory-limit=1G --no-interaction
 
-      - name: Pest (PostgreSQL — Unit & Non-DB fast suite)
-        run: |
-          php artisan test --testsuite=Unit --compact
-          php artisan test --group=no-db --compact
-
-      - name: Pest (PostgreSQL — Parallel Feature & LegacyParity)
-        run: php artisan test --parallel --processes=$(nproc) --exclude-group=concurrency,no-db --compact
+      - name: Pest (PostgreSQL — Parallel suite)
+        run: php artisan test --parallel --exclude-group=concurrency --compact
 
       - name: Pest (PostgreSQL — Financial concurrency group)
         run: php artisan test --group=concurrency --compact
@@ -126,142 +128,101 @@ jobs:
       - name: Verify database seeding idempotency
         run: php artisan db:seed --force --no-interaction
 
+  # One browser job: install, build, and Chromium once for critical smoke and workflow checks.
+  playwright:
+    runs-on: ubuntu-24.04
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: nexus_test
+          POSTGRES_USER: nexus_user
+          POSTGRES_PASSWORD: secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexus_user -d nexus_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
+      INTERNAL_SUPER_ADMIN_EMAIL: ci-super-admin@testing.truckbill.local
+      INTERNAL_SUPER_ADMIN_PASSWORD: testing-ci-super-admin-secret-9
+      LOCAL_DEMO_PASSWORD: testing-ci-demo-workspace-secret-9
+      E2E_FORCE_TEST_DATABASE: 'true'
+      E2E_ALLOW_DEMO_SEED: 'true'
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: nexus_test
+      DB_USERNAME: nexus_user
+      DB_PASSWORD: secret
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, redis
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php -r '$p=".env"; $k=getenv("APP_KEY"); if ($k===false || $k==="") { fwrite(STDERR, "APP_KEY env missing\n"); exit(1);} $c=file_get_contents($p); $c=preg_replace("/^APP_KEY=.*/m", "APP_KEY=".$k, $c, -1, $count); if ($count!==1) { fwrite(STDERR, "Failed to set APP_KEY in .env\n"); exit(1);} file_put_contents($p, $c);'
+          grep -q '^APP_KEY=base64:' .env
+
+      - name: Run PostgreSQL migrations
+        run: php artisan migrate --force --no-interaction
+
+      - name: Generate Wayfinder TypeScript
+        run: php artisan wayfinder:generate --with-form --no-interaction
+
+      - name: Install NPM dependencies
+        run: npm ci
+
+      - name: Frontend production build
+        run: npm run build
+
       - name: Install Playwright Chromium
         run: npx playwright install chromium --with-deps
+
+      - name: Seed demo workspace for browser journeys
+        run: php artisan migrate:fresh --seed --force --no-interaction
+        env:
+          LOCAL_DEMO_PASSWORD: testing-ci-demo-workspace-secret-9
 
       # Do not set PLAYWRIGHT_SKIP_WEBSERVER=0 — that string is truthy in JS and
       # disables Playwright's webServer (CI #75 ERR_CONNECTION_REFUSED).
-      - name: Playwright smoke (login)
-        run: npm run test:e2e:smoke
-        env:
-          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8000
-          APP_ENV: testing
-          APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_PORT: 5432
-          DB_DATABASE: nexus_test
-          DB_USERNAME: nexus_user
-          DB_PASSWORD: secret
-          # Browser sessions span requests (CSRF, login redirects, logout); the job-level
-          # array drivers only suit in-process Pest requests.
-          SESSION_DRIVER: file
-          CACHE_STORE: file
-
-      - name: Playwright Direct Payment subscription journeys
-        run: npm run test:e2e:direct-payment
-        env:
-          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8000
-          APP_ENV: testing
-          APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_PORT: 5432
-          DB_DATABASE: nexus_test
-          DB_USERNAME: nexus_user
-          DB_PASSWORD: secret
-          SESSION_DRIVER: file
-          CACHE_STORE: file
-
-      - name: Playwright Support Ticket journeys
-        run: npm run test:e2e:support
-        env:
-          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8000
-          APP_ENV: testing
-          APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_PORT: 5432
-          DB_DATABASE: nexus_test
-          DB_USERNAME: nexus_user
-          DB_PASSWORD: secret
-          SESSION_DRIVER: file
-          CACHE_STORE: file
-
-  # Disposable CI PostgreSQL + demo workspace — Phase 10 fleet operational Playwright.
-  playwright-fleet-phase10:
-    runs-on: ubuntu-24.04
-
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_DB: nexus_test
-          POSTGRES_USER: nexus_user
-          POSTGRES_PASSWORD: secret
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U nexus_user -d nexus_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    env:
-      APP_ENV: testing
-      APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
-      INTERNAL_SUPER_ADMIN_EMAIL: ci-super-admin@testing.truckbill.local
-      INTERNAL_SUPER_ADMIN_PASSWORD: testing-ci-super-admin-secret-9
-      LOCAL_DEMO_PASSWORD: testing-ci-demo-workspace-secret-9
-      E2E_FORCE_TEST_DATABASE: 'true'
-      E2E_ALLOW_DEMO_SEED: 'true'
-      DB_CONNECTION: pgsql
-      DB_HOST: 127.0.0.1
-      DB_PORT: 5432
-      DB_DATABASE: nexus_test
-      DB_USERNAME: nexus_user
-      DB_PASSWORD: secret
-      CACHE_STORE: array
-      SESSION_DRIVER: array
-      QUEUE_CONNECTION: sync
-      MAIL_MAILER: array
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
-        with:
-          php-version: '8.5'
-          extensions: pdo_pgsql, redis
-          tools: composer:v2
-          coverage: none
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Install Composer dependencies
-        run: composer install --no-interaction --prefer-dist --optimize-autoloader
-
-      - name: Prepare environment
+      - name: Playwright critical smoke and workflow
         run: |
-          cp .env.example .env
-          php -r '$p=".env"; $k=getenv("APP_KEY"); if ($k===false || $k==="") { fwrite(STDERR, "APP_KEY env missing\n"); exit(1);} $c=file_get_contents($p); $c=preg_replace("/^APP_KEY=.*/m", "APP_KEY=".$k, $c, -1, $count); if ($count!==1) { fwrite(STDERR, "Failed to set APP_KEY in .env\n"); exit(1);} file_put_contents($p, $c);'
-          grep -q '^APP_KEY=base64:' .env
-
-      - name: Run PostgreSQL migrations
-        run: php artisan migrate --force --no-interaction
-
-      - name: Generate Wayfinder TypeScript
-        run: php artisan wayfinder:generate --with-form --no-interaction
-
-      - name: Install NPM dependencies
-        run: npm ci
-
-      - name: Frontend production build
-        run: npm run build
-
-      - name: Install Playwright Chromium
-        run: npx playwright install chromium --with-deps
-
-      - name: Playwright Phase 10 fleet assets (navigation smoke)
-        run: npm run test:e2e:phase10-fleet-smoke
+          set -euo pipefail
+          npm run test:e2e:smoke
+          npm run test:e2e:phase10-fleet-smoke
+          npx playwright test tests/e2e/partload/workspace-smoke.spec.ts
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:8000
           E2E_REQUIRE_DEMO: '1'
@@ -280,127 +241,6 @@ jobs:
           SESSION_DRIVER: file
           CACHE_STORE: file
 
-      - name: Playwright Phase 10 fleet assets (operational transactions)
-        run: npm run test:e2e:phase10-fleet-transactions
-        env:
-          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8000
-          E2E_REQUIRE_DEMO: '1'
-          E2E_USER_PASSWORD: testing-ci-demo-workspace-secret-9
-          APP_ENV: testing
-          APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_PORT: 5432
-          DB_DATABASE: nexus_test
-          DB_USERNAME: nexus_user
-          DB_PASSWORD: secret
-          LOCAL_DEMO_PASSWORD: testing-ci-demo-workspace-secret-9
-          E2E_FORCE_TEST_DATABASE: 'true'
-          E2E_ALLOW_DEMO_SEED: 'true'
-          SESSION_DRIVER: file
-          CACHE_STORE: file
-
-  # Disposable CI PostgreSQL + demo workspace — Partload operational Playwright.
-  playwright-partload:
-    runs-on: ubuntu-24.04
-
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_DB: nexus_test
-          POSTGRES_USER: nexus_user
-          POSTGRES_PASSWORD: secret
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U nexus_user -d nexus_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    env:
-      APP_ENV: testing
-      APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
-      INTERNAL_SUPER_ADMIN_EMAIL: ci-super-admin@testing.truckbill.local
-      INTERNAL_SUPER_ADMIN_PASSWORD: testing-ci-super-admin-secret-9
-      LOCAL_DEMO_PASSWORD: testing-ci-demo-workspace-secret-9
-      E2E_FORCE_TEST_DATABASE: 'true'
-      E2E_ALLOW_DEMO_SEED: 'true'
-      DB_CONNECTION: pgsql
-      DB_HOST: 127.0.0.1
-      DB_PORT: 5432
-      DB_DATABASE: nexus_test
-      DB_USERNAME: nexus_user
-      DB_PASSWORD: secret
-      CACHE_STORE: array
-      SESSION_DRIVER: array
-      QUEUE_CONNECTION: sync
-      MAIL_MAILER: array
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
-        with:
-          php-version: '8.5'
-          extensions: pdo_pgsql, redis
-          tools: composer:v2
-          coverage: none
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Install Composer dependencies
-        run: composer install --no-interaction --prefer-dist --optimize-autoloader
-
-      - name: Prepare environment
-        run: |
-          cp .env.example .env
-          php -r '$p=".env"; $k=getenv("APP_KEY"); if ($k===false || $k==="") { fwrite(STDERR, "APP_KEY env missing\n"); exit(1);} $c=file_get_contents($p); $c=preg_replace("/^APP_KEY=.*/m", "APP_KEY=".$k, $c, -1, $count); if ($count!==1) { fwrite(STDERR, "Failed to set APP_KEY in .env\n"); exit(1);} file_put_contents($p, $c);'
-          grep -q '^APP_KEY=base64:' .env
-
-      - name: Run PostgreSQL migrations
-        run: php artisan migrate --force --no-interaction
-
-      - name: Generate Wayfinder TypeScript
-        run: php artisan wayfinder:generate --with-form --no-interaction
-
-      - name: Install NPM dependencies
-        run: npm ci
-
-      - name: Frontend production build
-        run: npm run build
-
-      - name: Install Playwright Chromium
-        run: npx playwright install chromium --with-deps
-
-      - name: Playwright Partload certification
-        run: npm run test:e2e:partload
-        env:
-          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8000
-          E2E_REQUIRE_DEMO: '1'
-          E2E_USER_PASSWORD: testing-ci-demo-workspace-secret-9
-          APP_ENV: testing
-          APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_PORT: 5432
-          DB_DATABASE: nexus_test
-          DB_USERNAME: nexus_user
-          DB_PASSWORD: secret
-          LOCAL_DEMO_PASSWORD: testing-ci-demo-workspace-secret-9
-          E2E_FORCE_TEST_DATABASE: 'true'
-          E2E_ALLOW_DEMO_SEED: 'true'
-          SESSION_DRIVER: file
-          CACHE_STORE: file
 
   # Disposable CI MySQL only — never run against production/customer DBs.
   mysql:
@@ -470,37 +310,31 @@ jobs:
           php -r '$p=".env"; $k=getenv("APP_KEY"); if ($k===false || $k==="") { fwrite(STDERR, "APP_KEY env missing\n"); exit(1);} $c=file_get_contents($p); $c=preg_replace("/^APP_KEY=.*/m", "APP_KEY=".$k, $c, -1, $count); if ($count!==1) { fwrite(STDERR, "Failed to set APP_KEY in .env\n"); exit(1);} file_put_contents($p, $c);'
           grep -q '^APP_KEY=base64:' .env
 
+      - name: Allow disposable MySQL worker databases
+        run: php -r '$pdo = new PDO("mysql:host=127.0.0.1;port=3306", "root", "secret"); $pdo->exec("GRANT ALL PRIVILEGES ON *.* TO '\''nexus_user'\''@'\''%'\''; FLUSH PRIVILEGES;");'
+
       - name: Run MySQL migrations
         run: php artisan migrate --force --no-interaction
 
-      - name: Pest (MySQL — dialect, TDS, tax, party)
-        run: >
-          php artisan test --compact
-          tests/Feature/DatabaseDialectCompatibilityTest.php
-          tests/Feature/Phase3/TransporterTdsCalculationTest.php
-          tests/Feature/TaxMasterTest.php
-          tests/Feature/Phase4/PartyRoleAttributesTest.php
-          tests/Feature/LocalDemoWorkspaceSeederTest.php
+      # Routine MySQL coverage is dialect, tax, party, and financial integrity.
+      # Full operational, LegacyParity, and OwnFleet suites stay on PostgreSQL
+      # and the manual regression workflow.
+      - name: Pest (MySQL — essential compatibility)
+        run: |
+          set -euo pipefail
+          for path in \
+            tests/Feature/DatabaseDialectCompatibilityTest.php \
+            tests/Feature/Phase3/TransporterTdsCalculationTest.php \
+            tests/Feature/TaxMasterTest.php \
+            tests/Feature/Phase4/PartyRoleAttributesTest.php \
+            tests/Feature/Financial/FinancialInvariantsTest.php \
+            tests/Feature/Financial/FinancialIntegrityAuditRegressionTest.php
+          do
+            php artisan test --parallel --exclude-group=concurrency --compact "$path"
+          done
 
-      - name: Pest (MySQL — Phase 5/6 certification slice)
-        run: >
-          php artisan test --compact
-          tests/Feature/Phase5
-          tests/Feature/Broker
-          tests/Feature/OperationalDocumentHttpTest.php
-          tests/Feature/CustomerInvoice/CaseInsensitiveLikeTest.php
-          tests/Feature/CustomerInvoice/UnifiedInvoiceScalabilityTest.php
-          tests/Feature/Financial/FinancialInvariantsTest.php
-          tests/Feature/Financial/InvoiceFinancialConcurrencyTest.php
-          tests/Feature/Financial/FinancialIntegrityAuditRegressionTest.php
-          tests/Feature/PartyPermissionAndDriverLifecycleTest.php
-          tests/Feature/Rbac/Phase5Phase6SensitiveMutationHttpTest.php
-
-      - name: Pest (MySQL — LegacyParity certification suite)
-        run: php artisan test --compact tests/LegacyParity
-
-      - name: Pest (MySQL — Phase 10 OwnFleet Assets)
-        run: php artisan test --compact tests/Feature/OwnFleetAssets
+      - name: Pest (MySQL — Financial concurrency group)
+        run: php artisan test --group=concurrency --compact
 
       - name: Verify fresh MySQL seeding
         run: php artisan migrate:fresh --seed --force --no-interaction

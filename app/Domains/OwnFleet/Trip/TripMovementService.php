@@ -76,7 +76,7 @@ final class TripMovementService
         $this->assertStation($stationId);
         $consignorId = filled($payload['consignor_party_id'] ?? null) ? (string) $payload['consignor_party_id'] : null;
         if ($consignorId !== null) {
-            $this->assertPartyRole($company, $branch, $consignorId, PartyRoleType::Consignor, 'consignor_party_id');
+            $this->assertPartyRole($company, $branch, $consignorId, PartyRoleType::Customer, 'consignor_party_id');
         }
 
         return $this->auditedTransaction->run(function () use ($trip, $company, $branch, $stationId, $consignorId, $payload, $weight, $pickupDate): TripPickup {
@@ -158,7 +158,7 @@ final class TripMovementService
         $this->assertStation($stationId);
         $consigneeId = filled($payload['consignee_party_id'] ?? null) ? (string) $payload['consignee_party_id'] : null;
         if ($consigneeId !== null) {
-            $this->assertPartyRole($company, $branch, $consigneeId, PartyRoleType::Consignee, 'consignee_party_id');
+            $this->assertPartyRole($company, $branch, $consigneeId, PartyRoleType::Customer, 'consignee_party_id');
         }
 
         return $this->auditedTransaction->run(function () use ($trip, $company, $branch, $stationId, $consigneeId): TripDrop {

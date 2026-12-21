@@ -80,7 +80,7 @@ test('[LEG-BRO-00297] store creates consignee party with company scope', functio
         'pan' => 'abcde1234f',
         'address' => 'Plot 12, Industrial Area',
         'roles' => [
-            ['role' => PartyRoleType::Consignee->value, 'attributes' => []],
+            ['role' => PartyRoleType::Customer->value, 'attributes' => []],
         ],
     ])->assertRedirect();
 
@@ -107,7 +107,7 @@ test('[LEG-BRO-00298] store with email creates no customer login user and sends 
         'state' => 'Gujarat',
         'city' => 'Surat',
         'roles' => [
-            ['role' => PartyRoleType::Consignee->value, 'attributes' => []],
+            ['role' => PartyRoleType::Customer->value, 'attributes' => []],
         ],
     ])->assertRedirect();
 
@@ -133,7 +133,7 @@ test('[LEG-BRO-00301] update changes fields and uppercases pan and gstin', funct
         'contact_number' => '9876543212',
         'state' => 'Maharashtra',
         'city' => 'Pune',
-    ], [['role' => PartyRoleType::Consignee->value]], 'Create party');
+    ], [['role' => PartyRoleType::Customer->value]], 'Create party');
 
     partyParityActAs($ctx, 'member');
 
@@ -160,7 +160,7 @@ test('[LEG-BRO-00302] destroy soft deletes party with required remark', function
         'contact_number' => '9876543213',
         'state' => 'Maharashtra',
         'city' => 'Mumbai',
-    ], [['role' => PartyRoleType::Consignee->value]], 'Create party');
+    ], [['role' => PartyRoleType::Customer->value]], 'Create party');
 
     partyParityActAs($ctx, 'member');
 
@@ -181,7 +181,7 @@ test('[LEG-BRO-00303] get party details returns json payload', function () {
         'state' => 'Maharashtra',
         'city' => 'Nagpur',
         'gstin' => '27ABCDE1234F1Z5',
-    ], [['role' => PartyRoleType::Consignee->value]], 'Create party');
+    ], [['role' => PartyRoleType::Customer->value]], 'Create party');
 
     partyParityActAs($ctx, 'member');
 

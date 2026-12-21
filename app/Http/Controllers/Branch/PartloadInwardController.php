@@ -26,6 +26,7 @@ use App\Models\PartloadInwardRegister;
 use App\Models\Station;
 use App\Models\User;
 use App\Support\Time\CompanyBusinessClock;
+use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -108,7 +109,7 @@ class PartloadInwardController extends Controller
                         'to_station_name' => $inward->toStation?->name,
                         'challan_date' => $inward->challan_date?->toDateString(),
                         'vehicle_registration' => $inward->vehicle?->registration_number,
-                        'driver_name' => $inward->driver?->name ?? $inward->driver_name,
+                        'driver_name' => $inward->driver?->name ?: $inward->driver_name,
                         'total_packages' => (string) ($inward->total_packages ?? '0.000'),
                         'total_delivery_freight' => (string) ($inward->total_delivery_freight ?? '0.00'),
                         'total_crossing_freight' => (string) ($inward->total_crossing_freight ?? '0.00'),
@@ -355,11 +356,7 @@ class PartloadInwardController extends Controller
             'stationOptions' => $this->stationOptions($company),
             'vehicleOptions' => $this->vehicleOptionsForForm($company, $branch),
             'driverOptions' => $this->partyOptions->forRoles($company, $branch, PartyRoleType::Driver, 300),
-            'partyOptions' => collect($this->partyOptions->forRoles($company, $branch, PartyRoleType::Consignor, 300))
-                ->merge($this->partyOptions->forRoles($company, $branch, PartyRoleType::Consignee, 300))
-                ->unique('id')
-                ->values()
-                ->all(),
+            'partyOptions' => $this->partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 300),
             'agentOptions' => $this->partyOptions->forRoles($company, $branch, PartyRoleType::Transporter, 300),
             'goodsTypes' => $this->goodsTypeOptions($company),
             'urls' => $this->inwardFormUrls($company, $branch, $actor),
@@ -390,7 +387,7 @@ class PartloadInwardController extends Controller
      */
     private function stationOptions(Company $company): array
     {
-        return Station::query()
+        return array_values(Station::query()
             ->where('owner_user_id', $company->owner_user_id)
             ->where('is_active', true)
             ->whereNull('deleted_at')
@@ -400,8 +397,7 @@ class PartloadInwardController extends Controller
                 'id' => $station->id,
                 'name' => $station->name,
             ])
-            ->values()
-            ->all();
+            ->all());
     }
 
     /**
@@ -423,7 +419,7 @@ class PartloadInwardController extends Controller
      */
     private function goodsTypeOptions(Company $company): array
     {
-        return OwnerCatalogueItem::query()
+        return array_values(OwnerCatalogueItem::query()
             ->where('owner_user_id', $company->owner_user_id)
             ->where('catalogue_type', OwnerCatalogueType::GoodsType->value)
             ->where('is_active', true)
@@ -432,7 +428,7 @@ class PartloadInwardController extends Controller
             ->limit(200)
             ->get(['id', 'name'])
             ->map(fn (OwnerCatalogueItem $item): array => ['id' => (string) $item->id, 'name' => (string) $item->name])
-            ->all();
+            ->all());
     }
 
     /**
@@ -450,7 +446,7 @@ class PartloadInwardController extends Controller
             'challan_date' => $inward->challan_date?->toDateString(),
             'vehicle_id' => $inward->vehicle_id,
             'driver_party_id' => $inward->driver_party_id,
-            'driver_name' => $inward->driver?->name ?? $inward->driver_name,
+            'driver_name' => $inward->driver?->name ?: $inward->driver_name,
             'lines' => $inward->lines->map(fn (PartloadInwardLine $line): array => $this->presentInwardLine($line))->values()->all(),
         ];
     }
@@ -473,7 +469,7 @@ class PartloadInwardController extends Controller
             'vehicle_id' => $inward->vehicle_id,
             'vehicle_registration' => $inward->vehicle?->registration_number,
             'driver_party_id' => $inward->driver_party_id,
-            'driver_name' => $inward->driver?->name ?? $inward->driver_name,
+            'driver_name' => $inward->driver?->name ?: $inward->driver_name,
             'remark' => $inward->remark,
             'manual' => true,
             'total_packages' => (string) ($inward->total_packages ?? '0.000'),
@@ -497,7 +493,7 @@ class PartloadInwardController extends Controller
         $base = [
             'id' => $line->id,
             'gr_number' => $isExternal ? $line->gr_number : $line->lorryReceipt?->lr_number,
-            'gr_date' => $isExternal ? $line->gr_date?->toDateString() : ($receipt['gr_date'] ?? null),
+            'gr_date' => $isExternal ? $this->optionalDateString($line->gr_date) : ($receipt['gr_date'] ?? null),
             'from_station_id' => $isExternal ? $line->from_station_id : $line->lorryReceipt?->from_station_id,
             'to_station_id' => $isExternal ? $line->to_station_id : $line->lorryReceipt?->to_station_id,
             'consignor_party_id' => $isExternal ? $line->consignor_party_id : $line->lorryReceipt?->consignor_party_id,
@@ -609,6 +605,19 @@ class PartloadInwardController extends Controller
         }
 
         return number_format((float) $value, $scale, '.', '');
+    }
+
+    private function optionalDateString(mixed $value): ?string
+    {
+        if ($value instanceof CarbonInterface) {
+            return $value->toDateString();
+        }
+
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
+
+        return null;
     }
 
     private function assertPermission(User $actor, Company $company, Branch $branch, string $code): void

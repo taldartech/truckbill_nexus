@@ -47,6 +47,7 @@ use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -159,15 +160,7 @@ final class PartloadDeliveryReceiptService
     }
 
     /**
-     * @return list<array{
-     *     key: string,
-     *     label: string,
-     *     lorry_receipt_id: string,
-     *     partload_inward_line_id: ?string,
-     *     lr_number: string,
-     *     consignee_name: ?string,
-     *     freight: ?string
-     * }>
+     * @return list<array<string, mixed>>
      */
     public function grSources(Company $company, Branch $branch, bool $maySeeFreight = true): array
     {
@@ -231,7 +224,7 @@ final class PartloadDeliveryReceiptService
                     : $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
                 'freight_collectable' => $collectsFreight,
                 'collection_timing' => $this->collectionTiming($lr, $line),
-                'haste' => $lr->consignee?->name ?? $line->consignee?->name,
+                'haste' => $lr->consignee?->name ?: $line->consignee?->name,
             ];
         }
 
@@ -333,7 +326,7 @@ final class PartloadDeliveryReceiptService
                 : $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'freight_collectable' => $collectsFreight,
             'collection_timing' => $this->collectionTiming($lr, $inwardLine),
-            'haste' => $lr->consignee?->name ?? $inwardLine->consignee?->name,
+            'haste' => $lr->consignee?->name ?: $inwardLine->consignee?->name,
             'handling_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
             'delivery_charge' => $this->freightPresentation->presentAmount($homeDelivery, $maySeeFreight),
             'stationery_charge' => $this->freightPresentation->presentAmount('0.00', $maySeeFreight),
@@ -387,12 +380,17 @@ final class PartloadDeliveryReceiptService
             throw new PartloadConflictException('Only pending Inward goods receipts can create a Delivery Receipt.');
         }
 
-        $isExternalLine = ! filled($inwardLine->lorry_receipt_id);
+        // External Inward lines stay independent of outgoing Challans, but a Delivery Receipt
+        // may still optionally reference the TruckBill Bilty being delivered so invoice locks apply.
+        $resolvedLrId = filled($inwardLine->lorry_receipt_id)
+            ? (string) $inwardLine->lorry_receipt_id
+            : (filled($payload['lorry_receipt_id'] ?? null) ? (string) $payload['lorry_receipt_id'] : null);
+
         $lr = null;
-        if (! $isExternalLine) {
+        if ($resolvedLrId !== null) {
             $lr = LorryReceipt::query()
                 ->where('company_id', $company->id)
-                ->whereKey((string) ($payload['lorry_receipt_id'] ?? $inwardLine->lorry_receipt_id))
+                ->whereKey($resolvedLrId)
                 ->whereNull('deleted_at')
                 ->first();
 
@@ -402,7 +400,7 @@ final class PartloadDeliveryReceiptService
                 ]);
             }
 
-            if ($inwardLine->lorry_receipt_id !== $lr->id) {
+            if (filled($inwardLine->lorry_receipt_id) && $inwardLine->lorry_receipt_id !== $lr->id) {
                 throw ValidationException::withMessages([
                     'partload_inward_line_id' => 'Inward line was not found for this Bilty.',
                 ]);
@@ -425,16 +423,16 @@ final class PartloadDeliveryReceiptService
             if ($existing) {
                 throw new PartloadConflictException('A Delivery Receipt already exists for this Bilty.');
             }
-        } else {
-            $existing = PartloadDeliveryReceipt::query()
-                ->where('company_id', $company->id)
-                ->where('partload_inward_line_id', $inwardLine->id)
-                ->whereNull('deleted_at')
-                ->exists();
+        }
 
-            if ($existing) {
-                throw new PartloadConflictException('A Delivery Receipt already exists for this Goods Receipt line.');
-            }
+        $existingLine = PartloadDeliveryReceipt::query()
+            ->where('company_id', $company->id)
+            ->where('partload_inward_line_id', $inwardLine->id)
+            ->whereNull('deleted_at')
+            ->exists();
+
+        if ($existingLine) {
+            throw new PartloadConflictException('A Delivery Receipt already exists for this Goods Receipt line.');
         }
 
         $mode = PartloadDeliveryPaymentMode::from((string) $payload['payment_mode']);
@@ -480,27 +478,27 @@ final class PartloadDeliveryReceiptService
                             throw new PartloadConflictException('Cancelled Bilties cannot receive a Delivery Receipt.');
                         }
 
-                        $existingLocked = PartloadDeliveryReceipt::query()
+                        $existingForBilty = PartloadDeliveryReceipt::query()
                             ->where('company_id', $company->id)
                             ->where('lorry_receipt_id', $lockedLr->id)
                             ->whereNull('deleted_at')
                             ->lockForUpdate()
                             ->exists();
 
-                        if ($existingLocked) {
+                        if ($existingForBilty) {
                             throw new PartloadConflictException('A Delivery Receipt already exists for this Bilty.');
                         }
-                    } else {
-                        $existingLocked = PartloadDeliveryReceipt::query()
-                            ->where('company_id', $company->id)
-                            ->where('partload_inward_line_id', $inwardLine->id)
-                            ->whereNull('deleted_at')
-                            ->lockForUpdate()
-                            ->exists();
+                    }
 
-                        if ($existingLocked) {
-                            throw new PartloadConflictException('A Delivery Receipt already exists for this Goods Receipt line.');
-                        }
+                    $existingForLine = PartloadDeliveryReceipt::query()
+                        ->where('company_id', $company->id)
+                        ->where('partload_inward_line_id', $inwardLine->id)
+                        ->whereNull('deleted_at')
+                        ->lockForUpdate()
+                        ->exists();
+
+                    if ($existingForLine) {
+                        throw new PartloadConflictException('A Delivery Receipt already exists for this Goods Receipt line.');
                     }
 
                     $allocation = $this->numbers->allocateNext(
@@ -518,9 +516,11 @@ final class PartloadDeliveryReceiptService
                         'dr_date' => filled($payload['dr_date'] ?? null)
                             ? CarbonImmutable::parse((string) $payload['dr_date'])->toDateString()
                             : CompanyBusinessClock::today($company),
-                        'lorry_receipt_id' => $lockedLr?->id,
+                        'lorry_receipt_id' => $lockedLr !== null ? $lockedLr->id : null,
                         'partload_inward_line_id' => $inwardLine->id,
-                        'consignee_party_id' => $lockedLr?->consignee_party_id ?? $inwardLine->consignee_party_id,
+                        'consignee_party_id' => $lockedLr !== null
+                            ? $lockedLr->consignee_party_id
+                            : $inwardLine->consignee_party_id,
                         'haste' => filled($payload['haste'] ?? null) ? trim((string) $payload['haste']) : null,
                         'payment_mode' => $mode,
                         'payment_due_from_party_id' => $mode === PartloadDeliveryPaymentMode::Due
@@ -578,7 +578,7 @@ final class PartloadDeliveryReceiptService
         $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_DR_EDIT);
         $this->ensureTenantMatches($company, $branch);
 
-        $existingDate = $dr->dr_date?->toDateString() ?? CompanyBusinessClock::today($company);
+        $existingDate = $dr->dr_date?->toDateString() ?: CompanyBusinessClock::today($company);
         $newDate = filled($payload['dr_date'] ?? null)
             ? CarbonImmutable::parse((string) $payload['dr_date'])->toDateString()
             : $existingDate;
@@ -733,7 +733,7 @@ final class PartloadDeliveryReceiptService
             throw ValidationException::withMessages(['delete_remark' => 'Delete remark is required.']);
         }
 
-        $this->assertPeriodOpen($company, $dr->dr_date?->toDateString() ?? CompanyBusinessClock::today($company));
+        $this->assertPeriodOpen($company, $dr->dr_date?->toDateString() ?: CompanyBusinessClock::today($company));
 
         $this->auditedTransaction->run(function () use ($company, $branch, $actor, $dr, $remark): void {
             $this->withTenant($company, $branch, function () use ($company, $branch, $actor, $dr, $remark): void {
@@ -745,12 +745,7 @@ final class PartloadDeliveryReceiptService
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                $linkedInvoiceExists = BrokerInvoiceLine::query()
-                    ->where('company_id', $company->id)
-                    ->whereNull('deleted_at')
-                    ->where('lorry_receipt_id', $locked->lorry_receipt_id)
-                    ->whereHas('brokerInvoice', fn (Builder $inv) => $inv->whereNull('deleted_at')->where('status', '!=', BrokerInvoiceStatus::Cancelled->value))
-                    ->exists();
+                $linkedInvoiceExists = $this->hasActiveInvoiceBlockingDelete($company, $locked);
 
                 if ($linkedInvoiceExists) {
                     throw new PartloadConflictException('Cannot delete Delivery Receipt linked to an active invoice.');
@@ -974,11 +969,13 @@ final class PartloadDeliveryReceiptService
     private function grSourceLabel(?LorryReceipt $lr, ?PartloadInwardLine $inwardLine): string
     {
         if ($lr === null && $inwardLine !== null) {
-            $consigneeName = $inwardLine->consignee?->name ?? 'Consignee';
+            $consigneeName = $inwardLine->consignee?->name ?: 'Consignee';
             $base = $inwardLine->displayGrNumber().' ('.$consigneeName.')';
+        } elseif ($lr !== null) {
+            $consigneeName = $lr->consignee?->name ?: 'Consignee';
+            $base = ($lr->lr_number ?? 'GR').' ('.$consigneeName.')';
         } else {
-            $consigneeName = $lr?->consignee->name ?? 'Consignee';
-            $base = ($lr?->lr_number ?? 'GR').' ('.$consigneeName.')';
+            $base = 'GR (Consignee)';
         }
         $inwardNumber = $inwardLine?->inwardRegister?->inward_number;
         if ($inwardNumber === null || trim($inwardNumber) === '') {
@@ -1019,7 +1016,11 @@ final class PartloadDeliveryReceiptService
             return $line->basis_of_booking === 'To Pay';
         }
 
-        return ($lr?->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay) === PartloadFreightPaymentTerm::ToPay;
+        $term = $lr !== null
+            ? ($lr->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay)
+            : PartloadFreightPaymentTerm::ToPay;
+
+        return $term === PartloadFreightPaymentTerm::ToPay;
     }
 
     private function collectionTiming(?LorryReceipt $lr, ?PartloadInwardLine $line = null): string
@@ -1030,7 +1031,11 @@ final class PartloadDeliveryReceiptService
                 : 'Paid freight was collected at booking.';
         }
 
-        return match ($lr?->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay) {
+        $term = $lr !== null
+            ? ($lr->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay)
+            : PartloadFreightPaymentTerm::ToPay;
+
+        return match ($term) {
             PartloadFreightPaymentTerm::Paid => 'Paid freight was collected at booking.',
             PartloadFreightPaymentTerm::ToPay => 'To Pay freight is collected on this Delivery Receipt.',
             PartloadFreightPaymentTerm::ToBeBilled => 'To Be Billed freight is collected on the customer invoice.',
@@ -1054,14 +1059,27 @@ final class PartloadDeliveryReceiptService
             'goods_name' => $line->goodsType?->name,
             'private_marka' => $line->private_marka,
             'basis_of_booking' => $line->basis_of_booking,
-            'gr_date' => $line->gr_date?->toDateString(),
-            'received_date' => $line->inwardRegister?->inward_date?->toDateString(),
+            'gr_date' => $this->optionalDateString($line->gr_date),
+            'received_date' => $this->optionalDateString($line->inwardRegister?->inward_date),
             'packages' => (string) $line->packages,
             'weight_kg' => (string) $line->weight_kg,
             'inward_number' => $line->inwardRegister?->inward_number,
             'freight_payment_term_label' => $line->basis_of_booking,
             'freight' => $maySeeFreight ? DecimalMoney::normalize($line->freight, 2) : null,
         ];
+    }
+
+    private function optionalDateString(mixed $value): ?string
+    {
+        if ($value instanceof CarbonInterface) {
+            return $value->toDateString();
+        }
+
+        if (is_string($value) && $value !== '') {
+            return $value;
+        }
+
+        return null;
     }
 
     /**
@@ -1089,7 +1107,11 @@ final class PartloadDeliveryReceiptService
             return '0.00';
         }
 
-        $term = $lr?->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay;
+        if ($lr === null) {
+            return '0.00';
+        }
+
+        $term = $lr->freight_payment_term ?? PartloadFreightPaymentTerm::ToPay;
         $requested = array_key_exists('freight', $payload)
             ? DecimalMoney::normalize($payload['freight'], 2)
             : ($term === PartloadFreightPaymentTerm::ToPay
@@ -1203,6 +1225,38 @@ final class PartloadDeliveryReceiptService
             'packages' => (string) $packages,
             'weight_kg' => $weightKg,
         ];
+    }
+
+    /**
+     * Active (non-cancelled) customer invoices that reference this Delivery Receipt's Bilty
+     * must block deletion until the invoice is cancelled.
+     */
+    private function hasActiveInvoiceBlockingDelete(Company $company, PartloadDeliveryReceipt $dr): bool
+    {
+        $lorryReceiptIds = [];
+        if (filled($dr->lorry_receipt_id)) {
+            $lorryReceiptIds[] = (string) $dr->lorry_receipt_id;
+        }
+
+        $inwardLrId = $dr->inwardLine?->lorry_receipt_id;
+        if (filled($inwardLrId)) {
+            $lorryReceiptIds[] = (string) $inwardLrId;
+        }
+
+        $lorryReceiptIds = array_values(array_unique($lorryReceiptIds));
+        if ($lorryReceiptIds === []) {
+            return false;
+        }
+
+        return BrokerInvoiceLine::query()
+            ->where('company_id', $company->id)
+            ->whereIn('lorry_receipt_id', $lorryReceiptIds)
+            ->whereHas(
+                'brokerInvoice',
+                fn (Builder $inv) => $inv
+                    ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value),
+            )
+            ->exists();
     }
 
     /**

@@ -627,8 +627,6 @@ test('enquiry conversion supports dual role party as truck owner or agency with 
         ],
         roles: [
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
-            ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
-            ['role' => PartyRoleType::Consignee->value, 'attributes' => []],
         ],
         remark: 'Agency shipper/receiver',
     );

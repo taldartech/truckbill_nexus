@@ -119,5 +119,6 @@
             </td>
         </tr>
     </table>
+    @include('print.template.partials.truckbill-brand')
 </div>
 @endsection

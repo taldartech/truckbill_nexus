@@ -46,6 +46,7 @@ use App\Domains\Master\Party\PartyService;
 use App\Domains\Master\Station\StationService;
 use App\Domains\Master\TyreLayout\TyreLayoutService;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\OwnFleet\GeneralExpense\GeneralExpenseService;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\OwnFleetRouteService;
 use App\Domains\OwnFleet\Trip\TripMovementService;
@@ -99,6 +100,7 @@ use App\Models\Crm\Lead;
 use App\Models\Enquiry;
 use App\Models\EnquiryExternalReference;
 use App\Models\FleetStore;
+use App\Models\GeneralExpense;
 use App\Models\GstRate;
 use App\Models\InternalRoleAssignment;
 use App\Models\InventoryPurchase;
@@ -111,6 +113,7 @@ use App\Models\OwnerCatalogueItem;
 use App\Models\OwnerTyreLayout;
 use App\Models\Party;
 use App\Models\PaymentIntent;
+use App\Models\PaymentMode;
 use App\Models\Permission;
 use App\Models\PlatformBillingProfile;
 use App\Models\Role;
@@ -228,6 +231,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $this->call(SubscriptionCatalogueSeeder::class);
         $this->call(TdsReferenceRulesSeeder::class);
         $this->call(CommunicationFoundationSeeder::class);
+        $this->call(UlipApiCatalogueSeeder::class);
 
         $this->ensureDemoRoles();
 
@@ -505,7 +509,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             null,
             'demo-party:'.$company->id.':consignor-1',
             $companyName === self::COMPANY_A_NAME ? 'Alpha Consignor Mills' : 'Beta Consignor Works',
-            [PartyRoleType::Consignor->value],
+            [PartyRoleType::Customer->value],
             $companyName === self::COMPANY_A_NAME ? 'Pune' : 'Surat',
         );
 
@@ -516,7 +520,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             null,
             'demo-party:'.$company->id.':consignee-1',
             $companyName === self::COMPANY_A_NAME ? 'Alpha Consignee Depot' : 'Beta Consignee Yard',
-            [PartyRoleType::Consignee->value],
+            [PartyRoleType::Customer->value],
             $companyName === self::COMPANY_A_NAME ? 'Nagpur' : 'Vadodara',
         );
 
@@ -534,7 +538,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 $i % 2 === 0 ? $head : $second,
                 'demo-party:'.$company->id.':extra-'.$i,
                 'Demo Party '.$i.' '.$company->name,
-                [PartyRoleType::Consignor->value, PartyRoleType::Consignee->value],
+                [PartyRoleType::Customer->value],
                 $i % 2 === 0 ? 'Nashik' : 'Kolhapur',
             );
         }
@@ -551,7 +555,9 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     'role' => PartyRoleType::Driver->value,
                     'attributes' => [
                         'driver_type' => 'permanent',
-                        'license_number' => 'MH12P5'.substr((string) abs(crc32($company->id.'p')), 0, 6),
+                        'license_number' => $companyName === self::COMPANY_A_NAME
+                            ? 'MH12 20180001234'
+                            : 'MH12P5'.substr((string) abs(crc32($company->id.'p')), 0, 6),
                         'license_expiry' => CarbonImmutable::now()->addYears(2)->toDateString(),
                         'joining_date' => '2024-06-01',
                     ],
@@ -747,6 +753,12 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $this->ensureActiveSubscription($contracts, $owner, $company, $modules, $addonCodes);
 
         if ($companyName === self::COMPANY_A_NAME) {
+            $this->ensureDemoGeneralExpenses(
+                $owner,
+                $company,
+                $head,
+                $this->ensureCash($company, $head, 'demo-cash:'.$company->id.':1'),
+            );
             $this->ensureExtendedPartyFixtures($parties, $owner, $company, $head);
         }
 
@@ -1013,6 +1025,10 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     PermissionCodes::TRIP_COMPLETE,
                     PermissionCodes::TRIP_CANCEL,
                     PermissionCodes::TRIP_DELETE,
+                    PermissionCodes::GENERAL_EXPENSE_VIEW,
+                    PermissionCodes::GENERAL_EXPENSE_CREATE,
+                    PermissionCodes::GENERAL_EXPENSE_EDIT,
+                    PermissionCodes::GENERAL_EXPENSE_DELETE,
                     PermissionCodes::INVOICE_VIEW,
                     PermissionCodes::INVOICE_CREATE,
                     PermissionCodes::INVOICE_EDIT,
@@ -1099,7 +1115,6 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     PermissionCodes::FLEET_INVENTORY_VIEW,
                     PermissionCodes::FLEET_INVENTORY_ISSUE,
                     PermissionCodes::FLEET_EXPENSE_VIEW,
-                    PermissionCodes::FLEET_REPORT_VIEW,
                 ],
             ],
             self::ROLE_VIEWER => [
@@ -1119,7 +1134,6 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     PermissionCodes::FLEET_MAINTENANCE_VIEW,
                     PermissionCodes::FLEET_INVENTORY_VIEW,
                     PermissionCodes::FLEET_EXPENSE_VIEW,
-                    PermissionCodes::FLEET_REPORT_VIEW,
                 ],
             ],
         ];
@@ -1187,7 +1201,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         Auth::login($owner);
         $access->activateContext($owner, $company, $head);
 
-        $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'Broker General Cargo');
+        $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'Broker General Cargo', hsnCode: '2523');
         $this->ensureCatalogue($owner, OwnerCatalogueType::PackageType, 'Box');
         $this->ensureStation($owner, 'Pune Yard', 'Maharashtra', 'Pune');
         $this->ensureStation($owner, 'Nashik Hub', 'Maharashtra', 'Nashik');
@@ -1799,7 +1813,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
     private function ensureCatalogues(User $owner, Company $company): array
     {
         $truck = $this->ensureCatalogue($owner, OwnerCatalogueType::TruckType, 'Tata 407');
-        $goods = $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'General Cargo');
+        $goods = $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'General Cargo', hsnCode: '2523');
+        $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'Ceramic Tiles', hsnCode: '6907');
         $package = $this->ensureCatalogue($owner, OwnerCatalogueType::PackageType, 'Bag');
         $this->ensureCatalogue($owner, OwnerCatalogueType::DocumentType, 'PAN Card', 'PAN');
         app(DefaultExpenseCategoryCatalogue::class)->ensureForCompany($company);
@@ -1808,11 +1823,44 @@ class LocalDemoWorkspaceSeeder extends Seeder
         return ['truck' => $truck, 'tyre' => $tyre, 'goods' => $goods, 'package' => $package];
     }
 
+    private function ensureDemoGeneralExpenses(
+        User $owner,
+        Company $company,
+        Branch $branch,
+        BankCashAccount $cashAccount,
+    ): void {
+        CompanyCapabilityResolver::invalidate($company);
+
+        if (GeneralExpense::query()->where('company_id', $company->id)->exists()) {
+            return;
+        }
+
+        $paymentMode = PaymentMode::query()->where('code', 'cash')->where('is_active', true)->first()
+            ?? PaymentMode::query()->where('is_active', true)->orderBy('sort_order')->first();
+
+        if ($paymentMode === null) {
+            return;
+        }
+
+        $access = app(CompanyAccessService::class);
+        $access->activateContext($owner, $company, $branch);
+
+        app(GeneralExpenseService::class)->add($owner, $company, $branch, [
+            'expense_date' => now()->toDateString(),
+            'amount' => '12500.00',
+            'payment_mode_id' => $paymentMode->id,
+            'paid_from_bank_cash_account_id' => $cashAccount->id,
+            'paid_to' => 'Demo Landlord',
+            'remarks' => 'Local demo general expense (office rent)',
+        ]);
+    }
+
     private function ensureCatalogue(
         User $owner,
         OwnerCatalogueType $type,
         string $name,
         ?string $code = null,
+        ?string $hsnCode = null,
     ): OwnerCatalogueItem {
         $match = [
             'owner_user_id' => $owner->id,
@@ -1825,17 +1873,24 @@ class LocalDemoWorkspaceSeeder extends Seeder
             $match['name'] = $name;
         }
 
-        return OwnerCatalogueItem::query()->firstOrCreate(
+        $item = OwnerCatalogueItem::query()->firstOrCreate(
             $match,
             [
                 'id' => (string) Str::uuid(),
                 'name' => $name,
                 'code' => $type->usesCode() ? ($code ?? strtoupper(Str::slug($name, '_'))) : null,
+                'hsn_code' => $type === OwnerCatalogueType::GoodsType ? $hsnCode : null,
                 'attributes' => [],
                 'is_active' => true,
                 'sort_order' => 10,
             ],
         );
+
+        if ($type === OwnerCatalogueType::GoodsType && $hsnCode !== null && $item->hsn_code !== $hsnCode) {
+            $item->forceFill(['hsn_code' => $hsnCode])->save();
+        }
+
+        return $item;
     }
 
     private function ensureDemoTyreLayout(User $owner, Company $company): OwnerTyreLayout
@@ -2645,7 +2700,6 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'Alpha Customer Consignor',
             [
                 ['role' => PartyRoleType::Customer->value, 'attributes' => []],
-                ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
             ],
             'Pune',
         );
@@ -3182,7 +3236,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             ],
             'eway_bills' => [
                 [
-                    'ewb_number' => 'EWB'.substr((string) abs(crc32($fixtureKey)), 0, 10),
+                    'ewb_number' => $index === 1 ? '101000609218' : 'EWB'.substr((string) abs(crc32($fixtureKey)), 0, 10),
                     'ewb_date' => CarbonImmutable::now()->subDays($index)->toDateString(),
                     'valid_until' => CarbonImmutable::now()->addDays(7 + $index)->toDateString(),
                 ],

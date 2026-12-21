@@ -18,6 +18,7 @@ use App\Domains\CustomerInvoice\UnifiedCustomerInvoiceReadFacade;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Tax\CustomerInvoiceGstPrintPolicy;
 use App\Domains\Tax\CustomerTaxInvoicePresentation;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\ResolvesBranchPrintTemplate;
@@ -55,6 +56,7 @@ class BrokerInvoiceController extends Controller
         private readonly FreightAmountPresentation $freightPresentation,
         private readonly CustomerTaxInvoicePresentation $taxInvoicePresentation,
         private readonly CustomerInvoiceTaxFooting $taxFooting = new CustomerInvoiceTaxFooting,
+        private readonly CustomerInvoiceGstPrintPolicy $gstPrintPolicy = new CustomerInvoiceGstPrintPolicy,
     ) {}
 
     public function index(Request $request, Company $company, Branch $branch): RedirectResponse
@@ -142,10 +144,10 @@ class BrokerInvoiceController extends Controller
                 'from_text' => $lr->from_text,
                 'to_text' => $lr->to_text,
             ],
-            'customer' => $lr->billingCustomer !== null ? [
+            'customer' => [
                 'id' => $lr->billingCustomer->id,
                 'name' => $lr->billingCustomer->name,
-            ] : null,
+            ],
         ]);
     }
 
@@ -417,16 +419,23 @@ class BrokerInvoiceController extends Controller
             'lines.lorryReceipt.vehicle',
             'lines.lorryReceipt.fromStation',
             'lines.lorryReceipt.toStation',
-            'lines.lorryReceipt.goodsRows',
+            'lines.lorryReceipt.goodsRows.goodsType',
             'payments',
             'billingCustomer',
         ]);
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
-        $snapshotGstin = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_gstin');
+        $snapshot = is_array($brokerInvoice->gst_rate_snapshot) ? $brokerInvoice->gst_rate_snapshot : [];
+        $hideGstDetails = $this->gstPrintPolicy->hidesGstDetails($snapshot);
+        $snapshotGstin = $this->gstPrintPolicy->snapshotSupplierGstin($snapshot);
         $snapshotName = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_name');
         $snapshotPan = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_pan');
         $snapshotAddress = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_address');
+        $printInvoice = $this->detailPayload($brokerInvoice, $maySeeFreight, $hideGstDetails);
+        $printInvoice['show_gst_details'] = ! $hideGstDetails;
+        if ($hideGstDetails && is_array($printInvoice['billing_customer'] ?? null)) {
+            $printInvoice['billing_customer']['gstin'] = null;
+        }
         $company->loadMissing(['branches']);
         $defaultBank = BankCashAccount::query()
             ->where('company_id', $company->id)
@@ -441,11 +450,11 @@ class BrokerInvoiceController extends Controller
             $branch,
             PrintDocumentType::CustomerInvoice,
             [
-                'invoice' => $this->detailPayload($brokerInvoice, $maySeeFreight),
+                'invoice' => $printInvoice,
                 'company' => [
                     'name' => filled($snapshotName) ? (string) $snapshotName : $company->name,
                     // Prefer issued snapshot details so later Company/Branch updates never rewrite prints.
-                    'gstin' => filled($snapshotGstin) ? (string) $snapshotGstin : $company->gstin,
+                    'gstin' => $hideGstDetails ? null : $snapshotGstin,
                     'pan' => filled($snapshotPan) ? (string) $snapshotPan : $company->pan,
                     'registered_address' => filled($snapshotAddress) ? (string) $snapshotAddress : $company->registered_address,
                     'city' => $company->city,
@@ -470,7 +479,7 @@ class BrokerInvoiceController extends Controller
                     'name' => $branch->name,
                     'address' => $branch->address,
                     'contact_number' => $branch->contact_number,
-                    'gstin' => $branch->gstin,
+                    'gstin' => $hideGstDetails ? null : $branch->gstin,
                 ],
                 'urls' => [
                     'show' => route('branch.broker.invoices.show', [$brokerInvoice], absolute: false),
@@ -679,9 +688,9 @@ class BrokerInvoiceController extends Controller
     /**
      * @return array{rows: list<array<string, mixed>>, reconciles: bool, grand_total: string|null}
      */
-    private function presentTaxFooting(BrokerInvoice $invoice, bool $maySeeFreight): array
+    private function presentTaxFooting(BrokerInvoice $invoice, bool $maySeeFreight, bool $hideGstDetails = false): array
     {
-        $footing = $this->taxFooting->build($invoice, $invoice->charges);
+        $footing = $this->taxFooting->build($invoice, $invoice->charges, $hideGstDetails);
         $footing['grand_total'] = $this->freightPresentation->presentAmount($footing['grand_total'], $maySeeFreight);
         $footing['rows'] = array_map(function (array $row) use ($maySeeFreight): array {
             $row['amount'] = $this->freightPresentation->presentAmount($row['amount'], $maySeeFreight);
@@ -695,7 +704,7 @@ class BrokerInvoiceController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function detailPayload(BrokerInvoice $invoice, bool $maySeeFreight): array
+    private function detailPayload(BrokerInvoice $invoice, bool $maySeeFreight, bool $hideGstDetails = false): array
     {
         $invoice->loadMissing('charges');
         $cgstAmount = DecimalMoney::normalize(data_get($invoice->gst_rate_snapshot, 'cgst_amount') ?? '0.00', 2);
@@ -780,7 +789,7 @@ class BrokerInvoiceController extends Controller
                 ])
                 ->values()
                 ->all(),
-            'tax_footing' => $this->presentTaxFooting($invoice, $maySeeFreight),
+            'tax_footing' => $this->presentTaxFooting($invoice, $maySeeFreight, $hideGstDetails),
             'gst_amount' => $this->freightPresentation->presentAmount($invoice->gst_amount, $maySeeFreight),
             'cgst_amount' => $this->freightPresentation->presentAmount($cgstAmount, $maySeeFreight),
             'sgst_amount' => $this->freightPresentation->presentAmount($sgstAmount, $maySeeFreight),
@@ -807,17 +816,21 @@ class BrokerInvoiceController extends Controller
                 return [
                     'id' => $line->id,
                     'lorry_receipt_id' => $line->lorry_receipt_id,
-                    'lr_number' => $lr->lr_number ?? $line->description,
+                    'lr_number' => $lr?->lr_number ?: $line->description,
                     'lr_date' => $lr?->lr_date?->format('d-m-Y'),
                     'vehicle_registration' => $lr?->vehicle?->registration_number,
-                    'from_station_name' => $lr?->fromStation->name ?? $lr?->from_text,
-                    'to_station_name' => $lr?->toStation->name ?? $lr?->to_text,
-                    'destination' => $lr?->toStation->name ?? $lr?->to_text,
+                    'from_station_name' => $lr?->fromStation?->name ?: $lr?->from_text,
+                    'to_station_name' => $lr?->toStation?->name ?: $lr?->to_text,
+                    'destination' => $lr?->toStation?->name ?: $lr?->to_text,
+                    'goods_label' => filled($firstGoods?->goods_description)
+                        ? (string) $firstGoods->goods_description
+                        : (string) (($firstGoods !== null ? $firstGoods->goodsType?->name : null) ?? ($line->description ?: 'Freight')),
                     'client_invoice_number' => $lr?->client_invoice_number,
                     'lc_number' => $line->lc_number,
                     'lc_date' => $line->lc_date?->format('d-m-Y'),
                     'packages' => $packagesTotal > 0 ? $packagesTotal : null,
                     'weight_kg' => $chargedKg > 0 ? number_format($chargedKg, 3, '.', '') : null,
+                    'weight_mt' => $chargedKg > 0 ? number_format($chargedKg / 1000, 2, '.', '') : null,
                     'rate' => $firstGoods !== null
                         ? $this->freightPresentation->presentAmount($firstGoods->freight_rate, $maySeeFreight)
                         : null,

@@ -1,3 +1,5 @@
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
+import { goodsDescriptionWithHsn } from '@/lib/bilty-goods';
 import {
     formatAmount,
     formatWeightKg,
@@ -24,6 +26,7 @@ type GoodsRow = {
     goods_label?: string | null;
     goods_description: string | null;
     goods_type_name?: string | null;
+    hsn_code?: string | null;
     package_type_name?: string | null;
     package_count: string | null;
     charged_weight: string | null;
@@ -43,6 +46,11 @@ type LorryReceipt = {
     private_marka?: string | null;
     reference_by?: string | null;
     gst_liability_by?: string | null;
+    gst_payable_by?: {
+        applicable: boolean;
+        options: Array<{ key: string; label: string; ticked: boolean }>;
+        display?: string;
+    } | null;
     cartage_type?: string | null;
     cartage_account_name?: string | null;
     goods: GoodsRow[];
@@ -402,7 +410,20 @@ export function PartloadBilingualBiltyCopy({
                                                     </td>
                                                     <td className="border-r border-[#1e3a8a] px-1 py-0.5">
                                                         {g
-                                                            ? `${g.goods_label || g.goods_description || g.goods_type_name || '—'}${g.package_type_name ? ` (${g.package_type_name})` : ''}`
+                                                            ? `${goodsDescriptionWithHsn(
+                                                                  g.goods_label ||
+                                                                      g.goods_description ||
+                                                                      g.goods_type_name ||
+                                                                      '—',
+                                                                  (
+                                                                      g.goods_label ||
+                                                                      ''
+                                                                  ).includes(
+                                                                      'HSN ',
+                                                                  )
+                                                                      ? ''
+                                                                      : g.hsn_code,
+                                                              )}${g.package_type_name ? ` (${g.package_type_name})` : ''}`
                                                             : ''}
                                                     </td>
                                                     <td className="border-r border-[#1e3a8a] px-1 py-0.5 text-center">
@@ -450,18 +471,23 @@ export function PartloadBilingualBiltyCopy({
                                             {totalPkgs || ''}
                                         </td>
                                         <td className="border-r border-[#1e3a8a] px-1 py-0.5 text-[8px] text-[#1e3a8a]">
-                                            {lorryReceipt.gst_liability_by ||
-                                            gstSummary?.gst_liability_by
-                                                ? `GST PAYABLE BY : ${
-                                                      lorryReceipt.gst_liability_by ||
-                                                      gstSummary?.gst_liability_by ||
-                                                      ''
-                                                  }`
-                                                : ''}
+                                            {lorryReceipt.gst_payable_by
+                                                ?.applicable
+                                                ? `GST PAYABLE BY ${lorryReceipt.gst_payable_by.display ?? ''}`
+                                                : lorryReceipt.gst_liability_by ||
+                                                    gstSummary?.gst_liability_by
+                                                  ? `GST Liability By : ${
+                                                        lorryReceipt.gst_liability_by ||
+                                                        gstSummary?.gst_liability_by ||
+                                                        ''
+                                                    }`
+                                                  : ''}
                                         </td>
                                         <td className="border-r border-[#1e3a8a] px-1 py-0.5 text-center">
                                             {totalWt > 0
-                                                ? formatWeightKg(String(totalWt))
+                                                ? formatWeightKg(
+                                                      String(totalWt),
+                                                  )
                                                 : ''}
                                         </td>
                                         <td className="border-r border-[#1e3a8a]" />
@@ -514,9 +540,7 @@ export function PartloadBilingualBiltyCopy({
                     </div>
                 </div>
             </div>
-            <div className="mt-0.5 text-right text-[7px] leading-none font-bold text-slate-600">
-                Digitally Managed by TruckBill (www.truckbill.in)
-            </div>
+            <TruckBillPrintBrand />
         </div>
     );
 }

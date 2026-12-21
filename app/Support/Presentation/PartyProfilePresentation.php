@@ -19,7 +19,7 @@ use App\Support\Formatting\DisplayNumberFormatter;
  */
 final class PartyProfilePresentation
 {
-    private const BUSINESS_ROLES = ['customer', 'consignor', 'consignee', 'transporter', 'truck_owner', 'general_vendor', 'pump_vendor'];
+    private const BUSINESS_ROLES = ['customer', 'transporter', 'truck_owner', 'general_vendor', 'pump_vendor'];
 
     private const PAYABLE_ROLES = ['transporter', 'truck_owner', 'driver', 'general_vendor', 'pump_vendor'];
 

@@ -1,8 +1,14 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { GoodsHsnField } from '@/components/bilty/goods-hsn-field';
+import {
+    GstPayableByFields,
+    gstPayableByLabel,
+} from '@/components/bilty/gst-payable-by-fields';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
+import { EwaybillLookup } from '@/components/ewaybill/ewaybill-lookup';
 import InputError from '@/components/input-error';
 import {
     QuickCreateCatalogueSheet,
@@ -83,6 +89,7 @@ type Option = { value: string; label: string };
 type NamedOption = {
     id: string;
     name: string;
+    hsn_code?: string | null;
     city?: string | null;
     state?: string | null;
 };
@@ -119,6 +126,9 @@ type BiltyDetail = {
     reference_by_party_name?: string | null;
     freight_payment_term?: string | null;
     gst_liability_by?: string | null;
+    gst_payable_by_selection?: string | null;
+    gst_payable_by_party_id?: string | null;
+    gst_payable_by_party_name?: string | null;
     less_advance_received?: string | null;
     advance_payment_mode?: string | null;
     cartage_type?: string | null;
@@ -128,6 +138,7 @@ type BiltyDetail = {
         goods_type_id: string | null;
         package_type_id: string | null;
         goods_description: string | null;
+        hsn_code?: string | null;
         package_count: string | null;
         actual_weight: string | null;
         charged_weight: string | null;
@@ -157,6 +168,10 @@ export type PartloadBiltyFormProps = {
         stations: NamedOption[];
         goodsTypes: NamedOption[];
         packageTypes: NamedOption[];
+        gstPayableBy?: {
+            applicable: boolean;
+            options: Array<{ value: string; label: string }>;
+        };
         bankCashAccounts?: Array<{
             id: string;
             name: string;
@@ -212,6 +227,7 @@ const BILTY_COMPARISON_FIELDS: { key: string; label: string }[] = [
     { key: 'consignor', label: 'Consignor' },
     { key: 'consignee', label: 'Consignee' },
     { key: 'gstLiability', label: 'GST Liability' },
+    { key: 'gstPayableBy', label: 'GST Payable By' },
     { key: 'grNumber', label: 'GR No.' },
     { key: 'clientInvoiceNumber', label: 'Client Invoice No.' },
     { key: 'lcNumber', label: 'LC Number' },
@@ -324,65 +340,84 @@ function PartloadEwayBillRow({
     const validUntilId = `ewb-${index}-valid`;
 
     return (
-        <div className="flex min-w-0 flex-wrap items-end gap-3">
-            <div className="w-full min-w-[12rem] flex-1 space-y-1 sm:w-auto">
-                <Label htmlFor={numberId} required>
-                    E-Way Bill No.
-                </Label>
-                <Input
-                    id={numberId}
-                    value={row.ewb_number}
-                    onChange={(event) =>
-                        onChange({ ewb_number: event.target.value })
-                    }
-                    placeholder="E-Way Bill No."
-                    required
-                />
-            </div>
-            <div className="w-full min-w-0 flex-1 space-y-1 sm:max-w-[15rem]">
-                <Label htmlFor={dateId}>
-                    Date{' '}
-                    <span className="font-normal text-muted-foreground">
-                        (optional)
-                    </span>
-                </Label>
-                <Input
-                    id={dateId}
-                    type="date"
-                    value={row.ewb_date}
-                    onChange={(event) =>
-                        onChange({ ewb_date: event.target.value })
-                    }
-                    className="w-full"
-                />
-            </div>
-            <div className="w-full min-w-0 flex-1 space-y-1 sm:max-w-[15rem]">
-                <Label htmlFor={validUntilId} required>
-                    Valid Until
-                </Label>
-                <Input
-                    id={validUntilId}
-                    type="date"
-                    value={row.valid_until}
-                    onChange={(event) =>
-                        onChange({ valid_until: event.target.value })
-                    }
-                    className="w-full"
-                    required
-                />
-            </div>
-            <Button
-                type="button"
-                size="sm"
-                variant="destructive"
-                className="gap-1.5"
-                aria-label={`Remove E-Way Bill ${index + 1}`}
-                onClick={onRemove}
-            >
-                <Trash2 className="size-3.5" aria-hidden />
-                Remove
-            </Button>
-        </div>
+        <EwaybillLookup
+            ewbNumber={row.ewb_number}
+            ewbDate={row.ewb_date}
+            validUntil={row.valid_until}
+            onApply={(dates) => onChange(dates)}
+        >
+            {({ fetchButton, panel }) => (
+                <div className="space-y-3">
+                    <div className="flex min-w-0 flex-wrap items-end gap-3">
+                        <div className="w-full min-w-[12rem] flex-1 space-y-1 sm:w-auto">
+                            <Label htmlFor={numberId} required>
+                                E-Way Bill No.
+                            </Label>
+                            <div className="flex items-center gap-2">
+                                <Input
+                                    id={numberId}
+                                    value={row.ewb_number}
+                                    onChange={(event) =>
+                                        onChange({
+                                            ewb_number: event.target.value,
+                                        })
+                                    }
+                                    placeholder="E-Way Bill No."
+                                    required
+                                />
+                                {fetchButton}
+                            </div>
+                        </div>
+                        <div className="w-full min-w-0 flex-1 space-y-1 sm:max-w-[15rem]">
+                            <Label htmlFor={dateId}>
+                                Date{' '}
+                                <span className="font-normal text-muted-foreground">
+                                    (optional)
+                                </span>
+                            </Label>
+                            <Input
+                                id={dateId}
+                                type="date"
+                                value={row.ewb_date}
+                                onChange={(event) =>
+                                    onChange({ ewb_date: event.target.value })
+                                }
+                                className="w-full"
+                            />
+                        </div>
+                        <div className="w-full min-w-0 flex-1 space-y-1 sm:max-w-[15rem]">
+                            <Label htmlFor={validUntilId} required>
+                                Valid Until
+                            </Label>
+                            <Input
+                                id={validUntilId}
+                                type="date"
+                                value={row.valid_until}
+                                onChange={(event) =>
+                                    onChange({
+                                        valid_until: event.target.value,
+                                    })
+                                }
+                                className="w-full"
+                                required
+                            />
+                        </div>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            className="gap-1.5"
+                            aria-label={`Remove E-Way Bill ${index + 1}`}
+                            onClick={onRemove}
+                        >
+                            <Trash2 className="size-3.5" aria-hidden />
+                            Remove
+                        </Button>
+                    </div>
+                    {panel}
+                </div>
+            )}
+        </EwaybillLookup>
     );
 }
 
@@ -511,10 +546,34 @@ export default function PartloadBiltyForm({
 
     const companyGstRatePercent = Number(gstSettings.gst_rate_percent || 0);
     const gstLiabilityApplicable = companyGstRatePercent > 0;
+    const gstPayableByApplicable =
+        formOptions.gstPayableBy?.applicable ?? false;
+    const gstPayableByOptions = formOptions.gstPayableBy?.options ?? [
+        { value: 'automatic', label: 'Automatic' },
+        { value: 'consignor', label: 'Consignor' },
+        { value: 'consignee', label: 'Consignee' },
+        { value: 'transport_agency', label: 'Transport Agency' },
+        { value: 'other', label: 'Other' },
+    ];
 
     const [gstLiabilityBy, setGstLiabilityBy] = useState(
         bilty?.gst_liability_by ?? 'Consignee',
     );
+    const [gstPayableBySelection, setGstPayableBySelection] = useState(
+        bilty?.gst_payable_by_selection || 'automatic',
+    );
+    const [gstPayableByPartyId, setGstPayableByPartyId] = useState(
+        bilty?.gst_payable_by_party_id ?? '',
+    );
+    const [gstPayableByParty, setGstPayableByParty] =
+        useState<PartyOption | null>(
+            bilty?.gst_payable_by_party_id
+                ? {
+                      id: bilty.gst_payable_by_party_id,
+                      name: bilty.gst_payable_by_party_name ?? 'Selected party',
+                  }
+                : null,
+        );
     const [lessAdvanceReceived, setLessAdvanceReceived] = useState(
         bilty?.less_advance_received
             ? normalizeEditableDecimal(bilty.less_advance_received, 2)
@@ -914,6 +973,13 @@ export default function PartloadBiltyForm({
             billing_customer_party_id: billingCustomerPartyId,
             freight_payment_term: paymentTerm,
             gst_liability_by: gstLiabilityApplicable ? gstLiabilityBy : null,
+            gst_payable_by_selection: gstPayableByApplicable
+                ? gstPayableBySelection
+                : null,
+            gst_payable_by_party_id:
+                gstPayableByApplicable && gstPayableBySelection === 'other'
+                    ? gstPayableByPartyId || null
+                    : null,
             cartage_type: cartageAmount > 0 ? cartageType || null : null,
             cartage_account_id:
                 cartageAmount > 0 && cartageType === 'Due'
@@ -1006,6 +1072,13 @@ export default function PartloadBiltyForm({
             consignor: consignorParty?.name ?? '',
             consignee: consigneeParty?.name ?? '',
             gstLiability: gstLiabilityApplicable ? gstLiabilityBy : '',
+            gstPayableBy: gstPayableByApplicable
+                ? gstPayableByLabel(
+                      gstPayableBySelection,
+                      gstPayableByParty?.name,
+                      gstPayableByOptions,
+                  )
+                : '',
             grNumber: externalGrNumber.trim(),
             clientInvoiceNumber: clientInvoiceNumber.trim(),
             lcNumber: lcNumber.trim(),
@@ -1036,7 +1109,7 @@ export default function PartloadBiltyForm({
                 ? ` @ ${formatRate(row.freight_rate)} = ${amount(computePartloadFreightPreview(row))}`
                 : '';
             values[`goods${index}`] =
-                `${goodsTypeName(row)} · ${formatQuantity(row.package_count)} units · ${formatWeightKg(row.charged_weight)} · ${freightRateTypeLabel(row.freight_rate_type)}${rate}`;
+                `${goodsTypeName(row)}${row.hsn_code?.trim() ? ` · HSN ${row.hsn_code.trim()}` : ''} · ${formatQuantity(row.package_count)} units · ${formatWeightKg(row.charged_weight)} · ${freightRateTypeLabel(row.freight_rate_type)}${rate}`;
         });
 
         return values;
@@ -1051,9 +1124,16 @@ export default function PartloadBiltyForm({
             label: `Goods Line ${index + 1}`,
         }));
 
-        const comparisonFields = BILTY_COMPARISON_FIELDS.filter(
-            (field) => field.key !== 'gstLiability' || gstLiabilityApplicable,
-        );
+        const comparisonFields = BILTY_COMPARISON_FIELDS.filter((field) => {
+            if (field.key === 'gstLiability') {
+                return gstLiabilityApplicable;
+            }
+            if (field.key === 'gstPayableBy') {
+                return gstPayableByApplicable;
+            }
+
+            return true;
+        });
 
         return diffScalarFields(originalComparable, current, [
             ...comparisonFields,
@@ -1380,11 +1460,11 @@ export default function PartloadBiltyForm({
                                         applyPartyChargeDefaults(opt);
                                     }}
                                     searchUrl={urls.parties_options}
-                                    role="consignor"
+                                    role="customer"
                                     createStoreUrl={urls.parties_store}
                                     createHref={urls.parties_create}
                                     createLabel="Add"
-                                    createRole="consignor"
+                                    createRole="customer"
                                 />
                                 <InputError
                                     message={errors.consignor_party_id}
@@ -1428,11 +1508,11 @@ export default function PartloadBiltyForm({
                                         setConsigneeParty(opt);
                                     }}
                                     searchUrl={urls.parties_options}
-                                    role="consignee"
+                                    role="customer"
                                     createStoreUrl={urls.parties_store}
                                     createHref={urls.parties_create}
                                     createLabel="Add"
-                                    createRole="consignee"
+                                    createRole="customer"
                                 />
                                 <InputError
                                     message={errors.consignee_party_id}
@@ -1523,6 +1603,16 @@ export default function PartloadBiltyForm({
                                                             {
                                                                 goods_type_id:
                                                                     next,
+                                                                hsn_code:
+                                                                    goodsTypes.find(
+                                                                        (
+                                                                            type,
+                                                                        ) =>
+                                                                            type.id ===
+                                                                            next,
+                                                                    )
+                                                                        ?.hsn_code ??
+                                                                    '',
                                                             },
                                                             'other',
                                                         )
@@ -1552,6 +1642,11 @@ export default function PartloadBiltyForm({
                                                     placeholder="Search and select goods type..."
                                                 />
                                             </div>
+
+                                            <GoodsHsnField
+                                                id={`goods-${index}-hsn`}
+                                                hsnCode={row.hsn_code}
+                                            />
 
                                             <div data-quick-add-control="">
                                                 <SearchableCombobox
@@ -2156,6 +2251,23 @@ export default function PartloadBiltyForm({
                                         </select>
                                     </div>
                                 ) : null}
+                                <GstPayableByFields
+                                    applicable={gstPayableByApplicable}
+                                    options={gstPayableByOptions}
+                                    selection={gstPayableBySelection}
+                                    partyId={gstPayableByPartyId}
+                                    searchUrl={urls.parties_options}
+                                    errors={errors}
+                                    onSelectionChange={(next) => {
+                                        setGstPayableBySelection(next);
+                                        if (next !== 'other') {
+                                            setGstPayableByPartyId('');
+                                            setGstPayableByParty(null);
+                                        }
+                                    }}
+                                    onPartyChange={setGstPayableByPartyId}
+                                    onPartySelected={setGstPayableByParty}
+                                />
                                 <div className="flex justify-between text-sm">
                                     <span className="text-muted-foreground">
                                         GST ({summary.gstRate}%)
@@ -2468,12 +2580,16 @@ export default function PartloadBiltyForm({
                             ? (urls.goods_types_store ?? '')
                             : (urls.package_types_store ?? '')
                     }
+                    usesHsn={catalogueSheetTarget.type === 'goods_type'}
                     onCreated={(item: QuickCreatedCatalogueItem) => {
                         if (catalogueSheetTarget.type === 'goods_type') {
                             setGoodsTypes((curr) => [...curr, item]);
                             updateGoodsRow(
                                 catalogueSheetTarget.rowIndex,
-                                { goods_type_id: item.id },
+                                {
+                                    goods_type_id: item.id,
+                                    hsn_code: item.hsn_code ?? '',
+                                },
                                 'other',
                             );
                         } else {

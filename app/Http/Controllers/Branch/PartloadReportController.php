@@ -49,8 +49,6 @@ class PartloadReportController extends Controller
             $branch,
             [
                 PartyRoleType::Customer,
-                PartyRoleType::Consignor,
-                PartyRoleType::Consignee,
             ],
             limit: 300,
         );

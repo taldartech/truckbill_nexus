@@ -409,7 +409,7 @@ test('partload-only company enables partload operations and blocks unrestricted 
         company: $pl['company'],
         branch: null,
         attributes: ['name' => 'PL Cust', 'contact_number' => '9800088001', 'state' => 'MH', 'city' => 'Pune', 'is_gst_applicable' => false],
-        roles: [['role' => PartyRoleType::Customer->value], ['role' => PartyRoleType::Consignor->value], ['role' => PartyRoleType::Consignee->value]],
+        roles: [['role' => PartyRoleType::Customer->value]],
         remark: 'PL customer',
     );
     $stationA = Station::factory()->create(['owner_user_id' => $owner->id, 'name' => 'PL Origin', 'is_active' => true]);

@@ -14,7 +14,7 @@ export type NavLink = {
      * When set, the link only wins active scoring when these query params
      * are present on the current URL (e.g. voucher_type, report).
      */
-    matchQuery?: Record<string, string>;
+    matchQuery?: Record<string, string | string[]>;
 };
 
 /**

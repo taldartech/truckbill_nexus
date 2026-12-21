@@ -113,7 +113,11 @@ final class OwnerStationeryLayoutsController extends Controller
             'layouts' => $layouts->map(function (PrintStationeryLayout $layout) use ($company, $assignments): array {
                 $layoutAssignments = $assignments->get($layout->id);
                 $branchNames = $layoutAssignments
-                    ? $layoutAssignments->map(fn (PrintStationeryLayoutAssignment $row): string => $row->branch?->name ?? 'Company default')->values()->all()
+                    ? $layoutAssignments->map(
+                        fn (PrintStationeryLayoutAssignment $row): string => $row->branch !== null
+                            ? $row->branch->name
+                            : 'Company default',
+                    )->values()->all()
                     : [];
                 $isDefault = $layoutAssignments !== null && $layoutAssignments->isNotEmpty();
 
@@ -279,7 +283,12 @@ final class OwnerStationeryLayoutsController extends Controller
         $this->assertLayoutCompany($company, $layout);
         $payload = $this->layouts->export($layout);
 
-        return response(json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), 200, [
+        $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            abort(500, 'Unable to encode stationery layout export.');
+        }
+
+        return response($json, 200, [
             'Content-Type' => 'application/json',
             'Content-Disposition' => 'attachment; filename="stationery-layout-'.$layout->id.'.json"',
         ]);
@@ -534,14 +543,18 @@ final class OwnerStationeryLayoutsController extends Controller
      */
     private function branchOptions(Company $company): array
     {
-        return Branch::query()
+        $options = [];
+        $branches = Branch::query()
             ->where('company_id', $company->id)
             ->whereNull('deleted_at')
             ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (Branch $branch): array => ['id' => $branch->id, 'name' => $branch->name])
-            ->values()
-            ->all();
+            ->get(['id', 'name']);
+
+        foreach ($branches as $branch) {
+            $options[] = ['id' => $branch->id, 'name' => $branch->name];
+        }
+
+        return $options;
     }
 
     /**

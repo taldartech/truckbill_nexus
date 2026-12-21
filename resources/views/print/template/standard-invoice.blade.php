@@ -21,6 +21,8 @@
     $partyGstin = $isReal ? (! empty($partyLines[2]) ? $partyLines[2] : 'GSTIN: —') : 'GSTIN: 27AAACA1234B1Z2';
     $amountInWords = $isReal ? ($page['amount_in_words'] ?? '') : 'Rupees Eighteen Thousand Five Hundred Only';
     $std = $standardInvoice ?? null;
+    $hideGstDetails = (bool) ($std['hide_gst_details'] ?? false);
+    $documentHeading = $std['document_heading'] ?? ($hideGstDetails ? 'INVOICE' : 'TAX INVOICE');
     $rcmText = $std['reverse_charge'] ?? 'No';
     $showMoney = (bool) ($with_freight ?? true);
     if (! $showMoney) {
@@ -62,7 +64,7 @@
                 </div>
             </div>
             <div style="text-align:right;">
-                <div style="font-size:12px; font-weight:800;">TAX INVOICE</div>
+                <div style="font-size:12px; font-weight:800;">{{ $documentHeading }}</div>
                 @if ($statusBadge !== '')
                     <div style="font-size:10.5px; color:#334155;">Status: {{ $statusBadge }}</div>
                 @endif
@@ -76,7 +78,7 @@
                 @if ($partyAddress !== '')
                     <div style="font-size:10px; color:#334155; margin-top:2px;">{{ $partyAddress }}</div>
                 @endif
-                @if ($partyGstin !== '')
+                @if (! $hideGstDetails && $partyGstin !== '')
                     <div style="font-size:10px; margin-top:4px;">{{ $partyGstin }}</div>
                 @endif
             </div>
@@ -84,9 +86,13 @@
                 <table style="width:100%; border-collapse:collapse; font-size:10.5px;">
                     <tr><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1; border-right:1px solid #cbd5e1; font-weight:700; width:42%;">Bill No.</td><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1; font-weight:700;">{{ $billNo }}</td></tr>
                     <tr><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1; border-right:1px solid #cbd5e1; font-weight:700;">Bill Date</td><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1;">{{ $billDate }}</td></tr>
+                    @if (! $hideGstDetails)
                     <tr><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1; border-right:1px solid #cbd5e1; font-weight:700;">Supplier GSTIN</td><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1;">{{ $company['gstin'] ?: '—' }}</td></tr>
-                    <tr><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1; border-right:1px solid #cbd5e1; font-weight:700;">PAN No.</td><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1;">{{ $company['pan'] ?: '—' }}</td></tr>
+                    @endif
+                    <tr><td style="padding:3px 8px; border-bottom:1px solid #cbd5e1; border-right:1px solid #cbd5e1; font-weight:700;">PAN No.</td><td style="padding:3px 8px; {{ $hideGstDetails ? '' : 'border-bottom:1px solid #cbd5e1;' }}">{{ $company['pan'] ?: '—' }}</td></tr>
+                    @if (! $hideGstDetails)
                     <tr><td style="padding:3px 8px; border-right:1px solid #cbd5e1; font-weight:700;">SAC / RCM</td><td style="padding:3px 8px;">996511 · Reverse Charge: {{ $rcmText }}</td></tr>
+                    @endif
                 </table>
             </div>
         </div>
@@ -189,7 +195,9 @@
                     @if ($amountInWords !== '')
                         <div style="margin-top:6px; font-weight:700;">Amount in Words: {{ $amountInWords }}</div>
                     @endif
+                    @if (! $hideGstDetails)
                     <div style="margin-top:6px; color:#475569; font-size:9.5px;">Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST charged under Forward Charge as applicable.</div>
+                    @endif
                 @elseif ($isReal)
                     @if ($amountInWords !== '')
                         <div style="font-weight:700;">Amount in Words: {{ $amountInWords }}</div>
@@ -209,7 +217,9 @@
             <div style="border:1px solid #334155; font-size:10.5px;">
                 @if ($std !== null)
                     <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Taxable Value</span><span>{{ $std['taxable_value'] }}</span></div>
+                    @if (! $hideGstDetails)
                     <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Total GST</span><span>{{ $std['total_gst'] }}</span></div>
+                    @endif
                     <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1; font-weight:700;"><span>Grand Total</span><span>{{ $std['grand_total'] }}</span></div>
                     <div style="display:flex; justify-content:space-between; padding:5px 8px; border-bottom:1px solid #cbd5e1;"><span>Received / Customer TDS</span><span>{{ $std['received_tds'] }}</span></div>
                     <div style="display:flex; justify-content:space-between; padding:5px 8px; font-weight:700;"><span>Balance Due</span><span>{{ $std['balance_due'] }}</span></div>
@@ -234,7 +244,7 @@
             For {{ $company['name'] }} · Authorised Signatory
         </div>
     </div>
-    <div style="text-align:right; font-size:8px; color:#64748b; margin-top:2px;">Digitally Managed by TruckBill (www.truckbill.in)</div>
+    @include('print.template.partials.truckbill-brand')
     </div>
 </div>
 @endsection

@@ -59,9 +59,9 @@ Ordered by operational dependency:
 
 ## Batch 1 dependencies (before Phase 7 Batch A)
 
-| Gap                         | Legacy                                    | Nexus Batch 1 target                                                    |
-| --------------------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
-| Party selection on bilty/LR | Partload `PartyController` + quick create | `SearchablePartySelect` on `lr-form.tsx`                                |
+| Gap                         | Legacy                                    | Nexus Batch 1 target                                                       |
+| --------------------------- | ----------------------------------------- | -------------------------------------------------------------------------- |
+| Party selection on bilty/LR | Partload `PartyController` + quick create | `SearchablePartySelect` on `lr-form.tsx`                                   |
 | Weight entry                | Bilty detail charged/actual weights (Kg)  | Partload: KG UI/storage/calc (`ADV-WEIGHT-KG`); Broker/OwnFleet keep MT UI |
 
 Phase 7 Batch A should **not** fork a separate bilty form until Batch 1 LR UX lands (avoids dual party/weight semantics).

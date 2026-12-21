@@ -124,7 +124,7 @@
                 <div>Prepared By</div>
             </div>
         </div>
-        <div class="pl-dr-brand">Digitally Managed by TruckBill (www.truckbill.in)</div>
+        @include('print.template.partials.truckbill-brand')
     </div>
     @endfor
 </div>

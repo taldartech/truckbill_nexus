@@ -30,6 +30,7 @@ use App\Models\BrokerInvoice;
 use App\Models\BrokerInvoicePayment;
 use App\Models\Company;
 use App\Models\DriverAdvanceEntry;
+use App\Models\GeneralExpense;
 use App\Models\GlLedger;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
@@ -470,6 +471,7 @@ final class AccountingActivationLifecycleService
             'trip_invoices' => 0,
             'trip_payments' => 0,
             'trip_expenses' => 0,
+            'general_expenses' => 0,
             'vendor_payments' => 0,
             'driver_advances' => 0,
             'partload_paid_bookings' => 0,
@@ -574,6 +576,18 @@ final class AccountingActivationLifecycleService
             ->each(function (string $id) use ($postedKeys, &$counts): void {
                 if (! isset($postedKeys[TripExpense::class.":{$id}:trip_expense"])) {
                     $counts['trip_expenses']++;
+                }
+            });
+
+        GeneralExpense::query()
+            ->where('company_id', $company->id)
+            ->whereDate('expense_date', '>=', $from)
+            ->whereDate('expense_date', '<=', $to)
+            ->whereNull('deleted_at')
+            ->pluck('id')
+            ->each(function (string $id) use ($postedKeys, &$counts): void {
+                if (! isset($postedKeys[GeneralExpense::class.":{$id}:general_expense"])) {
+                    $counts['general_expenses']++;
                 }
             });
 
@@ -786,6 +800,15 @@ final class AccountingActivationLifecycleService
                 ->with(['trip', 'category', 'paymentMode'])
                 ->orderBy('expense_date')
                 ->each(fn (TripExpense $e) => $this->poster->postTripExpense($e, $actor));
+
+            GeneralExpense::query()
+                ->where('company_id', $company->id)
+                ->whereDate('expense_date', '>=', $from)
+                ->whereDate('expense_date', '<=', $to)
+                ->whereNull('deleted_at')
+                ->with(['paymentMode'])
+                ->orderBy('expense_date')
+                ->each(fn (GeneralExpense $e) => $this->poster->postGeneralExpense($e, $actor));
 
             VendorExpensePayment::query()
                 ->where('company_id', $company->id)

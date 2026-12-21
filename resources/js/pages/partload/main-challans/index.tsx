@@ -164,8 +164,7 @@ export default function PartloadMainChallansIndex({
                                     from_date: val('from_date') || undefined,
                                     to_date: val('to_date') || undefined,
                                     vehicle_id: vehicleId || undefined,
-                                    from_station_id:
-                                        fromStationId || undefined,
+                                    from_station_id: fromStationId || undefined,
                                 },
                                 { preserveState: true },
                             );
@@ -340,9 +339,7 @@ export default function PartloadMainChallansIndex({
                                                         variant="destructive"
                                                         size="sm"
                                                         onClick={() => {
-                                                            setCancelErrors(
-                                                                [],
-                                                            );
+                                                            setCancelErrors([]);
                                                             setCancelRow(row);
                                                         }}
                                                     >

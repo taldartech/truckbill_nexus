@@ -39,16 +39,20 @@ function parseHref(href: NavLink['href']): ParsedHref {
 }
 
 function queryMatches(
-    required: Record<string, string>,
+    required: Record<string, string | string[]>,
     currentSearch: string,
 ): boolean {
     const params = new URLSearchParams(
         currentSearch.startsWith('?') ? currentSearch.slice(1) : currentSearch,
     );
 
-    return Object.entries(required).every(
-        ([key, value]) => params.get(key) === value,
-    );
+    return Object.entries(required).every(([key, value]) => {
+        const actual = params.get(key);
+
+        return Array.isArray(value)
+            ? actual !== null && value.includes(actual)
+            : actual === value;
+    });
 }
 
 /**
@@ -135,7 +139,15 @@ function serializeQueryKey(link: NavLink): string {
         return '';
     }
 
-    return '?' + keys.map((key) => `${key}=${required[key]}`).join('&');
+    return (
+        '?' +
+        keys
+            .map(
+                (key) =>
+                    `${key}=${Array.isArray(required[key]) ? required[key].join(',') : required[key]}`,
+            )
+            .join('&')
+    );
 }
 
 export function resolveActiveHref(
