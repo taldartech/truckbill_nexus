@@ -570,11 +570,11 @@ export function OwnFleetMultiPointSection({
                                         label="Consignor"
                                         options={consignors}
                                         searchUrl={partiesOptionsUrl}
-                                        role="consignor"
+                                        role="customer"
                                         createStoreUrl={partiesStoreUrl}
                                         createHref={partiesCreateUrl}
                                         createLabel="Add"
-                                        createRole="consignor"
+                                        createRole="customer"
                                         value={pickup.consignor_party_id}
                                         onValueChange={(nextId) =>
                                             updatePickup(pIdx, {
@@ -785,11 +785,11 @@ export function OwnFleetMultiPointSection({
                                         label="Consignee"
                                         options={consignees}
                                         searchUrl={partiesOptionsUrl}
-                                        role="consignee"
+                                        role="customer"
                                         createStoreUrl={partiesStoreUrl}
                                         createHref={partiesCreateUrl}
                                         createLabel="Add"
-                                        createRole="consignee"
+                                        createRole="customer"
                                         value={drop.consignee_party_id}
                                         onValueChange={(nextId) =>
                                             updateDrop(dIdx, {

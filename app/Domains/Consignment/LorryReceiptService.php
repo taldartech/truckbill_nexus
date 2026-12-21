@@ -972,6 +972,7 @@ final class LorryReceiptService
 
         $this->assertWorkflowContextFields(
             $company,
+            $branch,
             $context,
             $fromText,
             $toText,
@@ -1146,8 +1147,7 @@ final class LorryReceiptService
     /**
      * Billing party visible in the Branch; `$field` keys the validation error.
      *
-     * Broker / OwnFleet require an active Customer role. Partload derives the payer from
-     * Consignor/Consignee and must not impose an extra Customer role on those parties.
+     * Billing Customer parties must have an active Customer role in the active branch.
      */
     public function assertBillingCustomer(
         Company $company,
@@ -1172,10 +1172,6 @@ final class LorryReceiptService
             throw ValidationException::withMessages([
                 $field => 'Billing Customer must belong to this company and be visible in the active branch.',
             ]);
-        }
-
-        if ($context === LrWorkflowContext::Partload) {
-            return;
         }
 
         $hasRole = PartyRole::query()
@@ -1489,6 +1485,7 @@ final class LorryReceiptService
 
     private function assertWorkflowContextFields(
         Company $company,
+        Branch $branch,
         LrWorkflowContext $context,
         ?string $fromText,
         ?string $toText,
@@ -1504,10 +1501,10 @@ final class LorryReceiptService
             $this->assertStation($company, $toStationId, 'to_station_id');
         }
         if ($consignorId !== null) {
-            $this->assertParty($company, $consignorId, 'consignor_party_id');
+            $this->assertCustomerParty($company, $branch, $consignorId, 'consignor_party_id');
         }
         if ($consigneeId !== null) {
-            $this->assertParty($company, $consigneeId, 'consignee_party_id');
+            $this->assertCustomerParty($company, $branch, $consigneeId, 'consignee_party_id');
         }
 
         match ($context) {
@@ -1959,16 +1956,28 @@ final class LorryReceiptService
         }
     }
 
-    private function assertParty(Company $company, string $partyId, string $field): void
+    private function assertCustomerParty(Company $company, Branch $branch, string $partyId, string $field): void
     {
-        $exists = Party::query()
+        $party = Party::query()
+            ->visibleInBranch($company->id, $branch->id)
             ->whereKey($partyId)
-            ->where('company_id', $company->id)
             ->whereNull('deleted_at')
+            ->first();
+
+        if ($party === null) {
+            throw ValidationException::withMessages([$field => 'Party is invalid for this company.']);
+        }
+
+        $hasRole = PartyRole::query()
+            ->where('company_id', $company->id)
+            ->where('party_id', $party->id)
+            ->where('role', PartyRoleType::Customer->value)
+            ->whereNull('deleted_at')
+            ->whereNull('deactivated_at')
             ->exists();
 
-        if (! $exists) {
-            throw ValidationException::withMessages([$field => 'Party is invalid for this company.']);
+        if (! $hasRole) {
+            throw ValidationException::withMessages([$field => 'Party must have an active Customer role.']);
         }
     }
 

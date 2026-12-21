@@ -277,7 +277,6 @@ test('ownfleet gst bilty print shows lc details only when provided', function ()
             'city' => 'Mumbai',
         ],
         roles: [
-            ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
         ],
         remark: 'gst print consignor',
@@ -293,7 +292,6 @@ test('ownfleet gst bilty print shows lc details only when provided', function ()
             'city' => 'Pune',
         ],
         roles: [
-            ['role' => PartyRoleType::Consignee->value, 'attributes' => []],
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
         ],
         remark: 'gst print consignee',
@@ -478,7 +476,6 @@ test('ownfleet bilty and lr prints keep weight in mt only', function (): void {
             'city' => 'Mumbai',
         ],
         roles: [
-            ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
         ],
         remark: 'mt print consignor',
@@ -494,7 +491,6 @@ test('ownfleet bilty and lr prints keep weight in mt only', function (): void {
             'city' => 'Pune',
         ],
         roles: [
-            ['role' => PartyRoleType::Consignee->value, 'attributes' => []],
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
         ],
         remark: 'mt print consignee',

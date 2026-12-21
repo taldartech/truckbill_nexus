@@ -90,11 +90,7 @@ final class PartyBulkUploadMandatoryFields
             || in_array(PartyRoleType::TruckOwner->value, $roles, true);
         $needsVendor = in_array(PartyRoleType::GeneralVendor->value, $roles, true)
             || in_array(PartyRoleType::PumpVendor->value, $roles, true);
-        $needsCustomerFamily = array_intersect($roles, [
-            PartyRoleType::Customer->value,
-            PartyRoleType::Consignor->value,
-            PartyRoleType::Consignee->value,
-        ]) !== [];
+        $needsCustomerFamily = in_array(PartyRoleType::Customer->value, $roles, true);
         $needsCustomer = in_array(PartyRoleType::Customer->value, $roles, true);
         // Form: showBankDetails for transporter / driver / vendor.
         $needsBank = $needsTransporter || $needsDriver || $needsVendor;
@@ -199,8 +195,6 @@ final class PartyBulkUploadMandatoryFields
 
         return [
             PartyRoleType::Customer->value => $mobile,
-            PartyRoleType::Consignor->value => $mobile,
-            PartyRoleType::Consignee->value => $mobile,
             PartyRoleType::Driver->value => ['Driver Type', 'Mobile'],
             PartyRoleType::Transporter->value => $transporter,
             PartyRoleType::TruckOwner->value => $transporter,
@@ -243,8 +237,6 @@ final class PartyBulkUploadMandatoryFields
     {
         $requiredRoles = [
             PartyRoleType::Customer->value,
-            PartyRoleType::Consignor->value,
-            PartyRoleType::Consignee->value,
             PartyRoleType::Transporter->value,
             PartyRoleType::TruckOwner->value,
         ];

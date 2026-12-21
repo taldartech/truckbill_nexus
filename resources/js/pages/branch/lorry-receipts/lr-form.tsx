@@ -4210,7 +4210,7 @@ export default function LrForm({
                                                             searchUrl={
                                                                 urls.parties_options
                                                             }
-                                                            role="consignor"
+                                                            role="customer"
                                                             createStoreUrl={
                                                                 urls.parties_store
                                                             }
@@ -4218,7 +4218,7 @@ export default function LrForm({
                                                                 urls.parties_create
                                                             }
                                                             createLabel="Add"
-                                                            createRole="consignor"
+                                                            createRole="customer"
                                                             required={
                                                                 needsParties
                                                             }
@@ -4359,7 +4359,7 @@ export default function LrForm({
                                                             searchUrl={
                                                                 urls.parties_options
                                                             }
-                                                            role="consignee"
+                                                            role="customer"
                                                             createStoreUrl={
                                                                 urls.parties_store
                                                             }
@@ -4367,7 +4367,7 @@ export default function LrForm({
                                                                 urls.parties_create
                                                             }
                                                             createLabel="Add"
-                                                            createRole="consignee"
+                                                            createRole="customer"
                                                             required={
                                                                 needsParties
                                                             }

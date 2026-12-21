@@ -1035,18 +1035,33 @@ test('round trip segment customer must be an active customer of the company and 
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
     $outward = tripCreateBillingCustomer($ctx, 'AACCP1104D');
-    $consignorOnly = app(PartyService::class)->create(
+    $nonCustomer = app(PartyService::class)->create(
         actor: $ctx['member'],
         company: $ctx['company'],
         branch: null,
-        attributes: ['name' => 'Consignor Only', 'contact_number' => '9800050002', 'state' => 'MH', 'city' => 'Pune', 'is_gst_applicable' => false],
-        roles: [['role' => PartyRoleType::Consignor->value, 'attributes' => []]],
-        remark: 'Consignor only party',
+        attributes: [
+            'name' => 'Transporter Not Customer',
+            'contact_number' => '9800050002',
+            'state' => 'MH',
+            'city' => 'Pune',
+            'pan' => 'AABCT1104D',
+            'is_gst_applicable' => false,
+        ],
+        roles: [[
+            'role' => PartyRoleType::Transporter->value,
+            'attributes' => [
+                'pan' => 'AABCT1104D',
+                'pan_status' => 'active',
+                'declaration' => true,
+                'goods_vehicles_count' => 1,
+            ],
+        ]],
+        remark: 'Non-customer party',
     );
     $other = tripWorkspace();
     $foreignCustomer = tripCreateBillingCustomer($other, 'AACCP1199Z');
 
-    foreach ([$foreignCustomer->id, $consignorOnly->id] as $invalidCustomerId) {
+    foreach ([$foreignCustomer->id, $nonCustomer->id] as $invalidCustomerId) {
         ownFleetHttpAs($ctx['member'], $ctx);
         $this->post(route('branch.lorry-receipts.store'), roundTripCustomerPayload($ctx, $outward, $invalidCustomerId))
             ->assertSessionHasErrors('route_legs.1.billing_customer_party_id');

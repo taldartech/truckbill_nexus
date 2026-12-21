@@ -64,8 +64,6 @@ class BrokerReportController extends Controller
                 PartyRoleType::Customer,
                 PartyRoleType::TruckOwner,
                 PartyRoleType::Transporter,
-                PartyRoleType::Consignor,
-                PartyRoleType::Consignee,
             ],
             limit: 300,
         );

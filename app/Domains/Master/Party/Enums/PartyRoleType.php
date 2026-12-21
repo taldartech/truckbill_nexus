@@ -50,4 +50,22 @@ enum PartyRoleType: string
     {
         return in_array($this, self::payableFamily(), true);
     }
+
+    /**
+     * Consignor and Consignee remain transactional fields, not Party Master roles.
+     */
+    public function isObsoleteMasterRole(): bool
+    {
+        return $this === self::Consignor || $this === self::Consignee;
+    }
+
+    public function canonicalMasterRole(): self
+    {
+        return $this->isObsoleteMasterRole() ? self::Customer : $this;
+    }
+
+    public static function canonicalizeMasterValue(string $role): ?string
+    {
+        return self::tryFrom($role)?->canonicalMasterRole()->value;
+    }
 }

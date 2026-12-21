@@ -708,12 +708,16 @@ final class PartyService
                 throw ValidationException::withMessages(['roles' => 'Invalid party role.']);
             }
 
+            $submittedRole = PartyRoleType::from($role);
+            $roleType = $submittedRole->canonicalMasterRole();
+            $role = $roleType->value;
             if (isset($seen[$role])) {
+                if ($submittedRole->isObsoleteMasterRole()) {
+                    continue;
+                }
                 throw ValidationException::withMessages(['roles' => 'Duplicate party role: '.$role.'.']);
             }
             $seen[$role] = true;
-
-            $roleType = PartyRoleType::from($role);
             $submittedAttributes = $rolePayload['attributes'] ?? [];
             if (
                 $roleType->isPayableFamily()
@@ -1030,8 +1034,6 @@ final class PartyService
         $roles = array_values(array_unique(array_filter($roleValues, is_string(...))));
         $needsGstRoles = array_intersect($roles, [
             PartyRoleType::Customer->value,
-            PartyRoleType::Consignor->value,
-            PartyRoleType::Consignee->value,
             PartyRoleType::GeneralVendor->value,
             PartyRoleType::PumpVendor->value,
         ]);

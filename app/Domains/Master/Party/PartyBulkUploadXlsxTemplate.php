@@ -392,17 +392,15 @@ XML;
     {
         $labels = [];
         foreach ($roles as $role) {
-            $type = PartyRoleType::tryFrom($role);
-            $label = match ($type) {
-                PartyRoleType::Customer => 'Customer',
-                PartyRoleType::Consignor => 'Consignor',
-                PartyRoleType::Consignee => 'Consignee',
-                PartyRoleType::Transporter => 'Transporter',
-                PartyRoleType::TruckOwner => 'Truck Owner',
-                PartyRoleType::Driver => 'Driver',
-                PartyRoleType::GeneralVendor => 'General Vendor',
-                PartyRoleType::PumpVendor => 'Pump Vendor',
-                null => $role,
+            $canonical = PartyRoleType::tryFrom($role)?->canonicalMasterRole()->value;
+            $label = match ($canonical) {
+                PartyRoleType::Customer->value => 'Customer',
+                PartyRoleType::Transporter->value => 'Transporter',
+                PartyRoleType::TruckOwner->value => 'Truck Owner',
+                PartyRoleType::Driver->value => 'Driver',
+                PartyRoleType::GeneralVendor->value => 'General Vendor',
+                PartyRoleType::PumpVendor->value => 'Pump Vendor',
+                default => $role,
             };
             if ($label !== '') {
                 $labels[] = $label;
@@ -475,7 +473,7 @@ XML;
             '5. Spell roles exactly (transporter not transpoter). Blank Roles on upload uses UI defaults: '.$defaultRoles,
             '6. Transporter / Truck Owner: TDS Percentage is optional. If TDS Percentage is filled, TDS Adjustment Remark is required.',
             '7. Driver: Driver Type is required (permanent or temporary; market = temporary). License Number is required for Permanent. Joining Date, Aadhaar, Driver PAN, Emergency Contact Name/Mobile and Monthly Payment Base apply to Permanent drivers.',
-            '8. State and City are required for Customer / Consignor / Consignee / Transporter / Truck Owner. They are optional for Driver, General Vendor and Pump Vendor.',
+            '8. State and City are required for Customer / Transporter / Truck Owner. They are optional for Driver, General Vendor and Pump Vendor.',
             '9. Upload this .xlsx file in TruckBill, or Save As CSV (UTF-8) and upload the CSV.',
         ];
 

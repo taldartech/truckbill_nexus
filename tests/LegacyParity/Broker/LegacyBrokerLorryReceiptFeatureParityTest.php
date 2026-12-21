@@ -109,14 +109,14 @@ function lrParitySeedActors(array $ctx, bool $declaration = true, ?string $pan =
         'state' => 'Gujarat',
         'city' => 'Ahmedabad',
         'is_gst_applicable' => false,
-    ], [['role' => PartyRoleType::Consignor->value]], 'Consignor');
+    ], [['role' => PartyRoleType::Customer->value]], 'Consignor');
     $consignee = $parties->create($ctx['owner'], $ctx['company'], null, [
         'name' => 'Consignee '.Str::random(4),
         'contact_number' => '9811000003',
         'state' => 'Maharashtra',
         'city' => 'Mumbai',
         'is_gst_applicable' => false,
-    ], [['role' => PartyRoleType::Consignee->value]], 'Consignee');
+    ], [['role' => PartyRoleType::Customer->value]], 'Consignee');
 
     $transporterAttrs = [
         'name' => 'Transporter '.Str::random(4),

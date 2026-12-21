@@ -81,7 +81,7 @@ class PartloadDeliveryReceiptController extends Controller
                 'consignee_party_id' => $consigneePartyId ?? '',
             ],
             'filterOptions' => [
-                'consignees' => $this->partyOptions->forRoles($company, $branch, [PartyRoleType::Consignee, PartyRoleType::Customer]),
+                'consignees' => $this->partyOptions->forRoles($company, $branch, PartyRoleType::Customer),
             ],
             'permissions' => $this->permissions($actor, $company, $branch, $maySeeFreight),
             'deliveryReceipts' => [
@@ -185,7 +185,7 @@ class PartloadDeliveryReceiptController extends Controller
             'dueFromParties' => $this->partyOptions->forRoles(
                 $company,
                 $branch,
-                [PartyRoleType::Customer, PartyRoleType::Consignee],
+                PartyRoleType::Customer,
             ),
             'permissions' => [
                 'can_create_bank_cash' => $masterPermissions['can_create'],
@@ -323,7 +323,7 @@ class PartloadDeliveryReceiptController extends Controller
             'dueFromParties' => $this->partyOptions->forRoles(
                 $company,
                 $branch,
-                [PartyRoleType::Customer, PartyRoleType::Consignee],
+                PartyRoleType::Customer,
             ),
             'urls' => [
                 'index' => route('branch.partload.delivery-receipts.index', absolute: false),

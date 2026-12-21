@@ -833,7 +833,7 @@ export function PartloadInwardRegisterForm({
                             label="Consignor"
                             options={partyOptions}
                             searchUrl={urls.parties_options}
-                            role="consignor"
+                            role="customer"
                             value={entryDraft.consignor_party_id}
                             onValueChange={(value) =>
                                 patchEntryDraft({ consignor_party_id: value })
@@ -845,7 +845,7 @@ export function PartloadInwardRegisterForm({
                             label="Consignee"
                             options={partyOptions}
                             searchUrl={urls.parties_options}
-                            role="consignee"
+                            role="customer"
                             value={entryDraft.consignee_party_id}
                             onValueChange={(value) =>
                                 patchEntryDraft({ consignee_party_id: value })

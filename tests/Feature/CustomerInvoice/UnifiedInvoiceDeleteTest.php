@@ -65,8 +65,6 @@ function unifiedDeleteCreateCustomer(array $ctx)
         ],
         roles: [
             ['role' => PartyRoleType::Customer->value],
-            ['role' => PartyRoleType::Consignor->value],
-            ['role' => PartyRoleType::Consignee->value],
         ],
         remark: 'Unified delete test customer',
     );

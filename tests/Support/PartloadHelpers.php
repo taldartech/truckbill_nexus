@@ -72,8 +72,6 @@ if (! function_exists('partloadWorkspace')) {
             ],
             roles: [
                 ['role' => PartyRoleType::Customer->value],
-                ['role' => PartyRoleType::Consignor->value],
-                ['role' => PartyRoleType::Consignee->value],
             ],
             remark: 'Partload customer',
         );
@@ -203,8 +201,8 @@ if (! function_exists('partloadDeliveryInwardLine')) {
 
         // External Inward requires Consignor/Consignee/Transporter roles; unified print fixtures
         // may only attach Customer to the billing party used on the source Bilty.
-        partloadEnsurePartyHasRole($lr->company_id, (string) $lr->consignor_party_id, PartyRoleType::Consignor);
-        partloadEnsurePartyHasRole($lr->company_id, (string) $lr->consignee_party_id, PartyRoleType::Consignee);
+        partloadEnsurePartyHasRole($lr->company_id, (string) $lr->consignor_party_id, PartyRoleType::Customer);
+        partloadEnsurePartyHasRole($lr->company_id, (string) $lr->consignee_party_id, PartyRoleType::Customer);
 
         $inward = app(PartloadInwardService::class)->createExternal($ctx['company'], $ctx['branch'], $ctx['member'], [
             'challan_number' => 'TEST-IN-'.Str::upper(Str::random(4)),

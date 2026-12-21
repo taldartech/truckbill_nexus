@@ -298,7 +298,7 @@ export default function TripMultiPoint({
                                         name="consignor_party_id"
                                         label="Consignor"
                                         options={formOptions.consignors}
-                                        role="consignor"
+                                        role="customer"
                                         defaultValue=""
                                         emptyMessage="No consignors available."
                                     />
@@ -421,7 +421,7 @@ export default function TripMultiPoint({
                                         name="consignee_party_id"
                                         label="Consignee"
                                         options={formOptions.consignees}
-                                        role="consignee"
+                                        role="customer"
                                         defaultValue=""
                                         emptyMessage="No consignees available."
                                     />

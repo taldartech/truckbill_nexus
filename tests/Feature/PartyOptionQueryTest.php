@@ -100,7 +100,6 @@ test('party option query includes only active matching roles visible in branch',
         'city' => 'Pune',
     ], [
         ['role' => PartyRoleType::Customer->value],
-        ['role' => PartyRoleType::Consignor->value],
     ], 'cc');
 
     $transporterOnly = $parties->create($owner, $company, $branchA, [

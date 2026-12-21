@@ -224,7 +224,7 @@ function tallyCreateLrAndHire(array $ctx, array $opts = []): LorryHire
             'city' => 'Mumbai',
             'is_gst_applicable' => false,
         ],
-        roles: [['role' => PartyRoleType::Consignor->value]],
+        roles: [['role' => PartyRoleType::Customer->value]],
         remark: 'Consignor',
     );
 
@@ -239,7 +239,7 @@ function tallyCreateLrAndHire(array $ctx, array $opts = []): LorryHire
             'city' => 'Pune',
             'is_gst_applicable' => false,
         ],
-        roles: [['role' => PartyRoleType::Consignee->value]],
+        roles: [['role' => PartyRoleType::Customer->value]],
         remark: 'Consignee',
     );
 

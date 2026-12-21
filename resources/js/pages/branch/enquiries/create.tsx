@@ -361,13 +361,13 @@ export default function BranchEnquiryCreate({
                                         label="Consignor"
                                         options={consignors}
                                         searchUrl={urls.parties_options}
-                                        role="consignor"
+                                        role="customer"
                                         value={consignorParty?.id ?? ''}
                                         onPartyChange={selectConsignor}
                                         createStoreUrl={urls.parties_store}
                                         createHref={urls.parties_create}
                                         createLabel="Add"
-                                        createRole="consignor"
+                                        createRole="customer"
                                         error={errors?.consignor_party_id}
                                     />
                                     <SearchablePartySelect
@@ -376,13 +376,13 @@ export default function BranchEnquiryCreate({
                                         label="Consignee"
                                         options={consignees}
                                         searchUrl={urls.parties_options}
-                                        role="consignee"
+                                        role="customer"
                                         value={consigneeParty?.id ?? ''}
                                         onPartyChange={selectConsignee}
                                         createStoreUrl={urls.parties_store}
                                         createHref={urls.parties_create}
                                         createLabel="Add"
-                                        createRole="consignee"
+                                        createRole="customer"
                                         error={errors?.consignee_party_id}
                                     />
                                 </div>

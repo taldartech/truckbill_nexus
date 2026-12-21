@@ -508,7 +508,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             null,
             'demo-party:'.$company->id.':consignor-1',
             $companyName === self::COMPANY_A_NAME ? 'Alpha Consignor Mills' : 'Beta Consignor Works',
-            [PartyRoleType::Consignor->value],
+            [PartyRoleType::Customer->value],
             $companyName === self::COMPANY_A_NAME ? 'Pune' : 'Surat',
         );
 
@@ -519,7 +519,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             null,
             'demo-party:'.$company->id.':consignee-1',
             $companyName === self::COMPANY_A_NAME ? 'Alpha Consignee Depot' : 'Beta Consignee Yard',
-            [PartyRoleType::Consignee->value],
+            [PartyRoleType::Customer->value],
             $companyName === self::COMPANY_A_NAME ? 'Nagpur' : 'Vadodara',
         );
 
@@ -537,7 +537,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 $i % 2 === 0 ? $head : $second,
                 'demo-party:'.$company->id.':extra-'.$i,
                 'Demo Party '.$i.' '.$company->name,
-                [PartyRoleType::Consignor->value, PartyRoleType::Consignee->value],
+                [PartyRoleType::Customer->value],
                 $i % 2 === 0 ? 'Nashik' : 'Kolhapur',
             );
         }
@@ -2697,7 +2697,6 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'Alpha Customer Consignor',
             [
                 ['role' => PartyRoleType::Customer->value, 'attributes' => []],
-                ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
             ],
             'Pune',
         );

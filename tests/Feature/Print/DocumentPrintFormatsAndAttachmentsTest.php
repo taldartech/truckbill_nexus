@@ -582,7 +582,7 @@ test('ownfleet bilty print and pdf download expose consignor/consignee addresses
             'gstin' => '27AAACN1234A1Z5',
             'is_gst_applicable' => true,
         ],
-        roles: [['role' => PartyRoleType::Consignor->value, 'attributes' => []]],
+        roles: [['role' => PartyRoleType::Customer->value, 'attributes' => []]],
         remark: 'OwnFleet print consignor',
     );
     $consignee = $parties->create(
@@ -598,7 +598,7 @@ test('ownfleet bilty print and pdf download expose consignor/consignee addresses
             'gstin' => '27AAACE5678B1Z9',
             'is_gst_applicable' => true,
         ],
-        roles: [['role' => PartyRoleType::Consignee->value, 'attributes' => []]],
+        roles: [['role' => PartyRoleType::Customer->value, 'attributes' => []]],
         remark: 'OwnFleet print consignee',
     );
     $customer = tripCreateBillingCustomer($ctx);

@@ -9,6 +9,7 @@ use App\Domains\Consignment\Exceptions\LorryReceiptDomainException;
 use App\Domains\Consignment\Freight\FreightCalculator;
 use App\Domains\Consignment\LorryReceiptService;
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
+use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Numbering\DocumentNumberAllocator;
 use App\Models\Branch;
 use App\Models\Company;
@@ -18,6 +19,7 @@ use App\Models\LrEwayBill;
 use App\Models\LrGoodsRow;
 use App\Models\OwnerCatalogueItem;
 use App\Models\Party;
+use App\Models\PartyRole;
 use App\Models\Station;
 use App\Models\Trip;
 use App\Models\TripDrop;
@@ -94,10 +96,10 @@ final class OwnFleetRouteService
             $consignorId = $this->optionalUuid($raw['consignor_party_id'] ?? null);
             $consigneeId = $this->optionalUuid($raw['consignee_party_id'] ?? null);
             if ($consignorId !== null) {
-                $this->assertParty($company, $branch, $consignorId, "route_legs.{$index}.consignor_party_id");
+                $this->assertCustomerParty($company, $branch, $consignorId, "route_legs.{$index}.consignor_party_id");
             }
             if ($consigneeId !== null) {
-                $this->assertParty($company, $branch, $consigneeId, "route_legs.{$index}.consignee_party_id");
+                $this->assertCustomerParty($company, $branch, $consigneeId, "route_legs.{$index}.consignee_party_id");
             }
 
             $pickupDate = $this->optionalDate($raw['pickup_date'] ?? null, "route_legs.{$index}.pickup_date");
@@ -765,7 +767,7 @@ final class OwnFleetRouteService
 
             $consignorId = $this->optionalUuid($rawPickup['consignor_party_id'] ?? null);
             if ($consignorId !== null) {
-                $this->assertParty($company, $branch, $consignorId, "multi_point_pickups.{$pIdx}.consignor_party_id");
+                $this->assertCustomerParty($company, $branch, $consignorId, "multi_point_pickups.{$pIdx}.consignor_party_id");
             }
 
             $goodsTypeId = $this->optionalUuid($rawPickup['goods_type_id'] ?? null);
@@ -818,7 +820,7 @@ final class OwnFleetRouteService
 
             $consigneeId = $this->optionalUuid($rawDrop['consignee_party_id'] ?? null);
             if ($consigneeId !== null) {
-                $this->assertParty($company, $branch, $consigneeId, "multi_point_drops.{$dIdx}.consignee_party_id");
+                $this->assertCustomerParty($company, $branch, $consigneeId, "multi_point_drops.{$dIdx}.consignee_party_id");
             }
 
             $rawAllocs = $rawDrop['allocations'] ?? null;
@@ -1284,16 +1286,28 @@ final class OwnFleetRouteService
         }
     }
 
-    private function assertParty(Company $company, Branch $branch, string $partyId, string $field): void
+    private function assertCustomerParty(Company $company, Branch $branch, string $partyId, string $field): void
     {
-        $exists = Party::query()
+        $party = Party::query()
             ->visibleInBranch($company->id, $branch->id)
             ->whereKey($partyId)
             ->whereNull('deleted_at')
+            ->first();
+
+        if ($party === null) {
+            throw ValidationException::withMessages([$field => 'Selected party is invalid for this branch.']);
+        }
+
+        $hasRole = PartyRole::query()
+            ->where('company_id', $company->id)
+            ->where('party_id', $party->id)
+            ->where('role', PartyRoleType::Customer->value)
+            ->whereNull('deleted_at')
+            ->whereNull('deactivated_at')
             ->exists();
 
-        if (! $exists) {
-            throw ValidationException::withMessages([$field => 'Selected party is invalid for this branch.']);
+        if (! $hasRole) {
+            throw ValidationException::withMessages([$field => 'Party must have an active Customer role.']);
         }
     }
 

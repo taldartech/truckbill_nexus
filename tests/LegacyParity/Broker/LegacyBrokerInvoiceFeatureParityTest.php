@@ -108,7 +108,7 @@ function invoiceParityDeliveredLr(
             'city' => 'Mumbai',
             'is_gst_applicable' => false,
         ],
-        roles: [['role' => PartyRoleType::Consignor->value]],
+        roles: [['role' => PartyRoleType::Customer->value]],
         remark: 'Invoice parity consignor',
     );
 
@@ -123,7 +123,7 @@ function invoiceParityDeliveredLr(
             'city' => 'Pune',
             'is_gst_applicable' => false,
         ],
-        roles: [['role' => PartyRoleType::Consignee->value]],
+        roles: [['role' => PartyRoleType::Customer->value]],
         remark: 'Invoice parity consignee',
     );
 

@@ -1440,11 +1440,11 @@ export default function PartloadBiltyForm({
                                         applyPartyChargeDefaults(opt);
                                     }}
                                     searchUrl={urls.parties_options}
-                                    role="consignor"
+                                    role="customer"
                                     createStoreUrl={urls.parties_store}
                                     createHref={urls.parties_create}
                                     createLabel="Add"
-                                    createRole="consignor"
+                                    createRole="customer"
                                 />
                                 <InputError
                                     message={errors.consignor_party_id}
@@ -1488,11 +1488,11 @@ export default function PartloadBiltyForm({
                                         setConsigneeParty(opt);
                                     }}
                                     searchUrl={urls.parties_options}
-                                    role="consignee"
+                                    role="customer"
                                     createStoreUrl={urls.parties_store}
                                     createHref={urls.parties_create}
                                     createLabel="Add"
-                                    createRole="consignee"
+                                    createRole="customer"
                                 />
                                 <InputError
                                     message={errors.consignee_party_id}

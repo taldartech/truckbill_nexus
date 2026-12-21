@@ -647,8 +647,7 @@ test('LEG-PAR-01154 bilty index filters by search date range and parties', funct
         'state' => 'MH',
         'city' => 'Mumbai',
     ], [
-        ['role' => PartyRoleType::Consignor->value],
-        ['role' => PartyRoleType::Consignee->value],
+        ['role' => PartyRoleType::Customer->value],
     ], 'Other party');
 
     $match = app(LorryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], parOpsBiltyPayload($ctx, [

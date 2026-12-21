@@ -205,7 +205,7 @@ test('party bulk upload imports a valid xlsx row', function (): void {
     expect(Party::query()->where('name', 'Xlsx Party Alpha')->exists())->toBeTrue();
 });
 
-test('party bulk upload imports a valid row with consignee and customer roles', function (): void {
+test('party bulk upload maps a legacy consignee role onto customer', function (): void {
     $ctx = partloadWorkspace();
     $geo = geographyIdsFor('Rajasthan', 'Udaipur');
 
@@ -213,7 +213,7 @@ test('party bulk upload imports a valid row with consignee and customer roles', 
     seedBranchSession($ctx['company'], $ctx['branch']);
 
     $csv = "Party Name,Roles,Address,State,City,Mobile,Email,GST Number,Group,Bilty Charge\n"
-        .'Bulk Party Alpha,customer,12 Industrial Area,'.$geo['state'].','.$geo['city'].',9829012345,contact@bulk.test,08AAAAA0000A1Z5,Ignored Group,50.00'."\n";
+        .'Bulk Party Alpha,consignee,12 Industrial Area,'.$geo['state'].','.$geo['city'].',9829012345,contact@bulk.test,08AAAAA0000A1Z5,Ignored Group,50.00'."\n";
 
     $file = UploadedFile::fake()->createWithContent('parties.csv', $csv);
 

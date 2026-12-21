@@ -325,8 +325,6 @@ test('broker plan only activates base bilty workflow without lorry hire voucher 
         'is_gst_applicable' => true,
         'roles' => [
             ['role' => PartyRoleType::Customer->value],
-            ['role' => PartyRoleType::Consignor->value],
-            ['role' => PartyRoleType::Consignee->value],
         ],
     ])->assertSessionHasNoErrors()->assertRedirect();
 
@@ -533,8 +531,6 @@ test('broker with purchased lorry hire voucher and invoice add-ons unlocks hire 
         'is_gst_applicable' => true,
         'roles' => [
             ['role' => PartyRoleType::Customer->value],
-            ['role' => PartyRoleType::Consignor->value],
-            ['role' => PartyRoleType::Consignee->value],
         ],
     ])->assertSessionHasNoErrors()->assertRedirect();
 

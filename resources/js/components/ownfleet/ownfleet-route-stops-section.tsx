@@ -648,11 +648,11 @@ export function OwnFleetRouteStopsSection({
                                 label="Consignor (From)"
                                 options={consignors}
                                 searchUrl={partiesOptionsUrl}
-                                role="consignor"
+                                role="customer"
                                 createStoreUrl={partiesStoreUrl}
                                 createHref={partiesCreateUrl}
                                 createLabel="Add"
-                                createRole="consignor"
+                                createRole="customer"
                                 value={leg.consignor_party_id}
                                 disabled={leg.is_empty_leg}
                                 onValueChange={(nextId) =>
@@ -672,11 +672,11 @@ export function OwnFleetRouteStopsSection({
                                 label="Consignee (To)"
                                 options={consignees}
                                 searchUrl={partiesOptionsUrl}
-                                role="consignee"
+                                role="customer"
                                 createStoreUrl={partiesStoreUrl}
                                 createHref={partiesCreateUrl}
                                 createLabel="Add"
-                                createRole="consignee"
+                                createRole="customer"
                                 value={leg.consignee_party_id}
                                 disabled={leg.is_empty_leg}
                                 onValueChange={(nextId) =>

@@ -161,3 +161,10 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Invoice print uses the stored `gst_rate_snapshot`. Missing historical registration is not filled from current company GST. After an Unregistered company later registers, previously issued invoices keep their original print and totals.
 - Company Owners may change GST registration from Unregistered to Registered or Composition after current-financial-year invoices exist, entering GSTIN, type, scheme, and rate through existing validation and GSTIN lookup. Other GST scheme changes remain locked. Inheriting branches follow company GST; independent branch GST is not rewritten.
 - Verification: `CustomerInvoiceUnregisteredGstPrintTest` 9/9, `EffectiveBranchGstInvoiceTest` 3/3, LEG-BRO-00371…00374 4/4. PDF previews under `storage/app/print-previews/`. Commit: `d0c5b970f1f361785603c2d778357beb8b3417cc`. No push.
+
+## 2026-12-21 — Party Master Customer role merge
+
+- Consignor and Consignee are no longer Party Master roles. Customer is the unified master role; parties with an active Customer role are eligible as Billing Customer, Consignor and Consignee. Other roles and multi-role parties remain.
+- Forward migration `ObsoletePartyRoleMerger` assigns Customer to existing Consignor/Consignee parties, avoids duplicate Customer assignments, and soft-deletes obsolete role rows. Party IDs, GSTIN, ledger balances, other roles, transaction FKs and audit history are preserved.
+- Selectors, backend eligibility, Party Master create/edit/filter, quick-create, bulk upload, Enquiry, Broker/OwnFleet/Partload Bilty, Trips, Inward Register, Delivery Receipt, invoicing and reports use the Customer role. Transactional Consignor/Consignee fields, billing derivation, GST Payable By and accounting relationships are unchanged.
+- Verification: git-dirty Pest 524/524 plus `PartyOptionsEndpointTest` 6/6 on PostgreSQL `:5433`. No push.

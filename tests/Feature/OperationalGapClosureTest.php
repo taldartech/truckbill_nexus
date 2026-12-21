@@ -109,8 +109,6 @@ test('enquiry lifecycle converts cleanly into broker bilty without duplicate re-
         ],
         roles: [
             ['role' => PartyRoleType::Customer->value],
-            ['role' => PartyRoleType::Consignor->value],
-            ['role' => PartyRoleType::Consignee->value],
         ],
         remark: 'Customer',
     );
@@ -257,8 +255,6 @@ test('complete ownfleet journey handles driver advances, credit vendor expenses,
         ],
         roles: [
             ['role' => PartyRoleType::Customer->value],
-            ['role' => PartyRoleType::Consignor->value],
-            ['role' => PartyRoleType::Consignee->value],
         ],
         remark: 'Customer',
     );

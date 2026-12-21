@@ -123,7 +123,6 @@ test('party create edit detail soft-delete workflow through inertia', function (
         'city' => 'Pune',
         'roles' => [
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
-            ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
         ],
         'remark' => 'Create via UI',
     ])->assertRedirect();
@@ -135,7 +134,7 @@ test('party create edit detail soft-delete workflow through inertia', function (
         ->assertInertia(fn ($page) => $page
             ->component('branch/masters/parties/show')
             ->where('party.name', 'UI Party')
-            ->has('party.roles', 2));
+            ->has('party.roles', 1));
 
     $this->patch(route('branch.parties.update', $party), [
         'name' => 'UI Party Updated',
@@ -329,7 +328,7 @@ test('party register filters by contact person, state, city and deleted status',
     ], [['role' => PartyRoleType::Customer->value, 'attributes' => []]]);
     $service->create($owner, $company, null, [
         'name' => 'Surat Mills', 'contact_number' => '9000000002', 'state' => 'Gujarat', 'city' => 'Surat',
-    ], [['role' => PartyRoleType::Consignee->value, 'attributes' => []]]);
+    ], [['role' => PartyRoleType::Customer->value, 'attributes' => []]]);
     $gone = $service->create($owner, $company, null, [
         'name' => 'Closed Co', 'contact_number' => '9000000003', 'state' => $maharashtra->name, 'city' => 'Nagpur',
     ], [['role' => PartyRoleType::Customer->value, 'attributes' => []]]);

@@ -25,7 +25,7 @@ test('common mandatory labels match party master always-required name field', fu
 
 test('state and city are required only for customer family and payee roles', function (): void {
     expect(PartyBulkUploadMandatoryFields::stateCityRequired(['customer']))->toBeTrue()
-        ->and(PartyBulkUploadMandatoryFields::stateCityRequired(['consignee']))->toBeTrue()
+        ->and(PartyBulkUploadMandatoryFields::stateCityRequired(['customer']))->toBeTrue()
         ->and(PartyBulkUploadMandatoryFields::stateCityRequired(['transporter']))->toBeTrue()
         ->and(PartyBulkUploadMandatoryFields::stateCityRequired(['truck_owner']))->toBeTrue()
         ->and(PartyBulkUploadMandatoryFields::stateCityRequired(['driver']))->toBeFalse()
@@ -76,7 +76,6 @@ test('excel columns follow form visibility for each role family', function (): v
 
     $customerHeaders = PartyBulkUploadMandatoryFields::headersForSelectedRoles([
         'customer',
-        'consignee',
     ]);
     expect($customerHeaders)
         ->toContain('Contact Person')
@@ -210,8 +209,6 @@ test('xlsx template roles dropdown lists only the selected ui roles', function (
 test('xlsx template roles dropdown expands with every selected ui role', function (): void {
     $roles = [
         'customer',
-        'consignor',
-        'consignee',
         'transporter',
         'truck_owner',
         'driver',
@@ -232,10 +229,10 @@ test('xlsx template roles dropdown expands with every selected ui role', functio
     @unlink($xlsx);
     @unlink($tmp);
 
-    expect($sheet)->toContain('Lists!$A$1:$A$6')
+    expect($sheet)->toContain('Lists!$A$1:$A$4')
         ->and($lists)->toContain('Customer')
-        ->and($lists)->toContain('Consignor')
-        ->and($lists)->toContain('Consignee')
+        ->and($lists)->not->toContain('Consignor')
+        ->and($lists)->not->toContain('Consignee')
         ->and($lists)->toContain('Transporter')
         ->and($lists)->toContain('Truck Owner')
         ->and($lists)->toContain('Driver')

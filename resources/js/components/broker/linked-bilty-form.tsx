@@ -2048,11 +2048,11 @@ function LinkedBiltyCard({
                                 label="Consignor"
                                 options={formOptions.consignors}
                                 searchUrl={urls.parties_options}
-                                role="consignor"
+                                role="customer"
                                 createStoreUrl={urls.parties_store}
                                 createHref={urls.parties_create}
                                 createLabel="Add"
-                                createRole="consignor"
+                                createRole="customer"
                                 required
                                 value={card.consignor_party_id}
                                 onValueChange={(next) =>
@@ -2074,11 +2074,11 @@ function LinkedBiltyCard({
                                 label="Consignee"
                                 options={formOptions.consignees}
                                 searchUrl={urls.parties_options}
-                                role="consignee"
+                                role="customer"
                                 createStoreUrl={urls.parties_store}
                                 createHref={urls.parties_create}
                                 createLabel="Add"
-                                createRole="consignee"
+                                createRole="customer"
                                 required
                                 value={card.consignee_party_id}
                                 onValueChange={(next) =>

@@ -1259,8 +1259,8 @@ class TripController extends Controller
             'profit' => $this->profitPayload($trip, $maySeeFreight),
             'formOptions' => [
                 'stations' => $this->stationOptions($company),
-                'consignors' => $this->partyRoleOptions($company, $branch, PartyRoleType::Consignor),
-                'consignees' => $this->partyRoleOptions($company, $branch, PartyRoleType::Consignee),
+                'consignors' => $this->partyRoleOptions($company, $branch, PartyRoleType::Customer),
+                'consignees' => $this->partyRoleOptions($company, $branch, PartyRoleType::Customer),
                 ...$this->expenseFormOptions($company, $branch),
             ],
             'permissions' => $this->tripPermissions($actor, $company, $branch, $maySeeFreight),

@@ -194,7 +194,7 @@ test('ownfleet print sanitizes historical route tags and keeps multiple goods ro
             'state' => 'GJ',
             'city' => 'Ahmedabad',
         ],
-        roles: [['role' => PartyRoleType::Consignor->value, 'attributes' => []]],
+        roles: [['role' => PartyRoleType::Customer->value, 'attributes' => []]],
         remark: 'hotfix consignor',
     );
     $consignee = $parties->create(
@@ -208,7 +208,7 @@ test('ownfleet print sanitizes historical route tags and keeps multiple goods ro
             'state' => 'RJ',
             'city' => 'Jaipur',
         ],
-        roles: [['role' => PartyRoleType::Consignee->value, 'attributes' => []]],
+        roles: [['role' => PartyRoleType::Customer->value, 'attributes' => []]],
         remark: 'hotfix consignee',
     );
     $customer = tripCreateBillingCustomer($ctx);
@@ -403,7 +403,7 @@ test('cloned ownfleet gst bilty template is selectable without changing the defa
             'state' => 'GJ',
             'city' => 'Ahmedabad',
         ],
-        roles: [['role' => PartyRoleType::Consignor->value, 'attributes' => []]],
+        roles: [['role' => PartyRoleType::Customer->value, 'attributes' => []]],
         remark: 'clone consignor',
     );
     $consignee = $parties->create(
@@ -417,7 +417,7 @@ test('cloned ownfleet gst bilty template is selectable without changing the defa
             'state' => 'RJ',
             'city' => 'Jaipur',
         ],
-        roles: [['role' => PartyRoleType::Consignee->value, 'attributes' => []]],
+        roles: [['role' => PartyRoleType::Customer->value, 'attributes' => []]],
         remark: 'clone consignee',
     );
     $customer = tripCreateBillingCustomer($ctx);
@@ -500,7 +500,6 @@ function ownFleetGstPrintFixture(array $ctx, ?string $billingCustomerId = null):
             'city' => 'Ahmedabad',
         ],
         roles: [
-            ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
         ],
         remark: 'gst consignor',
@@ -517,7 +516,6 @@ function ownFleetGstPrintFixture(array $ctx, ?string $billingCustomerId = null):
             'city' => 'Jaipur',
         ],
         roles: [
-            ['role' => PartyRoleType::Consignee->value, 'attributes' => []],
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
         ],
         remark: 'gst consignee',
@@ -928,7 +926,7 @@ test('multi-point gst ownfleet bilty print uses the respective bilty billing cus
                 'state' => 'MH',
                 'city' => 'Pune',
             ],
-            roles: [['role' => PartyRoleType::Consignor->value]],
+            roles: [['role' => PartyRoleType::Customer->value]],
             remark: 'multi-point gst consignor',
         ),
         app(PartyService::class)->create(
@@ -941,7 +939,7 @@ test('multi-point gst ownfleet bilty print uses the respective bilty billing cus
                 'state' => 'MH',
                 'city' => 'Nagpur',
             ],
-            roles: [['role' => PartyRoleType::Consignee->value]],
+            roles: [['role' => PartyRoleType::Customer->value]],
             remark: 'multi-point gst consignee',
         ),
         tripCreateBillingCustomer($ctx, 'AABCG7801E'),

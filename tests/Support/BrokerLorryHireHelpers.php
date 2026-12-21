@@ -133,7 +133,7 @@ if (! function_exists('brokerCreateBrokerLrOnVehicle')) {
                 'city' => 'Mumbai',
                 'is_gst_applicable' => false,
             ],
-            roles: [['role' => PartyRoleType::Consignor->value]],
+            roles: [['role' => PartyRoleType::Customer->value]],
             remark: 'Broker consignor',
         );
 
@@ -148,7 +148,7 @@ if (! function_exists('brokerCreateBrokerLrOnVehicle')) {
                 'city' => 'Pune',
                 'is_gst_applicable' => false,
             ],
-            roles: [['role' => PartyRoleType::Consignee->value]],
+            roles: [['role' => PartyRoleType::Customer->value]],
             remark: 'Broker consignee',
         );
 
@@ -391,7 +391,7 @@ if (! function_exists('brokerCreateBrokerLr')) {
                 'city' => 'Mumbai',
                 'is_gst_applicable' => false,
             ],
-            roles: [['role' => PartyRoleType::Consignor->value]],
+            roles: [['role' => PartyRoleType::Customer->value]],
             remark: 'Broker consignor',
         );
 
@@ -406,7 +406,7 @@ if (! function_exists('brokerCreateBrokerLr')) {
                 'city' => 'Pune',
                 'is_gst_applicable' => false,
             ],
-            roles: [['role' => PartyRoleType::Consignee->value]],
+            roles: [['role' => PartyRoleType::Customer->value]],
             remark: 'Broker consignee',
         );
 

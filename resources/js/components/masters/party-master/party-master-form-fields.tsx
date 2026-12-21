@@ -885,7 +885,7 @@ export function PartyMasterFormFields({
             {model.showGstBusinessTax
                 ? sectionWrapper(
                       'Business & tax',
-                      'GST registration for customers, consignors, consignees and vendors.',
+                      'GST registration for customers and vendors.',
                       <AppFormGrid cols={3}>{gstTaxFields}</AppFormGrid>,
                   )
                 : null}

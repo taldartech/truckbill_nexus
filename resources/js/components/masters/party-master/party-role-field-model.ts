@@ -1,4 +1,4 @@
-export const CUSTOMER_FAMILY = new Set(['customer', 'consignor', 'consignee']);
+export const CUSTOMER_FAMILY = new Set(['customer']);
 
 /** Truck Owner and Transporter share one tax / TDS / bank profile. */
 export const PAYEE_ROLES = ['truck_owner', 'transporter'];

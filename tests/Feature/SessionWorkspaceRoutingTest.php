@@ -178,7 +178,7 @@ test('global branches enter panel posts context then opens selected branch dashb
         'state' => 'MH',
         'city' => 'Pune',
         'roles' => [
-            ['role' => 'consignor', 'attributes' => []],
+            ['role' => 'customer', 'attributes' => []],
         ],
         'remark' => 'Created after branch switch',
     ])->assertSessionHasNoErrors()->assertRedirect();

@@ -111,11 +111,7 @@ final class PartyBulkUploadService
             || in_array(PartyRoleType::TruckOwner->value, $roles, true);
         $needsVendor = in_array(PartyRoleType::GeneralVendor->value, $roles, true)
             || in_array(PartyRoleType::PumpVendor->value, $roles, true);
-        $needsCustomerFamily = array_intersect($roles, [
-            PartyRoleType::Customer->value,
-            PartyRoleType::Consignor->value,
-            PartyRoleType::Consignee->value,
-        ]) !== [];
+        $needsCustomerFamily = in_array(PartyRoleType::Customer->value, $roles, true);
         $needsBank = $needsTransporter || $needsDriver || $needsVendor;
 
         $headers = PartyBulkUploadMandatoryFields::headersForSelectedRoles($roles);
@@ -290,15 +286,24 @@ final class PartyBulkUploadService
                 if ($normalizedRole === '') {
                     continue;
                 }
-                if (PartyRoleType::tryFrom($normalizedRole) === null) {
+                $roleType = PartyRoleType::tryFrom($normalizedRole);
+                if ($roleType === null) {
                     continue;
                 }
-                $resolved[] = $normalizedRole;
+                $resolved[] = $roleType->canonicalMasterRole()->value;
             }
         }
 
         if ($resolved === []) {
-            $resolved = $defaultRoles !== [] ? $defaultRoles : [PartyRoleType::Customer->value];
+            $resolved = $defaultRoles !== []
+                ? array_values(array_unique(array_filter(array_map(
+                    static fn (string $role): ?string => PartyRoleType::canonicalizeMasterValue($role),
+                    $defaultRoles,
+                ))))
+                : [PartyRoleType::Customer->value];
+            if ($resolved === []) {
+                $resolved = [PartyRoleType::Customer->value];
+            }
         }
 
         return array_values(array_unique($resolved));
@@ -440,7 +445,7 @@ final class PartyBulkUploadService
                     'row' => $rowNumber,
                     'field' => 'State',
                     'value' => '',
-                    'message' => 'State is required for Customer / Consignor / Consignee / Transporter / Truck Owner roles.',
+                    'message' => 'State is required for Customer / Transporter / Truck Owner roles.',
                 ];
             }
             if ($stateCityRequired && $cityRaw === '') {
@@ -448,7 +453,7 @@ final class PartyBulkUploadService
                     'row' => $rowNumber,
                     'field' => 'City',
                     'value' => '',
-                    'message' => 'City is required for Customer / Consignor / Consignee / Transporter / Truck Owner roles.',
+                    'message' => 'City is required for Customer / Transporter / Truck Owner roles.',
                 ];
             }
             if ($cityRaw !== '' && $stateRaw === '' && ! $stateCityRequired) {

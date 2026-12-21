@@ -695,7 +695,7 @@ final class EnquiryBookingDetailsService
             ];
         }
 
-        if ($consignorId === null || ! $this->hasVisiblePartyWithRole($company, $branch, $consignorId, PartyRoleType::Consignor)) {
+        if ($consignorId === null || ! $this->hasVisiblePartyWithRole($company, $branch, $consignorId, PartyRoleType::Customer)) {
             $missing[] = [
                 'key' => 'consignor_party_id',
                 'label' => 'Consignor',
@@ -704,7 +704,7 @@ final class EnquiryBookingDetailsService
             ];
         }
 
-        if ($consigneeId === null || ! $this->hasVisiblePartyWithRole($company, $branch, $consigneeId, PartyRoleType::Consignee)) {
+        if ($consigneeId === null || ! $this->hasVisiblePartyWithRole($company, $branch, $consigneeId, PartyRoleType::Customer)) {
             $missing[] = [
                 'key' => 'consignee_party_id',
                 'label' => 'Consignee',
@@ -1147,13 +1147,13 @@ final class EnquiryBookingDetailsService
         }
 
         $consignorId = $this->optionalUuid($payload['consignor_party_id'] ?? $existing['consignor_party_id']);
-        if ($consignorId !== null && ! $this->hasVisiblePartyWithRole($company, $branch, $consignorId, PartyRoleType::Consignor)) {
-            throw ValidationException::withMessages(['consignor_party_id' => 'Selected Consignor must have an active Consignor role in this branch.']);
+        if ($consignorId !== null && ! $this->hasVisiblePartyWithRole($company, $branch, $consignorId, PartyRoleType::Customer)) {
+            throw ValidationException::withMessages(['consignor_party_id' => 'Selected Consignor must have an active Customer role in this branch.']);
         }
 
         $consigneeId = $this->optionalUuid($payload['consignee_party_id'] ?? $existing['consignee_party_id']);
-        if ($consigneeId !== null && ! $this->hasVisiblePartyWithRole($company, $branch, $consigneeId, PartyRoleType::Consignee)) {
-            throw ValidationException::withMessages(['consignee_party_id' => 'Selected Consignee must have an active Consignee role in this branch.']);
+        if ($consigneeId !== null && ! $this->hasVisiblePartyWithRole($company, $branch, $consigneeId, PartyRoleType::Customer)) {
+            throw ValidationException::withMessages(['consignee_party_id' => 'Selected Consignee must have an active Customer role in this branch.']);
         }
 
         $vehicleId = $this->optionalUuid($payload['vehicle_id'] ?? $existing['vehicle_id']);

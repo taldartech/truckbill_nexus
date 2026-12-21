@@ -356,11 +356,7 @@ class PartloadInwardController extends Controller
             'stationOptions' => $this->stationOptions($company),
             'vehicleOptions' => $this->vehicleOptionsForForm($company, $branch),
             'driverOptions' => $this->partyOptions->forRoles($company, $branch, PartyRoleType::Driver, 300),
-            'partyOptions' => collect($this->partyOptions->forRoles($company, $branch, PartyRoleType::Consignor, 300))
-                ->merge($this->partyOptions->forRoles($company, $branch, PartyRoleType::Consignee, 300))
-                ->unique('id')
-                ->values()
-                ->all(),
+            'partyOptions' => $this->partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 300),
             'agentOptions' => $this->partyOptions->forRoles($company, $branch, PartyRoleType::Transporter, 300),
             'goodsTypes' => $this->goodsTypeOptions($company),
             'urls' => $this->inwardFormUrls($company, $branch, $actor),

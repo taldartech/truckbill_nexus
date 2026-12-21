@@ -33,8 +33,6 @@ type BulkUploadResult = {
 
 const ROLE_OPTIONS = [
     { value: 'customer', label: 'Customer' },
-    { value: 'consignor', label: 'Consignor' },
-    { value: 'consignee', label: 'Consignee' },
     { value: 'transporter', label: 'Transporter' },
     { value: 'truck_owner', label: 'Truck Owner' },
     { value: 'driver', label: 'Driver' },
@@ -53,8 +51,8 @@ function buildRequiredFields(selectedRoles: string[]): FieldGuide[] {
         { label: 'Party Name', format: 'Name', role: 'Common' },
     ];
 
-    const needsCustomerFamily = selectedRoles.some((role) =>
-        ['customer', 'consignor', 'consignee'].includes(role),
+    const needsCustomerFamily = selectedRoles.some(
+        (role) => role === 'customer',
     );
     const needsDriver = selectedRoles.includes('driver');
     const needsTransporter =
@@ -126,8 +124,8 @@ function buildRequiredFields(selectedRoles: string[]): FieldGuide[] {
 }
 
 function buildOptionalFields(selectedRoles: string[]): FieldGuide[] {
-    const needsCustomerFamily = selectedRoles.some((role) =>
-        ['customer', 'consignor', 'consignee'].includes(role),
+    const needsCustomerFamily = selectedRoles.some(
+        (role) => role === 'customer',
     );
     const needsDriver = selectedRoles.includes('driver');
     const needsTransporter =

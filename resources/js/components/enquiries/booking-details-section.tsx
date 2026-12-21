@@ -704,8 +704,8 @@ export function BookingDetailsSection({
                         id="bd-consignor"
                         name="consignor_party_id"
                         label="Consignor"
-                        role="consignor"
-                        createRole="consignor"
+                        role="customer"
+                        createRole="customer"
                         options={masters.consignors}
                         searchUrl={masters.urls.parties_options}
                         createStoreUrl={masters.urls.parties_store}
@@ -720,8 +720,8 @@ export function BookingDetailsSection({
                         id="bd-consignee"
                         name="consignee_party_id"
                         label="Consignee"
-                        role="consignee"
-                        createRole="consignee"
+                        role="customer"
+                        createRole="customer"
                         options={masters.consignees}
                         searchUrl={masters.urls.parties_options}
                         createStoreUrl={masters.urls.parties_store}

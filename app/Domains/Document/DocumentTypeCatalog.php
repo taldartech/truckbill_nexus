@@ -208,7 +208,7 @@ final class DocumentTypeCatalog
         };
 
         $types = [self::PAN];
-        if ($has(PartyRoleType::Customer, PartyRoleType::Consignor, PartyRoleType::Consignee, PartyRoleType::Transporter, PartyRoleType::TruckOwner)) {
+        if ($has(PartyRoleType::Customer, PartyRoleType::Transporter, PartyRoleType::TruckOwner)) {
             $types[] = self::GST_REGISTRATION;
         }
         if ($has(PartyRoleType::Transporter, PartyRoleType::TruckOwner)) {

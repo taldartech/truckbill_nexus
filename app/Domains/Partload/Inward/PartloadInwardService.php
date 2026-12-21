@@ -1009,8 +1009,8 @@ final class PartloadInwardService
 
         $consignorId = (string) ($row['consignor_party_id'] ?? '');
         $consigneeId = (string) ($row['consignee_party_id'] ?? '');
-        $this->requireParty($company, $consignorId, "lines.{$index}.consignor_party_id", PartyRoleType::Consignor);
-        $this->requireParty($company, $consigneeId, "lines.{$index}.consignee_party_id", PartyRoleType::Consignee);
+        $this->requireParty($company, $consignorId, "lines.{$index}.consignor_party_id", PartyRoleType::Customer);
+        $this->requireParty($company, $consigneeId, "lines.{$index}.consignee_party_id", PartyRoleType::Customer);
 
         $goodsTypeId = (string) ($row['goods_type_id'] ?? '');
         $this->requireGoodsType($company, $goodsTypeId, "lines.{$index}.goods_type_id");

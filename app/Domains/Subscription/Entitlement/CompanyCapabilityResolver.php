@@ -379,8 +379,6 @@ final class CompanyCapabilityResolver
     {
         $roles = [
             PartyRoleType::Customer,
-            PartyRoleType::Consignor,
-            PartyRoleType::Consignee,
         ];
 
         $canTransporter = $this->allowsRead($company, CompanyCapabilities::BROKER_LR)

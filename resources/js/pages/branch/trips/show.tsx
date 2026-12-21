@@ -890,7 +890,7 @@ export default function TripShow({
                                                     options={
                                                         formOptions.consignors
                                                     }
-                                                    role="consignor"
+                                                    role="customer"
                                                     defaultValue=""
                                                     emptyMessage="No consignors available."
                                                 />

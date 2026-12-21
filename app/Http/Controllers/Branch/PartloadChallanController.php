@@ -183,7 +183,6 @@ class PartloadChallanController extends Controller
                 PartyRoleType::Transporter,
                 PartyRoleType::Customer,
                 PartyRoleType::GeneralVendor,
-                PartyRoleType::Consignee,
             ]),
             'permissions' => array_merge($this->permissions($actor, $company, $branch, $maySeeFreight), [
                 'can_create_masters' => $this->masterPermissions(
@@ -326,7 +325,6 @@ class PartloadChallanController extends Controller
                 PartyRoleType::Transporter,
                 PartyRoleType::Customer,
                 PartyRoleType::GeneralVendor,
-                PartyRoleType::Consignee,
             ]),
             'permissions' => array_merge($this->permissions($actor, $company, $branch, $maySeeFreight), [
                 'can_create_masters' => $this->masterPermissions(

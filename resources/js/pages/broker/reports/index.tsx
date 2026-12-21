@@ -531,8 +531,7 @@ export default function BrokerReportsIndex({
                                     >
                                         <option value="">All consignors</option>
                                         {(
-                                            options.transporters ??
-                                            options.parties
+                                            options.customers ?? options.parties
                                         ).map((party) => (
                                             <option
                                                 key={party.id}
@@ -557,8 +556,7 @@ export default function BrokerReportsIndex({
                                     >
                                         <option value="">All consignees</option>
                                         {(
-                                            options.transporters ??
-                                            options.parties
+                                            options.customers ?? options.parties
                                         ).map((party) => (
                                             <option
                                                 key={party.id}

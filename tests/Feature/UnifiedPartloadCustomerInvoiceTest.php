@@ -79,8 +79,6 @@ test('delivered partload bilty can be invoiced via unified create invoice into b
         ],
         roles: [
             ['role' => PartyRoleType::Customer->value],
-            ['role' => PartyRoleType::Consignor->value],
-            ['role' => PartyRoleType::Consignee->value],
         ],
         remark: 'Partload unified invoice customer',
     );

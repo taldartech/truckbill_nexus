@@ -68,9 +68,9 @@ function partloadConsignorOnlyCtx(): array
             'is_gst_applicable' => false,
         ],
         roles: [
-            ['role' => PartyRoleType::Consignor->value],
+            ['role' => PartyRoleType::Customer->value],
         ],
-        remark: 'Consignor without Customer',
+        remark: 'Partload consignor customer',
     );
 
     $ctx['consignee'] = $partyService->create(
@@ -85,9 +85,9 @@ function partloadConsignorOnlyCtx(): array
             'is_gst_applicable' => false,
         ],
         roles: [
-            ['role' => PartyRoleType::Consignee->value],
+            ['role' => PartyRoleType::Customer->value],
         ],
-        remark: 'Consignee without Customer',
+        remark: 'Partload consignee customer',
     );
 
     expect(
@@ -96,7 +96,7 @@ function partloadConsignorOnlyCtx(): array
             ->where('role', PartyRoleType::Customer->value)
             ->whereNull('deleted_at')
             ->exists()
-    )->toBeFalse();
+    )->toBeTrue();
 
     partloadActAsBranch($ctx, $ctx['member']);
 
@@ -166,7 +166,7 @@ function partloadAttachOccupyingChallan(array $ctx, LorryReceipt $lr, string $ch
     $lr->forceFill(['status' => LrStatus::InProgress])->save();
 }
 
-it('stores paid, to-pay and tbb partload bilties when consignor has no customer role', function (
+it('stores paid, to-pay and tbb partload bilties when consignor has the customer role', function (
     PartloadFreightPaymentTerm $term,
     string $expectedPartyKey,
 ): void {
@@ -191,7 +191,7 @@ it('stores paid, to-pay and tbb partload bilties when consignor has no customer 
     'tbb derives consignor' => [PartloadFreightPaymentTerm::ToBeBilled, 'consignor'],
 ]);
 
-it('updates an existing partload bilty without requiring customer role on consignor', function (): void {
+it('updates an existing partload bilty when consignor has the customer role', function (): void {
     $ctx = partloadConsignorOnlyCtx();
 
     $this->post(
@@ -228,7 +228,7 @@ it('updates an existing partload bilty without requiring customer role on consig
         ->and($lr->fresh()?->goodsRows->first()?->goods_description)->toBe('Revised cartons');
 });
 
-it('lists consignor without customer role in ftl invoice party options after a tbb bilty exists', function (): void {
+it('lists a customer consignor in ftl invoice party options after a tbb bilty exists', function (): void {
     $ctx = partloadConsignorOnlyCtx();
 
     $this->post(
@@ -260,7 +260,7 @@ it('lists consignor without customer role in ftl invoice party options after a t
         );
 });
 
-it('creates a tbb invoice against consignor without customer role and excludes paid/to-pay', function (): void {
+it('creates a tbb invoice against a customer consignor and excludes paid/to-pay', function (): void {
     $ctx = partloadConsignorOnlyCtx();
 
     $store = function (PartloadFreightPaymentTerm $term, string $number) use ($ctx): LorryReceipt {
@@ -326,10 +326,31 @@ it('creates a tbb invoice against consignor without customer role and excludes p
 it('still requires customer role when asserting broker billing customer', function (): void {
     $ctx = partloadConsignorOnlyCtx();
 
+    $nonCustomer = app(PartyService::class)->create(
+        actor: $ctx['owner'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'Transporter Only '.Str::lower(Str::random(4)),
+            'contact_number' => '9833333399',
+            'pan' => 'AABCT3399E',
+            'state' => 'MH',
+            'city' => 'Mumbai',
+            'is_gst_applicable' => false,
+        ],
+        roles: payeeRolesFor([
+            'pan' => 'AABCT3399E',
+            'pan_status' => 'active',
+            'declaration' => true,
+            'goods_vehicles_count' => 1,
+        ]),
+        remark: 'Non-customer billing party',
+    );
+
     expect(fn () => app(LorryReceiptService::class)->assertBillingCustomer(
         $ctx['company'],
         $ctx['branch'],
-        $ctx['consignor']->id,
+        $nonCustomer->id,
         context: LrWorkflowContext::Broker,
     ))->toThrow(ValidationException::class);
 });

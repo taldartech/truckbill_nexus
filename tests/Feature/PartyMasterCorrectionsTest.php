@@ -77,12 +77,15 @@ function partyCorrectionsCreate(array $ctx, string $name, array $roles, array $e
 test('partload default charges are stored only for customer parties of a partload-entitled company', function (): void {
     $partload = partloadWorkspace();
     $customer = partyCorrectionsCreate($partload, 'Entitled Customer', [PartyRoleType::Customer->value], partyCorrectionsChargeAttributes());
-    $consignor = partyCorrectionsCreate($partload, 'Entitled Consignor', [PartyRoleType::Consignor->value], partyCorrectionsChargeAttributes());
+    $vendor = partyCorrectionsCreate($partload, 'Entitled Vendor', [PartyRoleType::GeneralVendor->value], [
+        ...partyCorrectionsChargeAttributes(),
+        'contact_person' => 'Vendor Desk',
+    ]);
 
     expect((string) $customer->default_bilty_charge)->toBe('50.00')
         ->and($customer->default_surcharge_type)->toBe('percentage')
-        ->and($consignor->default_bilty_charge)->toBeNull()
-        ->and($consignor->default_surcharge)->toBeNull();
+        ->and($vendor->default_bilty_charge)->toBeNull()
+        ->and($vendor->default_surcharge)->toBeNull();
 
     TenantContextHolder::clear();
     $broker = brokerWorkspace();
@@ -102,7 +105,7 @@ test('hidden partload default charges keep existing values on update', function 
         $party,
         ['name' => 'Lapsed Partload Customer', 'default_bilty_charge' => 99],
         'Rename',
-        [['role' => PartyRoleType::Customer->value], ['role' => PartyRoleType::Consignee->value]],
+        [['role' => PartyRoleType::Customer->value]],
     );
 
     expect((string) $party->refresh()->default_bilty_charge)->toBe('40.00');
@@ -110,14 +113,17 @@ test('hidden partload default charges keep existing values on update', function 
 
 test('removing the customer role keeps configured partload default charges', function (): void {
     $ctx = partloadWorkspace();
-    $party = partyCorrectionsCreate($ctx, 'Role Change Customer', [PartyRoleType::Customer->value, PartyRoleType::Consignor->value], partyCorrectionsChargeAttributes());
+    $party = partyCorrectionsCreate($ctx, 'Role Change Customer', [PartyRoleType::Customer->value, PartyRoleType::GeneralVendor->value], [
+        ...partyCorrectionsChargeAttributes(),
+        'contact_person' => 'Role Change Desk',
+    ]);
 
     app(PartyService::class)->update(
         $ctx['owner'],
         $party,
         ['name' => 'Role Change Customer', 'default_bilty_charge' => 0],
         'Drop customer role',
-        [['role' => PartyRoleType::Consignor->value]],
+        [['role' => PartyRoleType::GeneralVendor->value]],
     );
 
     expect((string) $party->refresh()->default_bilty_charge)->toBe('50.00');

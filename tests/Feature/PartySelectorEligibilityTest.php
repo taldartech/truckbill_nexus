@@ -52,7 +52,6 @@ test('enquiry create options include only active customers visible in the branch
         'city' => 'Pune',
     ], [
         ['role' => PartyRoleType::Customer->value],
-        ['role' => PartyRoleType::Consignor->value],
     ], 'ecc');
 
     $transporter = $parties->create($owner, $company, null, [

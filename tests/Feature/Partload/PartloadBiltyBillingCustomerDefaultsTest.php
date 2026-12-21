@@ -62,7 +62,6 @@ function partloadTwoPartyCtx(): array
         ],
         roles: [
             ['role' => PartyRoleType::Customer->value],
-            ['role' => PartyRoleType::Consignor->value],
         ],
         remark: 'Consignor',
     );
@@ -80,7 +79,6 @@ function partloadTwoPartyCtx(): array
         ],
         roles: [
             ['role' => PartyRoleType::Customer->value],
-            ['role' => PartyRoleType::Consignee->value],
         ],
         remark: 'Consignee',
     );

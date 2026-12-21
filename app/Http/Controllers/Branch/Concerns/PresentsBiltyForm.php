@@ -73,8 +73,8 @@ trait PresentsBiltyForm
 
         return [
             'rateTypeOptions' => FreightRateTypeCatalog::inertiaOptions(),
-            'consignors' => $partyOptions->forRoles($company, $branch, PartyRoleType::Consignor, 300),
-            'consignees' => $partyOptions->forRoles($company, $branch, PartyRoleType::Consignee, 300),
+            'consignors' => $partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 300),
+            'consignees' => $partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 300),
             'billingCustomers' => $partyOptions->forRoles($company, $branch, PartyRoleType::Customer, 300),
             'stations' => $stations->map(fn (Station $station): array => [
                 'id' => $station->id,
