@@ -19,6 +19,7 @@ import { PayeeConfirmationDialog } from '@/components/lorry-receipts/payee-confi
 import { usePayeeTdsPreview } from '@/components/lorry-receipts/use-payee-tds-preview';
 import { normalizeComparable } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
+import { EwaybillLookup } from '@/components/ewaybill/ewaybill-lookup';
 import InputError from '@/components/input-error';
 import {
     FREIGHT_RATE_TYPE_OPTIONS,
@@ -5118,152 +5119,210 @@ export default function LrForm({
                                                                             row,
                                                                             index,
                                                                         ) => (
-                                                                            <tr
+                                                                            <EwaybillLookup
                                                                                 key={
                                                                                     index
                                                                                 }
-                                                                                className="border-b border-border/70"
+                                                                                ewbNumber={
+                                                                                    row.ewb_number
+                                                                                }
+                                                                                ewbDate={
+                                                                                    row.ewb_date
+                                                                                }
+                                                                                validUntil={
+                                                                                    row.valid_until
+                                                                                }
+                                                                                onApply={(
+                                                                                    dates,
+                                                                                ) =>
+                                                                                    setEwbs(
+                                                                                        (
+                                                                                            current,
+                                                                                        ) =>
+                                                                                            current.map(
+                                                                                                (
+                                                                                                    item,
+                                                                                                    i,
+                                                                                                ) =>
+                                                                                                    i ===
+                                                                                                    index
+                                                                                                        ? {
+                                                                                                              ...item,
+                                                                                                              ...dates,
+                                                                                                          }
+                                                                                                        : item,
+                                                                                            ),
+                                                                                    )
+                                                                                }
                                                                             >
-                                                                                <td className="px-2 py-2">
-                                                                                    <Input
-                                                                                        name={`eway_bills[${index}][ewb_number]`}
-                                                                                        className="h-9"
-                                                                                        value={
-                                                                                            row.ewb_number
-                                                                                        }
-                                                                                        onChange={(
-                                                                                            e,
-                                                                                        ) =>
-                                                                                            setEwbs(
-                                                                                                (
-                                                                                                    current,
-                                                                                                ) =>
-                                                                                                    current.map(
-                                                                                                        (
-                                                                                                            item,
-                                                                                                            i,
+                                                                                {({
+                                                                                    fetchButton,
+                                                                                    panel,
+                                                                                }) => (
+                                                                                    <>
+                                                                                        <tr className="border-b border-border/70">
+                                                                                            <td className="px-2 py-2">
+                                                                                                <div className="flex items-center gap-2">
+                                                                                                    <Input
+                                                                                                        name={`eway_bills[${index}][ewb_number]`}
+                                                                                                        className="h-9"
+                                                                                                        value={
+                                                                                                            row.ewb_number
+                                                                                                        }
+                                                                                                        onChange={(
+                                                                                                            e,
                                                                                                         ) =>
-                                                                                                            i ===
-                                                                                                            index
-                                                                                                                ? {
-                                                                                                                      ...item,
-                                                                                                                      ewb_number:
-                                                                                                                          e
-                                                                                                                              .target
-                                                                                                                              .value,
-                                                                                                                  }
-                                                                                                                : item,
-                                                                                                    ),
-                                                                                            )
-                                                                                        }
-                                                                                        required
-                                                                                    />
-                                                                                </td>
-                                                                                <td className="px-2 py-2">
-                                                                                    <Input
-                                                                                        name={`eway_bills[${index}][ewb_date]`}
-                                                                                        type="date"
-                                                                                        className={
-                                                                                            dateFieldClass
-                                                                                        }
-                                                                                        value={
-                                                                                            row.ewb_date
-                                                                                        }
-                                                                                        onChange={(
-                                                                                            e,
-                                                                                        ) =>
-                                                                                            setEwbs(
-                                                                                                (
-                                                                                                    current,
-                                                                                                ) =>
-                                                                                                    current.map(
-                                                                                                        (
-                                                                                                            item,
-                                                                                                            i,
-                                                                                                        ) =>
-                                                                                                            i ===
-                                                                                                            index
-                                                                                                                ? {
-                                                                                                                      ...item,
-                                                                                                                      ewb_date:
-                                                                                                                          e
-                                                                                                                              .target
-                                                                                                                              .value,
-                                                                                                                  }
-                                                                                                                : item,
-                                                                                                    ),
-                                                                                            )
-                                                                                        }
-                                                                                    />
-                                                                                </td>
-                                                                                <td className="px-2 py-2">
-                                                                                    <Input
-                                                                                        name={`eway_bills[${index}][valid_until]`}
-                                                                                        type="date"
-                                                                                        className={
-                                                                                            dateFieldClass
-                                                                                        }
-                                                                                        value={
-                                                                                            row.valid_until
-                                                                                        }
-                                                                                        onChange={(
-                                                                                            e,
-                                                                                        ) =>
-                                                                                            setEwbs(
-                                                                                                (
-                                                                                                    current,
-                                                                                                ) =>
-                                                                                                    current.map(
-                                                                                                        (
-                                                                                                            item,
-                                                                                                            i,
-                                                                                                        ) =>
-                                                                                                            i ===
-                                                                                                            index
-                                                                                                                ? {
-                                                                                                                      ...item,
-                                                                                                                      valid_until:
-                                                                                                                          e
-                                                                                                                              .target
-                                                                                                                              .value,
-                                                                                                                  }
-                                                                                                                : item,
-                                                                                                    ),
-                                                                                            )
-                                                                                        }
-                                                                                        required
-                                                                                    />
-                                                                                </td>
-                                                                                <td className="px-2 py-2">
-                                                                                    <Button
-                                                                                        type="button"
-                                                                                        variant="destructive"
-                                                                                        size="sm"
-                                                                                        className="gap-1.5"
-                                                                                        onClick={() =>
-                                                                                            setEwbs(
-                                                                                                (
-                                                                                                    current,
-                                                                                                ) =>
-                                                                                                    current.filter(
-                                                                                                        (
-                                                                                                            _,
-                                                                                                            i,
-                                                                                                        ) =>
-                                                                                                            i !==
-                                                                                                            index,
-                                                                                                    ),
-                                                                                            )
-                                                                                        }
-                                                                                    >
-                                                                                        <Trash2
-                                                                                            className="size-3.5"
-                                                                                            aria-hidden
-                                                                                        />
-                                                                                        Remove
-                                                                                    </Button>
-                                                                                </td>
-                                                                            </tr>
+                                                                                                            setEwbs(
+                                                                                                                (
+                                                                                                                    current,
+                                                                                                                ) =>
+                                                                                                                    current.map(
+                                                                                                                        (
+                                                                                                                            item,
+                                                                                                                            i,
+                                                                                                                        ) =>
+                                                                                                                            i ===
+                                                                                                                            index
+                                                                                                                                ? {
+                                                                                                                                      ...item,
+                                                                                                                                      ewb_number:
+                                                                                                                                          e
+                                                                                                                                              .target
+                                                                                                                                              .value,
+                                                                                                                                  }
+                                                                                                                                : item,
+                                                                                                                    ),
+                                                                                                            )
+                                                                                                        }
+                                                                                                        required
+                                                                                                    />
+                                                                                                    {
+                                                                                                        fetchButton
+                                                                                                    }
+                                                                                                </div>
+                                                                                            </td>
+                                                                                            <td className="px-2 py-2">
+                                                                                                <Input
+                                                                                                    name={`eway_bills[${index}][ewb_date]`}
+                                                                                                    type="date"
+                                                                                                    className={
+                                                                                                        dateFieldClass
+                                                                                                    }
+                                                                                                    value={
+                                                                                                        row.ewb_date
+                                                                                                    }
+                                                                                                    onChange={(
+                                                                                                        e,
+                                                                                                    ) =>
+                                                                                                        setEwbs(
+                                                                                                            (
+                                                                                                                current,
+                                                                                                            ) =>
+                                                                                                                current.map(
+                                                                                                                    (
+                                                                                                                        item,
+                                                                                                                        i,
+                                                                                                                    ) =>
+                                                                                                                        i ===
+                                                                                                                        index
+                                                                                                                            ? {
+                                                                                                                                  ...item,
+                                                                                                                                  ewb_date:
+                                                                                                                                      e
+                                                                                                                                          .target
+                                                                                                                                          .value,
+                                                                                                                              }
+                                                                                                                            : item,
+                                                                                                                ),
+                                                                                                        )
+                                                                                                    }
+                                                                                                />
+                                                                                            </td>
+                                                                                            <td className="px-2 py-2">
+                                                                                                <Input
+                                                                                                    name={`eway_bills[${index}][valid_until]`}
+                                                                                                    type="date"
+                                                                                                    className={
+                                                                                                        dateFieldClass
+                                                                                                    }
+                                                                                                    value={
+                                                                                                        row.valid_until
+                                                                                                    }
+                                                                                                    onChange={(
+                                                                                                        e,
+                                                                                                    ) =>
+                                                                                                        setEwbs(
+                                                                                                            (
+                                                                                                                current,
+                                                                                                            ) =>
+                                                                                                                current.map(
+                                                                                                                    (
+                                                                                                                        item,
+                                                                                                                        i,
+                                                                                                                    ) =>
+                                                                                                                        i ===
+                                                                                                                        index
+                                                                                                                            ? {
+                                                                                                                                  ...item,
+                                                                                                                                  valid_until:
+                                                                                                                                      e
+                                                                                                                                          .target
+                                                                                                                                          .value,
+                                                                                                                              }
+                                                                                                                            : item,
+                                                                                                                ),
+                                                                                                        )
+                                                                                                    }
+                                                                                                    required
+                                                                                                />
+                                                                                            </td>
+                                                                                            <td className="px-2 py-2">
+                                                                                                <Button
+                                                                                                    type="button"
+                                                                                                    variant="destructive"
+                                                                                                    size="sm"
+                                                                                                    className="gap-1.5"
+                                                                                                    onClick={() =>
+                                                                                                        setEwbs(
+                                                                                                            (
+                                                                                                                current,
+                                                                                                            ) =>
+                                                                                                                current.filter(
+                                                                                                                    (
+                                                                                                                        _,
+                                                                                                                        i,
+                                                                                                                    ) =>
+                                                                                                                        i !==
+                                                                                                                        index,
+                                                                                                                ),
+                                                                                                        )
+                                                                                                    }
+                                                                                                >
+                                                                                                    <Trash2
+                                                                                                        className="size-3.5"
+                                                                                                        aria-hidden
+                                                                                                    />
+                                                                                                    Remove
+                                                                                                </Button>
+                                                                                            </td>
+                                                                                        </tr>
+                                                                                        {panel ? (
+                                                                                            <tr className="border-b border-border/70">
+                                                                                                <td
+                                                                                                    colSpan={
+                                                                                                        4
+                                                                                                    }
+                                                                                                    className="px-2 py-2"
+                                                                                                >
+                                                                                                    {
+                                                                                                        panel
+                                                                                                    }
+                                                                                                </td>
+                                                                                            </tr>
+                                                                                        ) : null}
+                                                                                    </>
+                                                                                )}
+                                                                            </EwaybillLookup>
                                                                         ),
                                                                     )}
                                                                 </tbody>

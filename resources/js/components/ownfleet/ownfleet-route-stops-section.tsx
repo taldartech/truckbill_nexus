@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { EwaybillLookup } from '@/components/ewaybill/ewaybill-lookup';
 import InputError from '@/components/input-error';
 import {
     SearchableCombobox,
@@ -1160,100 +1161,125 @@ export function OwnFleetRouteStopsSection({
                     </div>
 
                     {/* Bottom Meta Strip: E-Way Bill · Expiry · KM/LTR · Distance */}
-                    <div className="trf-leg__meta">
-                        <div className="trf-leg__meta-group">
-                            <label className="trf-leg__meta-inline">
-                                <span>E-Way Bill:</span>
-                                <input
-                                    type="text"
-                                    placeholder="Optional"
-                                    disabled={leg.is_empty_leg}
-                                    name={`route_legs[${index}][ewaybill_no]`}
-                                    value={leg.ewaybill_no}
-                                    onChange={(e) =>
-                                        updateLeg(index, {
-                                            ewaybill_no: e.target.value,
-                                        })
-                                    }
-                                    className="trf-meta-input w-28"
-                                />
-                            </label>
-                            <label className="trf-leg__meta-inline">
-                                <span>Expiry:</span>
-                                <input
-                                    type="date"
-                                    disabled={leg.is_empty_leg}
-                                    name={`route_legs[${index}][ewaybill_expiry]`}
-                                    value={leg.ewaybill_expiry}
-                                    onChange={(e) =>
-                                        updateLeg(index, {
-                                            ewaybill_expiry: e.target.value,
-                                        })
-                                    }
-                                    className="trf-meta-input w-34"
-                                />
-                            </label>
-                        </div>
-                        <div className="trf-leg__meta-group">
-                            <label className="trf-leg__meta-inline">
-                                <span>KM/LTR:</span>
-                                <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    placeholder="0"
-                                    name={`route_legs[${index}][expected_mileage_km_per_liter]`}
-                                    value={leg.expected_mileage_km_per_liter}
-                                    onChange={(e) =>
-                                        updateLeg(index, {
-                                            expected_mileage_km_per_liter:
-                                                sanitizeDecimalDraft(
-                                                    e.target.value,
-                                                ),
-                                        })
-                                    }
-                                    onBlur={(e) =>
-                                        updateLeg(index, {
-                                            expected_mileage_km_per_liter:
-                                                normalizeEditableDecimal(
-                                                    e.target.value,
-                                                    2,
-                                                ),
-                                        })
-                                    }
-                                    className="trf-meta-input w-16"
-                                />
-                            </label>
-                            <label className="trf-leg__meta-inline">
-                                <span>Distance:</span>
-                                <input
-                                    id={`leg_${index}_distance`}
-                                    type="text"
-                                    inputMode="decimal"
-                                    placeholder="0"
-                                    name={`route_legs[${index}][distance_km]`}
-                                    value={leg.distance_km}
-                                    onChange={(e) =>
-                                        updateLeg(index, {
-                                            distance_km: sanitizeDecimalDraft(
-                                                e.target.value,
-                                            ),
-                                        })
-                                    }
-                                    onBlur={(e) =>
-                                        updateLeg(index, {
-                                            distance_km:
-                                                normalizeEditableDecimal(
-                                                    e.target.value,
-                                                    1,
-                                                ),
-                                        })
-                                    }
-                                    className="trf-meta-input w-20"
-                                />
-                                <span>KM</span>
-                            </label>
-                        </div>
-                    </div>
+                    <EwaybillLookup
+                        ewbNumber={leg.ewaybill_no}
+                        validUntil={leg.ewaybill_expiry}
+                        onApply={(dates) => {
+                            if (dates.valid_until) {
+                                updateLeg(index, {
+                                    ewaybill_expiry: dates.valid_until,
+                                });
+                            }
+                        }}
+                    >
+                        {({ fetchButton, panel }) => (
+                            <div className="space-y-2">
+                                <div className="trf-leg__meta">
+                                    <div className="trf-leg__meta-group">
+                                        <label className="trf-leg__meta-inline">
+                                            <span>E-Way Bill:</span>
+                                            <input
+                                                type="text"
+                                                placeholder="Optional"
+                                                disabled={leg.is_empty_leg}
+                                                name={`route_legs[${index}][ewaybill_no]`}
+                                                value={leg.ewaybill_no}
+                                                onChange={(e) =>
+                                                    updateLeg(index, {
+                                                        ewaybill_no:
+                                                            e.target.value,
+                                                    })
+                                                }
+                                                className="trf-meta-input w-28"
+                                            />
+                                            {leg.is_empty_leg
+                                                ? null
+                                                : fetchButton}
+                                        </label>
+                                        <label className="trf-leg__meta-inline">
+                                            <span>Expiry:</span>
+                                            <input
+                                                type="date"
+                                                disabled={leg.is_empty_leg}
+                                                name={`route_legs[${index}][ewaybill_expiry]`}
+                                                value={leg.ewaybill_expiry}
+                                                onChange={(e) =>
+                                                    updateLeg(index, {
+                                                        ewaybill_expiry:
+                                                            e.target.value,
+                                                    })
+                                                }
+                                                className="trf-meta-input w-34"
+                                            />
+                                        </label>
+                                    </div>
+                                    <div className="trf-leg__meta-group">
+                                        <label className="trf-leg__meta-inline">
+                                            <span>KM/LTR:</span>
+                                            <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                placeholder="0"
+                                                name={`route_legs[${index}][expected_mileage_km_per_liter]`}
+                                                value={
+                                                    leg.expected_mileage_km_per_liter
+                                                }
+                                                onChange={(e) =>
+                                                    updateLeg(index, {
+                                                        expected_mileage_km_per_liter:
+                                                            sanitizeDecimalDraft(
+                                                                e.target.value,
+                                                            ),
+                                                    })
+                                                }
+                                                onBlur={(e) =>
+                                                    updateLeg(index, {
+                                                        expected_mileage_km_per_liter:
+                                                            normalizeEditableDecimal(
+                                                                e.target.value,
+                                                                2,
+                                                            ),
+                                                    })
+                                                }
+                                                className="trf-meta-input w-16"
+                                            />
+                                        </label>
+                                        <label className="trf-leg__meta-inline">
+                                            <span>Distance:</span>
+                                            <input
+                                                id={`leg_${index}_distance`}
+                                                type="text"
+                                                inputMode="decimal"
+                                                placeholder="0"
+                                                name={`route_legs[${index}][distance_km]`}
+                                                value={leg.distance_km}
+                                                onChange={(e) =>
+                                                    updateLeg(index, {
+                                                        distance_km:
+                                                            sanitizeDecimalDraft(
+                                                                e.target.value,
+                                                            ),
+                                                    })
+                                                }
+                                                onBlur={(e) =>
+                                                    updateLeg(index, {
+                                                        distance_km:
+                                                            normalizeEditableDecimal(
+                                                                e.target.value,
+                                                                1,
+                                                            ),
+                                                    })
+                                                }
+                                                className="trf-meta-input w-20"
+                                            />
+                                            <span>KM</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                {panel}
+                            </div>
+                        )}
+                    </EwaybillLookup>
                 </div>
             </div>
         );

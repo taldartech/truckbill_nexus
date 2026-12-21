@@ -12,6 +12,6 @@
 
 ## Still pending (product)
 
-- Remaining 12 catalogue APIs (pending; non-executable until added to `UlipService`).
+- Remaining 7 catalogue APIs (pending; non-executable until added to `UlipService`).
 - Live staging verification with real ULIP credentials and the whitelisted AWS connection.
 - Production enablement under SOP gates.

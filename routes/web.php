@@ -118,6 +118,7 @@ use App\Http\Controllers\Branch\VehicleController;
 use App\Http\Controllers\Branch\VehicleDriverController;
 use App\Http\Controllers\Branch\VendorExpensePaymentController;
 use App\Http\Controllers\CommunicationCallbackController;
+use App\Http\Controllers\EwaybillLookupController;
 use App\Http\Controllers\GstinLookupController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HomeController;
@@ -138,6 +139,8 @@ use App\Http\Controllers\Owner\OwnerSubscriptionsController;
 use App\Http\Controllers\Owner\OwnerUsersController;
 use App\Http\Controllers\Owner\SupportTicketAttachmentController as OwnerSupportTicketAttachmentController;
 use App\Http\Controllers\Owner\SupportTicketController as OwnerSupportTicketController;
+use App\Http\Controllers\SarathiLookupController;
+use App\Http\Controllers\UdyamLookupController;
 use App\Http\Controllers\Webhooks\EnquiryWebhookController;
 use App\Http\Controllers\Webhooks\RazorpayWebhookController;
 use App\Http\Controllers\Workspace\EnterBranchController;
@@ -246,6 +249,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/gstin-lookup', GstinLookupController::class)
         ->middleware(['ulip.enabled:gstin_lookup', 'throttle:30,1'])
         ->name('gstin.lookup');
+    Route::post('/ewaybill-lookup', EwaybillLookupController::class)
+        ->middleware(['ulip.enabled:ewaybill_lookup', 'throttle:30,1'])
+        ->name('ewaybill.lookup');
+    Route::post('/sarathi-lookup', SarathiLookupController::class)
+        ->middleware(['ulip.enabled:sarathi_lookup', 'throttle:30,1'])
+        ->name('sarathi.lookup');
+    Route::post('/udyam-lookup', UdyamLookupController::class)
+        ->middleware(['ulip.enabled:udyam_lookup', 'throttle:30,1'])
+        ->name('udyam.lookup');
     Route::get('/management/branches', OwnerGlobalBranchesController::class)->name('owner.branches.all');
     // Global Create Branch — explicit Company target via route/query (not WorkspaceSession).
     Route::get('/management/branches/create', [OwnerBranchesController::class, 'createGlobal'])

@@ -10,13 +10,18 @@ Read that file top to bottom: API definitions, public execution methods, authent
 
 ### Where the integration code resides
 
-`UlipService` is the only class that logs in to ULIP, caches the bearer token, and posts to MCA_03, MCA_04, MCA_05, and GST_01. Controllers and CRM/GST workflows call:
+`UlipService` is the only class that logs in to ULIP, caches the bearer token, and posts to MCA_03, MCA_04, MCA_05, GST_01, EWAYBILL_01, SARATHI_01, SARATHI_02, TGSARATHI_01, and UDYAM_01. Controllers and CRM/GST/E-Way Bill/SARATHI/Udyam workflows call:
 
 ```php
 $ulip->mca03($context, $cin);
 $ulip->mca04($context, $cin);
 $ulip->mca05($context, $din);
 $ulip->gst01($context, $gstin);
+$ulip->ewaybill01($context, $ewbNo);
+$ulip->sarathi01($context, $dlNumber, $dob);
+$ulip->sarathi02($context, $dlNumber);
+$ulip->tgsarathi01($context, $dlNumber);
+$ulip->udyam01($context, $udyamNo);
 ```
 
 or the common method `execute($context, $apiCode, $input)`.
@@ -32,7 +37,7 @@ or the common method `execute($context, $apiCode, $input)`.
 ### How APIs are called
 
 1. `ULIP_ENABLED`, credentials, production gate, catalogue status, consumer type, RBAC, and approved purpose are checked.
-2. The identifier (CIN, DIN, or GSTIN) is normalized and validated.
+2. The identifier (CIN, DIN, GSTIN, EWB number, driving licence number, or Udyam number) is normalized and validated.
 3. An audit row is opened, dispatch is marked, and Laravel's HTTP client POSTs JSON with `Authorization: Bearer …`.
 4. The response is mapped to a permitted payload. Sensitive MCA director fields are dropped.
 5. The audit row is completed with status, HTTP code, duration, and a sanitized message.
@@ -43,7 +48,7 @@ Secrets come only from environment variables listed in `docs/ULIP_DEPLOYMENT_GUI
 
 ### How requests are authorized and logged
 
-`UlipAccessService` enforces Internal Team MCA permissions, workspace GST permissions, catalogue `approved_purposes`, and production CRM/GST gates. Every attempt is written to `ulip_api_requests`. Retention is at least one year (`ulip:archive-audit-logs`).
+`UlipAccessService` enforces Internal Team MCA permissions, workspace GST, E-Way Bill, SARATHI, TGSARATHI, and Udyam permissions, catalogue `approved_purposes`, and production CRM/GST/E-Way Bill/SARATHI/Udyam gates. Every attempt is written to `ulip_api_requests`. Retention is at least one year (`ulip:archive-audit-logs`).
 
 When `ULIP_ENABLED=false`, portal ULIP features are hidden and `UlipService` rejects execution before dispatch.
 

@@ -231,6 +231,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $this->call(SubscriptionCatalogueSeeder::class);
         $this->call(TdsReferenceRulesSeeder::class);
         $this->call(CommunicationFoundationSeeder::class);
+        $this->call(UlipApiCatalogueSeeder::class);
 
         $this->ensureDemoRoles();
 
@@ -554,7 +555,9 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     'role' => PartyRoleType::Driver->value,
                     'attributes' => [
                         'driver_type' => 'permanent',
-                        'license_number' => 'MH12P5'.substr((string) abs(crc32($company->id.'p')), 0, 6),
+                        'license_number' => $companyName === self::COMPANY_A_NAME
+                            ? 'MH12 20180001234'
+                            : 'MH12P5'.substr((string) abs(crc32($company->id.'p')), 0, 6),
                         'license_expiry' => CarbonImmutable::now()->addYears(2)->toDateString(),
                         'joining_date' => '2024-06-01',
                     ],
@@ -3233,7 +3236,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             ],
             'eway_bills' => [
                 [
-                    'ewb_number' => 'EWB'.substr((string) abs(crc32($fixtureKey)), 0, 10),
+                    'ewb_number' => $index === 1 ? '101000609218' : 'EWB'.substr((string) abs(crc32($fixtureKey)), 0, 10),
                     'ewb_date' => CarbonImmutable::now()->subDays($index)->toDateString(),
                     'valid_until' => CarbonImmutable::now()->addDays(7 + $index)->toDateString(),
                 ],
