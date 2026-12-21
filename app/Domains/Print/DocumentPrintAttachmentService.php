@@ -386,7 +386,7 @@ final class DocumentPrintAttachmentService
                 'ewayBills',
                 'consignor',
                 'consignee',
-                'billingCustomer',
+                'billingCustomer' => fn ($query) => $query->withTrashed(),
                 'fromStation',
                 'toStation',
                 'vehicle',
@@ -435,6 +435,9 @@ final class DocumentPrintAttachmentService
                 $lr->consignee->state ?? null,
             ),
             'consignee_gstin' => (string) ($lr->consignee->gstin ?? ''),
+            'billing_customer_name' => filled($lr->billingCustomer?->name)
+                ? (string) $lr->billingCustomer->name
+                : '—',
             'vehicle_no' => (string) ($lr->vehicle->registration_number ?? '—'),
             'load_type' => $lr->freight_payment_term?->label() ?: 'Full Truck Load',
             'origin' => (string) ($lr->fromStation->name ?? ($lr->from_text ?? '—')),

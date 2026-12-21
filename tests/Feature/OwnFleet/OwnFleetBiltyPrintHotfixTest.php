@@ -746,3 +746,309 @@ test('cloned ownfleet bilty shows only the signature for the selected copy', fun
     'driver copy' => ['driver', 'Transporter&#039;s Signature', ['Consignor&#039;s Signature', 'Consignee&#039;s Signature']],
     'office copy' => ['office', 'Transporter&#039;s Signature', ['Consignor&#039;s Signature', 'Consignee&#039;s Signature']],
 ]);
+
+/**
+ * @param  array<string, mixed>  $ctx
+ */
+function ownFleetGstPrintHtml(array $ctx, LorryReceipt $lr): string
+{
+    $service = app(DocumentPrintAttachmentService::class);
+    $document = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'lorry_receipt',
+        subjectId: $lr->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'ownfleet_bilty_gst',
+    );
+
+    $reflect = new ReflectionClass($service);
+    $htmlMethod = $reflect->getMethod('renderTemplateHtml');
+    $htmlMethod->setAccessible(true);
+
+    return (string) $htmlMethod->invoke(
+        $service,
+        $document,
+        $ctx['company']->id,
+        '',
+        '',
+        true,
+        'lorry_receipt',
+        $lr->id,
+        $ctx['branch'],
+    );
+}
+
+test('gst ownfleet bilty print shows the bilty billing customer even when it matches the consignor', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+
+    [$lr, $consignor, , $customer] = ownFleetGstPrintFixture($ctx);
+    $html = ownFleetGstPrintHtml($ctx, $lr);
+
+    expect($html)->toContain('Billing Customer')
+        ->and($html)->toContain($customer->name)
+        ->and($html)->toContain('GST PAYABLE BY')
+        ->and($html)->toContain('GST cargo');
+
+    $lr->forceFill(['billing_customer_party_id' => $consignor->id])->save();
+    $matchedHtml = ownFleetGstPrintHtml($ctx, $lr->fresh());
+
+    expect($matchedHtml)->toContain('Billing Customer')
+        ->and($matchedHtml)->toContain($consignor->name);
+
+    $original = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'lorry_receipt',
+        subjectId: $lr->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'ownfleet_bilty',
+    );
+    $service = app(DocumentPrintAttachmentService::class);
+    $reflect = new ReflectionClass($service);
+    $htmlMethod = $reflect->getMethod('renderTemplateHtml');
+    $htmlMethod->setAccessible(true);
+    $originalHtml = $htmlMethod->invoke($service, $original, $ctx['company']->id, '', '', true, 'lorry_receipt', $lr->id, $ctx['branch']);
+
+    expect($originalHtml)->not->toContain('Billing Customer');
+});
+
+test('round trip gst ownfleet bilty print uses each bilty billing customer', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+    $outward = tripCreateBillingCustomer($ctx, 'AABCG7701E');
+    $returnCustomer = app(PartyService::class)->create(
+        actor: $ctx['member'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'Return Trip Billing Customer',
+            'contact_number' => '9800077701',
+            'state' => 'MH',
+            'city' => 'Nashik',
+            'pan' => 'AABCG7702F',
+        ],
+        roles: [['role' => PartyRoleType::Customer->value, 'attributes' => []]],
+        remark: 'round trip return billing customer',
+    );
+
+    ownFleetGoodsHttpAs($ctx);
+    $this->post(route('branch.lorry-receipts.store'), [
+        'form_mode' => 'truck',
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'billing_customer_party_id' => $outward->id,
+        'lr_date' => tripCompanyToday($ctx),
+        'trip_type' => 'round_trip',
+        'route_legs' => [
+            [
+                'from_station_id' => $ctx['fromStation']->id,
+                'to_station_id' => $ctx['toStation']->id,
+                'billing_customer_party_id' => $outward->id,
+                'goods_type_id' => $ctx['goodsType']->id,
+                'package_type_id' => $ctx['packageType']->id,
+                'goods_description' => 'Outward GST cargo',
+                'package_count' => 4,
+                'actual_weight' => '4000.000',
+                'charged_weight' => '4000.000',
+                'freight_rate_type' => FreightRateType::FixedAmount->value,
+                'freight_rate' => '10000',
+                'is_empty_leg' => false,
+            ],
+            [
+                'from_station_id' => $ctx['toStation']->id,
+                'to_station_id' => $ctx['fromStation']->id,
+                'billing_customer_party_id' => $returnCustomer->id,
+                'goods_type_id' => $ctx['goodsType']->id,
+                'package_type_id' => $ctx['packageType']->id,
+                'goods_description' => 'Return GST cargo',
+                'package_count' => 3,
+                'actual_weight' => '3000.000',
+                'charged_weight' => '3000.000',
+                'freight_rate_type' => FreightRateType::FixedAmount->value,
+                'freight_rate' => '8000',
+                'is_return_leg' => true,
+                'is_empty_leg' => false,
+            ],
+        ],
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $bilties = LorryReceipt::query()
+        ->where('company_id', $ctx['company']->id)
+        ->orderBy('trip_sequence_no')
+        ->get();
+
+    expect($bilties)->toHaveCount(2);
+
+    $outwardHtml = ownFleetGstPrintHtml($ctx, $bilties[0]);
+    $returnHtml = ownFleetGstPrintHtml($ctx, $bilties[1]);
+
+    expect($outwardHtml)->toContain('Billing Customer')
+        ->and($outwardHtml)->toContain($outward->name)
+        ->and($outwardHtml)->not->toContain($returnCustomer->name)
+        ->and($returnHtml)->toContain('Billing Customer')
+        ->and($returnHtml)->toContain($returnCustomer->name)
+        ->and($returnHtml)->not->toContain($outward->name);
+});
+
+test('multi-point gst ownfleet bilty print uses the respective bilty billing customer', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+    [$consignor, $consignee, $customer] = [
+        app(PartyService::class)->create(
+            actor: $ctx['member'],
+            company: $ctx['company'],
+            branch: null,
+            attributes: [
+                'name' => 'Multi-Point GST Consignor',
+                'contact_number' => '9800077801',
+                'state' => 'MH',
+                'city' => 'Pune',
+            ],
+            roles: [['role' => PartyRoleType::Consignor->value]],
+            remark: 'multi-point gst consignor',
+        ),
+        app(PartyService::class)->create(
+            actor: $ctx['member'],
+            company: $ctx['company'],
+            branch: null,
+            attributes: [
+                'name' => 'Multi-Point GST Consignee',
+                'contact_number' => '9800077802',
+                'state' => 'MH',
+                'city' => 'Nagpur',
+            ],
+            roles: [['role' => PartyRoleType::Consignee->value]],
+            remark: 'multi-point gst consignee',
+        ),
+        tripCreateBillingCustomer($ctx, 'AABCG7801E'),
+    ];
+    $biltyCustomer = app(PartyService::class)->create(
+        actor: $ctx['member'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'Multi-Point Bilty Billing Customer',
+            'contact_number' => '9800077803',
+            'state' => 'MH',
+            'city' => 'Nashik',
+            'pan' => 'AABCG7802F',
+        ],
+        roles: [['role' => PartyRoleType::Customer->value, 'attributes' => []]],
+        remark: 'multi-point bilty billing customer',
+    );
+    $mid = Station::factory()->create([
+        'owner_user_id' => $ctx['owner']->id,
+        'name' => 'GST Mid Hub',
+        'city' => 'Nashik',
+        'state' => 'MH',
+        'is_active' => true,
+    ]);
+
+    ownFleetGoodsHttpAs($ctx);
+    $this->post(route('branch.lorry-receipts.store'), [
+        'form_mode' => 'truck',
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'billing_customer_party_id' => $customer->id,
+        'lr_date' => tripCompanyToday($ctx),
+        'trip_type' => 'multi_point',
+        'multi_point_mode' => 'builder',
+        'multi_point_pickups' => [[
+            'pickup_code' => 'P001',
+            'station_id' => $ctx['fromStation']->id,
+            'consignor_party_id' => $consignor->id,
+            'goods_type_id' => $ctx['goodsType']->id,
+            'weight' => '4000.000',
+            'pickup_date' => tripCompanyToday($ctx),
+        ]],
+        'multi_point_drops' => [
+            [
+                'drop_code' => 'D001',
+                'station_id' => $mid->id,
+                'consignee_party_id' => $consignee->id,
+                'allocations' => [[
+                    'pickup_index' => 0,
+                    'pickup_code' => 'P001',
+                    'goods_type_id' => $ctx['goodsType']->id,
+                    'package_type_id' => $ctx['packageType']->id,
+                    'actual_weight' => '1500.000',
+                    'charged_weight' => '1500.000',
+                    'freight_rate_type' => FreightRateType::FixedAmount->value,
+                    'freight_rate' => '5000',
+                ]],
+            ],
+            [
+                'drop_code' => 'D002',
+                'station_id' => $ctx['toStation']->id,
+                'consignee_party_id' => $consignee->id,
+                'allocations' => [[
+                    'pickup_index' => 0,
+                    'pickup_code' => 'P001',
+                    'goods_type_id' => $ctx['goodsType']->id,
+                    'package_type_id' => $ctx['packageType']->id,
+                    'actual_weight' => '2500.000',
+                    'charged_weight' => '2500.000',
+                    'freight_rate_type' => FreightRateType::FixedAmount->value,
+                    'freight_rate' => '9000',
+                ]],
+            ],
+        ],
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $lr = LorryReceipt::query()
+        ->where('company_id', $ctx['company']->id)
+        ->orderBy('trip_sequence_no')
+        ->firstOrFail();
+
+    expect($lr->billing_customer_party_id)->toBe($customer->id);
+
+    $createdHtml = ownFleetGstPrintHtml($ctx, $lr);
+    expect($createdHtml)->toContain('Billing Customer')
+        ->and($createdHtml)->toContain($customer->name)
+        ->and($createdHtml)->not->toContain($biltyCustomer->name);
+
+    $lr->forceFill(['billing_customer_party_id' => $biltyCustomer->id])->save();
+    $updatedHtml = ownFleetGstPrintHtml($ctx, $lr->fresh());
+
+    expect($updatedHtml)->toContain('Billing Customer')
+        ->and($updatedHtml)->toContain($biltyCustomer->name)
+        ->and($updatedHtml)->not->toContain($customer->name);
+});
+
+test('gst ownfleet bilty print keeps a soft-deleted billing customer name', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+
+    [$lr, , , $customer] = ownFleetGstPrintFixture($ctx);
+    $customer->delete();
+
+    $html = ownFleetGstPrintHtml($ctx, $lr->fresh());
+
+    expect($html)->toContain('Billing Customer')
+        ->and($html)->toContain($customer->name);
+});

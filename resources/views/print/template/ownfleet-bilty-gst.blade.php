@@ -63,6 +63,7 @@
     $consigneeName = $isReal ? (string) ($d['consignee_name'] ?? '—') : 'Horizon Logistics Hub';
     $consigneeAddress = $isReal ? (string) ($d['consignee_address'] ?? '') : 'Bhiwandi, Thane, Maharashtra';
     $consigneeGstin = $isReal ? (string) ($d['consignee_gstin'] ?? '') : '27AABCH5678C1Z9';
+    $billingCustomerName = $isReal ? (string) ($d['billing_customer_name'] ?? '—') : 'Apex Manufacturing Pvt Ltd';
     $vehicleNo = $isReal ? (string) ($d['vehicle_no'] ?? '—') : 'MH12AB4567';
     $loadType = $isReal ? (string) ($d['load_type'] ?? 'Full Truck Load') : 'Full Truck Load';
     $origin = $isReal ? (string) ($d['origin'] ?? '—') : 'Mumbai';
@@ -148,6 +149,13 @@
                             <div class="of-party-gst">GSTIN: {{ $consigneeGstin }}</div>
                         @endif
                     </td>
+                </tr>
+            </table>
+
+            <table class="of-table">
+                <tr>
+                    <td class="of-grid-label">Billing Customer</td>
+                    <td class="of-grid-val" colspan="3">{{ $billingCustomerName !== '' ? $billingCustomerName : '—' }}</td>
                 </tr>
             </table>
 

@@ -1012,6 +1012,25 @@ function SingleLorryReceiptPrint({
                                           </tbody>
                                       </table>
 
+                                      {isOwnFleetBiltyGst ? (
+                                          <table className="mt-2 w-full border-collapse text-[10px]">
+                                              <tbody>
+                                                  <tr>
+                                                      <td className="w-[22%] border border-black px-2 py-1 font-bold">
+                                                          Billing Customer
+                                                      </td>
+                                                      <td
+                                                          className="border border-black px-2 py-1"
+                                                          colSpan={3}
+                                                      >
+                                                          {lorryReceipt.billing_customer_name ||
+                                                              '—'}
+                                                      </td>
+                                                  </tr>
+                                              </tbody>
+                                          </table>
+                                      ) : null}
+
                                       <table className="mt-2 w-full border-collapse text-[10px]">
                                           <thead>
                                               <tr>
