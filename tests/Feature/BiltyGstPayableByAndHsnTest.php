@@ -292,6 +292,27 @@ it('stores an other gst payable by party and shows it on view and print', functi
             ->where('lorryReceipt.gst_payable_by.extra_party_name', $partyName));
 });
 
+it('accepts a transporter party master record for gst payable by other', function (): void {
+    $ctx = brokerWorkspace();
+    biltyGstReady($ctx);
+    $payload = brokerHsnCreatePayload($ctx, [
+        'gst_payable_by_selection' => 'other',
+        'gst_payable_by_party_id' => null,
+    ]);
+    $transporterId = $payload['intended_payee_party_id'];
+    $payload['gst_payable_by_party_id'] = $transporterId;
+
+    biltyGstHttpAs($ctx);
+    $this->post(route('branch.lorry-receipts.store'), $payload)
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    $lr = LorryReceipt::query()->latest('created_at')->firstOrFail();
+    expect($lr->gst_payable_by_selection)->toBe('other')
+        ->and($lr->gst_payable_by_party_id)->toBe($transporterId)
+        ->and($lr->gst_payable_by_party_name)->toBe('Broker Transporter');
+});
+
 it('requires a party when gst payable by is other', function (): void {
     $ctx = brokerWorkspace();
     biltyGstReady($ctx);

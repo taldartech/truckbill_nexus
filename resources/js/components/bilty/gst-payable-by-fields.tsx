@@ -29,6 +29,17 @@ type Props = {
 const fieldClass =
     'flex h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm';
 
+const PARTY_MASTER_ROLES = [
+    'customer',
+    'consignor',
+    'consignee',
+    'transporter',
+    'truck_owner',
+    'driver',
+    'general_vendor',
+    'pump_vendor',
+];
+
 export function GstPayableByFields({
     applicable,
     options,
@@ -75,7 +86,7 @@ export function GstPayableByFields({
                     required
                     options={partyOptions}
                     searchUrl={searchUrl}
-                    roles={['consignor', 'consignee', 'customer']}
+                    roles={PARTY_MASTER_ROLES}
                     role="customer"
                     value={partyId}
                     onValueChange={onPartyChange}

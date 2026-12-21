@@ -3491,10 +3491,6 @@ export default function LrForm({
                                             options={gstPayableByOptions}
                                             selection={gstPayableBySelection}
                                             partyId={gstPayableByPartyId}
-                                            partyOptions={
-                                                formOptions.billingCustomers ??
-                                                []
-                                            }
                                             searchUrl={urls.parties_options}
                                             errors={errors}
                                             onSelectionChange={(next) => {

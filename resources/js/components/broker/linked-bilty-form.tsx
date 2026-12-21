@@ -1993,9 +1993,6 @@ function LinkedBiltyCard({
                                 }
                                 selection={card.gst_payable_by_selection}
                                 partyId={card.gst_payable_by_party_id}
-                                partyOptions={
-                                    formOptions.billingCustomers ?? []
-                                }
                                 searchUrl={urls.parties_options}
                                 idPrefix={`${idPrefix}_gst_payable_by`}
                                 selectionName={`${prefix}.gst_payable_by_selection`}
