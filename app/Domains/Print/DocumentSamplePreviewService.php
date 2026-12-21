@@ -137,7 +137,6 @@ final class DocumentSamplePreviewService
             'show_company_logo' => $effectiveShowCompanyLogo,
             'show_logo_watermark' => $effectiveShowLogoWatermark,
             'with_freight' => $printWithFreight,
-            'truckbillBrandDataUri' => TruckBillPrintBrand::logoDataUri(),
             'company' => [
                 ...$this->sampleCompanyIdentity($company),
                 'logo_data_uri' => $logoDataUri,

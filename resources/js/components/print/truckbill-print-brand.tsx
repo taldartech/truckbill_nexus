@@ -1,13 +1,12 @@
+export const TRUCKBILL_PRINT_BRAND_TEXT =
+    'Digitally Managed by TruckBill (www.truckbill.in)';
+
 export function TruckBillPrintBrand({ className }: { className?: string }) {
     return (
-        <div
-            className={`mt-0.5 flex items-center justify-end ${className ?? ''}`}
+        <p
+            className={`mt-1 text-right text-[7px] leading-none font-medium tracking-tight text-slate-500 ${className ?? ''}`}
         >
-            <img
-                src="/brand/truckbill-logo.png"
-                alt="TruckBill"
-                className="h-[11px] w-auto max-w-[42px] object-contain opacity-85"
-            />
-        </div>
+            {TRUCKBILL_PRINT_BRAND_TEXT}
+        </p>
     );
 }

@@ -350,7 +350,6 @@ final class DocumentPrintAttachmentService
             'show_company_logo' => (bool) ($document['options']['show_company_logo'] ?? true),
             'show_logo_watermark' => (bool) ($document['options']['show_logo_watermark'] ?? true),
             'with_freight' => $includeFreight,
-            'truckbillBrandDataUri' => TruckBillPrintBrand::logoDataUri(),
             'company' => [
                 'name' => (string) ($company['name'] ?? ''),
                 'gstin' => (string) ($company['gstin'] ?? ''),

@@ -59,12 +59,6 @@ final class UnifiedPdfRenderer
 
     private float $sigHeightPt = 0.0;
 
-    private ?string $brandAlias = null;
-
-    private float $brandWidthPt = 0.0;
-
-    private float $brandHeightPt = 0.0;
-
     /** @var array<string, array{width: int, height: int, rgbCompressed: string}> */
     private array $images = [];
 
@@ -93,7 +87,6 @@ final class UnifiedPdfRenderer
         $this->images = [];
         $this->logoAlias = null;
         $this->sigAlias = null;
-        $this->brandAlias = null;
         $this->currentDoc = $document;
 
         [$this->pageWidth, $this->pageHeight] = $this->resolvePageDimensions(
@@ -109,7 +102,6 @@ final class UnifiedPdfRenderer
         $this->lineHeight = $this->theme['compact'] ? 10.2 : 11.4;
 
         $this->prepareCompanyImages($document['company'] ?? []);
-        $this->prepareTruckBillBrand();
 
         $sections = is_array($document['pages'] ?? null) && $document['pages'] !== []
             ? $document['pages']
@@ -1579,50 +1571,12 @@ final class UnifiedPdfRenderer
         $this->cursorY = $topY - $needed - 6.0;
     }
 
-    private function prepareTruckBillBrand(): void
-    {
-        $bytes = TruckBillPrintBrand::logoPngBytes();
-        if ($bytes === null) {
-            return;
-        }
-
-        $decoded = $this->decodeRgbImage($bytes, maxWidthPt: 36.0, maxHeightPt: 11.0);
-        if ($decoded === null) {
-            return;
-        }
-
-        $this->brandAlias = 'Im3';
-        $this->brandWidthPt = $decoded['widthPt'];
-        $this->brandHeightPt = $decoded['heightPt'];
-        $this->images['Im3'] = [
-            'width' => $decoded['width'],
-            'height' => $decoded['height'],
-            'rgbCompressed' => $decoded['rgbCompressed'],
-        ];
-    }
-
     private function drawTruckBillBrand(?float $rightX = null): void
     {
         $anchorX = $rightX ?? (self::MARGIN_X + $this->contentWidth());
-        if ($this->brandAlias !== null) {
-            $this->ensureSpace($this->brandHeightPt + 6.0);
-            $imgY = $this->cursorY - $this->brandHeightPt;
-            $this->currentStream .= sprintf(
-                "q %.2F 0 0 %.2F %.2F %.2F cm /%s Do Q\n",
-                $this->brandWidthPt,
-                $this->brandHeightPt,
-                $anchorX - $this->brandWidthPt,
-                $imgY,
-                $this->brandAlias,
-            );
-            $this->cursorY = $imgY - 2.0;
-
-            return;
-        }
-
         $this->ensureSpace(10.0);
-        $this->setFillColor(0.28, 0.33, 0.41);
-        $this->drawRightAlignedText('TruckBill', 6.5, true, $anchorX, $this->cursorY - 8.0);
+        $this->setFillColor(0.39, 0.45, 0.55);
+        $this->drawRightAlignedText(TruckBillPrintBrand::TEXT, 6.5, false, $anchorX, $this->cursorY - 8.0);
         $this->cursorY -= 10.0;
     }
 

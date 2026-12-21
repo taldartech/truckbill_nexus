@@ -222,7 +222,7 @@ test('standard bilty print shows packages and actual weight with optional lc det
         ->and($pdf['text'])->not->toContain('Template:')
         ->and($pdf['text'])->not->toContain('TruckBill Nexus')
         ->and($pdf['text'])->not->toContain('company_default')
-        ->and($pdf['text'])->not->toContain('Digitally Managed');
+        ->and($pdf['text'])->toContain('Digitally Managed by TruckBill (www.truckbill.in)');
 });
 
 test('standard bilty print hides lc details when they are not provided', function (): void {
@@ -348,9 +348,10 @@ test('ownfleet gst bilty print shows lc details only when provided', function ()
         ->and($emptyHtml)->toContain('Billing Customer')
         ->and($emptyHtml)->not->toContain('LC Number')
         ->and($emptyHtml)->not->toContain('LC Date')
-        ->and($emptyHtml)->not->toContain('Digitally Managed')
+        ->and($emptyHtml)->toContain('Digitally Managed by TruckBill (www.truckbill.in)')
         ->and($emptyHtml)->not->toContain('TruckBill Nexus')
-        ->and($emptyHtml)->toContain('alt="TruckBill"');
+        ->and($emptyHtml)->not->toContain('alt="TruckBill"')
+        ->and($emptyHtml)->not->toContain('truckbill-logo');
 
     $lr->forceFill([
         'lc_number' => 'LC-GST-0044',
