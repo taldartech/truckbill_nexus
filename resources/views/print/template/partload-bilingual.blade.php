@@ -197,7 +197,27 @@
                             <tfoot>
                                 <tr>
                                     <td style="text-align:center;">{{ ! empty($goodsRows) ? collect($goodsRows)->sum(fn ($r) => (int) ($r[2] ?? 0)) : '20' }}</td>
-                                    <td style="color:#1e3a8a;">GST PAYABLE BY : Consignee</td>
+                                    <td style="color:#1e3a8a;">
+                                        @php
+                                            $gstPayable = is_array($page['gst_payable_by'] ?? null) ? $page['gst_payable_by'] : null;
+                                            $gstPayableOptions = is_array($gstPayable['options'] ?? null) && ! empty($gstPayable['applicable'])
+                                                ? $gstPayable['options']
+                                                : [];
+                                        @endphp
+                                        @if ($gstPayableOptions !== [])
+                                            GST PAYABLE BY
+                                            @foreach ($gstPayableOptions as $option)
+                                                <span style="display:inline-block; margin-left:6px; white-space:nowrap;">{{ $option['label'] }} {{ ! empty($option['ticked']) ? '☑' : '☐' }}</span>
+                                            @endforeach
+                                        @else
+                                            @php
+                                                $liabilityNote = collect($page['notes'] ?? [])->first(
+                                                    fn ($note) => str_starts_with((string) $note, 'GST Liability By:')
+                                                );
+                                            @endphp
+                                            {{ $liabilityNote ?: '' }}
+                                        @endif
+                                    </td>
                                     <td style="text-align:center;">{{ isset($goodsRows[0][4]) && $goodsRows[0][4] !== '' ? (($goodsRows[0][3] ?? '').' / '.$goodsRows[0][4]) : ($goodsRows[0][3] ?? '10000 KG') }}</td>
                                     <td></td>
                                     <td style="text-align:right; color:#1e3a8a;">Total</td>

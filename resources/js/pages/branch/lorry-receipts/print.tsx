@@ -1,6 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 import { useState } from 'react';
+import { GstPayableByTicks } from '@/components/bilty/gst-payable-by-ticks';
 import { Button } from '@/components/ui/button';
 import { LegacyPartloadBiltyCopy } from '@/components/partload/legacy-partload-bilty-copy';
 import { PartloadBilingualBiltyCopy } from '@/components/partload/partload-bilingual-bilty-copy';
@@ -15,6 +16,7 @@ import {
     formatKgAsMt,
     formatPercent,
 } from '@/lib/display-format';
+import { goodsDescriptionWithHsn } from '@/lib/bilty-goods';
 import { formatPostalAddressLine } from '@/lib/postal-address';
 
 type PrintCopy = {
@@ -109,6 +111,7 @@ type LorryReceipt = {
         goods_type_name?: string | null;
         goods_description: string | null;
         goods_label?: string | null;
+        hsn_code?: string | null;
         package_count: string | null;
         actual_weight: string | null;
         charged_weight: string | null;
@@ -486,6 +489,14 @@ function LegacyModernBiltyCopy({
                                         {lorryReceipt.gst_liability_by}
                                     </p>
                                 ) : null}
+                                <GstPayableByTicks
+                                    applicable={
+                                        lorryReceipt.gst_payable_by?.applicable
+                                    }
+                                    options={
+                                        lorryReceipt.gst_payable_by?.options
+                                    }
+                                />
                                 <p>{copy.label}</p>
                             </td>
                             <td colSpan={4} className="text-right align-bottom">
@@ -1183,7 +1194,8 @@ function SingleLorryReceiptPrint({
                                           </tbody>
                                       </table>
 
-                                      {isOwnFleetBiltyGst &&
+                                      {isOwnFleetBilty &&
+                                      lorryReceipt.gst_payable_by?.applicable &&
                                       lorryReceipt.gst_payable_by?.options
                                           ?.length ? (
                                           <table className="mt-2 w-full border-collapse text-[10px]">
@@ -1502,10 +1514,17 @@ function SingleLorryReceiptPrint({
                                                   className="border-b border-border/60"
                                               >
                                                   <td className="py-2">
-                                                      {row.goods_label ||
-                                                          row.goods_description ||
-                                                          row.goods_type_name ||
-                                                          '—'}
+                                                      {goodsDescriptionWithHsn(
+                                                          row.goods_label ||
+                                                              row.goods_description ||
+                                                              row.goods_type_name ||
+                                                              '—',
+                                                          row.goods_label?.includes(
+                                                              'HSN ',
+                                                          )
+                                                              ? ''
+                                                              : row.hsn_code,
+                                                      )}
                                                   </td>
                                                   <td className="py-2">
                                                       {row.package_count || '—'}
@@ -1696,6 +1715,14 @@ function SingleLorryReceiptPrint({
                                       rule ({copy.payment_stamp || 'TBB'}).
                                   </section>
                               )}
+
+                              <GstPayableByTicks
+                                  className="text-sm"
+                                  applicable={
+                                      lorryReceipt.gst_payable_by?.applicable
+                                  }
+                                  options={lorryReceipt.gst_payable_by?.options}
+                              />
 
                               {company.signature_url ? (
                                   <footer className="flex justify-end pt-4">

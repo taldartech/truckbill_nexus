@@ -22,6 +22,8 @@ test('stationery field registry exposes partload bilty keys in kg groups', funct
     $fields = $registry->fieldsFor(PrintDocumentType::PartloadBilty->value);
 
     expect($fields)->toHaveKey('gr_number')
+        ->and($fields)->toHaveKey('hsn_code')
+        ->and($fields)->toHaveKey('gst_payable_by_declaration')
         ->and($fields)->toHaveKey('actual_weight_kg')
         ->and($fields['actual_weight_kg']['unit'] ?? null)->toBe('kg')
         ->and($fields['total_charged_weight_kg']['unit'] ?? null)->toBe('kg')

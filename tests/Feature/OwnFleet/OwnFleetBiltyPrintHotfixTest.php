@@ -638,7 +638,7 @@ test('cloned ownfleet bilty leaves gst payable by unticked when gst liability is
             ->where('lorryReceipt.gst_payable_by.options.2.ticked', false));
 });
 
-test('original ownfleet bilty pdf html does not render gst payable by while the clone does', function (): void {
+test('original and cloned ownfleet bilty pdf html render gst payable by ticks', function (): void {
     $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
     tripActivate($ctx['company'], $ctx['branch']);
     tripEnsureCompanyGstSnapshot($ctx['company']);
@@ -679,7 +679,8 @@ test('original ownfleet bilty pdf html does not render gst payable by while the 
     $cloneHtml = $htmlMethod->invoke($service, $clone, $ctx['company']->id, '', '', true, 'lorry_receipt', $lr->id, $ctx['branch']);
 
     expect($originalHtml)->toBeString()
-        ->and($originalHtml)->not->toContain('GST PAYABLE BY')
+        ->and($originalHtml)->toContain('GST PAYABLE BY')
+        ->and($originalHtml)->toContain('Transport Agency ☑')
         ->and($cloneHtml)->toBeString()
         ->and($cloneHtml)->toContain('GST PAYABLE BY')
         ->and($cloneHtml)->toContain('Transport Agency ☑')

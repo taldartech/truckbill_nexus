@@ -3,7 +3,9 @@ import {
     formatWeightKg,
     formatQuantity,
 } from '@/lib/display-format';
+import { GstPayableByTicks } from '@/components/bilty/gst-payable-by-ticks';
 import { partloadCompanyAddressLine } from '@/components/partload/partload-legacy-print-chrome';
+import { goodsDescriptionWithHsn } from '@/lib/bilty-goods';
 
 type PrintCopy = {
     key: string;
@@ -26,6 +28,7 @@ type GoodsRow = {
     goods_label?: string | null;
     goods_description: string | null;
     goods_type_name?: string | null;
+    hsn_code?: string | null;
     package_count: string | null;
     actual_weight: string | null;
     charged_weight: string | null;
@@ -62,6 +65,10 @@ type LorryReceipt = {
     private_marka?: string | null;
     goods_value: string | null;
     goods: GoodsRow[];
+    gst_payable_by?: {
+        applicable: boolean;
+        options: Array<{ key: string; label: string; ticked: boolean }>;
+    } | null;
     eway_bills: EwayBill[];
     additional_charges: AdditionalCharge[];
     freight_total: string;
@@ -121,8 +128,12 @@ function formatLegacyBiltyDate(lrDate: string | null): string {
 }
 
 function goodsDescription(row: GoodsRow): string {
-    return (
-        row.goods_label || row.goods_description || row.goods_type_name || '—'
+    const description =
+        row.goods_label || row.goods_description || row.goods_type_name || '—';
+
+    return goodsDescriptionWithHsn(
+        description,
+        description.includes('HSN ') ? '' : row.hsn_code,
     );
 }
 
@@ -533,6 +544,19 @@ export function LegacyPartloadBiltyCopy({
                                             Seal Number:
                                         </span>{' '}
                                         {lorryReceipt.seal_number}
+                                    </td>
+                                </tr>
+                            ) : null}
+                            {lorryReceipt.gst_payable_by?.applicable ? (
+                                <tr>
+                                    <td colSpan={3}>
+                                        <GstPayableByTicks
+                                            applicable
+                                            options={
+                                                lorryReceipt.gst_payable_by
+                                                    .options
+                                            }
+                                        />
                                     </td>
                                 </tr>
                             ) : null}

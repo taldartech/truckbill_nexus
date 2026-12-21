@@ -259,7 +259,7 @@ final class DocumentPrintDataProvider
                 $pkgType = $gRow->packageType?->name ? ' ('.$gRow->packageType->name.')' : '';
                 $rows[] = [
                     (string) ($idx + 1),
-                    $desc.$pkgType,
+                    BiltyGoodsHsn::appendToDescription($desc.$pkgType, $gRow->hsn_code),
                     DisplayNumberFormatter::quantity($gRow->package_count ?? 0),
                     $lr->workflow_context === LrWorkflowContext::Partload
                         ? DisplayNumberFormatter::weightKg($gRow->actual_weight ?? 0)
@@ -351,8 +351,10 @@ final class DocumentPrintDataProvider
                 ]],
                 'summary_rows' => $summaryRows,
                 'amount_in_words' => $showMoney ? IndianAmountInWords::format($gstSummary['grand_total']) : null,
+                'gst_payable_by' => app(BiltyGstPayableBy::class)->resolve($lr, $company, $branch),
                 'notes' => array_values(array_filter([
                     $lr->gst_liability_by ? 'GST Liability By: '.$lr->gst_liability_by : null,
+                    $this->gstPayableByNote($lr, $company, $branch),
                     'Goods carried at owner\'s risk unless insured separately.',
                 ])),
                 'footer_left' => 'Receiver Signature & Stamp',
@@ -794,7 +796,10 @@ final class DocumentPrintDataProvider
         foreach ($lr->goodsRows ?? [] as $idx => $gRow) {
             $goodsRows[] = [
                 (string) ($idx + 1),
-                filled($gRow->goods_description) ? (string) $gRow->goods_description : (string) ($gRow->goodsType->name ?? 'Goods'),
+                BiltyGoodsHsn::appendToDescription(
+                    filled($gRow->goods_description) ? (string) $gRow->goods_description : (string) ($gRow->goodsType->name ?? 'Goods'),
+                    $gRow->hsn_code,
+                ),
                 DisplayNumberFormatter::quantity($gRow->package_count ?? 0),
                 DisplayNumberFormatter::kgAsMt($gRow->actual_weight ?? 0),
                 $maySeeFreight ? $this->inr($gRow->freight_amount ?? 0) : '—',
@@ -2248,5 +2253,15 @@ final class DocumentPrintDataProvider
         }
 
         return $out;
+    }
+
+    private function gstPayableByNote(LorryReceipt $lr, Company $company, Branch $branch): ?string
+    {
+        $resolved = app(BiltyGstPayableBy::class)->resolve($lr, $company, $branch);
+        if (! $resolved['applicable'] || $resolved['print_display'] === '') {
+            return null;
+        }
+
+        return 'GST Payable By: '.$resolved['print_display'];
     }
 }

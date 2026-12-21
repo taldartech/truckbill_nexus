@@ -367,6 +367,7 @@ final class StationeryLayoutService
                 ['field_key' => 'consignee_gstin', 'x_mm' => 92, 'y_mm' => 28, 'width_mm' => 55, 'height_mm' => 4, 'font_size_pt' => 8],
                 ['field_key' => 'private_marka', 'x_mm' => 18, 'y_mm' => 58, 'width_mm' => 30, 'height_mm' => 4, 'font_size_pt' => 8],
                 ['field_key' => 'gst_payable_by', 'x_mm' => 55, 'y_mm' => 58, 'width_mm' => 50, 'height_mm' => 4, 'font_size_pt' => 8],
+                ['field_key' => 'gst_payable_by_declaration', 'x_mm' => 18, 'y_mm' => 63, 'width_mm' => 140, 'height_mm' => 4, 'font_size_pt' => 7],
                 ['field_key' => 'total_amount', 'x_mm' => 165, 'y_mm' => 58, 'width_mm' => 35, 'height_mm' => 5, 'font_size_pt' => 10, 'font_weight' => 'bold', 'align' => 'right'],
             ];
 
@@ -388,7 +389,8 @@ final class StationeryLayoutService
 
         $goodsColumns = [
             ['field_key' => 'packages', 'x_mm' => 18, 'width_mm' => 12, 'align' => 'center'],
-            ['field_key' => 'goods_description', 'x_mm' => 32, 'width_mm' => 70, 'align' => 'left', 'wrap' => true],
+            ['field_key' => 'goods_description', 'x_mm' => 32, 'width_mm' => 54, 'align' => 'left', 'wrap' => true],
+            ['field_key' => 'hsn_code', 'x_mm' => 87, 'width_mm' => 16, 'align' => 'left'],
             ['field_key' => 'charged_weight_kg', 'x_mm' => 105, 'width_mm' => 18, 'align' => 'right'],
             ['field_key' => 'freight_rate', 'x_mm' => 125, 'width_mm' => 16, 'align' => 'right'],
             ['field_key' => 'line_freight', 'x_mm' => 165, 'width_mm' => 30, 'align' => 'right'],

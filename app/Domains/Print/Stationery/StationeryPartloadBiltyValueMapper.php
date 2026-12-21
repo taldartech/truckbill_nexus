@@ -6,6 +6,8 @@ namespace App\Domains\Print\Stationery;
 
 use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
+use App\Domains\Print\BiltyGoodsHsn;
+use App\Domains\Print\BiltyGstPayableBy;
 use App\Domains\Subscription\Support\DecimalMath;
 use App\Domains\Tax\EffectiveGstConfigurationResolver;
 use App\Models\LorryReceipt;
@@ -80,10 +82,12 @@ final class StationeryPartloadBiltyValueMapper
             $totalActual += $actual;
             $totalCharged += $charged;
 
+            $hsn = BiltyGoodsHsn::code($row->hsn_code);
             $goodsRows[] = [
                 'packages' => DisplayNumberFormatter::quantity($packages),
                 'goods_name' => (string) ($row->goodsType->name ?? $desc),
                 'goods_description' => $desc.$pkgType,
+                'hsn_code' => $hsn ?? '',
                 'packing' => (string) ($row->packageType->name ?? ''),
                 'actual_weight_kg' => DisplayNumberFormatter::weightKg($actual),
                 'charged_weight_kg' => DisplayNumberFormatter::weightKg($charged),
@@ -140,6 +144,8 @@ final class StationeryPartloadBiltyValueMapper
             'addon_charges' => $includeFreight ? $this->formatMoney($lr->additional_charges_total ?? 0) : '',
             'gst_amount' => $includeFreight ? $this->formatMoney($gstSummary['gst_amount']) : '',
             'gst_payable_by' => (string) ($lr->gst_liability_by ?? ''),
+            'gst_payable_by_declaration' => $this->gstPayableByDeclaration($lr),
+            'hsn_code' => (string) ($first['hsn_code'] ?? ''),
             'sub_total' => $includeFreight ? $this->formatMoney($subtotalStr) : '',
             'advance_received' => $includeFreight ? $this->formatMoney($advance) : '',
             'total_amount' => $includeFreight ? $this->formatMoney($grand) : '',
@@ -159,6 +165,17 @@ final class StationeryPartloadBiltyValueMapper
             'goods_rows' => $goodsRows,
             'charge_rows' => $chargeRows,
         ];
+    }
+
+    private function gstPayableByDeclaration(LorryReceipt $lr): string
+    {
+        if ($lr->company === null || $lr->branch === null) {
+            return '';
+        }
+
+        $resolved = app(BiltyGstPayableBy::class)->resolve($lr, $lr->company, $lr->branch);
+
+        return $resolved['applicable'] ? (string) $resolved['print_display'] : '';
     }
 
     /**
@@ -193,6 +210,7 @@ final class StationeryPartloadBiltyValueMapper
                 'freight_rate' => '12.00',
                 'line_freight' => '3,000.00',
                 'goods_description' => 'General Goods (Bags)',
+                'hsn_code' => '2523',
                 'total_freight' => '3,000.00',
                 'bilty_charge' => '50.00',
                 'surcharge' => '0.00',
@@ -202,6 +220,7 @@ final class StationeryPartloadBiltyValueMapper
                 'addon_charges' => '150.00',
                 'gst_amount' => '0.00',
                 'gst_payable_by' => 'Consignee',
+                'gst_payable_by_declaration' => 'Consignee □   Consignor □   Transport Agency ■',
                 'sub_total' => '3,150.00',
                 'advance_received' => '0.00',
                 'total_amount' => '3,150.00',
@@ -219,6 +238,7 @@ final class StationeryPartloadBiltyValueMapper
                 'packages' => '10',
                 'goods_name' => 'General Goods',
                 'goods_description' => 'General Goods (Bags)',
+                'hsn_code' => '2523',
                 'packing' => 'Bags',
                 'actual_weight_kg' => '250.000',
                 'charged_weight_kg' => '250.000',

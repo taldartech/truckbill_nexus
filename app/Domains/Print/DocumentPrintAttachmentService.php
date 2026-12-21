@@ -409,6 +409,7 @@ final class DocumentPrintAttachmentService
             $weightSource = $row->charged_weight ?? $row->actual_weight ?? 0;
             $weightKg = bcadd($weightKg, DecimalMoney::normalize($weightSource, 3), 3);
             $label = OwnFleetBiltyGoodsDescription::fromGoodsRow($row);
+            $label = BiltyGoodsHsn::appendToDescription($label, $row->hsn_code);
             if ($label !== '') {
                 $goodsLabels[] = $label;
             }
