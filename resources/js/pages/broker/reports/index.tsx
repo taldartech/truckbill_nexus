@@ -8,6 +8,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import {
     formatAmount,
@@ -1976,10 +1977,7 @@ export default function BrokerReportsIndex({
                                     <div className="mt-6 font-semibold text-slate-800">
                                         Authorized Signature
                                     </div>
-                                    <div className="mt-1 text-[10px] text-slate-500">
-                                        Digitally Managed by TruckBill
-                                        (www.truckbill.in)
-                                    </div>
+                                    <TruckBillPrintBrand />
                                 </div>
                             </div>
                         </div>

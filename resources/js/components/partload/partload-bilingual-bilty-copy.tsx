@@ -1,3 +1,4 @@
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import { goodsDescriptionWithHsn } from '@/lib/bilty-goods';
 import {
     formatAmount,
@@ -539,9 +540,7 @@ export function PartloadBilingualBiltyCopy({
                     </div>
                 </div>
             </div>
-            <div className="mt-0.5 text-right text-[7px] leading-none font-bold text-slate-600">
-                Digitally Managed by TruckBill (www.truckbill.in)
-            </div>
+            <TruckBillPrintBrand />
         </div>
     );
 }

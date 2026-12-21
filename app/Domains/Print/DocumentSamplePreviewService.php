@@ -137,6 +137,7 @@ final class DocumentSamplePreviewService
             'show_company_logo' => $effectiveShowCompanyLogo,
             'show_logo_watermark' => $effectiveShowLogoWatermark,
             'with_freight' => $printWithFreight,
+            'truckbillBrandDataUri' => TruckBillPrintBrand::logoDataUri(),
             'company' => [
                 ...$this->sampleCompanyIdentity($company),
                 'logo_data_uri' => $logoDataUri,
@@ -387,7 +388,7 @@ final class DocumentSamplePreviewService
 
         return match ($type) {
             PrintDocumentType::BrokerBilty->value => ['title' => 'BROKER LORRY RECEIPT / BILTY', 'number' => 'LR-2026-0042'],
-            PrintDocumentType::OwnfleetBilty->value => ['title' => 'OWNFLEET LORRY RECEIPT / BILTY', 'number' => 'LR-2026-0042'],
+            PrintDocumentType::OwnfleetBilty->value => ['title' => 'CONSIGNMENT NOTE / BILTY', 'number' => 'LR-2026-0042'],
             PrintDocumentType::PartloadBilty->value => ['title' => 'PARTLOAD BILTY', 'number' => 'PB-2026-0042'],
             PrintDocumentType::LorryHire->value => ['title' => 'LORRY HIRE AGREEMENT', 'number' => 'LH-2026-0018'],
             PrintDocumentType::VoucherPayment->value => ['title' => 'TRANSPORTER VOUCHER', 'number' => 'TV-2026-0091'],
@@ -461,7 +462,7 @@ final class DocumentSamplePreviewService
         if ($templateKey === 'ownfleet_bilty' || $templateKey === 'ownfleet_bilty_gst') {
             return [
                 'copy_label' => $copy['label'],
-                'header_banner' => $showMoney ? null : 'Freight amounts hidden per Print Configuration.',
+                'header_banner' => $showMoney ? null : 'Freight amounts hidden.',
                 'meta_pairs' => [
                     ['label' => 'Vehicle No.', 'value' => 'MH-12-AB-4567'],
                     ['label' => 'Origin → Destination', 'value' => 'Mumbai → Pune'],
@@ -490,7 +491,7 @@ final class DocumentSamplePreviewService
                     ? [['label' => 'Total Freight', 'value' => '₹ 18,500.00', 'bold' => true]]
                     : [],
                 'amount_in_words' => $showMoney ? 'Rupees Eighteen Thousand Five Hundred Only' : null,
-                'notes' => ['OwnFleet Trip Bilty format with colored header & party bands.'],
+                'notes' => ['Goods carried at owner\'s risk unless insured separately.'],
                 'footer_left' => 'Consignor Signature · Consignee Signature',
                 'footer_right' => "For {$companyName}",
             ];
@@ -513,7 +514,7 @@ final class DocumentSamplePreviewService
                 'columns' => [
                     ['label' => '#', 'width' => 6, 'align' => 'left'],
                     ['label' => 'Particulars / Description', 'width' => 42, 'align' => 'left'],
-                    ['label' => 'Pkgs / Qty', 'width' => 12, 'align' => 'right'],
+                    ['label' => 'Packages', 'width' => 12, 'align' => 'right'],
                     ['label' => 'Weight', 'width' => 12, 'align' => 'right'],
                     ['label' => 'Rate', 'width' => 14, 'align' => 'right'],
                     ['label' => 'Amount', 'width' => 14, 'align' => 'right'],
@@ -534,14 +535,14 @@ final class DocumentSamplePreviewService
 
         return [
             'copy_label' => $copy['label'],
-            'header_banner' => $showMoney ? null : 'Freight amounts hidden per Print Configuration.',
+            'header_banner' => $showMoney ? null : 'Freight amounts hidden.',
             'meta_pairs' => $metaPairs,
             'party_boxes' => $partyBoxes,
             'tables' => $tables,
             'summary_rows' => $summaryRows,
             'amount_in_words' => $showMoney ? 'Rupees Nineteen Thousand Five Hundred Only' : null,
             'notes' => [
-                'Sample preview generated with configured template, paper size, orientation, copy & freight settings.',
+                'Goods carried at owner\'s risk unless insured separately.',
             ],
             'footer_left' => 'E. & O.E. Subject to local jurisdiction.',
             'footer_right' => "For {$companyName}",

@@ -245,7 +245,7 @@
         </table>
         <div style="font-size:9px; font-weight:700; margin-top:3px;">{{ $copy['label'] }}</div>
     </div>
-    <div class="pl-bi-brand">Digitally Managed by TruckBill (www.truckbill.in)</div>
+    @include('print.template.partials.truckbill-brand')
 </div>
 @endforeach
 </div>

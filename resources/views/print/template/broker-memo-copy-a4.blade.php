@@ -168,8 +168,6 @@
         </tr>
     </table>
 
-    <div style="margin-top: 4px; font-size: 7pt; text-align: right;">
-        Digitally Managed by TruckBill (www.truckbill.in)
-    </div>
+    @include('print.template.partials.truckbill-brand')
 </body>
 </html>

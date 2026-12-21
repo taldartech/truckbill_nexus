@@ -92,6 +92,6 @@
             <td style="text-align:right;"><b>18,500.00</b></td>
         </tr>
     </table>
-    <div style="margin-top:4px; font-size:7px; text-align:right;">Digitally Managed by TruckBill (www.truckbill.in)</div>
+    @include('print.template.partials.truckbill-brand')
 </div>
 @endsection

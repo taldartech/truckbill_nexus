@@ -16,14 +16,6 @@
         color: #000;
         padding: 8px;
     }
-    .of-brand {
-        font-size: 7px;
-        text-align: right;
-        margin-top: 2px;
-        font-weight: 700;
-        color: #475569;
-        line-height: 1;
-    }
     .of-header { width: 100%; border-collapse: collapse; }
     .of-header td { padding: 10px 12px; vertical-align: top; background: #fff; color: #000; border: none; }
     .of-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
@@ -223,7 +215,7 @@
             </table>
         </div>
     </div>
-    <div class="of-brand">Digitally Managed by TruckBill (www.truckbill.in)</div>
+    @include('print.template.partials.truckbill-brand')
     </div>
 </div>
 @endforeach

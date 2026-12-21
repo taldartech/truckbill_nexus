@@ -5,6 +5,7 @@ import { AccountingVoucherReversalDialog } from '@/components/accounting/account
 import { AccountingBackAction } from '@/components/accounting/accounting-back-action';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatAmount, formatAmountInWords } from '@/lib/display-format';
@@ -295,6 +296,9 @@ export default function AccountingVoucherShow({
                             <p className="border-t border-slate-500 pt-1">
                                 Authorised Signatory
                             </p>
+                        </div>
+                        <div className="hidden px-4 pb-3 print:block">
+                            <TruckBillPrintBrand />
                         </div>
 
                         {permissions?.can_reverse && urls.reverse ? (

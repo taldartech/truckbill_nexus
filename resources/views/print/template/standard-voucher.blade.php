@@ -90,7 +90,7 @@
                 <div><div style="border-top:1px solid #334155; padding-top:3px;">Authorised Signatory ({{ $company['name'] }})</div></div>
             </div>
         </div>
-        <div style="text-align:right; font-size:8px; color:#64748b; margin-top:2px;">Digitally Managed by TruckBill (www.truckbill.in)</div>
+        @include('print.template.partials.truckbill-brand')
     </div>
 </div>
 @endsection

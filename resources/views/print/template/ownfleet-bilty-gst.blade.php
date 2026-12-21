@@ -16,14 +16,6 @@
         color: #000;
         padding: 8px;
     }
-    .of-brand {
-        font-size: 7px;
-        text-align: right;
-        margin-top: 2px;
-        font-weight: 700;
-        color: #475569;
-        line-height: 1;
-    }
     .of-header { width: 100%; border-collapse: collapse; }
     .of-header td { padding: 10px 12px; vertical-align: top; background: #fff; color: #000; border: none; }
     .of-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
@@ -64,6 +56,8 @@
     $consigneeAddress = $isReal ? (string) ($d['consignee_address'] ?? '') : 'Bhiwandi, Thane, Maharashtra';
     $consigneeGstin = $isReal ? (string) ($d['consignee_gstin'] ?? '') : '27AABCH5678C1Z9';
     $billingCustomerName = $isReal ? (string) ($d['billing_customer_name'] ?? '—') : 'Apex Manufacturing Pvt Ltd';
+    $lcNumber = $isReal ? (string) ($d['lc_number'] ?? '') : 'LC-2026-0042';
+    $lcDate = $isReal ? (string) ($d['lc_date'] ?? '') : '09-12-2026';
     $vehicleNo = $isReal ? (string) ($d['vehicle_no'] ?? '—') : 'MH12AB4567';
     $loadType = $isReal ? (string) ($d['load_type'] ?? 'Full Truck Load') : 'Full Truck Load';
     $origin = $isReal ? (string) ($d['origin'] ?? '—') : 'Mumbai';
@@ -194,6 +188,16 @@
                     <td class="of-grid-label">EWB Validity</td><td class="of-grid-val">{{ $ewbValidUntil }}</td>
                     <td class="of-grid-label">Invoice Number</td><td class="of-grid-val">{{ $clientInvoiceNumber }}</td>
                 </tr>
+                @if ($lcNumber !== '' || $lcDate !== '')
+                <tr>
+                    @if ($lcNumber !== '')
+                        <td class="of-grid-label">LC Number</td><td class="of-grid-val" @if ($lcDate === '') colspan="3" @endif>{{ $lcNumber }}</td>
+                    @endif
+                    @if ($lcDate !== '')
+                        <td class="of-grid-label">LC Date</td><td class="of-grid-val" @if ($lcNumber === '') colspan="3" @endif>{{ $lcDate }}</td>
+                    @endif
+                </tr>
+                @endif
             </table>
 
             @if ($gstPayableOptions !== [])
@@ -237,7 +241,7 @@
             </table>
         </div>
     </div>
-    <div class="of-brand">Digitally Managed by TruckBill (www.truckbill.in)</div>
+    @include('print.template.partials.truckbill-brand')
     </div>
 </div>
 @endforeach

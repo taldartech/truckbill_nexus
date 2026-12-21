@@ -241,7 +241,7 @@
                 </div>
             </div>
         </div>
-        <div class="pb-brand">Digitally Managed by TruckBill (www.truckbill.in)</div>
+        @include('print.template.partials.truckbill-brand')
     </div>
 @endforeach
 </div>

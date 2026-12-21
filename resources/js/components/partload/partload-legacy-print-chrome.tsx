@@ -96,7 +96,6 @@ type ShellProps = {
     pdfDownloadUrl?: string | null;
     className?: string;
     showToolbar?: boolean;
-    hideFooterBranding?: boolean;
 };
 
 export function PartloadLegacyPrintShell({
@@ -108,7 +107,6 @@ export function PartloadLegacyPrintShell({
     pdfDownloadUrl,
     className = 'mx-auto max-w-5xl space-y-4 p-6 print:max-w-none print:p-0',
     showToolbar = true,
-    hideFooterBranding = false,
 }: ShellProps) {
     const legacy = isLegacyPartloadLayout(printTemplate);
 
@@ -153,11 +151,6 @@ export function PartloadLegacyPrintShell({
                 </div>
             ) : null}
             {content}
-            {legacy && !hideFooterBranding ? (
-                <p className="pl-managed-by">
-                    Digitally managed by TruckBill (www.truckbill.in)
-                </p>
-            ) : null}
         </PrintDocumentShell>
     );
 }

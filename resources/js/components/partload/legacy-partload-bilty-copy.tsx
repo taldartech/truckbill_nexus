@@ -4,6 +4,7 @@ import {
     formatQuantity,
 } from '@/lib/display-format';
 import { GstPayableByTicks } from '@/components/bilty/gst-payable-by-ticks';
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import { partloadCompanyAddressLine } from '@/components/partload/partload-legacy-print-chrome';
 import { goodsDescriptionWithHsn } from '@/lib/bilty-goods';
 
@@ -649,9 +650,7 @@ export function LegacyPartloadBiltyCopy({
                     </div>
                 </div>
             </div>
-            <div className="mt-0.5 text-right text-[7px] leading-none font-bold text-slate-600">
-                Digitally Managed by TruckBill (www.truckbill.in)
-            </div>
+            <TruckBillPrintBrand />
         </div>
     );
 }

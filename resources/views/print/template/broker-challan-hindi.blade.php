@@ -106,6 +106,7 @@
             <div>हस्ताक्षर ड्राईवर / मालिक</div>
             <div>वास्ते {{ $company['name'] }}</div>
         </div>
+        @include('print.template.partials.truckbill-brand')
     </div>
 </div>
 @endsection

@@ -244,7 +244,7 @@
             For {{ $company['name'] }} · Authorised Signatory
         </div>
     </div>
-    <div style="text-align:right; font-size:8px; color:#64748b; margin-top:2px;">Digitally Managed by TruckBill (www.truckbill.in)</div>
+    @include('print.template.partials.truckbill-brand')
     </div>
 </div>
 @endsection

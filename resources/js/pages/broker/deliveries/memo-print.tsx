@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { PrintOuterFrame } from '@/components/print/print-outer-frame';
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import { PrintToolbar } from '@/components/print/print-toolbar';
 import {
     formatAmount,
@@ -399,10 +400,7 @@ export default function BrokerMemoPrint({
                                         </tbody>
                                     </table>
                                 </div>
-                                <p className="mt-1 text-right text-[7px] text-neutral-500">
-                                    Digitally Managed by TruckBill
-                                    (www.truckbill.in)
-                                </p>
+                                <TruckBillPrintBrand />
                             </div>
                         ) : (
                             <>

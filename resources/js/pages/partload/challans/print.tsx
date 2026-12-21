@@ -7,6 +7,7 @@ import {
     PartloadChallanSheet,
     formatChallanDate,
 } from '@/components/partload/partload-challan-sheet';
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import {
     formatAmount,
     formatWeightKg,
@@ -113,7 +114,6 @@ export default function PartloadChallanPrint({
                 backHref={urls.show}
                 printLabel="Print Challan"
                 pdfDownloadUrl={urls.pdf}
-                hideFooterBranding={isClonedChallan}
             >
                 {isClonedChallan ? (
                     <PartloadChallanSheet
@@ -445,6 +445,7 @@ export default function PartloadChallanPrint({
                                 {isSummary ? 'Gate Pass Copy' : 'Office Copy'}
                             </p>
                         ) : null}
+                        <TruckBillPrintBrand />
                     </>
                 )}
             </PartloadLegacyPrintShell>

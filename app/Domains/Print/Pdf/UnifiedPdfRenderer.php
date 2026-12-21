@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domains\Print\Pdf;
 
+use App\Domains\Print\TruckBillPrintBrand;
+
 /**
  * Unified pure-PHP PDF-1.4 renderer supporting:
  * - Embedded TrueType Unicode fonts (FreeSans Regular + Bold with ToUnicode CMap — preserves ₹ & Hindi/Unicode)
  * - Embedded PNG/JPEG Company Logo & Authorized Signature image XObjects
  * - Paper sizes (A4 / A5) and Orientations (portrait / landscape)
  * - Multi-copy document sections (Bilty Consignor/Consignee/Driver/Office copies)
- * - Automatic multi-page pagination with repeated table headers and Page X of Y footers
+ * - Automatic multi-page pagination with repeated table headers
  * - Template layout variants matching Legacy Browser Print chrome (legacy_modern_a, legacy_modern_c, legacy_modern, legacy_compact, legacy_partload, etc.)
  */
 final class UnifiedPdfRenderer
@@ -19,7 +21,7 @@ final class UnifiedPdfRenderer
 
     private const MARGIN_TOP = 26.0;
 
-    private const MARGIN_BOTTOM = 34.0;
+    private const MARGIN_BOTTOM = 22.0;
 
     private TrueTypeUnicodeFont $regularFont;
 
@@ -57,6 +59,12 @@ final class UnifiedPdfRenderer
 
     private float $sigHeightPt = 0.0;
 
+    private ?string $brandAlias = null;
+
+    private float $brandWidthPt = 0.0;
+
+    private float $brandHeightPt = 0.0;
+
     /** @var array<string, array{width: int, height: int, rgbCompressed: string}> */
     private array $images = [];
 
@@ -85,6 +93,7 @@ final class UnifiedPdfRenderer
         $this->images = [];
         $this->logoAlias = null;
         $this->sigAlias = null;
+        $this->brandAlias = null;
         $this->currentDoc = $document;
 
         [$this->pageWidth, $this->pageHeight] = $this->resolvePageDimensions(
@@ -100,6 +109,7 @@ final class UnifiedPdfRenderer
         $this->lineHeight = $this->theme['compact'] ? 10.2 : 11.4;
 
         $this->prepareCompanyImages($document['company'] ?? []);
+        $this->prepareTruckBillBrand();
 
         $sections = is_array($document['pages'] ?? null) && $document['pages'] !== []
             ? $document['pages']
@@ -122,8 +132,6 @@ final class UnifiedPdfRenderer
             $this->pages[] = $this->currentStream;
             $this->currentStream = '';
         }
-
-        $this->stampPageFooters($document);
 
         return $this->assemblePdfBytes();
     }
@@ -195,6 +203,7 @@ final class UnifiedPdfRenderer
             footerLeft: isset($section['footer_left']) ? (string) $section['footer_left'] : 'E. & O.E. Subject to local jurisdiction.',
             footerRight: isset($section['footer_right']) ? (string) $section['footer_right'] : 'For '.(string) ($document['company']['name'] ?? 'Company'),
         );
+        $this->drawTruckBillBrand();
 
         $this->pages[] = $this->currentStream;
         $this->currentStream = '';
@@ -382,8 +391,7 @@ final class UnifiedPdfRenderer
         $this->drawRightAlignedText('Authorised Signatory', 8.0, true, $x + $contentWidth - 8.0, $this->cursorY - 36.0);
         $this->cursorY -= 44.0;
 
-        $this->setFillColor(0.45, 0.45, 0.45);
-        $this->drawRightAlignedText('Digitally Managed by TruckBill (www.truckbill.in)', 6.5, false, $x + $contentWidth - 4.0, $this->cursorY - 4.0);
+        $this->drawTruckBillBrand();
 
         $this->pages[] = $this->currentStream;
         $this->currentStream = '';
@@ -532,6 +540,7 @@ final class UnifiedPdfRenderer
             ['text' => $bankText, 'span' => 6, 'align' => 'left', 'bold' => false, 'size' => 7.0, 'valign' => 'top'],
             ['text' => $signatory, 'span' => 5, 'align' => 'right', 'bold' => true, 'size' => 8.0, 'valign' => 'top'],
         ], $cols, $x, $contentWidth, $footerHeight);
+        $this->drawTruckBillBrand();
 
         $this->pages[] = $this->currentStream;
         $this->currentStream = '';
@@ -762,8 +771,7 @@ final class UnifiedPdfRenderer
         $this->setFillColor(0.06, 0.09, 0.16);
         $this->drawRightAlignedText($signatory, 8.5, true, $innerX + $innerW, $this->cursorY);
         $this->cursorY -= 14.0;
-        $this->setFillColor(0.39, 0.45, 0.55);
-        $this->drawRightAlignedText('Digitally Managed by TruckBill (www.truckbill.in)', 6.5, false, $innerX + $innerW, $this->cursorY);
+        $this->drawTruckBillBrand($innerX + $innerW);
         $this->cursorY -= ($innerPad + 4.0);
 
         // Outer + inner frame around whole bill (Blade double-border)
@@ -1571,45 +1579,51 @@ final class UnifiedPdfRenderer
         $this->cursorY = $topY - $needed - 6.0;
     }
 
-    /**
-     * @param  array<string, mixed>  $document
-     */
-    private function stampPageFooters(array $document): void
+    private function prepareTruckBillBrand(): void
     {
-        $total = count($this->pages);
-        $templateName = (string) ($document['template_name'] ?? 'Standard');
-        $templateKey = (string) ($document['template_key'] ?? 'standard');
-        $resolution = (string) ($document['resolution'] ?? 'system_default');
-        $paper = (string) ($document['paper_size'] ?? 'A4');
-        $orientation = (string) ($document['orientation'] ?? 'portrait');
-
-        $updatedPages = [];
-        foreach ($this->pages as $idx => $stream) {
-            $pageNo = $idx + 1;
-            $saved = $this->currentStream;
-            $this->currentStream = $stream;
-            $this->setStrokeColor(0.84, 0.86, 0.89);
-            $this->currentStream .= "0.5 w\n";
-            $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", self::MARGIN_X, 24.0, self::MARGIN_X + $this->contentWidth(), 24.0);
-            $this->setFillColor(0.45, 0.48, 0.53);
-            $this->drawText(
-                "Template: {$templateName} [{$templateKey}] ({$resolution}) · {$paper} {$orientation}",
-                7.0,
-                false,
-                self::MARGIN_X,
-                14.0,
-            );
-            $this->drawRightAlignedText(
-                "Page {$pageNo} of {$total} · TruckBill Nexus",
-                7.0,
-                false,
-                self::MARGIN_X + $this->contentWidth(),
-                14.0,
-            );
-            $updatedPages[] = $this->currentStream;
-            $this->currentStream = $saved;
+        $bytes = TruckBillPrintBrand::logoPngBytes();
+        if ($bytes === null) {
+            return;
         }
-        $this->pages = $updatedPages;
+
+        $decoded = $this->decodeRgbImage($bytes, maxWidthPt: 36.0, maxHeightPt: 11.0);
+        if ($decoded === null) {
+            return;
+        }
+
+        $this->brandAlias = 'Im3';
+        $this->brandWidthPt = $decoded['widthPt'];
+        $this->brandHeightPt = $decoded['heightPt'];
+        $this->images['Im3'] = [
+            'width' => $decoded['width'],
+            'height' => $decoded['height'],
+            'rgbCompressed' => $decoded['rgbCompressed'],
+        ];
+    }
+
+    private function drawTruckBillBrand(?float $rightX = null): void
+    {
+        $anchorX = $rightX ?? (self::MARGIN_X + $this->contentWidth());
+        if ($this->brandAlias !== null) {
+            $this->ensureSpace($this->brandHeightPt + 6.0);
+            $imgY = $this->cursorY - $this->brandHeightPt;
+            $this->currentStream .= sprintf(
+                "q %.2F 0 0 %.2F %.2F %.2F cm /%s Do Q\n",
+                $this->brandWidthPt,
+                $this->brandHeightPt,
+                $anchorX - $this->brandWidthPt,
+                $imgY,
+                $this->brandAlias,
+            );
+            $this->cursorY = $imgY - 2.0;
+
+            return;
+        }
+
+        $this->ensureSpace(10.0);
+        $this->setFillColor(0.28, 0.33, 0.41);
+        $this->drawRightAlignedText('TruckBill', 6.5, true, $anchorX, $this->cursorY - 8.0);
+        $this->cursorY -= 10.0;
     }
 
     private function assemblePdfBytes(): string

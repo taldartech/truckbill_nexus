@@ -3,6 +3,7 @@ import {
     PartloadLegacyCompanyHeader,
     PartloadLegacyPrintShell,
 } from '@/components/partload/partload-legacy-print-chrome';
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import { formatQuantity, formatWeightKg } from '@/lib/display-format';
 import {
     isLegacyPartloadLayout,
@@ -222,6 +223,7 @@ export default function PartloadLoadingReportPrint({
                     {formatQuantity(printData.grand_total.nugs)} · Weight:{' '}
                     {formatWeightKg(printData.grand_total.weight)}
                 </footer>
+                <TruckBillPrintBrand />
             </PartloadLegacyPrintShell>
         </>
     );

@@ -252,6 +252,7 @@
                     Authorized Signatory
                 </div>
             </div>
+            @include('print.template.partials.truckbill-brand')
         </div>
         @if ($idx === 0)
             <div class="cut-line"></div>

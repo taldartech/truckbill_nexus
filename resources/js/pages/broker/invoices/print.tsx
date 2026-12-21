@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { PrintOuterFrame } from '@/components/print/print-outer-frame';
+import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import { PrintToolbar } from '@/components/print/print-toolbar';
 import {
     formatAmount,
@@ -1086,9 +1087,7 @@ export default function BrokerInvoicePrint({
                                 </div>
 
                                 <div className="flex items-end justify-between pt-2">
-                                    <span className="text-[7pt] text-slate-500">
-                                        Digitally Managed by TruckBill
-                                    </span>
+                                    <TruckBillPrintBrand />
                                     <SignatureBlock company={company} />
                                 </div>
                             </div>
@@ -1236,9 +1235,7 @@ export default function BrokerInvoicePrint({
                             </div>
 
                             <div className="mt-2 flex items-end justify-between">
-                                <span className="text-[7pt] text-slate-500">
-                                    Digitally Managed by TruckBill
-                                </span>
+                                <TruckBillPrintBrand />
                                 <SignatureBlock company={company} />
                             </div>
                         </div>
@@ -1476,9 +1473,7 @@ export default function BrokerInvoicePrint({
                                 <SignatureBlock company={company} />
                             </div>
                         </div>
-                        <div className="mt-0.5 text-right text-[7px] leading-none font-bold text-slate-600">
-                            Digitally Managed by TruckBill (www.truckbill.in)
-                        </div>
+                        <TruckBillPrintBrand />
                     </div>
                 </div>
             </div>

@@ -350,6 +350,7 @@ final class DocumentPrintAttachmentService
             'show_company_logo' => (bool) ($document['options']['show_company_logo'] ?? true),
             'show_logo_watermark' => (bool) ($document['options']['show_logo_watermark'] ?? true),
             'with_freight' => $includeFreight,
+            'truckbillBrandDataUri' => TruckBillPrintBrand::logoDataUri(),
             'company' => [
                 'name' => (string) ($company['name'] ?? ''),
                 'gstin' => (string) ($company['gstin'] ?? ''),
@@ -438,6 +439,8 @@ final class DocumentPrintAttachmentService
             'billing_customer_name' => filled($lr->billingCustomer?->name)
                 ? (string) $lr->billingCustomer->name
                 : '—',
+            'lc_number' => filled($lr->lc_number) ? (string) $lr->lc_number : '',
+            'lc_date' => $lr->lc_date?->format('d-m-Y') ?: '',
             'vehicle_no' => (string) ($lr->vehicle->registration_number ?? '—'),
             'load_type' => $lr->freight_payment_term?->label() ?: 'Full Truck Load',
             'origin' => (string) ($lr->fromStation->name ?? ($lr->from_text ?? '—')),

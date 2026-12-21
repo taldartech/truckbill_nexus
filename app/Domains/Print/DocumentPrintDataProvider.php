@@ -243,12 +243,11 @@ final class DocumentPrintDataProvider
 
         $goodsHeaders = [
             ['label' => '#', 'width' => 5, 'align' => 'left'],
-            ['label' => 'Description / Goods', 'width' => 33, 'align' => 'left'],
-            ['label' => 'Pkgs', 'width' => 10, 'align' => 'right'],
-            ['label' => 'Act Wt', 'width' => 12, 'align' => 'right'],
-            ['label' => 'Chg Wt', 'width' => 12, 'align' => 'right'],
-            ['label' => 'Rate', 'width' => 13, 'align' => 'right'],
-            ['label' => 'Amount', 'width' => 15, 'align' => 'right'],
+            ['label' => 'Description / Goods', 'width' => 41, 'align' => 'left'],
+            ['label' => 'Packages', 'width' => 12, 'align' => 'right'],
+            ['label' => 'Weight', 'width' => 14, 'align' => 'right'],
+            ['label' => 'Rate', 'width' => 14, 'align' => 'right'],
+            ['label' => 'Amount', 'width' => 14, 'align' => 'right'],
         ];
 
         $pages = [];
@@ -269,9 +268,6 @@ final class DocumentPrintDataProvider
                     $lr->workflow_context === LrWorkflowContext::Partload
                         ? DisplayNumberFormatter::weightKg($gRow->actual_weight ?? 0)
                         : DisplayNumberFormatter::kgAsMt($gRow->actual_weight ?? 0),
-                    $lr->workflow_context === LrWorkflowContext::Partload
-                        ? DisplayNumberFormatter::weightKg($gRow->charged_weight ?? 0)
-                        : DisplayNumberFormatter::kgAsMt($gRow->charged_weight ?? 0),
                     $showMoney ? $this->inr($gRow->freight_rate ?? 0) : '—',
                     $showMoney ? $this->inr($gRow->freight_amount ?? 0) : '—',
                 ];
@@ -312,7 +308,6 @@ final class DocumentPrintDataProvider
                 'show_money' => $showMoney,
                 'payment_stamp' => $copy['payment_stamp'],
                 'meta_pairs' => array_values(array_filter([
-                    ['label' => 'Workflow', 'value' => strtoupper(str_replace('_', ' ', $lr->workflow_context->value))],
                     ['label' => 'From', 'value' => $fromLabel],
                     ['label' => 'To', 'value' => $toLabel],
                     ['label' => 'Vehicle', 'value' => (string) ($lr->vehicle->registration_number ?? '—')],
@@ -320,6 +315,8 @@ final class DocumentPrintDataProvider
                     ['label' => 'Booking Basis', 'value' => $bobLabel !== '' ? $bobLabel : '—'],
                     ['label' => 'Client Inv No', 'value' => (string) ($lr->client_invoice_number ?? '—')],
                     filled($lr->seal_number) ? ['label' => 'Seal Number', 'value' => (string) $lr->seal_number] : null,
+                    filled($lr->lc_number) ? ['label' => 'LC Number', 'value' => (string) $lr->lc_number] : null,
+                    $lr->lc_date !== null ? ['label' => 'LC Date', 'value' => $lr->lc_date->format('d-m-Y')] : null,
                     ['label' => 'E-Way Bill', 'value' => $ewbSummary !== '' ? $ewbSummary : '—'],
                     ['label' => 'Status', 'value' => strtoupper((string) $lr->status->value)],
                 ])),
@@ -1293,7 +1290,6 @@ final class DocumentPrintDataProvider
             pages: [[
                 'meta_pairs' => [
                     ['label' => 'Invoice No', 'value' => $invoiceNo],
-                    ['label' => 'Workflow', 'value' => $sourceLabel],
                     ['label' => 'Payment Mode', 'value' => strtoupper($mode)],
                     ['label' => 'Reference', 'value' => $ref],
                 ],
