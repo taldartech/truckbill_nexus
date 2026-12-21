@@ -66,7 +66,6 @@ type Props = {
     partiesOptionsUrl?: string | null;
     partiesStoreUrl?: string | null;
     partiesCreateUrl?: string | null;
-    gstPayableByApplicable?: boolean;
     gstPayableByOptions?: GstPayableByOption[];
     errors: Record<string, string | undefined>;
 };
@@ -88,7 +87,6 @@ export function OwnFleetMultiPointSection({
     partiesOptionsUrl,
     partiesStoreUrl,
     partiesCreateUrl,
-    gstPayableByApplicable = false,
     gstPayableByOptions = [],
     errors,
 }: Props) {
@@ -810,7 +808,8 @@ export function OwnFleetMultiPointSection({
                                     data-testid="multi-point-gst-payable-by"
                                 >
                                     <GstPayableByFields
-                                        applicable={gstPayableByApplicable}
+                                        applicable
+                                        visible
                                         options={gstPayableByOptions}
                                         selection={
                                             drops[0].allocations[0]

@@ -67,7 +67,6 @@ type Props = {
     partiesOptionsUrl?: string | null;
     partiesStoreUrl?: string | null;
     partiesCreateUrl?: string | null;
-    gstPayableByApplicable?: boolean;
     gstPayableByOptions?: GstPayableByOption[];
     errors: Record<string, string | undefined>;
 };
@@ -93,7 +92,6 @@ export function OwnFleetRouteStopsSection({
     partiesOptionsUrl,
     partiesStoreUrl,
     partiesCreateUrl,
-    gstPayableByApplicable = false,
     gstPayableByOptions = [],
     errors,
 }: Props) {
@@ -699,7 +697,8 @@ export function OwnFleetRouteStopsSection({
                                 data-testid={`round-trip-segment-${index}-gst-payable-by`}
                             >
                                 <GstPayableByFields
-                                    applicable={gstPayableByApplicable}
+                                    applicable
+                                    visible
                                     options={gstPayableByOptions}
                                     selection={
                                         leg.gst_payable_by_selection ||

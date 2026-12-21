@@ -1841,15 +1841,6 @@ final class LorryReceiptService
         ?string $consigneeId,
         ?string $billingCustomerId,
     ): array {
-        if (! $this->gstPayableBy->isApplicable($company, $branch)) {
-            return [
-                'gst_payable_by_selection' => null,
-                'gst_payable_by_party_id' => null,
-                'gst_payable_by_party_name' => null,
-                'gst_payable_by_tax_liability' => null,
-            ];
-        }
-
         $rawSelection = strtolower(trim((string) ($payload['gst_payable_by_selection'] ?? '')));
         $selection = $rawSelection === ''
             ? GstPayableBySelection::Automatic

@@ -47,6 +47,8 @@ final class BiltyGstPayableBy
 
         $selection = GstPayableBySelection::tryFrom((string) ($lr->gst_payable_by_selection ?? ''))
             ?? GstPayableBySelection::Automatic;
+        $hasManualSelection = filled($lr->gst_payable_by_selection)
+            && $selection !== GstPayableBySelection::Automatic;
 
         $ticked = null;
         $extraPartyName = null;
@@ -55,22 +57,17 @@ final class BiltyGstPayableBy
             if ($selection === GstPayableBySelection::Automatic) {
                 [$ticked, $extraPartyName] = $this->automaticTick($lr, $liability);
             } else {
-                $ticked = $selection->value;
-                if ($selection === GstPayableBySelection::Other) {
-                    $extraPartyName = filled($lr->gst_payable_by_party_name)
-                        ? (string) $lr->gst_payable_by_party_name
-                        : (filled($lr->gstPayableByParty?->name) ? (string) $lr->gstPayableByParty->name : null);
-                    if ($extraPartyName === null) {
-                        $ticked = null;
-                    }
-                }
+                [$ticked, $extraPartyName] = $this->manualTick($lr, $selection);
             }
+        } elseif ($hasManualSelection) {
+            [$ticked, $extraPartyName] = $this->manualTick($lr, $selection);
         }
 
+        $displayApplicable = $applicable || $ticked !== null;
         $options = $this->options($ticked, $extraPartyName, $selection);
 
         return [
-            'applicable' => $applicable,
+            'applicable' => $displayApplicable,
             'tax_liability' => $applicable ? $liability : null,
             'selection' => $selection->value,
             'ticked' => $ticked,
@@ -118,14 +115,16 @@ final class BiltyGstPayableBy
             'gst_payable_by_tax_liability' => null,
         ];
 
-        if (! $this->isApplicable($company, $branch)) {
+        $selection = GstPayableBySelection::tryFrom(strtolower(trim((string) $selectionValue)))
+            ?? GstPayableBySelection::Automatic;
+        $applicable = $this->isApplicable($company, $branch);
+
+        if (! $applicable && $selection === GstPayableBySelection::Automatic) {
             return $empty;
         }
 
-        $selection = GstPayableBySelection::tryFrom(strtolower(trim((string) $selectionValue)))
-            ?? GstPayableBySelection::Automatic;
         $effective = $this->gst->resolve($company, $branch);
-        $liability = $effective->taxLiability?->value;
+        $liability = $applicable ? $effective->taxLiability?->value : null;
 
         [$partyId, $partyName] = $this->resolvedParty(
             $company,
@@ -202,6 +201,26 @@ final class BiltyGstPayableBy
             : (filled($lr->billingCustomer?->name) ? (string) $lr->billingCustomer->name : null);
 
         return $name !== null ? ['billing_customer', $name] : [null, null];
+    }
+
+    /**
+     * @return array{0: string|null, 1: string|null}
+     */
+    private function manualTick(LorryReceipt $lr, GstPayableBySelection $selection): array
+    {
+        $ticked = $selection->value;
+        $extraPartyName = null;
+
+        if ($selection === GstPayableBySelection::Other) {
+            $extraPartyName = filled($lr->gst_payable_by_party_name)
+                ? (string) $lr->gst_payable_by_party_name
+                : (filled($lr->gstPayableByParty?->name) ? (string) $lr->gstPayableByParty->name : null);
+            if ($extraPartyName === null) {
+                $ticked = null;
+            }
+        }
+
+        return [$ticked, $extraPartyName];
     }
 
     /**

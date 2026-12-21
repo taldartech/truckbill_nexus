@@ -2305,13 +2305,11 @@ export default function LrForm({
                     consignor: legConsignor,
                     consignee: legConsignee,
                     billingCustomer: legCustomer,
-                    gstPayableBy: gstPayableByApplicable
-                        ? gstPayableByLabel(
-                              leg.gst_payable_by_selection || 'automatic',
-                              leg.gst_payable_by_party_name,
-                              gstPayableByOptions,
-                          )
-                        : undefined,
+                    gstPayableBy: gstPayableByLabel(
+                        leg.gst_payable_by_selection || 'automatic',
+                        leg.gst_payable_by_party_name,
+                        gstPayableByOptions,
+                    ),
                     pickupDate: leg.pickup_date,
                     isReturnLeg,
                     isEmptyLeg: leg.is_empty_leg,
@@ -2339,14 +2337,11 @@ export default function LrForm({
 
                 return {
                     ...bilty,
-                    gstPayableBy: gstPayableByApplicable
-                        ? gstPayableByLabel(
-                              allocation?.gst_payable_by_selection ||
-                                  'automatic',
-                              allocation?.gst_payable_by_party_name,
-                              gstPayableByOptions,
-                          )
-                        : undefined,
+                    gstPayableBy: gstPayableByLabel(
+                        allocation?.gst_payable_by_selection || 'automatic',
+                        allocation?.gst_payable_by_party_name,
+                        gstPayableByOptions,
+                    ),
                 };
             });
         };
@@ -2393,7 +2388,7 @@ export default function LrForm({
                 formOptions.billingCustomers?.find(
                     (option) => option.id === originalBillingId,
                 )?.name ?? '—';
-            if (gstPayableByApplicable) {
+            if (isOwnVehicle || gstPayableByApplicable) {
                 const ownFleetGst = isOwnVehicle
                     ? ownFleetPlanning.trip_type === 'multi_point'
                         ? multiPointDrops[0]?.allocations[0]
@@ -3081,7 +3076,7 @@ export default function LrForm({
                 value: formatEwbReview(ewbs),
             });
         }
-        if (gstPayableByApplicable) {
+        if (isOwnVehicle || gstPayableByApplicable) {
             const ownFleetGst = isOwnVehicle
                 ? ownFleetPlanning.trip_type === 'multi_point'
                     ? multiPointDrops[0]?.allocations[0]
@@ -4052,9 +4047,6 @@ export default function LrForm({
                                             partiesCreateUrl={
                                                 urls.parties_create
                                             }
-                                            gstPayableByApplicable={
-                                                gstPayableByApplicable
-                                            }
                                             gstPayableByOptions={
                                                 gstPayableByOptions
                                             }
@@ -4115,9 +4107,6 @@ export default function LrForm({
                                             partiesStoreUrl={urls.parties_store}
                                             partiesCreateUrl={
                                                 urls.parties_create
-                                            }
-                                            gstPayableByApplicable={
-                                                gstPayableByApplicable
                                             }
                                             gstPayableByOptions={
                                                 gstPayableByOptions

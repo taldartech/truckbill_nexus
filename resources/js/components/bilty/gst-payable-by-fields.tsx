@@ -12,6 +12,7 @@ export type GstPayableByOption = {
 
 type Props = {
     applicable: boolean;
+    visible?: boolean;
     options: GstPayableByOption[];
     selection: string;
     partyId: string;
@@ -42,6 +43,7 @@ const PARTY_MASTER_ROLES = [
 
 export function GstPayableByFields({
     applicable,
+    visible,
     options,
     selection,
     partyId,
@@ -55,7 +57,7 @@ export function GstPayableByFields({
     onPartyChange,
     onPartySelected,
 }: Props) {
-    if (!applicable) {
+    if (!(visible ?? applicable)) {
         return null;
     }
 
