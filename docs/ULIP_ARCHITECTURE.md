@@ -12,7 +12,7 @@
 | `UlipAuditService`        | Request logs and dispatch tracking                                              |
 | `UlipFeatureAvailability` | `ULIP_ENABLED` visibility and backend block                                     |
 
-Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, `gst01()`, `ewaybill01()`, `sarathi01()`, `sarathi02()`, `tgsarathi01()`, and `udyam01()`. CRM, GST, E-Way Bill, SARATHI/TGSARATHI, and Udyam workflows stay in `UlipLeadIntegrationService`, `GstinLookupService`, `EwaybillLookupService`, `SarathiLookupService`, and `UdyamLookupService`.
+Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, `gst01()`, `ewaybill01()`, `sarathi01()`, `sarathi02()`, `tgsarathi01()`, and `udyam01()`. CRM, GST, E-Way Bill, SARATHI/TGSARATHI, and Udyam workflows stay in `UlipLeadIntegrationService`, `GstinLookupService`, `EwaybillLookupService`, `SarathiLookupService`, and `UdyamLookupService`. Those lookup services map a successful provider result onto form fields. They do not open a second ULIP HTTP client.
 
 ## Environment configuration
 

@@ -94,8 +94,11 @@ Do not create a new HTTP client, token manager, gateway, or per-API adapter.
 ## Local verification
 
 ```bash
-php artisan test --compact tests/Feature/Ulip tests/Unit/Ulip
+php artisan test --parallel tests/Feature/Ulip
+php artisan test --parallel tests/Unit/Ulip
 ```
+
+`php artisan test --parallel` accepts one path per invocation. Use automatic process detection; do not hardcode a process count.
 
 Automated tests fake ULIP HTTP and do **not** require an SSH tunnel. Live sandbox verification needs authorized credentials and the whitelisted AWS connection — do not claim it from mock runs.
 
