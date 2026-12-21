@@ -26,6 +26,7 @@ import { addMasterActionLabel, singularMasterLabel } from '@/lib/master-labels';
 type Item = {
     id: string;
     code?: string | null;
+    hsn_code?: string | null;
     name: string;
     system_key?: string | null;
     is_active: boolean;
@@ -44,6 +45,7 @@ type Props = {
         title: string;
         description: string;
         uses_code?: boolean;
+        uses_hsn?: boolean;
     };
     filters: { q: string };
     items: {
@@ -70,6 +72,7 @@ export default function CatalogueTypeIndex({
 }: Props) {
     const { flash } = usePage<{ flash?: { success?: string | null } }>().props;
     const usesCode = catalogue.uses_code ?? catalogue.type === 'document_type';
+    const usesHsn = catalogue.uses_hsn ?? catalogue.type === 'goods_type';
     const singularLabel = singularMasterLabel(catalogue.title);
     const addLabel = addMasterActionLabel(catalogue.title);
     const canCreate = canCreateOwnerCatalogues ?? canManageOwnerCatalogues;
@@ -82,7 +85,8 @@ export default function CatalogueTypeIndex({
     const [deleteItem, setDeleteItem] = useState<Item | null>(null);
     const [deleteProcessing, setDeleteProcessing] = useState(false);
 
-    const colSpan = 2 + (usesCode ? 1 : 0) + (showActions ? 1 : 0);
+    const colSpan =
+        2 + (usesCode ? 1 : 0) + (usesHsn ? 1 : 0) + (showActions ? 1 : 0);
 
     return (
         <>
@@ -158,6 +162,7 @@ export default function CatalogueTypeIndex({
                                     <th>Name</th>
                                     <th>Status</th>
                                     {usesCode ? <th>Code</th> : null}
+                                    {usesHsn ? <th>HSN Code</th> : null}
                                     {showActions ? (
                                         <th className="text-center">Actions</th>
                                     ) : null}
@@ -193,6 +198,11 @@ export default function CatalogueTypeIndex({
                                             {usesCode ? (
                                                 <td className="font-mono">
                                                     {item.code ?? '—'}
+                                                </td>
+                                            ) : null}
+                                            {usesHsn ? (
+                                                <td className="font-mono">
+                                                    {item.hsn_code ?? '—'}
                                                 </td>
                                             ) : null}
                                             {showActions ? (
@@ -289,6 +299,7 @@ export default function CatalogueTypeIndex({
                     title={singularLabel}
                     storeUrl={links.store}
                     usesCode={usesCode}
+                    usesHsn={usesHsn}
                     sheetDescription={`Add a ${singularLabel} to this register. Changes are shared across companies under this owner.`}
                     onCreated={() => {
                         router.reload();
@@ -314,6 +325,7 @@ export default function CatalogueTypeIndex({
                         editItem ? `/catalogues/${editItem.id}` : '/catalogues'
                     }
                     usesCode={usesCode}
+                    usesHsn={usesHsn}
                 />
             ) : null}
             {canDelete ? (

@@ -24,6 +24,7 @@ class OwnerCatalogueItemFactory extends Factory
             'catalogue_type' => OwnerCatalogueType::GoodsType->value,
             'code' => null,
             'name' => fake()->words(2, true),
+            'hsn_code' => null,
             'attributes' => null,
             'is_active' => true,
             'sort_order' => 0,

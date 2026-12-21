@@ -29,6 +29,7 @@ type CatalogueItem = {
     id: string;
     name: string;
     code?: string | null;
+    hsn_code?: string | null;
     is_active: boolean;
 };
 
@@ -39,11 +40,13 @@ type Props = {
     item: CatalogueItem | null;
     updateUrl: string;
     usesCode?: boolean;
+    usesHsn?: boolean;
     nameReadOnly?: boolean;
 };
 
 type Draft = {
     name: string;
+    hsn_code: string;
     is_active: boolean;
     remark: string;
 };
@@ -55,11 +58,13 @@ export function EditOwnerCatalogueSheet({
     item,
     updateUrl,
     usesCode = false,
+    usesHsn = false,
     nameReadOnly = false,
 }: Props) {
     const label = singularMasterLabel(pageTitle);
     const [draft, setDraft] = useState<Draft>({
         name: '',
+        hsn_code: '',
         is_active: true,
         remark: '',
     });
@@ -76,6 +81,7 @@ export function EditOwnerCatalogueSheet({
         }
         setDraft({
             name: item.name,
+            hsn_code: item.hsn_code ?? '',
             is_active: item.is_active,
             remark: '',
         });
@@ -115,9 +121,17 @@ export function EditOwnerCatalogueSheet({
                 changeType: 'modified',
             });
         }
+        if (usesHsn && draft.hsn_code.trim() !== (item.hsn_code ?? '')) {
+            rows.push({
+                label: 'HSN Code',
+                previous: item.hsn_code || '—',
+                next: draft.hsn_code.trim() || '—',
+                changeType: 'modified',
+            });
+        }
 
         return rows;
-    }, [draft, item]);
+    }, [draft, item, usesHsn]);
 
     const openConfirm = (event: React.FormEvent) => {
         event.preventDefault();
@@ -155,6 +169,7 @@ export function EditOwnerCatalogueSheet({
                 name: draft.name.trim(),
                 is_active: draft.is_active,
                 remark: draft.remark.trim(),
+                ...(usesHsn ? { hsn_code: draft.hsn_code.trim() || null } : {}),
             },
             {
                 preserveScroll: true,
@@ -210,6 +225,26 @@ export function EditOwnerCatalogueSheet({
                                     <p className="font-mono text-sm text-slate-700">
                                         {item.code}
                                     </p>
+                                </div>
+                            ) : null}
+
+                            {usesHsn ? (
+                                <div className="space-y-1">
+                                    <Label htmlFor="edit-catalogue-hsn">
+                                        HSN Code
+                                    </Label>
+                                    <Input
+                                        id="edit-catalogue-hsn"
+                                        value={draft.hsn_code}
+                                        inputMode="numeric"
+                                        onChange={(event) =>
+                                            setDraft((current) => ({
+                                                ...current,
+                                                hsn_code: event.target.value,
+                                            }))
+                                        }
+                                    />
+                                    <InputError message={errors.hsn_code} />
                                 </div>
                             ) : null}
 

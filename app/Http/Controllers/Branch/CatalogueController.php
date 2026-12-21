@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Branch;
 
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Master\Catalogue\Enums\OwnerCatalogueType;
+use App\Domains\Master\Catalogue\HsnCode;
 use App\Domains\Master\Catalogue\OwnerCatalogueService;
 use App\Domains\Master\Exceptions\MasterDomainException;
 use App\Domains\Rbac\PermissionAuthorizer;
@@ -100,6 +101,11 @@ class CatalogueController extends Controller
             'is_active' => ['sometimes', 'boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'remark' => ['required', 'string', 'max:1000'],
+            'hsn_code' => $catalogueItem->catalogue_type === OwnerCatalogueType::GoodsType->value
+                ? HsnCode::rules()
+                : ['prohibited'],
+        ], [
+            'hsn_code.regex' => 'HSN Code must be 2 to 16 digits.',
         ]);
 
         try {
@@ -164,6 +170,7 @@ class CatalogueController extends Controller
                 'title' => $type->pageTitle(),
                 'description' => $type->pageDescription(),
                 'uses_code' => $type->usesCode(),
+                'uses_hsn' => $type === OwnerCatalogueType::GoodsType,
             ],
             'filters' => [
                 'q' => $request->string('q')->toString(),
@@ -200,11 +207,19 @@ class CatalogueController extends Controller
             'remark' => ['nullable', 'string', 'max:1000'],
         ];
 
+        if ($boundType === OwnerCatalogueType::GoodsType) {
+            $rules['hsn_code'] = HsnCode::rules();
+        } else {
+            $rules['hsn_code'] = ['prohibited'];
+        }
+
         if ($boundType->usesCode()) {
             $rules['code'] = ['required', 'string', 'max:64'];
         }
 
-        $validated = $request->validate($rules);
+        $validated = $request->validate($rules, [
+            'hsn_code.regex' => 'HSN Code must be 2 to 16 digits.',
+        ]);
 
         if (array_key_exists('catalogue_type', $validated)
             && OwnerCatalogueType::from($validated['catalogue_type']) !== $boundType) {
@@ -261,6 +276,10 @@ class CatalogueController extends Controller
             $payload['code'] = $item->code;
         } elseif ($forJson) {
             $payload['code'] = null;
+        }
+
+        if ($type === OwnerCatalogueType::GoodsType) {
+            $payload['hsn_code'] = $item->hsn_code;
         }
 
         return $payload;
