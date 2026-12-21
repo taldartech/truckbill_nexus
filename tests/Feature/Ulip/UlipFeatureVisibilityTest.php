@@ -56,6 +56,7 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
         ->assertInertia(fn ($page) => $page
             ->where('ulip.enabled', false)
             ->where('ulip.features.gstin_lookup', false)
+            ->where('ulip.features.echallan_lookup', false)
             ->where('ulip.features.mca', false));
 
     $owner = User::factory()->customer()->create();
@@ -65,6 +66,9 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
     seedBranchSession($company, $branch);
 
     $this->postJson(route('gstin.lookup'), ['gstin' => '06AAXCS8821M1ZF'])
+        ->assertNotFound();
+
+    $this->postJson(route('echallan.lookup'), ['vehicle_number' => 'KL150000'])
         ->assertNotFound();
 
     $result = app(UlipService::class)->gst01(
@@ -97,6 +101,7 @@ test('enabled ulip shares only catalogue-enabled features', function (): void {
         ->assertInertia(fn ($page) => $page
             ->where('ulip.enabled', true)
             ->where('ulip.features.gstin_lookup', false)
+            ->where('ulip.features.echallan_lookup', true)
             ->where('ulip.features.mca', true));
 
     $this->actingAs($admin)

@@ -82,8 +82,8 @@ test('mca04 rejects disabled API without dispatch', function () {
 test('unimplemented catalogue API stays non-executable', function () {
     $result = app(UlipService::class)->execute(
         ulipExecutionContext(),
-        'ECHALLAN_01',
-        ['challan' => '1'],
+        'EWAYBILL_01',
+        ['ewbNo' => '101000609218'],
     );
 
     expect($result->status)->toBe(UlipResultStatus::NotImplemented)

@@ -9,6 +9,7 @@ const DISABLED: UlipShare = {
     enabled: false,
     features: {
         gstin_lookup: false,
+        echallan_lookup: false,
         mca: false,
     },
 };
@@ -23,6 +24,7 @@ export function readUlipShare(props: unknown): UlipShare {
         enabled: Boolean(ulip.enabled),
         features: {
             gstin_lookup: Boolean(ulip.features?.gstin_lookup),
+            echallan_lookup: Boolean(ulip.features?.echallan_lookup),
             mca: Boolean(ulip.features?.mca),
         },
     };

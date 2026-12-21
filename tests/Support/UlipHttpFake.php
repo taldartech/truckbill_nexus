@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domains\Ulip\Support\CinNormalizer;
 use App\Domains\Ulip\Support\DinNormalizer;
+use App\Domains\Ulip\Support\EchallanVehicleNumber;
 use App\Domains\Ulip\Support\GstinNormalizer;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
@@ -46,6 +47,10 @@ function fakeUlipHttp(): void
 
             if (str_contains($path, '/gst/01')) {
                 return Http::response(ulipFakeGst01($json), 200);
+            }
+
+            if (str_contains($path, '/echallan/01')) {
+                return Http::response(ulipFakeEchallan01($json), 200);
             }
 
             return Http::response(['message' => 'Fake ULIP route not implemented.'], 404);
@@ -247,6 +252,129 @@ function ulipFakeGstSuccess(string $gstin, string $status, string $cancelledOn):
                         'pincode' => '122002',
                     ],
                 ]],
+            ],
+            'responseStatus' => 'SUCCESS',
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeEchallan01(array $json): array
+{
+    $vehicleNumber = EchallanVehicleNumber::normalize($json['vehicleNumber'] ?? '');
+
+    if (in_array($vehicleNumber, ['KL150000', 'KL07AB1234'], true)) {
+        return ulipFakeEchallanSuccess();
+    }
+
+    return ulipFakeEchallanNotFound();
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeEchallanNotFound(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'code' => '305',
+                'message' => 'No Records Found!',
+            ],
+            'responseStatus' => 'SUCCESS',
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeEchallanInvalidFormat(): array
+{
+    return [
+        'response' => null,
+        'error' => 'true',
+        'code' => '400',
+        'message' => 'Data format failed OR wrong value entered at: nhno. Format should follow [A-Z]{2}-[A-Z0-9]{1,4}',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeEchallanSuccess(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'data' => [
+                    'Disposed_data' => [[
+                        'challan_place' => '',
+                        'sent_to_reg_court' => 'No',
+                        'owner_name' => 'T**T P*T L*D',
+                        'receipt_no' => null,
+                        'challan_date_time' => '11-03-2022 11:38:21',
+                        'document_impounded' => '',
+                        'received_amount' => 1,
+                        'sent_to_court_on' => null,
+                        'remark' => 'NA',
+                        'fine_imposed' => '1',
+                        'amount_of_fine_imposed' => null,
+                        'challan_no' => 'KL48648220311113821',
+                        'dl_no' => null,
+                        'name_of_violator' => 'T**T P*T L*D',
+                        'sent_to_virtual_court' => 'No',
+                        'date_of_proceeding' => null,
+                        'driver_name' => 'T**T P*T L*D',
+                        'court_address' => 'Secret Court Road',
+                        'challan_status' => 'Disposed',
+                        'department' => 'Traffic',
+                        'state_code' => 'KL',
+                        'court_name' => null,
+                        'offence_details' => [[
+                            'act' => '',
+                            'name' => 'test offence 1 rupee',
+                        ]],
+                    ]],
+                    'Pending_data' => [[
+                        'challan_place' => 'test',
+                        'sent_to_reg_court' => 'No',
+                        'owner_name' => 'T**T P*T L*D',
+                        'challan_date_time' => '01-09-2023 17:36:00',
+                        'document_impounded' => '',
+                        'sent_to_court_on' => null,
+                        'remark' => 'gdgg',
+                        'fine_imposed' => '7750',
+                        'amount_of_fine_imposed' => null,
+                        'challan_no' => 'KL548476230713105383',
+                        'dl_no' => 'KL0120230001234',
+                        'name_of_violator' => 'T**T P*T L*D',
+                        'sent_to_virtual_court' => 'No',
+                        'date_of_proceeding' => null,
+                        'driver_name' => null,
+                        'court_address' => 'Secret Court Road',
+                        'rto_distric_name' => 'Thiruvananthapuram',
+                        'challan_status' => 'Pending',
+                        'department' => 'Traffic',
+                        'state_code' => 'KL',
+                        'court_name' => null,
+                        'offence_details' => [[
+                            'act' => 'S130(4)',
+                            'name' => 'Fitness certificate (CF) of a transport vehicle not produced on demand for examination by the officer authorised.',
+                        ]],
+                    ]],
+                ],
+                'message' => 'Record finds successfully',
+                'status' => '200',
             ],
             'responseStatus' => 'SUCCESS',
         ]],

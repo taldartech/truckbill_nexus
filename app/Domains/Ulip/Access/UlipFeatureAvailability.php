@@ -15,6 +15,8 @@ final class UlipFeatureAvailability
 {
     public const FEATURE_GSTIN_LOOKUP = 'gstin_lookup';
 
+    public const FEATURE_ECHALLAN_LOOKUP = 'echallan_lookup';
+
     public const FEATURE_MCA = 'mca';
 
     /**
@@ -25,6 +27,7 @@ final class UlipFeatureAvailability
      */
     private const FEATURE_APIS = [
         self::FEATURE_GSTIN_LOOKUP => ['GST_01'],
+        self::FEATURE_ECHALLAN_LOOKUP => ['ECHALLAN_01'],
         self::FEATURE_MCA => ['MCA_03', 'MCA_04', 'MCA_05'],
     ];
 

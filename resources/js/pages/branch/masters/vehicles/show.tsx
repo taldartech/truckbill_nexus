@@ -59,6 +59,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
+import { EchallanLookup } from '@/components/ulip/echallan-lookup';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount, formatWeightMt } from '@/lib/display-format';
@@ -247,7 +248,11 @@ type AssetWorkspace = {
 type Props = {
     company: { id: string; name: string; status: string };
     branch: { id: string; name: string; status: string };
-    permissions: { can_edit: boolean; can_delete: boolean };
+    permissions: {
+        can_create?: boolean;
+        can_edit: boolean;
+        can_delete: boolean;
+    };
     vehicle: VehicleDetail;
     assetWorkspace?: AssetWorkspace | null;
     driverManagement?: DriverManagement;
@@ -720,6 +725,21 @@ export default function VehicleShow({
                                 ) : null}
                             </FbInfoGrid>
                         </FbDetailCard>
+
+                        {permissions.can_edit || permissions.can_create ? (
+                            <div className="mt-4">
+                                <FbDetailCard title="E-Challan">
+                                    <div className="px-4 py-3">
+                                        <EchallanLookup
+                                            vehicleNumber={
+                                                vehicle.registration_number
+                                            }
+                                            allowed
+                                        />
+                                    </div>
+                                </FbDetailCard>
+                            </div>
+                        ) : null}
 
                         {documentDrawer ? (
                             <div className="mt-4">

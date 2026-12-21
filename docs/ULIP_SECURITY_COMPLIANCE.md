@@ -11,12 +11,14 @@
 | Staging / production isolation | `APP_ENV` → `UlipEnvironment`; separate deployment credentials           |
 | Production authorization       | `ULIP_PRODUCTION_ENABLED`                                                |
 | Production CRM MCA             | `ULIP_MCA_CRM_PURPOSE_ENABLED`                                           |
+| Production GST verification    | `ulip.gst_verification_purpose_enabled` (config, default false)          |
+| Production E-Challan lookup    | `ulip.echallan_lookup_purpose_enabled` (config, default false)           |
 | Internal-only MCA              | RBAC `INTERNAL_ULIP_*`                                                   |
 | No silent mock in production   | Production `UlipService` always calls the live provider; tests fake HTTP |
 
 ## Must not log
 
-Passwords, bearer tokens, complete response bodies, unnecessary PII.
+Passwords, bearer tokens, complete response bodies, unnecessary PII. ECHALLAN_01 mapped payloads keep the official document fields, including `dl_no` and `court_address`; audit rows still store only a masked vehicle number and a sanitized message.
 
 ## Testing
 

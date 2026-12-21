@@ -6,6 +6,7 @@ import { useFormConfirmation } from '@/components/form-confirmation/use-form-con
 import InputError from '@/components/input-error';
 import { QuickCreateCatalogueSheet } from '@/components/masters/quick-create-catalogue-sheet';
 import { QuickCreateTyreLayoutSheet } from '@/components/masters/quick-create-tyre-layout-sheet';
+import { EchallanLookup } from '@/components/ulip/echallan-lookup';
 import {
     VehicleConfirmationDialog,
     type VehicleReview,
@@ -302,51 +303,55 @@ export default function VehicleForm({
                                 tone="receipt"
                             >
                                 <div className="grid gap-3 md:grid-cols-2">
-                                    <div className="space-y-2">
+                                    <div className="space-y-2 md:col-span-2">
                                         <Label
                                             htmlFor="registration_number"
                                             required
                                         >
                                             Truck Number
                                         </Label>
-                                        <Input
-                                            id="registration_number"
-                                            name="registration_number"
-                                            value={registrationNumber}
-                                            onChange={(event) => {
-                                                setRegistrationNumber(
-                                                    event.target.value,
-                                                );
-                                                setRegistrationClientError(
-                                                    null,
-                                                );
-                                            }}
-                                            onBlur={() => {
-                                                const normalized =
-                                                    normalizeVehicleRegistration(
-                                                        registrationNumber,
+                                        <EchallanLookup
+                                            vehicleNumber={registrationNumber}
+                                        >
+                                            <Input
+                                                id="registration_number"
+                                                name="registration_number"
+                                                value={registrationNumber}
+                                                onChange={(event) => {
+                                                    setRegistrationNumber(
+                                                        event.target.value,
                                                     );
-                                                setRegistrationNumber(
-                                                    normalized,
-                                                );
-                                                if (
-                                                    normalized !== '' &&
-                                                    !isValidVehicleRegistration(
-                                                        normalized,
-                                                    )
-                                                ) {
                                                     setRegistrationClientError(
-                                                        vehicleRegistrationInvalidMessage,
+                                                        null,
                                                     );
+                                                }}
+                                                onBlur={() => {
+                                                    const normalized =
+                                                        normalizeVehicleRegistration(
+                                                            registrationNumber,
+                                                        );
+                                                    setRegistrationNumber(
+                                                        normalized,
+                                                    );
+                                                    if (
+                                                        normalized !== '' &&
+                                                        !isValidVehicleRegistration(
+                                                            normalized,
+                                                        )
+                                                    ) {
+                                                        setRegistrationClientError(
+                                                            vehicleRegistrationInvalidMessage,
+                                                        );
+                                                    }
+                                                }}
+                                                required
+                                                aria-invalid={
+                                                    registrationClientError
+                                                        ? true
+                                                        : undefined
                                                 }
-                                            }}
-                                            required
-                                            aria-invalid={
-                                                registrationClientError
-                                                    ? true
-                                                    : undefined
-                                            }
-                                        />
+                                            />
+                                        </EchallanLookup>
                                         <InputError
                                             message={
                                                 errors.registration_number ??

@@ -5,7 +5,7 @@
 
 | API Code     | Category   | Name                 | Implementation         | Staging verified | Production authorized | Operational  |
 | ------------ | ---------- | -------------------- | ---------------------- | ---------------- | --------------------- | ------------ |
-| ECHALLAN_01  | E-Challan  | E-Challan lookup     | Pending Implementation | No               | No                    | Disabled     |
+| ECHALLAN_01  | E-Challan  | E-Challan lookup     | Implemented (code)     | Pending live     | No                    | Configurable |
 | EWAYBILL_01  | E-Way Bill | E-Way Bill lookup    | Pending Implementation | No               | No                    | Disabled     |
 | FASTAG_01    | FASTag     | FASTag API 01        | Pending Implementation | No               | No                    | Disabled     |
 | FASTAG_02    | FASTag     | FASTag API 02        | Pending Implementation | No               | No                    | Disabled     |
@@ -46,4 +46,18 @@ HTTP 200 with nested `responseStatus: ERROR` and `error: record_not_found` is No
 
 The same Fetch Details control is used on company create, company settings, independent branch GST, and party create/edit (including quick create). Inherited branch GST does not call ULIP. Invoices, bilties, and print formats keep their saved snapshots.
 
-Workspace users may call only GST_01, and only when they can create or edit the company, branch, or party. MCA stays Internal Team only. Customer GST verification in production stays off (`ulip.gst_verification_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. The 2021 GST specification still needs a live sandbox check before production use. Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.
+Truck Master Fetch Details is used on vehicle create/edit and vehicle detail. The lookup displays live pending and disposed challans and does not save those challan records.
+
+Workspace users may call GST_01 and ECHALLAN_01 only when they can create or edit the company, branch, or party. MCA stays Internal Team only. Customer GST verification in production stays off (`ulip.gst_verification_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. Customer E-Challan lookup in production stays off (`ulip.echallan_lookup_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. The 2021 GST specification still needs a live sandbox check before production use. Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.
+
+## ECHALLAN_01
+
+|         |                                                          |
+| ------- | -------------------------------------------------------- |
+| Method  | POST                                                     |
+| Path    | `/ulip/v1.0.0/ECHALLAN/01`                               |
+| Body    | `{ "vehicleNumber": "KL150000" }` — the key is camelCase |
+| Service | `UlipService::echallan01()`                              |
+| Lookup  | `EchallanLookupService` via `POST /echallan-lookup`      |
+
+Source: ULIP Integration Requirement Document Version 4.0 (26/03/2026), section 1.3.1. Vehicle numbers must match `^[a-zA-Z0-9]{5,11}$` (trimmed and uppercased). Success data is in `response[0].response.data.Pending_data` and `Disposed_data`, using the official snake_case challan fields, including `name_of_violator`, `offence_details`, `rto_distric_name`, `dl_no`, and `court_address`. Nested `code: "305"` / `No Records Found!` is No Data. An outer `error: true` / `code: 400` body is treated as a provider rejection and keeps the provider message. Live sandbox verification is still required before production use.

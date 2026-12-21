@@ -23,6 +23,7 @@ class UlipApiCatalogueSeeder extends Seeder
         }
 
         $this->upsertGst($mcaEnabled);
+        $this->upsertEchallan($mcaEnabled);
     }
 
     /**
@@ -60,12 +61,6 @@ class UlipApiCatalogueSeeder extends Seeder
         ];
 
         return [
-            array_merge($pending, [
-                'code' => 'ECHALLAN_01',
-                'name' => 'E-Challan lookup',
-                'category' => 'E-Challan',
-                'description' => 'E-Challan lookup (Pending Implementation).',
-            ]),
             array_merge($pending, [
                 'code' => 'EWAYBILL_01',
                 'name' => 'E-Way Bill lookup',
@@ -194,6 +189,64 @@ class UlipApiCatalogueSeeder extends Seeder
             'description' => 'GSTIN business information lookup.',
             'adapter_key' => 'gst_01',
             'upstream_path' => '/ulip/v1.0.0/GST/01',
+            'implementation_status' => UlipImplementationStatus::Implemented,
+            'supported_consumer_types' => array_values(array_unique(array_merge(
+                is_array($existing->supported_consumer_types) ? $existing->supported_consumer_types : [],
+                ['internal_admin', 'workspace'],
+            ))),
+            'approved_purposes' => array_values(array_unique(array_merge(
+                is_array($existing->approved_purposes) ? $existing->approved_purposes : [],
+                $purposes,
+            ))),
+            'production_authorization_status' => $existing->production_authorization_status ?: 'not_authorized',
+        ]);
+
+        if ($wasPending) {
+            $existing->is_enabled = $enabledOutsideProduction;
+            $existing->staging_verification_status = $existing->staging_verification_status ?: 'pending';
+        }
+
+        $existing->save();
+    }
+
+    /**
+     * Promote ECHALLAN_01 without resetting an existing enablement or production authorization.
+     */
+    private function upsertEchallan(bool $enabledOutsideProduction): void
+    {
+        $purposes = [
+            'business_echallan_lookup',
+            'internal_staging_test',
+            'internal_admin_probe',
+        ];
+
+        $existing = UlipApi::query()->where('code', 'ECHALLAN_01')->first();
+        if ($existing === null) {
+            UlipApi::query()->create([
+                'code' => 'ECHALLAN_01',
+                'name' => 'E-Challan lookup',
+                'category' => 'E-Challan',
+                'description' => 'E-Challan traffic violation lookup by vehicle number.',
+                'adapter_key' => 'echallan_01',
+                'upstream_path' => '/ulip/v1.0.0/ECHALLAN/01',
+                'implementation_status' => UlipImplementationStatus::Implemented,
+                'staging_verification_status' => 'pending',
+                'production_authorization_status' => 'not_authorized',
+                'is_enabled' => $enabledOutsideProduction,
+                'supported_consumer_types' => ['internal_admin', 'workspace'],
+                'approved_purposes' => $purposes,
+            ]);
+
+            return;
+        }
+
+        $wasPending = $existing->implementation_status !== UlipImplementationStatus::Implemented;
+        $existing->forceFill([
+            'name' => 'E-Challan lookup',
+            'category' => 'E-Challan',
+            'description' => 'E-Challan traffic violation lookup by vehicle number.',
+            'adapter_key' => 'echallan_01',
+            'upstream_path' => '/ulip/v1.0.0/ECHALLAN/01',
             'implementation_status' => UlipImplementationStatus::Implemented,
             'supported_consumer_types' => array_values(array_unique(array_merge(
                 is_array($existing->supported_consumer_types) ? $existing->supported_consumer_types : [],

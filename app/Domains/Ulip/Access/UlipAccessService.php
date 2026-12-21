@@ -91,6 +91,15 @@ final class UlipAccessService
         }
 
         if (
+            $api->category === 'E-Challan'
+            && $purpose === 'business_echallan_lookup'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.echallan_lookup_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
             $environment === UlipEnvironment::Production
             && in_array($purpose, self::STAGING_ONLY_PURPOSES, true)
         ) {
@@ -120,20 +129,24 @@ final class UlipAccessService
         }
 
         if ($apiModel->category === 'GST') {
-            return $this->canVerifyGstin($user, $context);
+            return $this->canUseWorkspaceLookup($user, $context, 'business_gstin_verification');
+        }
+
+        if ($apiModel->category === 'E-Challan') {
+            return $this->canUseWorkspaceLookup($user, $context, 'business_echallan_lookup');
         }
 
         return $user->isInternal()
             && $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
     }
 
-    private function canVerifyGstin(User $user, ?UlipExecutionContext $context): bool
+    private function canUseWorkspaceLookup(User $user, ?UlipExecutionContext $context, string $purpose): bool
     {
         if ($user->isInternal()) {
             return $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
         }
 
-        if (! $user->isCustomer() || $context === null || $context->purpose !== 'business_gstin_verification') {
+        if (! $user->isCustomer() || $context === null || $context->purpose !== $purpose) {
             return false;
         }
 

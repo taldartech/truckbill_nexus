@@ -12,7 +12,7 @@
 | `UlipAuditService`        | Request logs and dispatch tracking                                              |
 | `UlipFeatureAvailability` | `ULIP_ENABLED` visibility and backend block                                     |
 
-Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, and `gst01()`. CRM and GST workflows stay in `UlipLeadIntegrationService` and `GstinLookupService`.
+Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, `gst01()`, and `echallan01()`. CRM, GST, and E-Challan workflows stay in `UlipLeadIntegrationService`, `GstinLookupService`, and `EchallanLookupService`. Truck Master Fetch Details displays the live E-Challan result and does not persist challan records.
 
 ## Environment configuration
 
@@ -34,7 +34,7 @@ Also required for operational gates:
 
 Staging vs production is derived from `APP_ENV` via `UlipEnvironment::fromApp()`. There is **no** runtime environment switch.
 
-Technical defaults (not env-configurable): connect/request timeouts, token TTL (~25 min), TLS verify, audit retention (≥365 days).
+Technical defaults (not env-configurable): connect/request timeouts, token TTL (30 min), TLS verify, audit retention (≥365 days).
 
 ### Transport rules
 
@@ -51,7 +51,7 @@ Technical defaults (not env-configurable): connect/request timeouts, token TTL (
 4. Resolve bearer token (reuse cache key `ulip:{environment}:token`; login lock for concurrent auth).
 5. Mark `dispatch_initiated`, then HTTP POST.
 6. Parse the API response; complete audit (`completed` / `dispatch_uncertain` / etc.).
-7. On provider 401: invalidate token once and retry.
+7. On provider 401 or 403: invalidate token once and retry.
 
 Timeouts after dispatch initiation are recorded as **uncertain** with `was_dispatched=true` (never as undispatched).
 

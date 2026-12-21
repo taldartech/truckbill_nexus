@@ -19,6 +19,8 @@ use App\Domains\Ulip\Enums\UlipImplementationStatus;
 use App\Domains\Ulip\Enums\UlipResultStatus;
 use App\Domains\Ulip\Support\CinNormalizer;
 use App\Domains\Ulip\Support\DinNormalizer;
+use App\Domains\Ulip\Support\EchallanResponseSupport;
+use App\Domains\Ulip\Support\EchallanVehicleNumber;
 use App\Domains\Ulip\Support\GstAddressFormatter;
 use App\Domains\Ulip\Support\GstinNormalizer;
 use App\Domains\Ulip\Support\McaResponseSupport;
@@ -36,7 +38,7 @@ use Throwable;
 /**
  * Single production entry point for all upstream ULIP API calls.
  *
- * Application modules call {@see execute()} or the dedicated MCA/GST methods.
+ * Application modules call {@see execute()} or the dedicated MCA/GST/E-Challan methods.
  * Authentication, token cache, HTTP, proxy, validation, parsing, retry and
  * audit orchestration live in this file. Catalogue metadata remains in `ulip_apis`.
  */
@@ -54,6 +56,7 @@ final class UlipService
         'MCA_04' => ['path' => '/ulip/v1.0.0/MCA/04', 'method' => 'POST'],
         'MCA_05' => ['path' => '/ulip/v1.0.0/MCA/05', 'method' => 'POST'],
         'GST_01' => ['path' => '/ulip/v1.0.0/GST/01', 'method' => 'POST'],
+        'ECHALLAN_01' => ['path' => '/ulip/v1.0.0/ECHALLAN/01', 'method' => 'POST'],
     ];
 
     public function __construct(
@@ -209,7 +212,7 @@ final class UlipService
             $httpResponse = $this->dispatch($attempt, $path, $token, $payload);
             $httpStatus = $httpResponse->status;
 
-            if ($httpResponse->status === 401) {
+            if (in_array($httpResponse->status, [401, 403], true)) {
                 $this->forgetCachedToken($environment);
                 $token = $this->resolveBearerToken($environment);
                 $retry = $this->auditService->startBusinessAttempt(
@@ -223,9 +226,9 @@ final class UlipService
                 $this->auditService->completeBusinessAttempt(
                     $attempt,
                     UlipResultStatus::AuthenticationFailed,
-                    401,
+                    $httpResponse->status,
                     null,
-                    'ULIP returned 401; retrying once with refreshed token.',
+                    'ULIP returned '.$httpResponse->status.'; retrying once with refreshed token.',
                     errorClassification: 'auth_retry',
                     wasDispatched: true,
                     dispatchState: UlipDispatchState::Completed,
@@ -236,13 +239,13 @@ final class UlipService
                 $httpStatus = $httpResponse->status;
             }
 
-            if ($httpResponse->status === 401) {
+            if (in_array($httpResponse->status, [401, 403], true)) {
                 $this->forgetCachedToken($environment);
-                throw new UlipAuthenticationException('ULIP returned 401 after token refresh.');
+                throw new UlipAuthenticationException('ULIP returned '.$httpResponse->status.' after token refresh.');
             }
 
             $raw = is_array($httpResponse->json) ? $httpResponse->json : [];
-            $parsed = $this->parseApiResponse($apiCode, $raw, $httpResponse->status);
+            $parsed = $this->parseApiResponse($apiCode, $raw, $httpResponse->status, $validated);
 
             if ($parsed->status === UlipResultStatus::Success) {
                 $api->forceFill(['last_successful_at' => now()])->save();
@@ -304,6 +307,14 @@ final class UlipService
     public function gst01(UlipExecutionContext $context, string $gstin): UlipResult
     {
         return $this->execute($context, 'GST_01', ['gstin' => $gstin]);
+    }
+
+    /**
+     * ECHALLAN_01 — e-Challan traffic violation lookup by vehicle number.
+     */
+    public function echallan01(UlipExecutionContext $context, string $vehicleNumber): UlipResult
+    {
+        return $this->execute($context, 'ECHALLAN_01', ['vehicleNumber' => $vehicleNumber]);
     }
 
     public function credentialsConfigured(): bool
@@ -519,7 +530,7 @@ final class UlipService
 
     private function tokenTtlSeconds(): int
     {
-        return (int) config('ulip.token_ttl_seconds', 1500);
+        return (int) config('ulip.token_ttl_seconds', 1800);
     }
 
     /*
@@ -904,6 +915,7 @@ final class UlipService
             'MCA_03', 'MCA_04' => $this->validateCin($input),
             'MCA_05' => $this->validateDin($input),
             'GST_01' => $this->validateGstin($input),
+            'ECHALLAN_01' => $this->validateVehicleNumber($input),
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
@@ -918,20 +930,23 @@ final class UlipService
             'MCA_03', 'MCA_04' => ['CIN' => $validated['cin']],
             'MCA_05' => ['DIN' => $validated['din']],
             'GST_01' => ['gstin' => $validated['gstin']],
+            'ECHALLAN_01' => ['vehicleNumber' => $validated['vehicle_number']],
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
 
     /**
      * @param  array<string, mixed>  $raw
+     * @param  array<string, mixed>  $validated
      */
-    private function parseApiResponse(string $apiCode, array $raw, int $httpStatus): UlipAdapterResult
+    private function parseApiResponse(string $apiCode, array $raw, int $httpStatus, array $validated = []): UlipAdapterResult
     {
         return match ($apiCode) {
             'MCA_03' => $this->parseMca03($raw, $httpStatus),
             'MCA_04' => $this->parseMca04($raw, $httpStatus),
             'MCA_05' => $this->parseMca05($raw, $httpStatus),
             'GST_01' => $this->parseGst01($raw, $httpStatus),
+            'ECHALLAN_01' => $this->parseEchallan01($raw, $httpStatus, (string) ($validated['vehicle_number'] ?? '')),
             default => new UlipAdapterResult(
                 status: UlipResultStatus::NotImplemented,
                 data: null,
@@ -980,6 +995,22 @@ final class UlipService
         }
 
         return ['gstin' => $gstin];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{vehicle_number: string}
+     */
+    private function validateVehicleNumber(array $input): array
+    {
+        $vehicleNumber = EchallanVehicleNumber::normalize(
+            $input['vehicleNumber'] ?? $input['vehicle_number'] ?? $input['registration_number'] ?? '',
+        );
+        if (! EchallanVehicleNumber::isValid($vehicleNumber)) {
+            throw new InvalidArgumentException('Enter a vehicle number using 5 to 11 letters or digits.');
+        }
+
+        return ['vehicle_number' => $vehicleNumber];
     }
 
     /**
@@ -1327,6 +1358,84 @@ final class UlipService
         ];
     }
 
+    /**
+     * @param  array<string, mixed>  $raw
+     */
+    private function parseEchallan01(array $raw, int $httpStatus, string $requestedVehicle): UlipAdapterResult
+    {
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            $providerMessage = is_string($raw['message'] ?? null) && trim((string) $raw['message']) !== ''
+                ? trim((string) $raw['message'])
+                : 'E-Challan lookup could not be completed.';
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $httpStatus === 400 ? $providerMessage : 'E-Challan lookup could not be completed.',
+                errorClassification: $httpStatus === 400 ? 'invalid_vehicle_format' : 'http_'.$httpStatus,
+            );
+        }
+
+        $outerError = $raw['error'] ?? null;
+        if (is_string($outerError) && ! in_array(strtolower($outerError), ['false', '0', ''], true)) {
+            $providerMessage = is_string($raw['message'] ?? null) && trim((string) $raw['message']) !== ''
+                ? trim((string) $raw['message'])
+                : 'E-Challan lookup was rejected.';
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $providerMessage,
+                errorClassification: ((string) ($raw['code'] ?? '')) === '400' ? 'invalid_vehicle_format' : 'provider_error',
+            );
+        }
+
+        $item = EchallanResponseSupport::firstGatewayItem($raw) ?? [];
+        $body = EchallanResponseSupport::unwrapBody($raw);
+        $status = strtoupper((string) ($item['responseStatus'] ?? ''));
+
+        if (EchallanResponseSupport::isNoDataEnvelope($raw, $body)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::NoData,
+                data: null,
+                message: 'No e-Challan records were found for this vehicle.',
+                errorClassification: 'no_records_found',
+            );
+        }
+
+        if ($status === 'ERROR' || $status === 'FAILED' || $status === 'FAILURE') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Challan lookup could not be completed.',
+                errorClassification: 'provider_error',
+            );
+        }
+
+        if ($body === null || ! EchallanResponseSupport::looksLikeChallanPayload($body)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Challan lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        if ($status !== '' && $status !== 'SUCCESS') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Challan lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: EchallanResponseSupport::normalize($body, $requestedVehicle),
+        );
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Security and error handling
@@ -1454,6 +1563,10 @@ final class UlipService
 
         if (isset($validated['gstin'])) {
             return UlipAuditService::maskIdentifier((string) $validated['gstin']);
+        }
+
+        if (isset($validated['vehicle_number'])) {
+            return UlipAuditService::maskIdentifier((string) $validated['vehicle_number']);
         }
 
         return null;

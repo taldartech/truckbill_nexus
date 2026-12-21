@@ -12,6 +12,7 @@
 
 ## Still pending (product)
 
-- Remaining 12 catalogue APIs (pending; non-executable until added to `UlipService`).
+- ECHALLAN_01 is implemented in `UlipService` against ULIP Integration Requirement Document Version 4.0, with faked Pest coverage. Truck Master Fetch Details calls `POST /echallan-lookup` and displays live pending/disposed challans without saving them. Live staging verification is still pending.
+- Remaining 11 catalogue APIs (pending; non-executable until added to `UlipService`).
 - Live staging verification with real ULIP credentials and the whitelisted AWS connection.
 - Production enablement under SOP gates.

@@ -47,7 +47,7 @@ return [
     */
     'connect_timeout' => 5.0,
     'request_timeout' => 30.0,
-    'token_ttl_seconds' => 25 * 60,
+    'token_ttl_seconds' => 30 * 60,
     'tls_verify' => true,
     'audit_retention_days' => 365,
 
@@ -57,11 +57,18 @@ return [
      */
     'gst_verification_purpose_enabled' => false,
 
+    /**
+     * Customer E-Challan lookup in production stays off until the ULIP use case is authorized.
+     * This is not an environment variable.
+     */
+    'echallan_lookup_purpose_enabled' => false,
+
     'purposes' => [
         'internal_lead_identification' => 'Internal lead identification and verification',
         'internal_staging_test' => 'Authorized Internal Team staging test',
         'internal_admin_probe' => 'Authorized Internal Team API probe',
         'business_gstin_verification' => 'Verify a GSTIN while maintaining a company, branch, or party',
+        'business_echallan_lookup' => 'Look up e-Challan records for a vehicle',
     ],
 
     'default_purpose' => 'internal_lead_identification',
