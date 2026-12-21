@@ -59,10 +59,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
-import { EchallanLookup } from '@/components/ulip/echallan-lookup';
+import {
+    EchallanLookup,
+    type EchallanLookupResult,
+} from '@/components/ulip/echallan-lookup';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount, formatWeightMt } from '@/lib/display-format';
+import { useUlipFeature } from '@/lib/ulip-availability';
 
 type VehicleDetail = {
     id: string;
@@ -254,6 +258,7 @@ type Props = {
         can_delete: boolean;
     };
     vehicle: VehicleDetail;
+    echallanRecords?: EchallanLookupResult | null;
     assetWorkspace?: AssetWorkspace | null;
     driverManagement?: DriverManagement;
     documentDrawer: Omit<DocumentDrawerProps, 'open' | 'onOpenChange'> | null;
@@ -313,6 +318,7 @@ function ownershipLabel(value: string | null): string {
 export default function VehicleShow({
     permissions,
     vehicle,
+    echallanRecords = null,
     assetWorkspace = null,
     driverManagement = null,
     documentDrawer,
@@ -327,6 +333,15 @@ export default function VehicleShow({
     const [removeModalOpen, setRemoveModalOpen] = useState(false);
     const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
     const [odoOpen, setOdoOpen] = useState(false);
+    const echallanLookupAvailable = useUlipFeature('echallan_lookup');
+    const canFetchEchallans =
+        !is_archived &&
+        echallanLookupAvailable &&
+        Boolean(permissions.can_edit || permissions.can_create);
+    const hasSavedEchallans =
+        (echallanRecords?.pending_count ?? 0) +
+            (echallanRecords?.disposed_count ?? 0) >
+        0;
     const today =
         assetWorkspace?.today ?? new Date().toISOString().slice(0, 10);
 
@@ -726,15 +741,17 @@ export default function VehicleShow({
                             </FbInfoGrid>
                         </FbDetailCard>
 
-                        {permissions.can_edit || permissions.can_create ? (
+                        {canFetchEchallans || hasSavedEchallans ? (
                             <div className="mt-4">
                                 <FbDetailCard title="E-Challan">
                                     <div className="px-4 py-3">
                                         <EchallanLookup
+                                            vehicleId={vehicle.id}
                                             vehicleNumber={
                                                 vehicle.registration_number
                                             }
-                                            allowed
+                                            allowed={canFetchEchallans}
+                                            saved={echallanRecords}
                                         />
                                     </div>
                                 </FbDetailCard>

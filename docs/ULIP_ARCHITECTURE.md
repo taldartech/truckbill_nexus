@@ -12,7 +12,7 @@
 | `UlipAuditService`        | Request logs and dispatch tracking                                              |
 | `UlipFeatureAvailability` | `ULIP_ENABLED` visibility and backend block                                     |
 
-Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, `gst01()`, and `echallan01()`. CRM, GST, and E-Challan workflows stay in `UlipLeadIntegrationService`, `GstinLookupService`, and `EchallanLookupService`. Truck Master Fetch Details displays the live E-Challan result and does not persist challan records.
+Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, `gst01()`, and `echallan01()`. CRM, GST, and E-Challan workflows stay in `UlipLeadIntegrationService`, `GstinLookupService`, and `EchallanLookupService`. Truck Master Fetch Details saves mapped E-Challan rows in `vehicle_echallans` and displays those saved pending/disposed records on the truck detail page.
 
 ## Environment configuration
 
@@ -59,6 +59,7 @@ Timeouts after dispatch initiation are recorded as **uncertain** with `was_dispa
 
 - `ulip_apis` — catalogue (16 codes; enable/disable for implemented APIs)
 - `ulip_api_requests` — transaction metadata (SOP retention ≥ 1 year)
+- `vehicle_echallans` — saved mapped E-Challan rows per company truck
 
 Dropped from active use (safe migration `2026_12_17_060000_*`): quota reservations, daily usage aggregates, API permission rows, API limit rows.
 

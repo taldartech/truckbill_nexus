@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { getCsrfToken } from '@/lib/csrf';
 import { useUlipFeature } from '@/lib/ulip-availability';
@@ -92,6 +92,10 @@ function offenceText(row: EchallanRow): string {
         )
         .filter((text) => text !== '')
         .join('; ');
+}
+
+function hasSavedRows(result: EchallanLookupResult | null): boolean {
+    return (result?.pending_count ?? 0) + (result?.disposed_count ?? 0) > 0;
 }
 
 function ChallanTable({ title, rows }: { title: string; rows: EchallanRow[] }) {
@@ -188,25 +192,28 @@ function ChallanTable({ title, rows }: { title: string; rows: EchallanRow[] }) {
 }
 
 export function EchallanLookup({
+    vehicleId,
     vehicleNumber,
     allowed = true,
-    children,
+    saved = null,
 }: {
+    vehicleId: string;
     vehicleNumber: string;
     allowed?: boolean;
-    children?: ReactNode;
+    saved?: EchallanLookupResult | null;
 }) {
     const lookupAvailable = useUlipFeature('echallan_lookup');
+    const canFetch = allowed && lookupAvailable;
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
-    const [result, setResult] = useState<EchallanLookupResult | null>(null);
+    const [result, setResult] = useState<EchallanLookupResult | null>(saved);
     const requestId = useRef(0);
     const vehicleRef = useRef(vehicleNumber);
     vehicleRef.current = vehicleNumber;
 
     async function fetchDetails(): Promise<void> {
         const requested = normalizeEchallanVehicleNumber(vehicleNumber);
-        if (!isEchallanVehicleNumber(requested) || loading) {
+        if (!canFetch || !isEchallanVehicleNumber(requested) || loading) {
             return;
         }
 
@@ -225,6 +232,7 @@ export function EchallanLookup({
                     'X-XSRF-TOKEN': csrfToken(),
                 },
                 body: JSON.stringify({
+                    vehicle_id: vehicleId,
                     vehicle_number: requested,
                 }),
             });
@@ -241,19 +249,20 @@ export function EchallanLookup({
                 return;
             }
 
-            if (!response.ok || body.status !== 'success' || !body.result) {
-                setResult(null);
+            if (body.result) {
+                setResult(body.result);
+            }
+
+            if (!response.ok || body.status !== 'success') {
                 setMessage(
                     body.message || 'E-Challan lookup could not be completed.',
                 );
                 return;
             }
 
-            setResult(body.result);
             setMessage(null);
         } catch {
             if (id === requestId.current) {
-                setResult(null);
                 setMessage('E-Challan lookup could not be completed.');
             }
         } finally {
@@ -263,55 +272,40 @@ export function EchallanLookup({
         }
     }
 
-    if (!lookupAvailable || !allowed) {
-        return children ? <>{children}</> : null;
+    if (!canFetch && !hasSavedRows(result)) {
+        return null;
     }
 
-    const canFetch = isEchallanVehicleNumber(vehicleNumber);
+    const fetchEnabled = isEchallanVehicleNumber(vehicleNumber);
 
     return (
         <div className="space-y-2">
-            {children ? (
-                <div className="flex items-end gap-2">
-                    <div className="min-w-0 flex-1">{children}</div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                    {canFetch
+                        ? `Saved E-Challan records for ${vehicleNumber}. Fetch details loads the latest ULIP data and updates these records.`
+                        : `Saved E-Challan records for ${vehicleNumber}.`}
+                </p>
+                {canFetch ? (
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="mb-0.5 shrink-0"
-                        disabled={!canFetch || loading}
+                        disabled={!fetchEnabled || loading}
                         onClick={() => {
                             void fetchDetails();
                         }}
                     >
                         {loading ? 'Fetching…' : 'Fetch details'}
                     </Button>
-                </div>
-            ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs text-muted-foreground">
-                        Live ULIP lookup for {vehicleNumber}. Results are shown
-                        here and are not saved to this truck.
-                    </p>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={!canFetch || loading}
-                        onClick={() => {
-                            void fetchDetails();
-                        }}
-                    >
-                        {loading ? 'Fetching…' : 'Fetch details'}
-                    </Button>
-                </div>
-            )}
+                ) : null}
+            </div>
             {message ? (
                 <p role="status" className="text-sm text-destructive">
                     {message}
                 </p>
             ) : null}
-            {result ? (
+            {hasSavedRows(result) && result ? (
                 <div className="space-y-3 rounded-md border border-border bg-muted/30 p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm font-medium">
@@ -325,7 +319,11 @@ export function EchallanLookup({
                     <ChallanTable title="Pending" rows={result.pending} />
                     <ChallanTable title="Disposed" rows={result.disposed} />
                 </div>
-            ) : null}
+            ) : (
+                <p className="text-sm text-muted-foreground">
+                    No saved E-Challan records for this truck yet.
+                </p>
+            )}
         </div>
     );
 }

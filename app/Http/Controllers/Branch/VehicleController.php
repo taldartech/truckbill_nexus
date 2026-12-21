@@ -21,6 +21,7 @@ use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Ulip\Echallan\EchallanRecordService;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\PresentsDocumentDrawer;
 use App\Http\Controllers\Controller;
@@ -54,6 +55,7 @@ class VehicleController extends Controller
         private readonly PermissionAuthorizer $authorizer,
         private readonly VehicleService $vehicles,
         private readonly DocumentAttachmentService $documents,
+        private readonly EchallanRecordService $echallans,
         ?CompanyCapabilityResolver $capabilities = null,
     ) {
         $this->capabilities = $capabilities ?? app(CompanyCapabilityResolver::class);
@@ -249,6 +251,7 @@ class VehicleController extends Controller
             'branch' => $this->branchPayload($branch),
             'permissions' => $permissions,
             'vehicle' => $this->vehiclePayload($archivedVehicle),
+            'echallanRecords' => $this->echallans->payloadForVehicle($archivedVehicle),
             'assetWorkspace' => $assetWorkspace,
             'driverManagement' => null,
             'documentDrawer' => $documentDrawer,
@@ -494,6 +497,7 @@ class VehicleController extends Controller
             'branch' => $this->branchPayload($branch),
             'permissions' => $permissions,
             'vehicle' => $this->vehiclePayload($vehicle),
+            'echallanRecords' => $this->echallans->payloadForVehicle($vehicle),
             'assetWorkspace' => app(VehicleAssetWorkspaceService::class)->buildForVehicle($actor, $company, $branch, $vehicle),
             'driverManagement' => $canViewDrivers ? [
                 'can_manage' => $canManageDrivers,

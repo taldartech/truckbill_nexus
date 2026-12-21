@@ -9,6 +9,7 @@ use App\Domains\Ulip\Echallan\EchallanLookupService;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\User;
+use App\Models\Vehicle;
 use App\Support\Workspace\WorkspaceSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,13 +28,17 @@ final class EchallanLookupController extends Controller
         abort_unless($user instanceof User && $user->isCustomer() && $user->isActive(), 403);
 
         $validated = $request->validate([
+            'vehicle_id' => ['required', 'uuid'],
             'vehicle_number' => ['required', 'string', 'max:32'],
             'company_id' => ['nullable', 'uuid'],
         ]);
 
         [$companyId, $branchId] = $this->context($request, $user, $access);
+        abort_unless($companyId !== null, 403);
 
-        $payload = $lookup->lookup($user, $validated['vehicle_number'], $companyId, $branchId);
+        $vehicle = $this->vehicle($companyId, $branchId, $validated['vehicle_id']);
+
+        $payload = $lookup->lookup($user, $vehicle, $validated['vehicle_number'], $companyId, $branchId);
         if (($payload['status'] ?? '') === 'forbidden') {
             abort(403, (string) ($payload['message'] ?? 'E-Challan lookup is not available for this account.'));
         }
@@ -80,5 +85,22 @@ final class EchallanLookupController extends Controller
         abort_unless($branch instanceof Branch, 403);
 
         return [$company->id, $branch->id];
+    }
+
+    private function vehicle(string $companyId, ?string $branchId, string $vehicleId): Vehicle
+    {
+        $query = Vehicle::query()
+            ->whereKey($vehicleId)
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at');
+
+        if ($branchId !== null) {
+            $query->visibleInBranch($companyId, $branchId);
+        }
+
+        $vehicle = $query->first();
+        abort_unless($vehicle instanceof Vehicle, 404);
+
+        return $vehicle;
     }
 }

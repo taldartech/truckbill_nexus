@@ -18,7 +18,7 @@
 
 ## Must not log
 
-Passwords, bearer tokens, complete response bodies, unnecessary PII. ECHALLAN_01 mapped payloads keep the official document fields, including `dl_no` and `court_address`; audit rows still store only a masked vehicle number and a sanitized message.
+Passwords, bearer tokens, complete response bodies, unnecessary PII. ECHALLAN_01 mapped payloads keep the official document fields, including `dl_no` and `court_address`. Truck Master stores those mapped challan fields in `vehicle_echallans` for the owning company truck. Audit rows still store only a masked vehicle number and a sanitized message.
 
 ## Testing
 
