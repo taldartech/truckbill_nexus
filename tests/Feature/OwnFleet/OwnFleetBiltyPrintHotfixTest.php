@@ -652,7 +652,14 @@ test('original and cloned ownfleet bilty pdf html render gst payable by ticks', 
         'tax_liability' => TaxLiability::Fcm,
     ])->save();
 
-    [$lr] = ownFleetGstPrintFixture($ctx);
+    [$lr, $consignor, $consignee, $customer] = ownFleetGstPrintFixture($ctx);
+    $consignor->forceFill(['gstin' => '24AAAAA0000A1Z5'])->save();
+    $consignee->forceFill(['gstin' => '08BBBBB0000B1Z5'])->save();
+    $customer->forceFill(['gstin' => '27AAACA1234B1Z2'])->save();
+    $lr->forceFill([
+        'lc_number' => 'LC-KEEP-OFF-GST-PRINT',
+        'lc_date' => '2026-12-10',
+    ])->save();
     $service = app(DocumentPrintAttachmentService::class);
     $reflect = new ReflectionClass($service);
     $htmlMethod = $reflect->getMethod('renderTemplateHtml');
@@ -681,9 +688,18 @@ test('original and cloned ownfleet bilty pdf html render gst payable by ticks', 
     expect($originalHtml)->toBeString()
         ->and($originalHtml)->toContain('GST PAYABLE BY')
         ->and($originalHtml)->toContain('Transport Agency ☑')
+        ->and($originalHtml)->toContain('GST Number')
         ->and($cloneHtml)->toBeString()
         ->and($cloneHtml)->toContain('GST PAYABLE BY')
         ->and($cloneHtml)->toContain('Transport Agency ☑')
+        ->and($cloneHtml)->toContain('EWB Validity')
+        ->and($cloneHtml)->toContain('Invoice Number')
+        ->and($cloneHtml)->not->toContain('GST Number')
+        ->and($cloneHtml)->not->toContain('LC Number')
+        ->and($cloneHtml)->not->toContain('LC Date')
+        ->and($cloneHtml)->not->toContain('LC-KEEP-OFF-GST-PRINT')
+        ->and($cloneHtml)->toContain('GSTIN: 24AAAAA0000A1Z5')
+        ->and($cloneHtml)->toContain('GSTIN: 08BBBBB0000B1Z5')
         ->and($originalHtml)->toContain('Consignor Signature')
         ->and($originalHtml)->toContain('Consignee Signature');
 });

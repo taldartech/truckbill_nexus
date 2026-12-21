@@ -78,7 +78,6 @@
     $ewbNumber = $isReal ? (string) ($d['ewb_number'] ?? '') : '331009876543';
     $ewbDate = $isReal ? (string) ($d['ewb_date'] ?? '') : '09-12-2026';
     $ewbValidUntil = $isReal ? (string) ($d['ewb_valid_until'] ?? '') : '15-12-2026';
-    $gstNumber = $isReal ? (string) ($d['gst_number'] ?? $consignorGstin) : '27AAACA1234B1Z2';
     $gstPayableBy = $isReal
         ? (is_array($d['gst_payable_by'] ?? null) ? $d['gst_payable_by'] : null)
         : [
@@ -184,12 +183,8 @@
                     <td class="of-grid-label">E-Way Bill Date</td><td class="of-grid-val">{{ $ewbDate }}</td>
                 </tr>
                 <tr>
-                    <td class="of-grid-label">GST Number</td><td class="of-grid-val">{{ $gstNumber }}</td>
                     <td class="of-grid-label">EWB Validity</td><td class="of-grid-val">{{ $ewbValidUntil }}</td>
-                </tr>
-                <tr>
                     <td class="of-grid-label">Invoice Number</td><td class="of-grid-val">{{ $clientInvoiceNumber }}</td>
-                    <td class="of-grid-label"></td><td class="of-grid-val"></td>
                 </tr>
             </table>
 

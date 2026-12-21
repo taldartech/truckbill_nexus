@@ -1148,49 +1148,89 @@ function SingleLorryReceiptPrint({
                                                       {ewb?.ewb_date ?? ''}
                                                   </td>
                                               </tr>
-                                              <tr>
-                                                  <td className="border border-black px-2 py-1 font-bold">
-                                                      GST Number
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1">
-                                                      {lorryReceipt.billing_customer_gstin ??
-                                                          ''}
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1 font-bold">
-                                                      EWB Validity
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1">
-                                                      {ewb?.valid_until_formatted ??
-                                                          ewb?.valid_until ??
-                                                          ''}
-                                                  </td>
-                                              </tr>
-                                              <tr>
-                                                  <td className="border border-black px-2 py-1 font-bold">
-                                                      Invoice Number
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1">
-                                                      {lorryReceipt.client_invoice_number ??
-                                                          ''}
-                                                  </td>
-                                                  {lorryReceipt.seal_number ? (
-                                                      <>
+                                              {isOwnFleetBiltyGst ? (
+                                                  <>
+                                                      <tr>
                                                           <td className="border border-black px-2 py-1 font-bold">
-                                                              Seal Number
+                                                              EWB Validity
                                                           </td>
                                                           <td className="border border-black px-2 py-1">
-                                                              {
-                                                                  lorryReceipt.seal_number
-                                                              }
+                                                              {ewb?.valid_until_formatted ??
+                                                                  ewb?.valid_until ??
+                                                                  ''}
                                                           </td>
-                                                      </>
-                                                  ) : (
-                                                      <>
-                                                          <td className="border border-black px-2 py-1 font-bold" />
-                                                          <td className="border border-black px-2 py-1" />
-                                                      </>
-                                                  )}
-                                              </tr>
+                                                          <td className="border border-black px-2 py-1 font-bold">
+                                                              Invoice Number
+                                                          </td>
+                                                          <td className="border border-black px-2 py-1">
+                                                              {lorryReceipt.client_invoice_number ??
+                                                                  ''}
+                                                          </td>
+                                                      </tr>
+                                                      {lorryReceipt.seal_number ? (
+                                                          <tr>
+                                                              <td className="border border-black px-2 py-1 font-bold">
+                                                                  Seal Number
+                                                              </td>
+                                                              <td
+                                                                  className="border border-black px-2 py-1"
+                                                                  colSpan={3}
+                                                              >
+                                                                  {
+                                                                      lorryReceipt.seal_number
+                                                                  }
+                                                              </td>
+                                                          </tr>
+                                                      ) : null}
+                                                  </>
+                                              ) : (
+                                                  <>
+                                                      <tr>
+                                                          <td className="border border-black px-2 py-1 font-bold">
+                                                              GST Number
+                                                          </td>
+                                                          <td className="border border-black px-2 py-1">
+                                                              {lorryReceipt.billing_customer_gstin ??
+                                                                  ''}
+                                                          </td>
+                                                          <td className="border border-black px-2 py-1 font-bold">
+                                                              EWB Validity
+                                                          </td>
+                                                          <td className="border border-black px-2 py-1">
+                                                              {ewb?.valid_until_formatted ??
+                                                                  ewb?.valid_until ??
+                                                                  ''}
+                                                          </td>
+                                                      </tr>
+                                                      <tr>
+                                                          <td className="border border-black px-2 py-1 font-bold">
+                                                              Invoice Number
+                                                          </td>
+                                                          <td className="border border-black px-2 py-1">
+                                                              {lorryReceipt.client_invoice_number ??
+                                                                  ''}
+                                                          </td>
+                                                          {lorryReceipt.seal_number ? (
+                                                              <>
+                                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                                      Seal
+                                                                      Number
+                                                                  </td>
+                                                                  <td className="border border-black px-2 py-1">
+                                                                      {
+                                                                          lorryReceipt.seal_number
+                                                                      }
+                                                                  </td>
+                                                              </>
+                                                          ) : (
+                                                              <>
+                                                                  <td className="border border-black px-2 py-1 font-bold" />
+                                                                  <td className="border border-black px-2 py-1" />
+                                                              </>
+                                                          )}
+                                                      </tr>
+                                                  </>
+                                              )}
                                           </tbody>
                                       </table>
 
