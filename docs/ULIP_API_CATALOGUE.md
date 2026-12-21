@@ -19,7 +19,7 @@
 | TGVAHAN_01   | TGVAHAN    | TG VAHAN             | Pending Implementation | No               | No                    | Disabled     |
 | TOLL_01      | Toll       | Toll charges         | Pending Implementation | No               | No                    | Disabled     |
 | UDYAM_01     | Udyam      | Udyam lookup         | Pending Implementation | No               | No                    | Disabled     |
-| VAHAN_04     | VAHAN      | VAHAN API 04         | Pending Implementation | No               | No                    | Disabled     |
+| VAHAN_04     | VAHAN      | VAHAN vehicle lookup | Implemented (code)     | Pending live     | No                    | Configurable |
 | VAHAN_05     | VAHAN      | VAHAN API 05         | Pending Implementation | No               | No                    | Disabled     |
 
 ## MCA contracts (from ULIP MCA v4.0 — verify on staging)
@@ -48,7 +48,7 @@ The same Fetch Details control is used on company create, company settings, inde
 
 Truck Master Fetch Details is used on the vehicle detail page. A successful lookup saves mapped pending and disposed challans for that truck. Opening the truck detail page shows the saved records without another ULIP call. A later Fetch Details updates existing challans by challan number and inserts new ones. A failed lookup keeps the previously saved records.
 
-Workspace users may call GST_01 and ECHALLAN_01 only when they can create or edit the company, branch, or party. MCA stays Internal Team only. Customer GST verification in production stays off (`ulip.gst_verification_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. Customer E-Challan lookup in production stays off (`ulip.echallan_lookup_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. The 2021 GST specification still needs a live sandbox check before production use. Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.
+Workspace users may call GST_01 and ECHALLAN_01 only when they can create or edit the company, branch, or party. VAHAN_04 also allows Vehicle Document managers. MCA stays Internal Team only. Customer GST verification in production stays off (`ulip.gst_verification_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. Customer E-Challan lookup in production stays off (`ulip.echallan_lookup_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. Customer VAHAN lookup in production stays off (`ulip.vahan_lookup_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. The 2021 GST specification still needs a live sandbox check before production use. Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.
 
 ## ECHALLAN_01
 
@@ -61,3 +61,15 @@ Workspace users may call GST_01 and ECHALLAN_01 only when they can create or edi
 | Lookup  | `EchallanLookupService` via `POST /echallan-lookup` (`vehicle_id` + `vehicle_number`) |
 
 Source: ULIP Integration Requirement Document Version 4.0 (26/03/2026), section 1.3.1. Vehicle numbers must match `^[a-zA-Z0-9]{5,11}$` (trimmed and uppercased). Success data is in `response[0].response.data.Pending_data` and `Disposed_data`, using the official snake_case challan fields, including `name_of_violator`, `offence_details`, `rto_distric_name`, `dl_no`, and `court_address`. Nested `code: "305"` / `No Records Found!` is No Data. An outer `error: true` / `code: 400` body is treated as a provider rejection and keeps the provider message. Live sandbox verification is still required before production use.
+
+## VAHAN_04
+
+|         |                                                                                         |
+| ------- | --------------------------------------------------------------------------------------- |
+| Method  | POST                                                                                    |
+| Path    | `/ulip/v1.0.0/VAHAN/04`                                                                 |
+| Body    | `{ "vehiclenumber": "TN28AQ3165" }` — the key is lowercase                              |
+| Service | `UlipService::vahan04()`                                                                |
+| Lookup  | `VahanLookupService` via `POST /vahan-lookup` (`vehicle_number`, optional `vehicle_id`) |
+
+Source: ULIP VAHAN Integration Requirement Document Version 7.0 (15/10/2026). Vehicle numbers must match `^[A-Z0-9]{5,11}$`. Truck Master Fetch Details maps only existing create-form fields: registration date, vehicle type, make, model, and manufacture year. After Fetch Details, Truck Create shows checkboxes only for supported document types that have enough VAHAN data. Selecting a type previews the mapped values. After the Own truck is saved, only the selected RC, insurance, fitness, PUC, and road-tax records are registered through Vehicle Documents. A VAHAN or document-create failure keeps the truck. Vehicle Documents keeps the Own Vehicle selector and maps those same fields for review before save. If Document Type changes after that fetch, the form reapplies the mapped VAHAN dates for the newly selected type. VAHAN/04 supplies RC start dates from `rcRegnDt` and expiry dates for insurance, fitness, PUC, and road tax; it does not supply start dates for those expiry documents. Chassis, engine, unladen weight, addresses, financer, and other unused RC fields are not shown or stored. Nested `NO_DATA_FOUND` / `Vehicle Details not Found (code 231)` is No Data. An outer `error: "true"` / `code: "400 BAD_REQUEST"` body keeps the provider message. VAHAN/05 remains pending. Live sandbox verification is still required before production use.

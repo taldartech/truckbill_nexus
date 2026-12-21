@@ -11,6 +11,7 @@ const DISABLED: UlipShare = {
         gstin_lookup: false,
         echallan_lookup: false,
         mca: false,
+        vahan_lookup: false,
     },
 };
 
@@ -26,6 +27,7 @@ export function readUlipShare(props: unknown): UlipShare {
             gstin_lookup: Boolean(ulip.features?.gstin_lookup),
             echallan_lookup: Boolean(ulip.features?.echallan_lookup),
             mca: Boolean(ulip.features?.mca),
+            vahan_lookup: Boolean(ulip.features?.vahan_lookup),
         },
     };
 }

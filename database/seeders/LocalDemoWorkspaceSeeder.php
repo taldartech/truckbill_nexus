@@ -662,6 +662,15 @@ class LocalDemoWorkspaceSeeder extends Seeder
             tyreLayoutId: $catalogues['tyre']->id,
         );
         $this->ensureDemoEchallans($company, $echallanVehicle);
+        // Official ULIP VAHAN/04 staging sample used by Truck Master Fetch Details.
+        $this->ensureVehicle(
+            $company,
+            $head,
+            'TN28AQ3165',
+            ownership: VehicleOwnership::Own,
+            truckTypeId: $catalogues['truck']->id,
+            tyreLayoutId: $catalogues['tyre']->id,
+        );
         $vehicleRoundTrip = $this->ensureVehicle(
             $company,
             $head,

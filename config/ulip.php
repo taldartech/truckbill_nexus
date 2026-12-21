@@ -63,12 +63,19 @@ return [
      */
     'echallan_lookup_purpose_enabled' => false,
 
+    /**
+     * Customer VAHAN lookup in production stays off until the ULIP use case is authorized.
+     * This is not an environment variable.
+     */
+    'vahan_lookup_purpose_enabled' => false,
+
     'purposes' => [
         'internal_lead_identification' => 'Internal lead identification and verification',
         'internal_staging_test' => 'Authorized Internal Team staging test',
         'internal_admin_probe' => 'Authorized Internal Team API probe',
         'business_gstin_verification' => 'Verify a GSTIN while maintaining a company, branch, or party',
         'business_echallan_lookup' => 'Look up e-Challan records for a vehicle',
+        'business_vahan_lookup' => 'Look up VAHAN vehicle details while maintaining a truck or vehicle document',
     ],
 
     'default_purpose' => 'internal_lead_identification',

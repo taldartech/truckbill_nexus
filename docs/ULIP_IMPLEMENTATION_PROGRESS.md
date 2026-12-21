@@ -13,6 +13,7 @@
 ## Still pending (product)
 
 - ECHALLAN_01 is implemented in `UlipService` against ULIP Integration Requirement Document Version 4.0, with faked Pest coverage. Truck Master vehicle detail Fetch Details calls `POST /echallan-lookup`, saves mapped pending/disposed challans, and redisplays those saved records on later visits. A failed lookup keeps the previously saved records. Live staging verification is still pending.
-- Remaining 11 catalogue APIs (pending; non-executable until added to `UlipService`).
+- VAHAN_04 is implemented in `UlipService` against ULIP VAHAN Integration Requirement Document Version 7.0, with faked Pest coverage. Truck Create Fetch Details fills existing truck fields and then shows checkboxes for Vehicle Document types that have enough VAHAN data. Selected types are previewed on the create form and, after the Own truck is saved, registered through the existing document service. Vehicle Documents “Fetch Vehicle Details from VAHAN” still uses the Own Vehicle selector and populates document fields for review before save. Changing Document Type after that fetch reapplies the mapped VAHAN issue, effective, and expiry dates for the newly selected type. The provider payload is not stored. VAHAN_05 remains pending. Live staging verification is still pending.
+- Remaining 10 catalogue APIs (pending; non-executable until added to `UlipService`).
 - Live staging verification with real ULIP credentials and the whitelisted AWS connection.
 - Production enablement under SOP gates.

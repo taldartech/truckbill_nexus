@@ -13,12 +13,13 @@
 | Production CRM MCA             | `ULIP_MCA_CRM_PURPOSE_ENABLED`                                           |
 | Production GST verification    | `ulip.gst_verification_purpose_enabled` (config, default false)          |
 | Production E-Challan lookup    | `ulip.echallan_lookup_purpose_enabled` (config, default false)           |
+| Production VAHAN lookup        | `ulip.vahan_lookup_purpose_enabled` (config, default false)              |
 | Internal-only MCA              | RBAC `INTERNAL_ULIP_*`                                                   |
 | No silent mock in production   | Production `UlipService` always calls the live provider; tests fake HTTP |
 
 ## Must not log
 
-Passwords, bearer tokens, complete response bodies, unnecessary PII. ECHALLAN_01 mapped payloads keep the official document fields, including `dl_no` and `court_address`. Truck Master stores those mapped challan fields in `vehicle_echallans` for the owning company truck. Audit rows still store only a masked vehicle number and a sanitized message.
+Passwords, bearer tokens, complete response bodies, unnecessary PII. ECHALLAN_01 mapped payloads keep the official document fields, including `dl_no` and `court_address`. Truck Master stores those mapped challan fields in `vehicle_echallans` for the owning company truck. VAHAN/04 stores only mapped truck fields entered on the form and, when requested, mapped Vehicle Document rows. The raw VAHAN payload is not stored. Audit rows still store only a masked vehicle number and a sanitized message.
 
 ## Testing
 

@@ -6,6 +6,7 @@ use App\Domains\Ulip\Support\CinNormalizer;
 use App\Domains\Ulip\Support\DinNormalizer;
 use App\Domains\Ulip\Support\EchallanVehicleNumber;
 use App\Domains\Ulip\Support\GstinNormalizer;
+use App\Domains\Ulip\Support\VahanVehicleNumber;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -51,6 +52,10 @@ function fakeUlipHttp(): void
 
             if (str_contains($path, '/echallan/01')) {
                 return Http::response(ulipFakeEchallan01($json), 200);
+            }
+
+            if (str_contains($path, '/vahan/04')) {
+                return Http::response(ulipFakeVahan04($json), 200);
             }
 
             return Http::response(['message' => 'Fake ULIP route not implemented.'], 404);
@@ -377,6 +382,109 @@ function ulipFakeEchallanSuccess(): array
                 'status' => '200',
             ],
             'responseStatus' => 'SUCCESS',
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeVahan04(array $json): array
+{
+    $vehicleNumber = VahanVehicleNumber::normalize($json['vehiclenumber'] ?? '');
+
+    if ($vehicleNumber === 'TN28AQ3165') {
+        return ulipFakeVahanSuccess();
+    }
+
+    if ($vehicleNumber === 'TN28AQ3166') {
+        $payload = ulipFakeVahanSuccess();
+        $payload['response'][0]['response']['rcRegnNo'] = 'TN28AQ3166';
+        $payload['response'][0]['response']['rcInsuranceUpto'] = null;
+
+        return $payload;
+    }
+
+    return ulipFakeVahanNotFound();
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeVahanNotFound(): array
+{
+    return [
+        'response' => [[
+            'response' => null,
+            'responseStatus' => 'ERROR',
+            'message' => [
+                'id' => null,
+                'code' => 'NO_DATA_FOUND',
+                'params' => null,
+                'text' => 'Vehicle Details not Found (code 231)',
+            ],
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeVahanInvalidFormat(): array
+{
+    return [
+        'response' => null,
+        'error' => 'true',
+        'code' => '400 BAD_REQUEST',
+        'message' => 'Data format failed OR wrong value entered at: vehiclenumber. Format should follow ^[A-Z0-9]{5,11}$',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeVahanSuccess(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'rcInsurancePolicyNo' => 'N7222771',
+                'rcFinancer' => 'HINDUJA LEYLAND FINANCE LIMITED',
+                'rcStatus' => 'ACTIVE',
+                'rcUnldWt' => '10280',
+                'rcManuMonthYr' => '1/2013',
+                'rcSeatCap' => '3',
+                'rcInsuranceUpto' => '02-May-2027',
+                'rcInsuranceComp' => 'IFFCO Tokio General Insurance Co. Ltd.',
+                'rcSaleAmt' => '2087200.0',
+                'rcPresentAddress' => null,
+                'rcBodyTypeDesc' => 'OPEN',
+                'rcTaxUpto' => '30-Sep-2026',
+                'rcPurchaseDt' => '22-Apr-2013',
+                'rcFuelDesc' => 'DIESEL',
+                'rcRegisteredAt' => 'NAMAKKAL (NORTH) RTO, Tamil Nadu',
+                'rcPermanentAddress' => null,
+                'rcPuccUpto' => '03-Feb-2027',
+                'rcMakerDesc' => 'ASHOK LEYLAND LTD',
+                'rcRegnDt' => '28-May-2013',
+                'rcColor' => 'NP',
+                'rcMakerModel' => 'AL 3118 IL',
+                'rcVhClassDesc' => 'Goods Carrier',
+                'rcVhType' => 'T',
+                'rcFitUpto' => '29-Oct-2026',
+                'rcNoCyl' => '6',
+                'rcRegnNo' => 'TN28AQ3165',
+                'rcWheelbase' => '5200',
+            ],
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
         ]],
         'error' => 'false',
         'code' => '200',

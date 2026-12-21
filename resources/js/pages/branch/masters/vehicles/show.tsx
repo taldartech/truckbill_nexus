@@ -326,7 +326,9 @@ export default function VehicleShow({
     is_archived = false,
     archived_info = null,
 }: Props) {
-    const { flash } = usePage<{ flash?: { success?: string | null } }>().props;
+    const { flash } = usePage<{
+        flash?: { success?: string | null; warning?: string | null };
+    }>().props;
     const [docsOpen, setDocsOpen] = useState(false);
     const isMarket = vehicle.ownership === 'market';
     const [assignModalOpen, setAssignModalOpen] = useState(false);
@@ -382,6 +384,14 @@ export default function VehicleShow({
                         className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm"
                     >
                         {flash.success}
+                    </p>
+                ) : null}
+                {flash?.warning ? (
+                    <p
+                        role="status"
+                        className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm"
+                    >
+                        {flash.warning}
                     </p>
                 ) : null}
 

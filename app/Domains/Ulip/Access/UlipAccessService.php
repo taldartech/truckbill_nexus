@@ -100,6 +100,15 @@ final class UlipAccessService
         }
 
         if (
+            $api->category === 'VAHAN'
+            && $purpose === 'business_vahan_lookup'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.vahan_lookup_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
             $environment === UlipEnvironment::Production
             && in_array($purpose, self::STAGING_ONLY_PURPOSES, true)
         ) {
@@ -136,12 +145,28 @@ final class UlipAccessService
             return $this->canUseWorkspaceLookup($user, $context, 'business_echallan_lookup');
         }
 
+        if ($apiModel->category === 'VAHAN') {
+            return $this->canUseWorkspaceLookup(
+                $user,
+                $context,
+                'business_vahan_lookup',
+                [PermissionCodes::FLEET_DOCUMENT_MANAGE],
+            );
+        }
+
         return $user->isInternal()
             && $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
     }
 
-    private function canUseWorkspaceLookup(User $user, ?UlipExecutionContext $context, string $purpose): bool
-    {
+    /**
+     * @param  list<string>  $extraPermissions
+     */
+    private function canUseWorkspaceLookup(
+        User $user,
+        ?UlipExecutionContext $context,
+        string $purpose,
+        array $extraPermissions = [],
+    ): bool {
         if ($user->isInternal()) {
             return $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
         }
@@ -177,8 +202,20 @@ final class UlipAccessService
             return false;
         }
 
-        return $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_CREATE, $company, $branch)
-            || $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_EDIT, $company, $branch);
+        if (
+            $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_CREATE, $company, $branch)
+            || $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_EDIT, $company, $branch)
+        ) {
+            return true;
+        }
+
+        foreach ($extraPermissions as $permission) {
+            if ($this->permissions->allowsCustomer($user, $permission, $company, $branch)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function accessDeniedStatus(User $user): UlipResultStatus

@@ -12,7 +12,7 @@
 | `UlipAuditService`        | Request logs and dispatch tracking                                              |
 | `UlipFeatureAvailability` | `ULIP_ENABLED` visibility and backend block                                     |
 
-Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, `gst01()`, and `echallan01()`. CRM, GST, and E-Challan workflows stay in `UlipLeadIntegrationService`, `GstinLookupService`, and `EchallanLookupService`. Truck Master Fetch Details saves mapped E-Challan rows in `vehicle_echallans` and displays those saved pending/disposed records on the truck detail page.
+Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, `gst01()`, `echallan01()`, and `vahan04()`. CRM, GST, E-Challan, and VAHAN workflows stay in `UlipLeadIntegrationService`, `GstinLookupService`, `EchallanLookupService`, `VahanLookupService`, and `VahanVehicleDocumentRegistrar`. Truck Master Fetch Details saves mapped E-Challan rows in `vehicle_echallans` and displays those saved pending/disposed records on the truck detail page. VAHAN/04 lookup reviews mapped truck fields and, after Fetch Details, lets Truck Create select available document types. Selected types are registered as Vehicle Document rows after the truck is saved. Vehicle Documents still reviews mapped document fields before save, and changing Document Type after a fetch reapplies the mapped VAHAN dates for that type. The provider payload is not stored.
 
 ## Environment configuration
 

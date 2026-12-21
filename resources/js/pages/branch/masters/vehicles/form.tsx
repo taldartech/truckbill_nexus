@@ -1,5 +1,5 @@
 import { Form, Head, Link } from '@inertiajs/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
 import { useFormConfirmation } from '@/components/form-confirmation/use-form-confirmation';
@@ -14,6 +14,19 @@ import {
     SearchablePartySelect,
     type PartyOption,
 } from '@/components/searchable-party-select';
+import {
+    availableVahanDocumentTypes,
+    defaultSelectedFields,
+    fetchVahanSuggestion,
+    reviewNeedsConfirmation,
+    truckReviewFields,
+    useVahanRequestGuard,
+    vahanDocumentPreviewLines,
+    VahanReviewPanel,
+    VahanTruckFetchButton,
+    type VahanDocumentSuggestion,
+    type VahanSuggestion,
+} from '@/components/ulip/vahan-lookup';
 import {
     LrfPage,
     LrfSection,
@@ -75,6 +88,7 @@ type Props = {
     mode: 'create' | 'edit';
     vehicle: Vehicle | null;
     driversEnabled?: boolean;
+    canFetchVehicleDocuments?: boolean;
     formOptions: {
         ownershipOptions: OwnershipOption[];
         truckTypesAvailable: boolean;
@@ -101,6 +115,7 @@ export default function VehicleForm({
     mode,
     vehicle,
     driversEnabled = true,
+    canFetchVehicleDocuments = false,
     formOptions,
     links,
 }: Props) {
@@ -129,9 +144,42 @@ export default function VehicleForm({
     const [registrationNumber, setRegistrationNumber] = useState(
         vehicle?.registration_number ?? '',
     );
+    const [registrationDate, setRegistrationDate] = useState(
+        vehicle?.registration_date ?? '',
+    );
+    const [ownFleetValues, setOwnFleetValues] = useState<
+        Record<(typeof OWN_FLEET_FIELDS)[number][0], string>
+    >({
+        vehicle_type: vehicle?.vehicle_type ?? '',
+        make: vehicle?.make ?? '',
+        model: vehicle?.model ?? '',
+        manufacture_year: vehicle?.manufacture_year?.toString() ?? '',
+        chassis_number: vehicle?.chassis_number ?? '',
+        engine_number: vehicle?.engine_number ?? '',
+        capacity_mt: vehicle?.capacity_mt?.toString() ?? '',
+        default_mileage_km_per_liter:
+            vehicle?.default_mileage_km_per_liter?.toString() ?? '',
+        fuel_tank_capacity_ltr:
+            vehicle?.fuel_tank_capacity_ltr?.toString() ?? '',
+    });
     const [registrationClientError, setRegistrationClientError] = useState<
         string | null
     >(null);
+    const [vahanLoading, setVahanLoading] = useState(false);
+    const [vahanMessage, setVahanMessage] = useState<string | null>(null);
+    const [vahanSuggestion, setVahanSuggestion] =
+        useState<VahanSuggestion | null>(null);
+    const [vahanSelected, setVahanSelected] = useState<Record<string, boolean>>(
+        {},
+    );
+    const [vahanDocuments, setVahanDocuments] = useState<Record<
+        string,
+        VahanDocumentSuggestion
+    > | null>(null);
+    const [selectedVahanDocuments, setSelectedVahanDocuments] = useState<
+        Record<string, boolean>
+    >({});
+    const vahanRequestId = useVahanRequestGuard();
     const [primaryDriverPartyId, setPrimaryDriverPartyId] = useState(
         vehicle?.primary_driver_party_id ?? '',
     );
@@ -153,6 +201,40 @@ export default function VehicleForm({
     });
     const isOwn = ownership === 'own';
     const isMarket = ownership === 'market';
+    const vahanFields = useMemo(
+        () =>
+            vahanSuggestion
+                ? truckReviewFields(vahanSuggestion, {
+                      registrationDate,
+                      vehicleType: ownFleetValues.vehicle_type,
+                      make: ownFleetValues.make,
+                      model: ownFleetValues.model,
+                      manufactureYear: ownFleetValues.manufacture_year,
+                      includeOwnFleet: isOwn,
+                  })
+                : [],
+        [
+            isOwn,
+            ownFleetValues.make,
+            ownFleetValues.manufacture_year,
+            ownFleetValues.model,
+            ownFleetValues.vehicle_type,
+            registrationDate,
+            vahanSuggestion,
+        ],
+    );
+    const availableDocumentTypes = useMemo(
+        () => availableVahanDocumentTypes(vahanDocuments),
+        [vahanDocuments],
+    );
+
+    const clearVahanLookup = () => {
+        setVahanSuggestion(null);
+        setVahanSelected({});
+        setVahanDocuments(null);
+        setSelectedVahanDocuments({});
+        setVahanMessage(null);
+    };
 
     const rememberParty = (party: PartyOption | null) => {
         if (party) {
@@ -170,6 +252,104 @@ export default function VehicleForm({
     const ownershipLabel = (value: unknown): string =>
         formOptions.ownershipOptions.find((option) => option.value === value)
             ?.label ?? '';
+
+    const applyVahanFields = (
+        fields: ReturnType<typeof truckReviewFields>,
+        selected: Record<string, boolean>,
+    ) => {
+        fields.forEach((field) => {
+            if (!selected[field.key]) {
+                return;
+            }
+            if (field.key === 'registration_date') {
+                setRegistrationDate(field.next);
+                return;
+            }
+            if (
+                field.key === 'vehicle_type' ||
+                field.key === 'make' ||
+                field.key === 'model' ||
+                field.key === 'manufacture_year'
+            ) {
+                setOwnFleetValues((current) => ({
+                    ...current,
+                    [field.key]: field.next,
+                }));
+            }
+        });
+        setVahanSuggestion(null);
+        setVahanSelected({});
+        setVahanMessage(null);
+    };
+
+    const fetchVahanDetails = async () => {
+        if (mode !== 'create' || vahanLoading) {
+            return;
+        }
+
+        const id = ++vahanRequestId.current;
+        setVahanLoading(true);
+        setVahanMessage(null);
+        setVahanSuggestion(null);
+        setVahanDocuments(null);
+        setSelectedVahanDocuments({});
+
+        try {
+            const result = await fetchVahanSuggestion({
+                vehicleNumber: registrationNumber,
+            });
+            if (id !== vahanRequestId.current) {
+                return;
+            }
+            if (result.status !== 'success' || !result.suggestion) {
+                setVahanMessage(
+                    result.message || 'VAHAN lookup could not be completed.',
+                );
+                return;
+            }
+
+            const fields = truckReviewFields(result.suggestion, {
+                registrationDate,
+                vehicleType: ownFleetValues.vehicle_type,
+                make: ownFleetValues.make,
+                model: ownFleetValues.model,
+                manufactureYear: ownFleetValues.manufacture_year,
+                includeOwnFleet: isOwn,
+            });
+            const documentTypes = availableVahanDocumentTypes(
+                result.suggestion.documents,
+            );
+            if (fields.length === 0 && documentTypes.length === 0) {
+                setVahanMessage(
+                    'VAHAN returned no details that match this Truck Create form.',
+                );
+                return;
+            }
+
+            setVahanDocuments(result.suggestion.documents);
+
+            if (fields.length === 0) {
+                return;
+            }
+
+            const selected = defaultSelectedFields(fields);
+            if (!reviewNeedsConfirmation(fields)) {
+                applyVahanFields(fields, selected);
+                return;
+            }
+
+            setVahanSuggestion(result.suggestion);
+            setVahanSelected(selected);
+        } catch {
+            if (id === vahanRequestId.current) {
+                setVahanMessage('VAHAN lookup could not be completed.');
+            }
+        } finally {
+            if (id === vahanRequestId.current) {
+                setVahanLoading(false);
+            }
+        }
+    };
 
     const draftText = (key: string): string => {
         const value = draft[key];
@@ -309,50 +489,187 @@ export default function VehicleForm({
                                         >
                                             Truck Number
                                         </Label>
-                                        <Input
-                                            id="registration_number"
-                                            name="registration_number"
-                                            value={registrationNumber}
-                                            onChange={(event) => {
-                                                setRegistrationNumber(
-                                                    event.target.value,
-                                                );
-                                                setRegistrationClientError(
-                                                    null,
-                                                );
-                                            }}
-                                            onBlur={() => {
-                                                const normalized =
-                                                    normalizeVehicleRegistration(
-                                                        registrationNumber,
+                                        <div className="flex flex-col gap-2 sm:flex-row">
+                                            <Input
+                                                id="registration_number"
+                                                name="registration_number"
+                                                value={registrationNumber}
+                                                onChange={(event) => {
+                                                    setRegistrationNumber(
+                                                        event.target.value,
                                                     );
-                                                setRegistrationNumber(
-                                                    normalized,
-                                                );
-                                                if (
-                                                    normalized !== '' &&
-                                                    !isValidVehicleRegistration(
-                                                        normalized,
-                                                    )
-                                                ) {
                                                     setRegistrationClientError(
-                                                        vehicleRegistrationInvalidMessage,
+                                                        null,
                                                     );
+                                                    clearVahanLookup();
+                                                }}
+                                                onBlur={() => {
+                                                    const normalized =
+                                                        normalizeVehicleRegistration(
+                                                            registrationNumber,
+                                                        );
+                                                    setRegistrationNumber(
+                                                        normalized,
+                                                    );
+                                                    if (
+                                                        normalized !== '' &&
+                                                        !isValidVehicleRegistration(
+                                                            normalized,
+                                                        )
+                                                    ) {
+                                                        setRegistrationClientError(
+                                                            vehicleRegistrationInvalidMessage,
+                                                        );
+                                                    }
+                                                }}
+                                                required
+                                                aria-invalid={
+                                                    registrationClientError
+                                                        ? true
+                                                        : undefined
                                                 }
-                                            }}
-                                            required
-                                            aria-invalid={
-                                                registrationClientError
-                                                    ? true
-                                                    : undefined
-                                            }
-                                        />
+                                            />
+                                            {mode === 'create' ? (
+                                                <VahanTruckFetchButton
+                                                    vehicleNumber={
+                                                        registrationNumber
+                                                    }
+                                                    loading={vahanLoading}
+                                                    onClick={() => {
+                                                        void fetchVahanDetails();
+                                                    }}
+                                                />
+                                            ) : null}
+                                        </div>
                                         <InputError
                                             message={
                                                 errors.registration_number ??
                                                 registrationClientError
                                             }
                                         />
+                                        {vahanMessage ? (
+                                            <p className="text-xs text-destructive">
+                                                {vahanMessage}
+                                            </p>
+                                        ) : null}
+                                        {mode === 'create' &&
+                                        vahanSuggestion ? (
+                                            <VahanReviewPanel
+                                                fields={vahanFields}
+                                                selected={vahanSelected}
+                                                onSelectedChange={
+                                                    setVahanSelected
+                                                }
+                                                onApply={() =>
+                                                    applyVahanFields(
+                                                        vahanFields,
+                                                        vahanSelected,
+                                                    )
+                                                }
+                                            />
+                                        ) : null}
+                                        {mode === 'create' &&
+                                        isOwn &&
+                                        canFetchVehicleDocuments &&
+                                        availableDocumentTypes.length > 0 ? (
+                                            <div className="space-y-2 rounded-md border border-border p-3">
+                                                <p className="text-sm font-medium">
+                                                    Vehicle Documents from VAHAN
+                                                </p>
+                                                <p className="text-xs text-muted-foreground">
+                                                    Select the documents to
+                                                    create after this truck is
+                                                    saved.
+                                                </p>
+                                                <ul className="space-y-2">
+                                                    {availableDocumentTypes.map(
+                                                        ({ code, label }) => {
+                                                            const checked =
+                                                                selectedVahanDocuments[
+                                                                    code
+                                                                ] ?? false;
+                                                            const preview =
+                                                                vahanDocuments?.[
+                                                                    code
+                                                                ]
+                                                                    ? vahanDocumentPreviewLines(
+                                                                          vahanDocuments[
+                                                                              code
+                                                                          ],
+                                                                      )
+                                                                    : [];
+
+                                                            return (
+                                                                <li
+                                                                    key={code}
+                                                                    className="space-y-1"
+                                                                >
+                                                                    <label className="flex items-start gap-2 text-sm">
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            className="mt-0.5"
+                                                                            checked={
+                                                                                checked
+                                                                            }
+                                                                            onChange={(
+                                                                                event,
+                                                                            ) =>
+                                                                                setSelectedVahanDocuments(
+                                                                                    (
+                                                                                        current,
+                                                                                    ) => ({
+                                                                                        ...current,
+                                                                                        [code]: event
+                                                                                            .target
+                                                                                            .checked,
+                                                                                    }),
+                                                                                )
+                                                                            }
+                                                                        />
+                                                                        <span>
+                                                                            {
+                                                                                label
+                                                                            }
+                                                                        </span>
+                                                                    </label>
+                                                                    {checked ? (
+                                                                        <>
+                                                                            <input
+                                                                                type="hidden"
+                                                                                name="vahan_document_types[]"
+                                                                                value={
+                                                                                    code
+                                                                                }
+                                                                            />
+                                                                            {preview.length >
+                                                                            0 ? (
+                                                                                <ul className="ml-6 space-y-0.5 text-xs text-muted-foreground">
+                                                                                    {preview.map(
+                                                                                        (
+                                                                                            line,
+                                                                                        ) => (
+                                                                                            <li
+                                                                                                key={
+                                                                                                    line
+                                                                                                }
+                                                                                            >
+                                                                                                {
+                                                                                                    line
+                                                                                                }
+                                                                                            </li>
+                                                                                        ),
+                                                                                    )}
+                                                                                </ul>
+                                                                            ) : null}
+                                                                        </>
+                                                                    ) : null}
+                                                                </li>
+                                                            );
+                                                        },
+                                                    )}
+                                                </ul>
+                                            </div>
+                                        ) : null}
                                     </div>
                                     <div className="space-y-2">
                                         <Label htmlFor="ownership" required>
@@ -585,8 +902,11 @@ export default function VehicleForm({
                                             id="registration_date"
                                             name="registration_date"
                                             type="date"
-                                            defaultValue={
-                                                vehicle?.registration_date ?? ''
+                                            value={registrationDate}
+                                            onChange={(event) =>
+                                                setRegistrationDate(
+                                                    event.target.value,
+                                                )
                                             }
                                         />
                                         <InputError
@@ -606,11 +926,22 @@ export default function VehicleForm({
                                                       <Input
                                                           id={name}
                                                           name={name}
-                                                          defaultValue={
-                                                              vehicle?.[
+                                                          value={
+                                                              ownFleetValues[
                                                                   name
-                                                              ]?.toString() ??
-                                                              ''
+                                                              ]
+                                                          }
+                                                          onChange={(event) =>
+                                                              setOwnFleetValues(
+                                                                  (
+                                                                      current,
+                                                                  ) => ({
+                                                                      ...current,
+                                                                      [name]: event
+                                                                          .target
+                                                                          .value,
+                                                                  }),
+                                                              )
                                                           }
                                                       />
                                                       <InputError
