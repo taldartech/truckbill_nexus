@@ -166,6 +166,7 @@ export function mapPartloadGoodsFromReceipt(
             goods_type_id: row.goods_type_id ?? '',
             package_type_id: row.package_type_id ?? '',
             goods_description: row.goods_description ?? '',
+            hsn_code: row.hsn_code ?? '',
             package_count: formatPackageCount(packageCount),
             weight_per_unit: wpuKgFromActualKg(actualKg, packageCount),
             actual_weight: actualKg,

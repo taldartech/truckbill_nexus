@@ -572,6 +572,7 @@ final class LinkedBiltyGroupService
             'lr_number', 'billing_customer_party_id', 'consignor_party_id', 'consignee_party_id',
             'from_station_id', 'to_station_id', 'from_text', 'to_text',
             'external_gr_number', 'client_invoice_number', 'lc_number', 'lc_date', 'seal_number', 'goods',
+            'gst_payable_by_selection', 'gst_payable_by_party_id',
         ] as $key) {
             if (array_key_exists($key, $member)) {
                 $fields[$key] = $member[$key];
@@ -606,6 +607,8 @@ final class LinkedBiltyGroupService
             'seal_number' => $receipt->seal_number,
             'freight_payment_term' => $receipt->freight_payment_term?->value,
             'gst_liability_by' => $receipt->gst_liability_by,
+            'gst_payable_by_selection' => $receipt->gst_payable_by_selection,
+            'gst_payable_by_party_id' => $receipt->gst_payable_by_party_id,
             'less_advance_received' => $receipt->less_advance_received,
             'advance_payment_mode' => $receipt->advance_payment_mode,
             'goods' => $receipt->goodsRows->map(fn (LrGoodsRow $row): array => [

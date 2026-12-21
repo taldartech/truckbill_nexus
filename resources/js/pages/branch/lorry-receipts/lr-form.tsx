@@ -1,6 +1,11 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import { Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GoodsHsnField } from '@/components/bilty/goods-hsn-field';
+import {
+    GstPayableByFields,
+    gstPayableByLabel,
+} from '@/components/bilty/gst-payable-by-fields';
 import {
     BiltyConfirmationDialog,
     type BiltyConfirmationReview,
@@ -24,6 +29,7 @@ import {
     emptyBiltyGoods,
     isUnitsRequired,
     mapGoodsFromReceipt,
+    masterHsnCode,
     partyLocationText,
     syncGoodsRow,
     type BiltyGoodsFieldSource,
@@ -142,6 +148,7 @@ type Option = { value: string; label: string };
 type NamedOption = {
     id: string;
     name: string;
+    hsn_code?: string | null;
     city?: string | null;
     state?: string | null;
 };
@@ -294,12 +301,16 @@ type LorryReceiptDetail = {
     reference_by?: string | null;
     reference_by_party_id?: string | null;
     reference_by_party_name?: string | null;
+    gst_payable_by_selection?: string | null;
+    gst_payable_by_party_id?: string | null;
+    gst_payable_by_party_name?: string | null;
     trip_planning?: TripPlanningDetail | null;
     goods: Array<{
         id?: string | null;
         goods_type_id: string | null;
         package_type_id: string | null;
         goods_description: string | null;
+        hsn_code?: string | null;
         package_count: string | null;
         actual_weight: string | null;
         charged_weight: string | null;
@@ -332,6 +343,10 @@ type Props = {
         stations: NamedOption[];
         goodsTypes: NamedOption[];
         packageTypes: NamedOption[];
+        gstPayableBy?: {
+            applicable: boolean;
+            options: Array<{ value: string; label: string }>;
+        };
         vehicles?: VehicleOption[];
         drivers?: PartyOption[];
         bankCashAccounts?: BankCashAccountOption[];
@@ -448,6 +463,7 @@ function formatGoodsRowReview(
         mayViewFreight ? `Freight ${formatAmount(freightPreview)}` : null,
         row.goods_value ? `Value ${formatAmount(row.goods_value)}` : null,
         row.goods_description ? `Desc ${row.goods_description}` : null,
+        row.hsn_code?.trim() ? `HSN ${row.hsn_code.trim()}` : null,
     ]
         .filter((part): part is string => part !== null)
         .join(' · ');
@@ -639,6 +655,32 @@ export default function LrForm({
         id: string;
         option: VehicleSelectOption | null;
     } | null>(null);
+    const gstPayableByApplicable =
+        formOptions.gstPayableBy?.applicable ?? false;
+    const gstPayableByOptions = formOptions.gstPayableBy?.options ?? [
+        { value: 'automatic', label: 'Automatic' },
+        { value: 'consignor', label: 'Consignor' },
+        { value: 'consignee', label: 'Consignee' },
+        { value: 'transport_agency', label: 'Transport Agency' },
+        { value: 'other', label: 'Other' },
+    ];
+    const [gstPayableBySelection, setGstPayableBySelection] = useState(
+        lorryReceipt?.gst_payable_by_selection || 'automatic',
+    );
+    const [gstPayableByPartyId, setGstPayableByPartyId] = useState(
+        lorryReceipt?.gst_payable_by_party_id ?? '',
+    );
+    const [gstPayableByParty, setGstPayableByParty] =
+        useState<PartyOption | null>(
+            lorryReceipt?.gst_payable_by_party_id
+                ? {
+                      id: lorryReceipt.gst_payable_by_party_id,
+                      name:
+                          lorryReceipt.gst_payable_by_party_name ??
+                          'Selected party',
+                  }
+                : null,
+        );
     const [billingCustomerId, setBillingCustomerId] = useState(
         lorryReceipt?.billing_customer_party_id ?? '',
     );
@@ -2316,6 +2358,23 @@ export default function LrForm({
                 formOptions.billingCustomers?.find(
                     (option) => option.id === originalBillingId,
                 )?.name ?? '—';
+            if (gstPayableByApplicable) {
+                pushScalarChange(
+                    changes,
+                    'GST Payable By',
+                    gstPayableByLabel(
+                        lorryReceipt.gst_payable_by_selection || 'automatic',
+                        lorryReceipt.gst_payable_by_party_name,
+                        gstPayableByOptions,
+                    ),
+                    gstPayableByLabel(
+                        gstPayableBySelection,
+                        gstPayableByParty?.name,
+                        gstPayableByOptions,
+                    ),
+                    'GST',
+                );
+            }
             pushScalarChange(
                 changes,
                 'Billing Customer',
@@ -2980,6 +3039,16 @@ export default function LrForm({
                 value: formatEwbReview(ewbs),
             });
         }
+        if (gstPayableByApplicable) {
+            additional.push({
+                label: 'GST Payable By',
+                value: gstPayableByLabel(
+                    gstPayableBySelection,
+                    gstPayableByParty?.name,
+                    gstPayableByOptions,
+                ),
+            });
+        }
         if (mayViewFreight && charges.length > 0) {
             additional.push({
                 label: 'Additional Charge Lines',
@@ -3415,6 +3484,31 @@ export default function LrForm({
                                             emptyMessage="No eligible Customers in this branch."
                                             error={
                                                 errors.billing_customer_party_id
+                                            }
+                                        />
+                                        <GstPayableByFields
+                                            applicable={gstPayableByApplicable}
+                                            options={gstPayableByOptions}
+                                            selection={gstPayableBySelection}
+                                            partyId={gstPayableByPartyId}
+                                            partyOptions={
+                                                formOptions.billingCustomers ??
+                                                []
+                                            }
+                                            searchUrl={urls.parties_options}
+                                            errors={errors}
+                                            onSelectionChange={(next) => {
+                                                setGstPayableBySelection(next);
+                                                if (next !== 'other') {
+                                                    setGstPayableByPartyId('');
+                                                    setGstPayableByParty(null);
+                                                }
+                                            }}
+                                            onPartyChange={
+                                                setGstPayableByPartyId
+                                            }
+                                            onPartySelected={
+                                                setGstPayableByParty
                                             }
                                         />
                                     </LrfReceiptCard>
@@ -4338,6 +4432,11 @@ export default function LrForm({
                                                                                     {
                                                                                         goods_type_id:
                                                                                             next,
+                                                                                        hsn_code:
+                                                                                            masterHsnCode(
+                                                                                                goodsTypes,
+                                                                                                next,
+                                                                                            ),
                                                                                     },
                                                                                     'other',
                                                                                 )
@@ -4368,6 +4467,12 @@ export default function LrForm({
                                                                                 ]
                                                                             }
                                                                             placeholder="Search and select goods type..."
+                                                                        />
+                                                                        <GoodsHsnField
+                                                                            id={`goods_${index}_hsn`}
+                                                                            hsnCode={
+                                                                                row.hsn_code
+                                                                            }
                                                                         />
                                                                         <SearchableCombobox
                                                                             id={`goods_${index}_package_type`}
@@ -5850,6 +5955,7 @@ export default function LrForm({
                                 ? 'Goods Type'
                                 : 'Package Type'
                         }
+                        usesHsn={catalogueQuickCreate.kind === 'goods'}
                         storeUrl={
                             catalogueQuickCreate.kind === 'goods'
                                 ? (urls.goods_types_store ?? '')
@@ -5859,6 +5965,7 @@ export default function LrForm({
                             const option = {
                                 id: item.id,
                                 name: item.name,
+                                hsn_code: item.hsn_code ?? null,
                             };
                             if (catalogueQuickCreate.kind === 'goods') {
                                 setGoodsTypes((current) => {
@@ -5876,7 +5983,10 @@ export default function LrForm({
                                 } else if (catalogueQuickCreate.rowIndex >= 0) {
                                     applyGoodsField(
                                         catalogueQuickCreate.rowIndex,
-                                        { goods_type_id: item.id },
+                                        {
+                                            goods_type_id: item.id,
+                                            hsn_code: item.hsn_code ?? '',
+                                        },
                                         'other',
                                     );
                                 }

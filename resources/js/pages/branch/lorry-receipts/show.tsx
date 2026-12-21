@@ -73,6 +73,10 @@ type LorryReceipt = {
     intended_payee_type?: string | null;
     intended_payee_party_name?: string | null;
     goods_value: string | null;
+    gst_payable_by?: {
+        applicable: boolean;
+        display: string;
+    } | null;
     external_gr_number?: string | null;
     client_invoice_number?: string | null;
     lc_number?: string | null;
@@ -90,6 +94,7 @@ type LorryReceipt = {
         goods_type_name?: string | null;
         goods_description: string | null;
         goods_label?: string | null;
+        hsn_code?: string | null;
         package_count: string | null;
         actual_weight: string | null;
         charged_weight: string | null;
@@ -603,6 +608,15 @@ export default function LorryReceiptShow({
                                         label="Consignee"
                                         value={lorryReceipt.consignee_name}
                                     />
+                                    {lorryReceipt.gst_payable_by?.applicable ? (
+                                        <FbInfoItem
+                                            label="GST Payable By"
+                                            value={
+                                                lorryReceipt.gst_payable_by
+                                                    .display
+                                            }
+                                        />
+                                    ) : null}
                                     <FbInfoItem
                                         label="Goods value"
                                         value={formatAmount(
@@ -1037,6 +1051,9 @@ export default function LorryReceiptShow({
                                                 )
                                                     ? null
                                                     : row.goods_description,
+                                                row.hsn_code
+                                                    ? `HSN ${row.hsn_code}`
+                                                    : null,
                                             ]
                                                 .filter(Boolean)
                                                 .join(' · ')}

@@ -29,7 +29,6 @@ use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\TripService;
 use App\Domains\Print\Enums\PrintDocumentType;
-use App\Domains\Print\OwnFleetBiltyGstPayableBy;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
@@ -1475,12 +1474,7 @@ class LorryReceiptController extends Controller
      */
     private function printBiltyPayload(LorryReceipt $lr, Company $company, Branch $branch, bool $maySeeFreight): array
     {
-        $payload = $this->detailPayload($lr, $maySeeFreight);
-        if ($lr->workflow_context === LrWorkflowContext::OwnFleet) {
-            $payload['gst_payable_by'] = app(OwnFleetBiltyGstPayableBy::class)->resolve($lr, $company, $branch);
-        }
-
-        return $payload;
+        return $this->detailPayload($lr, $maySeeFreight);
     }
 
     /**

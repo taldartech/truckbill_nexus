@@ -18,7 +18,8 @@ import {
     SearchablePartySelect,
     type PartyOption,
 } from '@/components/searchable-party-select';
-import { computeFreightPreview } from '@/lib/bilty-goods';
+import { computeFreightPreview, masterHsnCode } from '@/lib/bilty-goods';
+import { GoodsHsnField } from '@/components/bilty/goods-hsn-field';
 import { formatAmount } from '@/lib/display-format';
 import {
     mtToKg,
@@ -36,7 +37,7 @@ import {
 } from '@/lib/ownfleet-trip';
 import { cn } from '@/lib/utils';
 
-type NamedOption = { id: string; name: string };
+type NamedOption = { id: string; name: string; hsn_code?: string | null };
 
 type Props = {
     legs: RoundTripLegDraft[];
@@ -752,6 +753,13 @@ export function OwnFleetRouteStopsSection({
                                               }
                                             : undefined
                                     }
+                                />
+                                <GoodsHsnField
+                                    id={`leg_${index}_hsn`}
+                                    hsnCode={masterHsnCode(
+                                        goodsTypes,
+                                        leg.goods_type_id,
+                                    )}
                                 />
                             </div>
 

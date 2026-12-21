@@ -1198,7 +1198,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         Auth::login($owner);
         $access->activateContext($owner, $company, $head);
 
-        $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'Broker General Cargo');
+        $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'Broker General Cargo', hsnCode: '2523');
         $this->ensureCatalogue($owner, OwnerCatalogueType::PackageType, 'Box');
         $this->ensureStation($owner, 'Pune Yard', 'Maharashtra', 'Pune');
         $this->ensureStation($owner, 'Nashik Hub', 'Maharashtra', 'Nashik');
@@ -1810,7 +1810,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
     private function ensureCatalogues(User $owner, Company $company): array
     {
         $truck = $this->ensureCatalogue($owner, OwnerCatalogueType::TruckType, 'Tata 407');
-        $goods = $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'General Cargo');
+        $goods = $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'General Cargo', hsnCode: '2523');
+        $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'Ceramic Tiles', hsnCode: '6907');
         $package = $this->ensureCatalogue($owner, OwnerCatalogueType::PackageType, 'Bag');
         $this->ensureCatalogue($owner, OwnerCatalogueType::DocumentType, 'PAN Card', 'PAN');
         app(DefaultExpenseCategoryCatalogue::class)->ensureForCompany($company);
@@ -1856,6 +1857,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         OwnerCatalogueType $type,
         string $name,
         ?string $code = null,
+        ?string $hsnCode = null,
     ): OwnerCatalogueItem {
         $match = [
             'owner_user_id' => $owner->id,
@@ -1868,17 +1870,24 @@ class LocalDemoWorkspaceSeeder extends Seeder
             $match['name'] = $name;
         }
 
-        return OwnerCatalogueItem::query()->firstOrCreate(
+        $item = OwnerCatalogueItem::query()->firstOrCreate(
             $match,
             [
                 'id' => (string) Str::uuid(),
                 'name' => $name,
                 'code' => $type->usesCode() ? ($code ?? strtoupper(Str::slug($name, '_'))) : null,
+                'hsn_code' => $type === OwnerCatalogueType::GoodsType ? $hsnCode : null,
                 'attributes' => [],
                 'is_active' => true,
                 'sort_order' => 10,
             ],
         );
+
+        if ($type === OwnerCatalogueType::GoodsType && $hsnCode !== null && $item->hsn_code !== $hsnCode) {
+            $item->forceFill(['hsn_code' => $hsnCode])->save();
+        }
+
+        return $item;
     }
 
     private function ensureDemoTyreLayout(User $owner, Company $company): OwnerTyreLayout

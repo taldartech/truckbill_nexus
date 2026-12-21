@@ -376,7 +376,11 @@ export type WorkspaceCapabilities = {
     override_tds: boolean;
 };
 
-export type NamedMasterOption = { id: string; name: string };
+export type NamedMasterOption = {
+    id: string;
+    name: string;
+    hsn_code?: string | null;
+};
 
 export type WorkspaceMasterData = {
     customers: PartyOption[];

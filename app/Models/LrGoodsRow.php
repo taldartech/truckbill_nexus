@@ -33,7 +33,7 @@ class LrGoodsRow extends Model
 
     protected $fillable = [
         'id', 'company_id', 'lorry_receipt_id', 'position', 'goods_type_id', 'package_type_id',
-        'goods_description', 'package_count', 'actual_weight', 'charged_weight',
+        'goods_description', 'hsn_code', 'package_count', 'actual_weight', 'charged_weight',
         'freight_rate_type', 'rate_semantics', 'freight_rate', 'freight_amount', 'goods_value',
     ];
 
