@@ -6,6 +6,9 @@ namespace App\Domains\Print;
 
 use App\Domains\Broker\Enums\BrokerAdjustmentType;
 use App\Domains\Broker\Enums\LorryHireStatus;
+use App\Domains\Broker\Exceptions\BrokerAuthorizationException;
+use App\Domains\Broker\Exceptions\BrokerDomainException;
+use App\Domains\Broker\Invoice\BrokerInvoiceService;
 use App\Domains\Broker\LorryHire\LorryHireCalculationService;
 use App\Domains\Consignment\BiltyPrintConfig;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
@@ -20,6 +23,7 @@ use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Support\DecimalMath;
+use App\Domains\Tax\CustomerInvoiceGstPrintPolicy;
 use App\Domains\Tax\CustomerTaxInvoicePresentation;
 use App\Domains\Tax\EffectiveGstConfigurationResolver;
 use App\Models\AccountingVoucher;
@@ -60,6 +64,7 @@ final class DocumentPrintDataProvider
         private readonly FreightAmountPresentation $freightPresentation = new FreightAmountPresentation,
         private readonly CustomerTaxInvoicePresentation $taxInvoicePresentation = new CustomerTaxInvoicePresentation,
         private readonly EffectiveGstConfigurationResolver $gstResolver = new EffectiveGstConfigurationResolver,
+        private readonly CustomerInvoiceGstPrintPolicy $gstPrintPolicy = new CustomerInvoiceGstPrintPolicy,
         private readonly PrivateFileService $files = new PrivateFileService,
         private readonly LorryHireCalculationService $hireCalculations = new LorryHireCalculationService,
     ) {}
@@ -949,8 +954,7 @@ final class DocumentPrintDataProvider
         bool $maySeeFreight,
         ?string $previewTemplateKey,
     ): array {
-        $this->assertCapabilityRead($company, CompanyCapabilities::BROKER_INVOICES);
-        $this->assertActorPermission($actor, $company, $branch, PermissionCodes::BROKER_INVOICE_VIEW);
+        $this->assertCapabilityRead($company, CompanyCapabilities::CUSTOMER_INVOICES);
 
         $invoice = BrokerInvoice::query()
             ->where('company_id', $company->id)
@@ -969,12 +973,21 @@ final class DocumentPrintDataProvider
             throw new DocumentPrintException('subject_not_found', 'Broker Invoice not found in this company and branch.');
         }
 
+        if ($actor !== null) {
+            try {
+                app(BrokerInvoiceService::class)->assertAuthorizedForInvoice($actor, $company, $branch, $invoice, 'print');
+            } catch (BrokerAuthorizationException|BrokerDomainException $e) {
+                throw new DocumentPrintException('unauthorized_permission', $e->getMessage());
+            }
+        }
+
         $template = $this->resolver->resolveWithPreview($company, $branch, PrintDocumentType::CustomerInvoice, $previewTemplateKey);
         $templateKey = (string) $template['template_key'];
         $variant = is_string($template['layout_variant'] ?? null) ? $template['layout_variant'] : null;
         $isBrokerClassic = $variant === 'broker_classic' || $templateKey === 'broker_classic';
 
         $snapshot = is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : [];
+        $hideGstDetails = $this->gstPrintPolicy->hidesGstDetails($snapshot);
         $banner = $this->taxInvoicePresentation->printBanner(
             $company,
             $branch,
@@ -983,10 +996,11 @@ final class DocumentPrintDataProvider
             gstRateSnapshot: $snapshot !== [] ? $snapshot : null,
         );
 
-        $snapshotSupplierGstin = filled($snapshot['supplier_gstin'] ?? null) ? (string) $snapshot['supplier_gstin'] : null;
+        $snapshotSupplierGstin = $hideGstDetails ? null : $this->gstPrintPolicy->snapshotSupplierGstin($snapshot);
         $snapshotSupplierName = filled($snapshot['supplier_name'] ?? null) ? (string) $snapshot['supplier_name'] : null;
         $snapshotSupplierPan = filled($snapshot['supplier_pan'] ?? null) ? (string) $snapshot['supplier_pan'] : null;
         $snapshotSupplierAddress = filled($snapshot['supplier_address'] ?? null) ? (string) $snapshot['supplier_address'] : null;
+        $printGstinOverride = $hideGstDetails ? '' : ($snapshotSupplierGstin ?? '');
 
         if ($isBrokerClassic) {
             $classicRows = [];
@@ -1025,17 +1039,19 @@ final class DocumentPrintDataProvider
             $totals = [];
             if ($maySeeFreight) {
                 $totals[] = ['label' => 'Sub Total', 'value' => $this->moneyPlain($invoice->taxable_total), 'bold' => true];
-                if (DecimalMath::compare($this->moneyStr($snapshot['cgst_amount'] ?? '0.00'), '0.00', 2) > 0) {
-                    $totals[] = ['label' => 'CGST', 'value' => $this->moneyPlain($snapshot['cgst_amount'])];
-                }
-                if (DecimalMath::compare($this->moneyStr($snapshot['sgst_amount'] ?? '0.00'), '0.00', 2) > 0) {
-                    $totals[] = ['label' => 'SGST', 'value' => $this->moneyPlain($snapshot['sgst_amount'])];
-                }
-                if (DecimalMath::compare($this->moneyStr($snapshot['igst_amount'] ?? '0.00'), '0.00', 2) > 0) {
-                    $totals[] = ['label' => 'IGST', 'value' => $this->moneyPlain($snapshot['igst_amount'])];
-                }
-                if (count($totals) === 1) {
-                    $totals[] = ['label' => 'GST', 'value' => $this->moneyPlain($invoice->gst_amount)];
+                if (! $hideGstDetails) {
+                    if (DecimalMath::compare($this->moneyStr($snapshot['cgst_amount'] ?? '0.00'), '0.00', 2) > 0) {
+                        $totals[] = ['label' => 'CGST', 'value' => $this->moneyPlain($snapshot['cgst_amount'])];
+                    }
+                    if (DecimalMath::compare($this->moneyStr($snapshot['sgst_amount'] ?? '0.00'), '0.00', 2) > 0) {
+                        $totals[] = ['label' => 'SGST', 'value' => $this->moneyPlain($snapshot['sgst_amount'])];
+                    }
+                    if (DecimalMath::compare($this->moneyStr($snapshot['igst_amount'] ?? '0.00'), '0.00', 2) > 0) {
+                        $totals[] = ['label' => 'IGST', 'value' => $this->moneyPlain($snapshot['igst_amount'])];
+                    }
+                    if (count($totals) === 1) {
+                        $totals[] = ['label' => 'GST', 'value' => $this->moneyPlain($invoice->gst_amount)];
+                    }
                 }
                 $totals[] = ['label' => 'Grand Total', 'value' => $this->moneyPlain($invoice->invoice_total), 'bold' => true];
             } else {
@@ -1061,7 +1077,7 @@ final class DocumentPrintDataProvider
                 documentDate: $invoice->invoice_date?->format('d-m-Y') ?: '',
                 statusBadge: strtoupper((string) $invoice->payment_status->value),
                 watermark: $invoice->status->value === 'cancelled' ? 'CANCELLED' : ($banner !== null ? 'SAMPLE' : null),
-                gstinOverride: $snapshotSupplierGstin,
+                gstinOverride: $printGstinOverride,
                 pages: [[
                     'layout_style' => 'broker_classic_party_bill',
                     'classic_party_bill' => [
@@ -1070,22 +1086,25 @@ final class DocumentPrintDataProvider
                         'phone' => $phone !== '' ? $phone : '—',
                         'customer_name' => (string) ($customer->name ?? '—'),
                         'customer_address' => $customerAddress !== '' ? $customerAddress : '—',
-                        'customer_gstin' => (string) ($customer->gstin ?? '—'),
+                        'customer_gstin' => $hideGstDetails ? '' : (string) ($customer->gstin ?? '—'),
                         'customer_pan' => (string) ($customer->pan ?? '—'),
                         'customer_state' => (string) ($customer->state ?? '—'),
                         'company_pan' => $snapshotSupplierPan ?? (string) ($company->pan ?? '—'),
-                        'company_gstin' => $snapshotSupplierGstin ?? (string) ($company->gstin ?? '—'),
+                        'company_gstin' => $hideGstDetails ? '' : ($snapshotSupplierGstin ?? '—'),
                         'bill_no' => (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
                         'bill_date' => $invoice->invoice_date?->format('d-m-Y') ?: '—',
-                        'reverse_charge' => $isRcm ? 'Yes' : 'No',
+                        'reverse_charge' => $hideGstDetails ? '' : ($isRcm ? 'Yes' : 'No'),
                         'sac_code' => (string) ($snapshot['sac_code'] ?? '996511'),
+                        'hide_gst_details' => $hideGstDetails,
                         'detail_rows' => $classicRows,
                         'totals' => $totals,
                         'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($invoice->invoice_total) : null,
                         'bank_details' => $bankLines,
-                        'rcm_note' => $isRcm
-                            ? 'GST payable under Reverse Charge Mechanism by recipient.'
-                            : 'GST charged under Forward Charge as applicable.',
+                        'rcm_note' => $hideGstDetails
+                            ? ''
+                            : ($isRcm
+                                ? 'GST payable under Reverse Charge Mechanism by recipient.'
+                                : 'GST charged under Forward Charge as applicable.'),
                         'signatory' => 'For '.($snapshotSupplierName ?? (string) $company->name),
                     ],
                 ]],
@@ -1139,13 +1158,13 @@ final class DocumentPrintDataProvider
             2,
         );
         $totals = $maySeeFreight
-            ? [
+            ? array_values(array_filter([
                 ['label' => 'Taxable Value', 'value' => $this->inr($invoice->taxable_total)],
-                ['label' => 'Total GST', 'value' => $this->inr($invoice->gst_amount)],
+                $hideGstDetails ? null : ['label' => 'Total GST', 'value' => $this->inr($invoice->gst_amount)],
                 ['label' => 'Grand Total', 'value' => $this->inr($invoice->invoice_total), 'bold' => true],
                 ['label' => 'Received / Customer TDS', 'value' => $this->inr($invoice->amount_received).' / '.$this->inr($tdsTotal)],
                 ['label' => 'Balance Due', 'value' => $this->inr($invoice->balance_due), 'bold' => true],
-            ]
+            ]))
             : [
                 ['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true],
             ];
@@ -1160,7 +1179,7 @@ final class DocumentPrintDataProvider
             documentDate: $invoice->invoice_date?->format('d-m-Y') ?: '',
             statusBadge: strtoupper((string) $invoice->payment_status->value),
             watermark: $invoice->status->value === 'cancelled' ? 'CANCELLED' : ($banner !== null ? 'SAMPLE' : null),
-            gstinOverride: $snapshotSupplierGstin,
+            gstinOverride: $printGstinOverride,
             pages: [[
                 'layout_style' => 'standard_transportation_bill',
                 'standard_party_bill' => [
@@ -1170,21 +1189,25 @@ final class DocumentPrintDataProvider
                     'branch_name' => (string) ($branch->name ?? ''),
                     'customer_name' => (string) ($customer->name ?? '—'),
                     'customer_address' => $customerAddress !== '' ? $customerAddress : '—',
-                    'customer_gstin' => (string) ($customer->gstin ?? '—'),
+                    'customer_gstin' => $hideGstDetails ? '' : (string) ($customer->gstin ?? '—'),
                     'company_pan' => $snapshotSupplierPan ?? (string) ($company->pan ?? '—'),
-                    'company_gstin' => $snapshotSupplierGstin ?? (string) ($company->gstin ?? '—'),
+                    'company_gstin' => $hideGstDetails ? '' : ($snapshotSupplierGstin ?? '—'),
                     'bill_no' => (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
                     'bill_date' => $invoice->invoice_date?->format('d-m-Y') ?: '—',
-                    'reverse_charge' => $isRcm ? 'Yes' : 'No',
+                    'reverse_charge' => $hideGstDetails ? '' : ($isRcm ? 'Yes' : 'No'),
                     'sac_code' => (string) ($snapshot['sac_code'] ?? '996511'),
                     'payment_status' => strtoupper((string) $invoice->payment_status->value),
+                    'hide_gst_details' => $hideGstDetails,
+                    'document_heading' => $this->gstPrintPolicy->documentHeading($hideGstDetails),
                     'detail_rows' => $detailRows,
                     'totals' => $totals,
                     'amount_in_words' => $maySeeFreight ? IndianAmountInWords::format($invoice->invoice_total) : null,
                     'bank_details' => $bankLines,
-                    'declaration' => $isRcm
-                        ? 'Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST payable under Reverse Charge Mechanism by recipient.'
-                        : 'Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST charged under Forward Charge as applicable.',
+                    'declaration' => $hideGstDetails
+                        ? ''
+                        : ($isRcm
+                            ? 'Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST payable under Reverse Charge Mechanism by recipient.'
+                            : 'Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST charged under Forward Charge as applicable.'),
                     'signatory' => 'For '.($snapshotSupplierName ?? (string) $company->name).' · Authorised Signatory',
                 ],
             ]],

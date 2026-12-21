@@ -435,15 +435,24 @@ final class UnifiedPdfRenderer
         $customerGstin = (string) ($bill['customer_gstin'] ?? '—');
         $customerPan = (string) ($bill['customer_pan'] ?? '—');
         $customerState = (string) ($bill['customer_state'] ?? '—');
-        $metaPairs = [
-            ['To,', ''],
-            [$customerName, 'PAN No.: '.(string) ($bill['company_pan'] ?? '—')],
-            [$customerAddress, 'Bill No.: '.(string) ($bill['bill_no'] ?? '—')],
-            ['GSTIN: '.$customerGstin, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
-            ['PAN No.: '.$customerPan, 'GSTIN: '.(string) ($bill['company_gstin'] ?? '—')],
-            ['State: '.$customerState, 'Reverse Charge: '.(string) ($bill['reverse_charge'] ?? '—')],
-            ['', 'SAC Code: '.(string) ($bill['sac_code'] ?? '996511')],
-        ];
+        $hideGstDetails = (bool) ($bill['hide_gst_details'] ?? false);
+        $metaPairs = $hideGstDetails
+            ? [
+                ['To,', ''],
+                [$customerName, 'PAN No.: '.(string) ($bill['company_pan'] ?? '—')],
+                [$customerAddress, 'Bill No.: '.(string) ($bill['bill_no'] ?? '—')],
+                ['PAN No.: '.$customerPan, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
+                ['State: '.$customerState, ''],
+            ]
+            : [
+                ['To,', ''],
+                [$customerName, 'PAN No.: '.(string) ($bill['company_pan'] ?? '—')],
+                [$customerAddress, 'Bill No.: '.(string) ($bill['bill_no'] ?? '—')],
+                ['GSTIN: '.$customerGstin, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
+                ['PAN No.: '.$customerPan, 'GSTIN: '.(string) ($bill['company_gstin'] ?? '—')],
+                ['State: '.$customerState, 'Reverse Charge: '.(string) ($bill['reverse_charge'] ?? '—')],
+                ['', 'SAC Code: '.(string) ($bill['sac_code'] ?? '996511')],
+            ];
         foreach ($metaPairs as $i => [$left, $right]) {
             $leftBold = $i <= 2;
             $this->drawClassicPartyBillGridRow([
@@ -584,7 +593,8 @@ final class UnifiedPdfRenderer
         $headerH = max(34.0, (count($companyLines) * 11.0) + 8.0);
         $this->ensureSpace($headerH + 4.0);
         $this->drawStandardBillTextBlock($companyLines, $innerX, $this->cursorY, $innerHalf - 4.0, $headerH, 9.0, true, 'left');
-        $taxLines = ['TAX INVOICE'];
+        $hideGstDetails = (bool) ($bill['hide_gst_details'] ?? false);
+        $taxLines = [(string) ($bill['document_heading'] ?? ($hideGstDetails ? 'INVOICE' : 'TAX INVOICE'))];
         if ($status !== '') {
             $taxLines[] = 'Status: '.$status;
         }
@@ -603,16 +613,20 @@ final class UnifiedPdfRenderer
         if ($customerAddress !== '' && $customerAddress !== '—') {
             $partyLines[] = $customerAddress;
         }
-        if ($customerGstin !== '' && $customerGstin !== '—') {
+        if (! $hideGstDetails && $customerGstin !== '' && $customerGstin !== '—') {
             $partyLines[] = 'GSTIN: '.$customerGstin;
         }
         $metaPairs = [
             ['Bill No.', (string) ($bill['bill_no'] ?? '—')],
             ['Bill Date', (string) ($bill['bill_date'] ?? '—')],
-            ['Supplier GSTIN', (string) ($bill['company_gstin'] ?? '—')],
-            ['PAN No.', (string) ($bill['company_pan'] ?? '—')],
-            ['SAC / RCM', (string) ($bill['sac_code'] ?? '996511').' · Reverse Charge: '.(string) ($bill['reverse_charge'] ?? '—')],
         ];
+        if (! $hideGstDetails) {
+            $metaPairs[] = ['Supplier GSTIN', (string) ($bill['company_gstin'] ?? '—')];
+        }
+        $metaPairs[] = ['PAN No.', (string) ($bill['company_pan'] ?? '—')];
+        if (! $hideGstDetails) {
+            $metaPairs[] = ['SAC / RCM', (string) ($bill['sac_code'] ?? '996511').' · Reverse Charge: '.(string) ($bill['reverse_charge'] ?? '—')];
+        }
         $partyH = max(58.0, (count($partyLines) * 11.0) + 14.0, (count($metaPairs) * 11.5) + 8.0);
         $this->ensureSpace($partyH + 8.0);
         $partyTop = $this->cursorY;

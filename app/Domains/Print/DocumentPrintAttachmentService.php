@@ -11,6 +11,7 @@ use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\Print\Pdf\HeadlessChromePdfRenderer;
 use App\Domains\Print\Pdf\UnifiedPdfRenderer;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Tax\CustomerInvoiceGstPrintPolicy;
 use App\Models\BankCashAccount;
 use App\Models\Branch;
 use App\Models\BrokerInvoice;
@@ -492,6 +493,8 @@ final class DocumentPrintAttachmentService
             $invoice->payments->whereNull('deleted_at')->pluck('tds_amount'),
             2,
         );
+        $snapshot = is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : [];
+        $hideGstDetails = (new CustomerInvoiceGstPrintPolicy)->hidesGstDetails($snapshot);
 
         $rows = [];
         foreach ($invoice->lines as $idx => $line) {
@@ -542,6 +545,8 @@ final class DocumentPrintAttachmentService
                 : '—',
             'balance_due' => $this->moneyText($invoice->balance_due, $includeFreight),
             'reverse_charge' => strtolower((string) data_get($invoice->gst_rate_snapshot, 'tax_liability', '')) === 'rcm' ? 'Yes' : 'No',
+            'hide_gst_details' => $hideGstDetails,
+            'document_heading' => (new CustomerInvoiceGstPrintPolicy)->documentHeading($hideGstDetails),
         ];
     }
 

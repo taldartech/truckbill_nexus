@@ -81,8 +81,10 @@ class OwnerSettingsController extends Controller
                 ],
                 'updated_at' => $company->updated_at?->toIso8601String(),
             ]),
-            'gstSchemeLocked' => $this->workspace->hasInvoicesInCurrentFinancialYear($company),
+            'gstSchemeLocked' => $this->workspace->gstSchemeLocked($company),
             'gstSchemeLockReason' => 'Cannot change GST scheme. Invoices have been created for the current financial year.',
+            'gstRegistrationUpgradeAllowed' => $this->workspace->allowsUnregisteredGstUpgrade($company),
+            'gstRegistrationUpgradeReason' => 'This company is GST Unregistered. You may register for GST now. The update applies to future invoices only.',
             'gstRates' => $this->gstRates->listActive()->map(fn ($rate): array => [
                 'id' => $rate->id,
                 'label' => $rate->displayLabel(),

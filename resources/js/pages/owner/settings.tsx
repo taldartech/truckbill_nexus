@@ -69,6 +69,8 @@ type OwnerSettingsProps = {
     canEditProfile: boolean;
     gstSchemeLocked?: boolean;
     gstSchemeLockReason?: string;
+    gstRegistrationUpgradeAllowed?: boolean;
+    gstRegistrationUpgradeReason?: string;
     deferredSections: DeferredSection[];
     links: {
         dashboard: string;
@@ -90,6 +92,8 @@ export default function OwnerSettings({
     canEditProfile,
     gstSchemeLocked = false,
     gstSchemeLockReason = 'Cannot change GST scheme. Invoices have been created for the current financial year.',
+    gstRegistrationUpgradeAllowed = false,
+    gstRegistrationUpgradeReason = 'This company is GST Unregistered. You may register for GST now. The update applies to future invoices only.',
     deferredSections,
     links,
 }: OwnerSettingsProps) {
@@ -289,6 +293,16 @@ export default function OwnerSettings({
                                                     className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
                                                 >
                                                     {gstSchemeLockReason}
+                                                </p>
+                                            ) : null}
+                                            {gstRegistrationUpgradeAllowed ? (
+                                                <p
+                                                    role="note"
+                                                    className="mb-3 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200"
+                                                >
+                                                    {
+                                                        gstRegistrationUpgradeReason
+                                                    }
                                                 </p>
                                             ) : null}
                                             <AppFormGrid cols={4}>
