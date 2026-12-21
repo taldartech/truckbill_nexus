@@ -401,6 +401,8 @@ final class OwnFleetBiltyTripOrchestrator
             'vehicle_id' => $payload['vehicle_id'] ?? null,
             'driver_party_id' => $payload['driver_party_id'] ?? null,
             'billing_customer_party_id' => $payload['billing_customer_party_id'] ?? null,
+            'gst_payable_by_selection' => $firstAlloc['gst_payable_by_selection'] ?? ($payload['gst_payable_by_selection'] ?? null),
+            'gst_payable_by_party_id' => $firstAlloc['gst_payable_by_party_id'] ?? ($payload['gst_payable_by_party_id'] ?? null),
             'lr_date' => $payload['lr_date'] ?? $firstAlloc['lr_date'],
             'from_station_id' => $firstAlloc['from_station_id'],
             'to_station_id' => $firstAlloc['to_station_id'],

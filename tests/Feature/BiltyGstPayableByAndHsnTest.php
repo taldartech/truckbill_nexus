@@ -11,6 +11,8 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Print\DocumentPrintDataProvider;
+use App\Domains\Print\Enums\PrintDocumentType;
+use App\Domains\Print\PrintTemplateConfigurationService;
 use App\Domains\Print\Stationery\StationeryLayoutService;
 use App\Domains\Print\Stationery\StationeryPrintService;
 use App\Domains\Rbac\PermissionCodes;
@@ -20,6 +22,7 @@ use App\Models\CustomerWebSession;
 use App\Models\LorryReceipt;
 use App\Models\LrGoodsRow;
 use App\Models\OwnerCatalogueItem;
+use App\Models\Party;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
@@ -499,4 +502,239 @@ it('saves automatic rcm gst payable by from the billing customer', function (): 
     expect($lr->gst_payable_by_selection)->toBe('automatic')
         ->and($lr->gst_payable_by_tax_liability)->toBe('rcm')
         ->and($lr->gst_payable_by_party_id)->toBe($lr->billing_customer_party_id);
+});
+
+/**
+ * @param  array<string, mixed>  $ctx
+ * @return array{0: Party, 1: Party, 2: Party}
+ */
+function ownFleetGstStopParties(array $ctx): array
+{
+    $parties = app(PartyService::class);
+    $consignor = $parties->create(
+        actor: $ctx['member'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'OwnFleet GST Consignor',
+            'contact_number' => '9800066101',
+            'state' => 'MH',
+            'city' => 'Mumbai',
+        ],
+        roles: [['role' => PartyRoleType::Consignor->value]],
+        remark: 'ownfleet gst consignor',
+    );
+    $consignee = $parties->create(
+        actor: $ctx['member'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'OwnFleet GST Consignee',
+            'contact_number' => '9800066102',
+            'state' => 'MH',
+            'city' => 'Pune',
+        ],
+        roles: [['role' => PartyRoleType::Consignee->value]],
+        remark: 'ownfleet gst consignee',
+    );
+    $customer = tripCreateBillingCustomer($ctx, 'AABCG6610E');
+
+    return [$consignor, $consignee, $customer];
+}
+
+/**
+ * @param  array<string, mixed>  $ctx
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function ownFleetGstLeg(array $ctx, array $overrides = []): array
+{
+    return [
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'goods_type_id' => $ctx['goodsType']->id,
+        'package_type_id' => $ctx['packageType']->id,
+        'goods_description' => 'GST stop cargo',
+        'package_count' => 4,
+        'actual_weight' => '4000.000',
+        'charged_weight' => '4000.000',
+        'freight_rate_type' => FreightRateType::FixedAmount->value,
+        'freight_rate' => '10000',
+        'is_return_leg' => false,
+        'is_empty_leg' => false,
+        ...$overrides,
+    ];
+}
+
+it('exposes gst payable by on ownfleet bilty create when gst is applicable', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    biltyGstReady($ctx, 'fcm');
+
+    biltyGstHttpAs($ctx);
+    $this->get(route('branch.lorry-receipts.create', ['workflow_context' => LrWorkflowContext::OwnFleet->value]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('formOptions.gstPayableBy.applicable', true)
+            ->where('formOptions.gstPayableBy.options.0.label', 'Automatic (Default)'));
+});
+
+it('saves one way ownfleet gst payable by from the route stop', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    biltyGstReady($ctx, 'fcm');
+    [$consignor, $consignee, $customer] = ownFleetGstStopParties($ctx);
+
+    biltyGstHttpAs($ctx);
+    $this->post(route('branch.lorry-receipts.store'), [
+        'form_mode' => 'truck',
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'billing_customer_party_id' => $customer->id,
+        'lr_date' => tripCompanyToday($ctx),
+        'trip_type' => 'one_way',
+        'route_legs' => [
+            ownFleetGstLeg($ctx, [
+                'consignor_party_id' => $consignor->id,
+                'consignee_party_id' => $consignee->id,
+                'gst_payable_by_selection' => 'consignee',
+            ]),
+        ],
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $lr = LorryReceipt::query()->where('company_id', $ctx['company']->id)->latest('created_at')->firstOrFail();
+    expect($lr->gst_payable_by_selection)->toBe('consignee')
+        ->and($lr->gst_payable_by_party_id)->toBe($consignee->id)
+        ->and($lr->consignee_party_id)->toBe($consignee->id);
+
+    $this->get(route('branch.lorry-receipts.edit', $lr))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('lorryReceipt.trip_planning.route_legs.0.gst_payable_by_selection', 'consignee')
+            ->where('lorryReceipt.gst_payable_by.ticked', 'consignee'));
+});
+
+it('saves round trip ownfleet gst payable by independently on each loaded stop', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    biltyGstReady($ctx, 'fcm');
+    [$consignor, $consignee, $customer] = ownFleetGstStopParties($ctx);
+
+    biltyGstHttpAs($ctx);
+    $this->post(route('branch.lorry-receipts.store'), [
+        'form_mode' => 'truck',
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'billing_customer_party_id' => $customer->id,
+        'lr_date' => tripCompanyToday($ctx),
+        'trip_type' => 'round_trip',
+        'route_legs' => [
+            ownFleetGstLeg($ctx, [
+                'consignor_party_id' => $consignor->id,
+                'consignee_party_id' => $consignee->id,
+                'gst_payable_by_selection' => 'consignor',
+            ]),
+            ownFleetGstLeg($ctx, [
+                'from_station_id' => $ctx['toStation']->id,
+                'to_station_id' => $ctx['fromStation']->id,
+                'consignor_party_id' => $consignee->id,
+                'consignee_party_id' => $consignor->id,
+                'goods_description' => 'Return GST cargo',
+                'freight_rate' => '8000',
+                'is_return_leg' => true,
+                'gst_payable_by_selection' => 'transport_agency',
+            ]),
+        ],
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $bilties = LorryReceipt::query()
+        ->where('company_id', $ctx['company']->id)
+        ->orderBy('trip_sequence_no')
+        ->get();
+
+    expect($bilties)->toHaveCount(2)
+        ->and($bilties[0]->gst_payable_by_selection)->toBe('consignor')
+        ->and($bilties[0]->gst_payable_by_party_id)->toBe($consignor->id)
+        ->and($bilties[1]->gst_payable_by_selection)->toBe('transport_agency');
+
+    $this->get(route('branch.lorry-receipts.edit', $bilties[0]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('lorryReceipt.trip_planning.route_legs.0.gst_payable_by_selection', 'consignor')
+            ->where('lorryReceipt.trip_planning.route_legs.1.gst_payable_by_selection', 'transport_agency'));
+});
+
+it('saves multi-point ownfleet gst payable by from the stop allocation', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    biltyGstReady($ctx, 'rcm');
+    [$consignor, $consignee, $customer] = ownFleetGstStopParties($ctx);
+
+    biltyGstHttpAs($ctx);
+    $this->post(route('branch.lorry-receipts.store'), [
+        'form_mode' => 'truck',
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'billing_customer_party_id' => $customer->id,
+        'lr_date' => tripCompanyToday($ctx),
+        'trip_type' => 'multi_point',
+        'multi_point_mode' => 'builder',
+        'multi_point_pickups' => [[
+            'pickup_code' => 'P001',
+            'station_id' => $ctx['fromStation']->id,
+            'consignor_party_id' => $consignor->id,
+            'goods_type_id' => $ctx['goodsType']->id,
+            'weight' => '4000.000',
+            'pickup_date' => tripCompanyToday($ctx),
+        ]],
+        'multi_point_drops' => [[
+            'drop_code' => 'D001',
+            'station_id' => $ctx['toStation']->id,
+            'consignee_party_id' => $consignee->id,
+            'allocations' => [[
+                'pickup_index' => 0,
+                'pickup_code' => 'P001',
+                'goods_type_id' => $ctx['goodsType']->id,
+                'package_type_id' => $ctx['packageType']->id,
+                'actual_weight' => '4000.000',
+                'charged_weight' => '4000.000',
+                'freight_rate_type' => FreightRateType::FixedAmount->value,
+                'freight_rate' => '9000',
+                'gst_payable_by_selection' => 'other',
+                'gst_payable_by_party_id' => $customer->id,
+            ]],
+        ]],
+    ])->assertSessionHasNoErrors()->assertRedirect();
+
+    $lr = LorryReceipt::query()->where('company_id', $ctx['company']->id)->latest('created_at')->firstOrFail();
+    expect($lr->gst_payable_by_selection)->toBe('other')
+        ->and($lr->gst_payable_by_party_id)->toBe($customer->id);
+
+    app(PrintTemplateConfigurationService::class)->save(
+        $ctx['owner'],
+        $ctx['company'],
+        null,
+        PrintDocumentType::OwnfleetBilty->value,
+        'ownfleet_bilty_gst',
+    );
+
+    $service = app(DocumentPrintAttachmentService::class);
+    $reflect = new ReflectionClass($service);
+    $htmlMethod = $reflect->getMethod('renderTemplateHtml');
+    $htmlMethod->setAccessible(true);
+    $document = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'lorry_receipt',
+        subjectId: $lr->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'ownfleet_bilty_gst',
+    );
+    $html = $htmlMethod->invoke($service, $document, $ctx['company']->id, '', '', true, 'lorry_receipt', $lr->id, $ctx['branch']);
+    expect($html)->toContain('GST PAYABLE BY')
+        ->and($html)->toContain($customer->name.' ☑');
+
+    $pdf = $this->get(route('branch.documents.pdf', ['lorry_receipt', $lr->id]));
+    $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    $previewDir = storage_path('app/print-previews');
+    if (! is_dir($previewDir)) {
+        mkdir($previewDir, 0775, true);
+    }
+    file_put_contents($previewDir.'/ownfleet-bilty-gst-payable-by-stop.pdf', $pdf->getContent());
 });

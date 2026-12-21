@@ -112,6 +112,6 @@ export function gstPayableByLabel(
 
     return (
         options.find((option) => option.value === selection)?.label ??
-        'Automatic'
+        'Automatic (Default)'
     );
 }

@@ -16,6 +16,10 @@ import {
     SearchablePartySelect,
     type PartyOption,
 } from '@/components/searchable-party-select';
+import {
+    GstPayableByFields,
+    type GstPayableByOption,
+} from '@/components/bilty/gst-payable-by-fields';
 import { computeFreightPreview } from '@/lib/bilty-goods';
 import { formatAmount } from '@/lib/display-format';
 import {
@@ -62,6 +66,8 @@ type Props = {
     partiesOptionsUrl?: string | null;
     partiesStoreUrl?: string | null;
     partiesCreateUrl?: string | null;
+    gstPayableByApplicable?: boolean;
+    gstPayableByOptions?: GstPayableByOption[];
     errors: Record<string, string | undefined>;
 };
 
@@ -82,6 +88,8 @@ export function OwnFleetMultiPointSection({
     partiesOptionsUrl,
     partiesStoreUrl,
     partiesCreateUrl,
+    gstPayableByApplicable = false,
+    gstPayableByOptions = [],
     errors,
 }: Props) {
     const sectionRef = useRef<HTMLDivElement>(null);
@@ -305,6 +313,28 @@ export function OwnFleetMultiPointSection({
                 : { ...a, ...nextPatch };
         });
         updateDrop(dropIndex, { allocations: nextAllocs });
+    };
+
+    const syncGstPayableByAcrossAllocations = (
+        patch: Partial<
+            Pick<
+                MultiPointAllocationDraft,
+                | 'gst_payable_by_selection'
+                | 'gst_payable_by_party_id'
+                | 'gst_payable_by_party_name'
+            >
+        >,
+    ) => {
+        onChangePickupsAndDrops(
+            pickups,
+            drops.map((drop) => ({
+                ...drop,
+                allocations: drop.allocations.map((allocation) => ({
+                    ...allocation,
+                    ...patch,
+                })),
+            })),
+        );
     };
 
     const pickupOptionsForAlloc = (
@@ -772,6 +802,72 @@ export function OwnFleetMultiPointSection({
                                     />
                                 </div>
                             </div>
+
+                            {dIdx === 0 &&
+                            drops[0]?.allocations[0] !== undefined ? (
+                                <div
+                                    className="trf-lf"
+                                    data-testid="multi-point-gst-payable-by"
+                                >
+                                    <GstPayableByFields
+                                        applicable={gstPayableByApplicable}
+                                        options={gstPayableByOptions}
+                                        selection={
+                                            drops[0].allocations[0]
+                                                .gst_payable_by_selection ||
+                                            'automatic'
+                                        }
+                                        partyId={
+                                            drops[0].allocations[0]
+                                                .gst_payable_by_party_id
+                                        }
+                                        searchUrl={partiesOptionsUrl}
+                                        selectionName="multi_point_drops[0][allocations][0][gst_payable_by_selection]"
+                                        partyName="multi_point_drops[0][allocations][0][gst_payable_by_party_id]"
+                                        idPrefix="mp_alloc_0_0_gst_payable_by"
+                                        errors={{
+                                            'multi_point_drops[0][allocations][0][gst_payable_by_selection]':
+                                                errors[
+                                                    'multi_point_drops.0.allocations.0.gst_payable_by_selection'
+                                                ] ?? '',
+                                            'multi_point_drops[0][allocations][0][gst_payable_by_party_id]':
+                                                errors[
+                                                    'multi_point_drops.0.allocations.0.gst_payable_by_party_id'
+                                                ] ?? '',
+                                        }}
+                                        onSelectionChange={(next) =>
+                                            syncGstPayableByAcrossAllocations({
+                                                gst_payable_by_selection: next,
+                                                gst_payable_by_party_id:
+                                                    next === 'other'
+                                                        ? drops[0]
+                                                              .allocations[0]
+                                                              .gst_payable_by_party_id
+                                                        : '',
+                                                gst_payable_by_party_name:
+                                                    next === 'other'
+                                                        ? drops[0]
+                                                              .allocations[0]
+                                                              .gst_payable_by_party_name
+                                                        : '',
+                                            })
+                                        }
+                                        onPartyChange={(nextId) =>
+                                            syncGstPayableByAcrossAllocations({
+                                                gst_payable_by_party_id: nextId,
+                                            })
+                                        }
+                                        onPartySelected={(party) =>
+                                            syncGstPayableByAcrossAllocations({
+                                                gst_payable_by_party_id:
+                                                    party?.id ?? '',
+                                                gst_payable_by_party_name:
+                                                    party?.name ?? '',
+                                            })
+                                        }
+                                    />
+                                </div>
+                            ) : null}
 
                             {/* From pickups* allocations */}
                             <div className="tmp-allocations">
@@ -1327,6 +1423,25 @@ export function OwnFleetMultiPointSection({
                                                     </div>
                                                 </div>
                                             </div>
+                                            {dIdx === 0 && aIdx === 0 ? null : (
+                                                <>
+                                                    <input
+                                                        type="hidden"
+                                                        name={`multi_point_drops[${dIdx}][allocations][${aIdx}][gst_payable_by_selection]`}
+                                                        value={
+                                                            alloc.gst_payable_by_selection ||
+                                                            'automatic'
+                                                        }
+                                                    />
+                                                    <input
+                                                        type="hidden"
+                                                        name={`multi_point_drops[${dIdx}][allocations][${aIdx}][gst_payable_by_party_id]`}
+                                                        value={
+                                                            alloc.gst_payable_by_party_id
+                                                        }
+                                                    />
+                                                </>
+                                            )}
                                         </div>
                                     );
                                 })}

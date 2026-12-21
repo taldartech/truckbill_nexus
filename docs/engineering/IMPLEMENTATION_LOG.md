@@ -148,3 +148,9 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Optional Goods Type `hsn_code` (nullable digit string, leading zeros preserved, not unique). Bilty goods lines snapshot HSN; later master edits do not rewrite historical rows.
 - Standard and configurable Bilty prints show GST Payable By ticks and HSN beside goods. Historical Bilties without a snapshot keep automatic GST and omit empty HSN.
 - Commits: `b6fcb528b55e22ad81b16843d27c6024a0707e7f`, `3beee494ad0592228afe7995c0f19a2fb474bb17`, `bff33883f1534a903d401b9fd16c506a48db08fa`, `b4e38a444baa68b46210002b0b702273b6cfaf69`, `d339f5d220b94e3ca24ebfe54a05ca8c2fa03f50`. No push.
+
+## 2026-12-21 — OwnFleet GST Payable By on Route & Stops
+
+- OwnFleet Bilty create/edit places the optional GST Payable By dropdown beside Consignor/Consignee in Route & Stops (One Way / Round Trip) and Pickups & Drops (Multi-Point). The field stays visible before those parties are chosen.
+- Round Trip persists an independent GST selection on each loaded stop Bilty. One Way and Multi-Point still generate one Bilty and store that Bilty’s selection. Existing LR GST columns are reused.
+- Automatic remains the default and keeps FCM/RCM determination. Manual selection is subject to the existing GST snapshot rules. Confirmation, view, edit hydrate, and OwnFleet Trip Bilty (GST Payable By) print use the stored value.

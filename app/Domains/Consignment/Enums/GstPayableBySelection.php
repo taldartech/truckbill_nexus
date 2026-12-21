@@ -15,7 +15,7 @@ enum GstPayableBySelection: string
     public function label(): string
     {
         return match ($this) {
-            self::Automatic => 'Automatic',
+            self::Automatic => 'Automatic (Default)',
             self::Consignor => 'Consignor',
             self::Consignee => 'Consignee',
             self::TransportAgency => 'Transport Agency',

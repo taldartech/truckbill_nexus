@@ -10,6 +10,7 @@ use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\Dependency\CompositeLrDependencyGuard;
 use App\Domains\Consignment\Enums\FreightRateSemantics;
 use App\Domains\Consignment\Enums\FreightRateType;
+use App\Domains\Consignment\Enums\GstPayableBySelection;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Consignment\Exceptions\LorryReceiptAuthorizationException;
@@ -1092,6 +1093,8 @@ class LorryReceiptController extends Controller
             'route_legs.*.consignor_party_id' => ['nullable', 'uuid'],
             'route_legs.*.consignee_party_id' => ['nullable', 'uuid'],
             'route_legs.*.billing_customer_party_id' => ['nullable', 'uuid'],
+            'route_legs.*.gst_payable_by_selection' => ['nullable', 'string', Rule::enum(GstPayableBySelection::class)],
+            'route_legs.*.gst_payable_by_party_id' => ['nullable', 'uuid'],
             'route_legs.*.pickup_date' => ['nullable', 'date'],
             'route_legs.*.is_return_leg' => ['sometimes', 'boolean'],
             'route_legs.*.is_empty_leg' => ['sometimes', 'boolean'],
@@ -1137,6 +1140,8 @@ class LorryReceiptController extends Controller
             'multi_point_drops.*.allocations.*.ewb_number' => ['nullable', 'string', 'max:64'],
             'multi_point_drops.*.allocations.*.ewb_expiry' => ['nullable', 'date'],
             'multi_point_drops.*.allocations.*.goods_value' => ['nullable', 'numeric', 'min:0'],
+            'multi_point_drops.*.allocations.*.gst_payable_by_selection' => ['nullable', 'string', Rule::enum(GstPayableBySelection::class)],
+            'multi_point_drops.*.allocations.*.gst_payable_by_party_id' => ['nullable', 'uuid'],
             'intended_payee_type' => ['nullable', Rule::in(['owner', 'agency'])],
             'intended_payee_party_id' => ['nullable', 'uuid'],
             'from_text' => ['nullable', 'string', 'max:255'],
@@ -1570,6 +1575,9 @@ class LorryReceiptController extends Controller
                     'lr_number' => $leg->lorryReceipt?->lr_number,
                     'billing_customer_party_id' => $leg->billing_customer_party_id ?? $leg->lorryReceipt?->billing_customer_party_id,
                     'billing_customer_name' => ($leg->billingCustomer ?? $leg->lorryReceipt?->billingCustomer)?->name,
+                    'gst_payable_by_selection' => $leg->lorryReceipt?->gst_payable_by_selection,
+                    'gst_payable_by_party_id' => $leg->lorryReceipt?->gst_payable_by_party_id,
+                    'gst_payable_by_party_name' => $leg->lorryReceipt?->gst_payable_by_party_name,
                     'pickup_date' => $leg->pickup_date?->toDateString(),
                     'is_return_leg' => $leg->is_return_leg,
                     'is_empty_leg' => $leg->is_empty_leg,
@@ -1639,6 +1647,9 @@ class LorryReceiptController extends Controller
                             'ewb_number' => $a->ewb_number,
                             'ewb_expiry' => $a->ewb_expiry?->toDateString(),
                             'goods_value' => $a->goods_value !== null ? (string) $a->goods_value : null,
+                            'gst_payable_by_selection' => $a->lorryReceipt?->gst_payable_by_selection,
+                            'gst_payable_by_party_id' => $a->lorryReceipt?->gst_payable_by_party_id,
+                            'gst_payable_by_party_name' => $a->lorryReceipt?->gst_payable_by_party_name,
                         ])->values()->all(),
                     ];
                 })->values()->all()

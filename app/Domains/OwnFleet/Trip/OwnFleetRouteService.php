@@ -119,6 +119,8 @@ final class OwnFleetRouteService
                     'consignor_party_id' => $consignorId,
                     'consignee_party_id' => $consigneeId,
                     'billing_customer_party_id' => null,
+                    'gst_payable_by_selection' => null,
+                    'gst_payable_by_party_id' => null,
                     'pickup_date' => $pickupDate,
                     'is_return_leg' => $isReturn,
                     'is_empty_leg' => true,
@@ -217,6 +219,7 @@ final class OwnFleetRouteService
                 'consignor_party_id' => $consignorId,
                 'consignee_party_id' => $consigneeId,
                 'billing_customer_party_id' => $billingCustomerId,
+                ...$this->gstPayableByPayload($raw),
                 'pickup_date' => $pickupDate,
                 'is_return_leg' => $isReturn,
                 'is_empty_leg' => false,
@@ -551,6 +554,7 @@ final class OwnFleetRouteService
         if ($onlyFirstLoaded && filled($firstLoaded['billing_customer_party_id'] ?? null)) {
             $outPayload['billing_customer_party_id'] = $firstLoaded['billing_customer_party_id'];
         }
+        $outPayload = [...$outPayload, ...$this->gstPayableByPayload($firstLoaded, $topPayload)];
         $outPayload['goods'] = $goods;
         $outPayload['eway_bills'] = $ewayBills;
 
@@ -577,6 +581,7 @@ final class OwnFleetRouteService
             'vehicle_id' => (string) $trip->vehicle_id,
             'driver_party_id' => $trip->driver_party_id,
             'billing_customer_party_id' => $leg['billing_customer_party_id'] ?? ($topPayload['billing_customer_party_id'] ?? null),
+            ...$this->gstPayableByPayload($leg, $topPayload),
             'lr_date' => $topPayload['lr_date'] ?? $leg['pickup_date'],
             'from_station_id' => $leg['from_station_id'],
             'to_station_id' => $leg['to_station_id'],
@@ -978,6 +983,7 @@ final class OwnFleetRouteService
                         "multi_point_drops.{$dIdx}.allocations.{$aIdx}.goods_value",
                         2,
                     ),
+                    ...$this->gstPayableByPayload($rawAlloc, $topPayload),
                     'lr_date' => $this->optionalDate($topPayload['lr_date'] ?? null, 'lr_date')
                         ?? $pickup['pickup_date'],
                 ];
@@ -1125,6 +1131,7 @@ final class OwnFleetRouteService
             'vehicle_id' => (string) $trip->vehicle_id,
             'driver_party_id' => $trip->driver_party_id,
             'billing_customer_party_id' => $lrBillingCustomerId,
+            ...$this->gstPayableByPayload($firstAlloc, $basePayload),
             'lr_date' => $basePayload['lr_date'] ?? $firstAlloc['lr_date'],
             'from_station_id' => $firstAlloc['from_station_id'],
             'to_station_id' => $lastAlloc['to_station_id'],
@@ -1248,6 +1255,19 @@ final class OwnFleetRouteService
             before: $before,
             after: null,
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $source
+     * @param  array<string, mixed>  $fallback
+     * @return array{gst_payable_by_selection: mixed, gst_payable_by_party_id: mixed}
+     */
+    private function gstPayableByPayload(array $source, array $fallback = []): array
+    {
+        return [
+            'gst_payable_by_selection' => $source['gst_payable_by_selection'] ?? ($fallback['gst_payable_by_selection'] ?? null),
+            'gst_payable_by_party_id' => $source['gst_payable_by_party_id'] ?? ($fallback['gst_payable_by_party_id'] ?? null),
+        ];
     }
 
     private function assertStation(Company $company, string $stationId, string $field): void

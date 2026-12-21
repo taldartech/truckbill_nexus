@@ -20,6 +20,10 @@ import {
 } from '@/components/searchable-party-select';
 import { computeFreightPreview, masterHsnCode } from '@/lib/bilty-goods';
 import { GoodsHsnField } from '@/components/bilty/goods-hsn-field';
+import {
+    GstPayableByFields,
+    type GstPayableByOption,
+} from '@/components/bilty/gst-payable-by-fields';
 import { formatAmount } from '@/lib/display-format';
 import {
     mtToKg,
@@ -63,6 +67,8 @@ type Props = {
     partiesOptionsUrl?: string | null;
     partiesStoreUrl?: string | null;
     partiesCreateUrl?: string | null;
+    gstPayableByApplicable?: boolean;
+    gstPayableByOptions?: GstPayableByOption[];
     errors: Record<string, string | undefined>;
 };
 
@@ -87,6 +93,8 @@ export function OwnFleetRouteStopsSection({
     partiesOptionsUrl,
     partiesStoreUrl,
     partiesCreateUrl,
+    gstPayableByApplicable = false,
+    gstPayableByOptions = [],
     errors,
 }: Props) {
     const [expandedKey, setExpandedKey] = useState<string>(
@@ -681,6 +689,66 @@ export function OwnFleetRouteStopsSection({
                                 emptyMessage="Select consignee"
                             />
                         </div>
+
+                        {!leg.is_empty_leg &&
+                        (tripType === 'round_trip' ||
+                            legs.findIndex((item) => !item.is_empty_leg) ===
+                                index) ? (
+                            <div
+                                className="trf-lf col-span-full"
+                                data-testid={`round-trip-segment-${index}-gst-payable-by`}
+                            >
+                                <GstPayableByFields
+                                    applicable={gstPayableByApplicable}
+                                    options={gstPayableByOptions}
+                                    selection={
+                                        leg.gst_payable_by_selection ||
+                                        'automatic'
+                                    }
+                                    partyId={leg.gst_payable_by_party_id}
+                                    searchUrl={partiesOptionsUrl}
+                                    selectionName={`route_legs[${index}][gst_payable_by_selection]`}
+                                    partyName={`route_legs[${index}][gst_payable_by_party_id]`}
+                                    idPrefix={`leg_${index}_gst_payable_by`}
+                                    errors={{
+                                        [`route_legs[${index}][gst_payable_by_selection]`]:
+                                            errors[
+                                                `route_legs.${index}.gst_payable_by_selection`
+                                            ] ?? '',
+                                        [`route_legs[${index}][gst_payable_by_party_id]`]:
+                                            errors[
+                                                `route_legs.${index}.gst_payable_by_party_id`
+                                            ] ?? '',
+                                    }}
+                                    onSelectionChange={(next) =>
+                                        updateLeg(index, {
+                                            gst_payable_by_selection: next,
+                                            gst_payable_by_party_id:
+                                                next === 'other'
+                                                    ? leg.gst_payable_by_party_id
+                                                    : '',
+                                            gst_payable_by_party_name:
+                                                next === 'other'
+                                                    ? leg.gst_payable_by_party_name
+                                                    : '',
+                                        })
+                                    }
+                                    onPartyChange={(nextId) =>
+                                        updateLeg(index, {
+                                            gst_payable_by_party_id: nextId,
+                                        })
+                                    }
+                                    onPartySelected={(party) =>
+                                        updateLeg(index, {
+                                            gst_payable_by_party_id:
+                                                party?.id ?? '',
+                                            gst_payable_by_party_name:
+                                                party?.name ?? '',
+                                        })
+                                    }
+                                />
+                            </div>
+                        ) : null}
 
                         {/* Row 1 Col 4: Pickup Date */}
                         <div className="trf-lf">

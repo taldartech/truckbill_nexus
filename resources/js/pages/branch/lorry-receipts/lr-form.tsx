@@ -202,6 +202,9 @@ type TripPlanningDetail = {
         consignee_party_id?: string | null;
         billing_customer_party_id?: string | null;
         billing_customer_name?: string | null;
+        gst_payable_by_selection?: string | null;
+        gst_payable_by_party_id?: string | null;
+        gst_payable_by_party_name?: string | null;
         is_return_leg?: boolean;
         is_empty_leg?: boolean;
         goods_type_id?: string | null;
@@ -257,6 +260,9 @@ type TripPlanningDetail = {
             ewb_number?: string | null;
             ewb_date?: string | null;
             valid_until?: string | null;
+            gst_payable_by_selection?: string | null;
+            gst_payable_by_party_id?: string | null;
+            gst_payable_by_party_name?: string | null;
         }>;
     }>;
     sibling_bilties?: Array<{
@@ -658,7 +664,7 @@ export default function LrForm({
     const gstPayableByApplicable =
         formOptions.gstPayableBy?.applicable ?? false;
     const gstPayableByOptions = formOptions.gstPayableBy?.options ?? [
-        { value: 'automatic', label: 'Automatic' },
+        { value: 'automatic', label: 'Automatic (Default)' },
         { value: 'consignor', label: 'Consignor' },
         { value: 'consignee', label: 'Consignee' },
         { value: 'transport_agency', label: 'Transport Agency' },
@@ -2299,6 +2305,13 @@ export default function LrForm({
                     consignor: legConsignor,
                     consignee: legConsignee,
                     billingCustomer: legCustomer,
+                    gstPayableBy: gstPayableByApplicable
+                        ? gstPayableByLabel(
+                              leg.gst_payable_by_selection || 'automatic',
+                              leg.gst_payable_by_party_name,
+                              gstPayableByOptions,
+                          )
+                        : undefined,
                     pickupDate: leg.pickup_date,
                     isReturnLeg,
                     isEmptyLeg: leg.is_empty_leg,
@@ -2315,6 +2328,28 @@ export default function LrForm({
                     distanceKm: leg.distance_km,
                 };
             });
+
+        const generatedBiltiesWithGst = () => {
+            const allocations = multiPointDrops.flatMap(
+                (drop) => drop.allocations,
+            );
+
+            return multiPointBalance.generatedBilties.map((bilty, index) => {
+                const allocation = allocations[index];
+
+                return {
+                    ...bilty,
+                    gstPayableBy: gstPayableByApplicable
+                        ? gstPayableByLabel(
+                              allocation?.gst_payable_by_selection ||
+                                  'automatic',
+                              allocation?.gst_payable_by_party_name,
+                              gstPayableByOptions,
+                          )
+                        : undefined,
+                };
+            });
+        };
 
         if (mode === 'edit' && lorryReceipt) {
             const changes: ChangeReview[] = [];
@@ -2359,6 +2394,11 @@ export default function LrForm({
                     (option) => option.id === originalBillingId,
                 )?.name ?? '—';
             if (gstPayableByApplicable) {
+                const ownFleetGst = isOwnVehicle
+                    ? ownFleetPlanning.trip_type === 'multi_point'
+                        ? multiPointDrops[0]?.allocations[0]
+                        : roundTripLegs.find((leg) => !leg.is_empty_leg)
+                    : null;
                 pushScalarChange(
                     changes,
                     'GST Payable By',
@@ -2368,8 +2408,10 @@ export default function LrForm({
                         gstPayableByOptions,
                     ),
                     gstPayableByLabel(
-                        gstPayableBySelection,
-                        gstPayableByParty?.name,
+                        ownFleetGst?.gst_payable_by_selection ||
+                            gstPayableBySelection,
+                        ownFleetGst?.gst_payable_by_party_name ||
+                            gstPayableByParty?.name,
                         gstPayableByOptions,
                     ),
                     'GST',
@@ -2912,7 +2954,7 @@ export default function LrForm({
                         multiPointBalance.generatedBilties.length,
                     roundTripLegsCount: roundTripLegs.length,
                     roundTripLegs: buildRoundTripLegReviews(),
-                    generatedBilties: multiPointBalance.generatedBilties,
+                    generatedBilties: generatedBiltiesWithGst(),
                     planning: {
                         tripType: ownFleetPlanning.trip_type,
                         tripTypeLabel:
@@ -3040,11 +3082,18 @@ export default function LrForm({
             });
         }
         if (gstPayableByApplicable) {
+            const ownFleetGst = isOwnVehicle
+                ? ownFleetPlanning.trip_type === 'multi_point'
+                    ? multiPointDrops[0]?.allocations[0]
+                    : roundTripLegs.find((leg) => !leg.is_empty_leg)
+                : null;
             additional.push({
                 label: 'GST Payable By',
                 value: gstPayableByLabel(
-                    gstPayableBySelection,
-                    gstPayableByParty?.name,
+                    ownFleetGst?.gst_payable_by_selection ||
+                        gstPayableBySelection,
+                    ownFleetGst?.gst_payable_by_party_name ||
+                        gstPayableByParty?.name,
                     gstPayableByOptions,
                 ),
             });
@@ -3137,7 +3186,7 @@ export default function LrForm({
                         3,
                     ),
                 })),
-                generatedBilties: multiPointBalance.generatedBilties,
+                generatedBilties: generatedBiltiesWithGst(),
                 totals: {
                     actualWeightMt: activeOwnFleetSummary.totalActualMt,
                     chargedWeightMt: activeOwnFleetSummary.totalChargedMt,
@@ -3486,27 +3535,39 @@ export default function LrForm({
                                                 errors.billing_customer_party_id
                                             }
                                         />
-                                        <GstPayableByFields
-                                            applicable={gstPayableByApplicable}
-                                            options={gstPayableByOptions}
-                                            selection={gstPayableBySelection}
-                                            partyId={gstPayableByPartyId}
-                                            searchUrl={urls.parties_options}
-                                            errors={errors}
-                                            onSelectionChange={(next) => {
-                                                setGstPayableBySelection(next);
-                                                if (next !== 'other') {
-                                                    setGstPayableByPartyId('');
-                                                    setGstPayableByParty(null);
+                                        {isOwnVehicle ? null : (
+                                            <GstPayableByFields
+                                                applicable={
+                                                    gstPayableByApplicable
                                                 }
-                                            }}
-                                            onPartyChange={
-                                                setGstPayableByPartyId
-                                            }
-                                            onPartySelected={
-                                                setGstPayableByParty
-                                            }
-                                        />
+                                                options={gstPayableByOptions}
+                                                selection={
+                                                    gstPayableBySelection
+                                                }
+                                                partyId={gstPayableByPartyId}
+                                                searchUrl={urls.parties_options}
+                                                errors={errors}
+                                                onSelectionChange={(next) => {
+                                                    setGstPayableBySelection(
+                                                        next,
+                                                    );
+                                                    if (next !== 'other') {
+                                                        setGstPayableByPartyId(
+                                                            '',
+                                                        );
+                                                        setGstPayableByParty(
+                                                            null,
+                                                        );
+                                                    }
+                                                }}
+                                                onPartyChange={
+                                                    setGstPayableByPartyId
+                                                }
+                                                onPartySelected={
+                                                    setGstPayableByParty
+                                                }
+                                            />
+                                        )}
                                     </LrfReceiptCard>
 
                                     {showVehicle ? (
@@ -3991,6 +4052,12 @@ export default function LrForm({
                                             partiesCreateUrl={
                                                 urls.parties_create
                                             }
+                                            gstPayableByApplicable={
+                                                gstPayableByApplicable
+                                            }
+                                            gstPayableByOptions={
+                                                gstPayableByOptions
+                                            }
                                             errors={errors}
                                         />
                                     ) : isOwnVehicle &&
@@ -4048,6 +4115,12 @@ export default function LrForm({
                                             partiesStoreUrl={urls.parties_store}
                                             partiesCreateUrl={
                                                 urls.parties_create
+                                            }
+                                            gstPayableByApplicable={
+                                                gstPayableByApplicable
+                                            }
+                                            gstPayableByOptions={
+                                                gstPayableByOptions
                                             }
                                             errors={errors}
                                         />

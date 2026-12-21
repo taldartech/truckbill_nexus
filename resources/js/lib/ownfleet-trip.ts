@@ -84,6 +84,9 @@ export type RoundTripLegDraft = BiltyGoodsRow & {
     /** Loaded Round Trip segment override; '' follows Receipt Details Billing Customer. */
     billing_customer_party_id: string;
     billing_customer_name: string;
+    gst_payable_by_selection: string;
+    gst_payable_by_party_id: string;
+    gst_payable_by_party_name: string;
     pickup_date: string;
     is_return_leg: boolean;
     is_empty_leg: boolean;
@@ -113,6 +116,9 @@ export type MultiPointAllocationDraft = BiltyGoodsRow & {
     distance: string;
     ewb_number: string;
     ewb_expiry: string;
+    gst_payable_by_selection: string;
+    gst_payable_by_party_id: string;
+    gst_payable_by_party_name: string;
     charged_weight_touched: boolean;
 };
 
@@ -167,6 +173,9 @@ export function emptyRoundTripLeg(
         consignee_party_id: '',
         billing_customer_party_id: '',
         billing_customer_name: '',
+        gst_payable_by_selection: 'automatic',
+        gst_payable_by_party_id: '',
+        gst_payable_by_party_name: '',
         pickup_date: todayDate,
         is_return_leg: false,
         is_empty_leg: false,
@@ -323,6 +332,9 @@ export function emptyMultiPointAllocation(
         distance: '',
         ewb_number: '',
         ewb_expiry: '',
+        gst_payable_by_selection: 'automatic',
+        gst_payable_by_party_id: '',
+        gst_payable_by_party_name: '',
         charged_weight_touched: false,
         ...overrides,
     };
@@ -858,6 +870,7 @@ export type MultiPointGeneratedBiltyPreview = {
     distanceKm: number | null;
     ewbNumber: string;
     existingLrNumber: string | null;
+    gstPayableBy?: string;
 };
 
 export type MultiPointBalanceSummary = {
@@ -1103,6 +1116,9 @@ export function hydrateRoundTripLegsFromServer(
         consignee_party_id?: string | null;
         billing_customer_party_id?: string | null;
         billing_customer_name?: string | null;
+        gst_payable_by_selection?: string | null;
+        gst_payable_by_party_id?: string | null;
+        gst_payable_by_party_name?: string | null;
         pickup_date?: string | null;
         is_return_leg?: boolean;
         is_empty_leg?: boolean;
@@ -1146,6 +1162,10 @@ export function hydrateRoundTripLegsFromServer(
             billing_customer_name: ownSegmentCustomer
                 ? (leg.billing_customer_name ?? '')
                 : '',
+            gst_payable_by_selection:
+                leg.gst_payable_by_selection || 'automatic',
+            gst_payable_by_party_id: leg.gst_payable_by_party_id ?? '',
+            gst_payable_by_party_name: leg.gst_payable_by_party_name ?? '',
             pickup_date: leg.pickup_date ?? fallbackDate,
             is_return_leg: Boolean(leg.is_return_leg),
             is_empty_leg: Boolean(leg.is_empty_leg),
@@ -1212,6 +1232,9 @@ export function hydrateMultiPointFromServer(
             ewb_number?: string | null;
             ewb_expiry?: string | null;
             goods_value?: string | null;
+            gst_payable_by_selection?: string | null;
+            gst_payable_by_party_id?: string | null;
+            gst_payable_by_party_name?: string | null;
         }>;
     }>,
     fallbackDate: string,
@@ -1275,6 +1298,12 @@ export function hydrateMultiPointFromServer(
                           goods_value: a.goods_value
                               ? normalizeEditableDecimal(a.goods_value, 2)
                               : '',
+                          gst_payable_by_selection:
+                              a.gst_payable_by_selection || 'automatic',
+                          gst_payable_by_party_id:
+                              a.gst_payable_by_party_id ?? '',
+                          gst_payable_by_party_name:
+                              a.gst_payable_by_party_name ?? '',
                           charged_weight_touched:
                               actualMt !== '' &&
                               chargedMt !== '' &&
