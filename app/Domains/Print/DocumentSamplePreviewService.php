@@ -9,6 +9,7 @@ use App\Domains\Print\Pdf\UnifiedPdfRenderer;
 use App\Models\Company;
 use App\Support\Files\PrivateFileService;
 use App\Support\Files\StoredFile;
+use App\Support\Formatting\DisplayNumberFormatter;
 use InvalidArgumentException;
 
 /**
@@ -457,6 +458,7 @@ final class DocumentSamplePreviewService
         $freightCell = $showMoney ? '₹ 18,500.00' : '—';
         $rateCell = $showMoney ? '₹ 1,850.00' : '—';
         $totalCell = $showMoney ? '₹ 19,500.00' : 'Hidden';
+        $sampleWeight = $this->sampleBiltyWeight($type);
 
         if ($templateKey === 'ownfleet_bilty' || $templateKey === 'ownfleet_bilty_gst') {
             return [
@@ -482,7 +484,7 @@ final class DocumentSamplePreviewService
                             ['label' => 'Freight Charges', 'width' => 26, 'align' => 'right'],
                         ],
                         'rows' => [
-                            ['1', 'Industrial Machinery Parts (Boxes)', '20', '10000 KG', $showMoney ? '₹ 18,500.00' : '( TO BE BILLED )'],
+                            ['1', 'Industrial Machinery Parts (Boxes)', '20', $sampleWeight, $showMoney ? '₹ 18,500.00' : '( TO BE BILLED )'],
                         ],
                     ],
                 ],
@@ -519,7 +521,7 @@ final class DocumentSamplePreviewService
                     ['label' => 'Amount', 'width' => 14, 'align' => 'right'],
                 ],
                 'rows' => [
-                    ['1', 'Industrial Machinery Parts (Boxes)', '20', '10000 KG', $rateCell, $freightCell],
+                    ['1', 'Industrial Machinery Parts (Boxes)', '20', $sampleWeight, $rateCell, $freightCell],
                 ],
             ],
         ];
@@ -546,6 +548,16 @@ final class DocumentSamplePreviewService
             'footer_left' => 'E. & O.E. Subject to local jurisdiction.',
             'footer_right' => "For {$companyName}",
         ];
+    }
+
+    /**
+     * OwnFleet Bilty / LR samples display MT; Partload and other sample tables keep their existing unit.
+     */
+    private function sampleBiltyWeight(string $type): string
+    {
+        return $type === PrintDocumentType::OwnfleetBilty->value
+            ? DisplayNumberFormatter::kgAsMt(10000)
+            : '10000 KG';
     }
 
     /**

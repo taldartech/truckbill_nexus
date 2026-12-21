@@ -10,6 +10,7 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Print\DocumentPrintDataProvider;
+use App\Domains\Print\DocumentSamplePreviewService;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\PrintTemplateConfigurationService;
 use App\Domains\Rbac\PermissionCodes;
@@ -409,4 +410,134 @@ test('standard bilty browser print payload keeps lc fields for the inertia previ
             ->where('lorryReceipt.lc_date', '2026-12-13')
             ->has('lorryReceipt.goods.0.actual_weight')
             ->has('lorryReceipt.goods.0.charged_weight'));
+});
+
+test('ownfleet bilty and lr prints keep weight in mt only', function (): void {
+    $preview = app(DocumentSamplePreviewService::class);
+
+    foreach (['standard', 'ownfleet_bilty', 'ownfleet_bilty_gst'] as $templateKey) {
+        $sample = $preview->renderSamplePdf(
+            company: null,
+            documentType: PrintDocumentType::OwnfleetBilty->value,
+            templateKey: $templateKey,
+            paperSize: 'A4',
+            orientation: 'portrait',
+        );
+        $sampleText = printFormatPdfText($sample['bytes'])['text'];
+
+        expect($sampleText)->toContain('10 MT')
+            ->and($sampleText)->not->toContain('KG');
+    }
+
+    $ownFleetHtml = $preview->renderSampleHtml(
+        company: null,
+        documentType: PrintDocumentType::OwnfleetBilty->value,
+        templateKey: 'ownfleet_bilty',
+        paperSize: 'A4',
+        orientation: 'portrait',
+    );
+    $ownFleetGstHtml = $preview->renderSampleHtml(
+        company: null,
+        documentType: PrintDocumentType::OwnfleetBilty->value,
+        templateKey: 'ownfleet_bilty_gst',
+        paperSize: 'A4',
+        orientation: 'portrait',
+    );
+    $partloadSample = $preview->renderSamplePdf(
+        company: null,
+        documentType: PrintDocumentType::PartloadBilty->value,
+        templateKey: 'partload',
+        paperSize: 'A4',
+        orientation: 'portrait',
+    );
+
+    expect($ownFleetHtml)->toContain('MT')
+        ->and($ownFleetHtml)->not->toContain('KG')
+        ->and($ownFleetGstHtml)->toContain('MT')
+        ->and($ownFleetGstHtml)->not->toContain('KG')
+        ->and(printFormatPdfText($partloadSample['bytes'])['text'])->toContain('10000 KG');
+
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+
+    $parties = app(PartyService::class);
+    $consignor = $parties->create(
+        actor: $ctx['member'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'MT Print Consignor',
+            'contact_number' => '9811100191',
+            'state' => 'MH',
+            'city' => 'Mumbai',
+        ],
+        roles: [
+            ['role' => PartyRoleType::Consignor->value, 'attributes' => []],
+            ['role' => PartyRoleType::Customer->value, 'attributes' => []],
+        ],
+        remark: 'mt print consignor',
+    );
+    $consignee = $parties->create(
+        actor: $ctx['member'],
+        company: $ctx['company'],
+        branch: null,
+        attributes: [
+            'name' => 'MT Print Consignee',
+            'contact_number' => '9811100192',
+            'state' => 'MH',
+            'city' => 'Pune',
+        ],
+        roles: [
+            ['role' => PartyRoleType::Consignee->value, 'attributes' => []],
+            ['role' => PartyRoleType::Customer->value, 'attributes' => []],
+        ],
+        remark: 'mt print consignee',
+    );
+    $customer = tripCreateBillingCustomer($ctx, 'AABCM1234E');
+
+    $lr = app(LorryReceiptService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
+        'workflow_context' => LrWorkflowContext::OwnFleet->value,
+        'vehicle_id' => $ctx['vehicle']->id,
+        'number_mode' => 'auto',
+        'lr_date' => tripCompanyToday($ctx),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'billing_customer_party_id' => $customer->id,
+        'consignor_party_id' => $consignor->id,
+        'consignee_party_id' => $consignee->id,
+        'goods' => [[
+            'goods_type_id' => $ctx['goodsType']->id,
+            'package_type_id' => $ctx['packageType']->id,
+            'goods_description' => 'MT print cargo',
+            'package_count' => 8,
+            'actual_weight' => 2500,
+            'charged_weight' => 2500,
+            'freight_rate_type' => FreightRateType::FixedAmount->value,
+            'freight_rate' => 7400,
+        ]],
+    ]);
+
+    $attachments = app(DocumentPrintAttachmentService::class);
+    foreach (['standard', 'ownfleet_bilty', 'ownfleet_bilty_gst'] as $templateKey) {
+        $rendered = $attachments->renderForDownload(
+            company: $ctx['company'],
+            branch: $ctx['branch'],
+            subjectType: 'lorry_receipt',
+            subjectId: $lr->id,
+            actor: $ctx['member'],
+            previewTemplateKey: $templateKey,
+        );
+        $pdfText = printFormatPdfText($rendered['bytes'])['text'];
+
+        expect($rendered['template_key'])->toBe($templateKey)
+            ->and($pdfText)->toContain('2.5 MT')
+            ->and($pdfText)->not->toContain('KG')
+            ->and($pdfText)->not->toContain('2500');
+    }
 });
