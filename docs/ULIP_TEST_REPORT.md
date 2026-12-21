@@ -6,16 +6,16 @@
 ## Automated results
 
 ```text
-php artisan test --compact tests/Feature/Ulip tests/Unit/Ulip
-→ 103 passed, 1 failed
+php artisan test --compact tests/Feature/Ulip/UlipTgsarathiGatewayTest.php tests/Feature/Ulip/UlipSarathiLookupTest.php tests/Feature/Ulip/UlipSarathiGatewayTest.php tests/Feature/Ulip/UlipFeatureVisibilityTest.php tests/Unit/Ulip/UlipNormalizersTest.php
+→ 47 passed, 283 assertions
 
-php artisan test --compact tests/Feature/Ulip/UlipFeatureVisibilityTest.php
-→ 5 passed
+php artisan test --compact tests/Feature/Ulip tests/Unit/Ulip
+→ 117 passed, 1 failed
 ```
 
-One existing Inertia page test failed in this local run because `Http::preventStrayRequests()` blocked an SSR request to `http://127.0.0.1:5173/__inertia_ssr`. That failure is unrelated to SARATHI_01/02.
+One existing Inertia page test failed in this local run because `Http::preventStrayRequests()` blocked an SSR request to `http://127.0.0.1:5173/__inertia_ssr`. That failure is unrelated to TGSARATHI_01.
 
-Covered: MCA_03/04/05, GST_01, EWAYBILL_01, SARATHI_01/02, E-Way Bill bilty lookup, Driver Master and Party Master driving-licence lookup, token cache reuse, expired/missing token refresh, invalid credentials, provider errors and no-data, validation, disabled/unimplemented APIs, purpose fail-closed, dispatch uncertain/timeout, auth audit without secrets, retention archive floor, catalogue-only APIs remaining non-executable, catalogue toggle, MCA Search + CRM add-to-lead + duplicate CIN, production CRM/GST/E-Way Bill/SARATHI gates, RBAC denial, missing credentials, production transport gate, host/endpoint allowlist, SOCKS5 proxy success and failure without direct fallback, ULIP feature visibility.
+Covered: MCA_03/04/05, GST_01, EWAYBILL_01, SARATHI_01/02, TGSARATHI_01 XML mapping and Telangana licence lookup, E-Way Bill bilty lookup, Driver Master and Party Master driving-licence lookup, token cache reuse, expired/missing token refresh, invalid credentials, provider errors and no-data, validation, disabled/unimplemented APIs, purpose fail-closed, dispatch uncertain/timeout, auth audit without secrets, retention archive floor, catalogue-only APIs remaining non-executable, catalogue toggle, MCA Search + CRM add-to-lead + duplicate CIN, production CRM/GST/E-Way Bill/SARATHI gates, RBAC denial, missing credentials, production transport gate, host/endpoint allowlist, SOCKS5 proxy success and failure without direct fallback, ULIP feature visibility.
 
 ## Not claimed
 

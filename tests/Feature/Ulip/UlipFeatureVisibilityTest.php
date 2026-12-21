@@ -59,6 +59,7 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
             ->where('ulip.features.gstin_lookup', false)
             ->where('ulip.features.ewaybill_lookup', false)
             ->where('ulip.features.sarathi_lookup', false)
+            ->where('ulip.features.tgsarathi_lookup', false)
             ->where('ulip.features.mca', false));
 
     $owner = User::factory()->customer()->create();
@@ -114,6 +115,7 @@ test('enabled ulip shares only catalogue-enabled features', function (): void {
             ->where('ulip.features.sarathi_lookup', true)
             ->where('ulip.features.sarathi_number_lookup', true)
             ->where('ulip.features.sarathi_dob_lookup', true)
+            ->where('ulip.features.tgsarathi_lookup', true)
             ->where('ulip.features.mca', true));
 
     $this->actingAs($admin)

@@ -854,6 +854,10 @@ export function PartyMasterFormFields({
                           licenseNumber={driver.license_number}
                           licenseExpiry={driver.license_expiry}
                           driverName={basic.name}
+                          driverAddress={basic.address}
+                          driverMobile={basic.contact_number}
+                          stateName={state}
+                          cityName={city}
                           required={driver.driver_type === 'permanent'}
                           error={errors['roles.attributes.license_number']}
                           nativeForm={nativeForm}
@@ -865,10 +869,34 @@ export function PartyMasterFormFields({
                               }))
                           }
                           onApply={(values) => {
-                              if (values.name) {
-                                  onBasicChange(
-                                      nameChangePatch(basic, values.name),
-                                  );
+                              if (
+                                  values.name ||
+                                  values.address ||
+                                  values.mobile
+                              ) {
+                                  onBasicChange({
+                                      ...(values.name
+                                          ? nameChangePatch(basic, values.name)
+                                          : {}),
+                                      ...(values.address
+                                          ? { address: values.address }
+                                          : {}),
+                                      ...(values.mobile
+                                          ? { contact_number: values.mobile }
+                                          : {}),
+                                  });
+                              }
+                              if (values.stateId || values.cityId) {
+                                  onGeographyChange({
+                                      state_id: values.stateId ?? stateId,
+                                      city_id:
+                                          values.cityId ??
+                                          (values.stateId ? '' : cityId),
+                                      state: values.stateName ?? state,
+                                      city:
+                                          values.cityName ??
+                                          (values.stateId ? '' : city),
+                                  });
                               }
                               setDriver((current) => ({
                                   ...current,

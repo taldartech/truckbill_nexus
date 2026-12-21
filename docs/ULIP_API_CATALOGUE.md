@@ -15,7 +15,7 @@
 | MCA_05       | MCA        | Director information | Implemented (code)     | Pending live     | No                    | Configurable |
 | SARATHI_01   | SARATHI    | SARATHI API 01       | Implemented (code)     | Pending live     | No                    | Configurable |
 | SARATHI_02   | SARATHI    | SARATHI API 02       | Implemented (code)     | Pending live     | No                    | Configurable |
-| TGSARATHI_01 | TGSARATHI  | TG SARATHI           | Pending Implementation | No               | No                    | Disabled     |
+| TGSARATHI_01 | TGSARATHI  | TG SARATHI           | Implemented (code)     | Pending live     | No                    | Configurable |
 | TGVAHAN_01   | TGVAHAN    | TG VAHAN             | Pending Implementation | No               | No                    | Disabled     |
 | TOLL_01      | Toll       | Toll charges         | Pending Implementation | No               | No                    | Disabled     |
 | UDYAM_01     | Udyam      | Udyam lookup         | Pending Implementation | No               | No                    | Disabled     |
@@ -77,3 +77,17 @@ Workspace users may call EWAYBILL_01 when they can create or edit the branch. In
 Driver Master create and edit, and Party create or edit with the Driver role selected, show a compact Driving licence section above Basic information. Verification defaults to SARATHI/02 (DL number only). Date of birth appears only when the operator chooses SARATHI/01. A successful lookup previews holder name, licence status, transport and non-transport validity, and vehicle classes. Confirming applies the name, licence number, and the later validity date to the existing driver fields. Manual entry stays available, and the licence number is not repeated in Driver details while verification is shown.
 
 HTTP 200 with the documented not-found envelopes is No Data. SARATHI/01 returns only holder, licence, status, validity, and class fields; biometric identifiers, photos, and addresses are dropped. Workspace users may call SARATHI when they can create or edit the branch. Internal Team with `INTERNAL_ULIP_MANAGE` can still execute the gateway. Customer driving-licence verification in production stays off (`ulip.sarathi_verification_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. The ULIP SARATHI v5.0 specification still needs a live sandbox check before production use. The SARATHI/01 success body is not fully printed in that PDF; the adapter reads the documented `dldetobj` keys (`dlobj`, `bioObj`, `dlcovs`). Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.
+
+## TGSARATHI_01
+
+|         |                                                                            |
+| ------- | -------------------------------------------------------------------------- |
+| Method  | POST                                                                       |
+| Path    | `/ulip/v1.0.0/TGSARATHI/01`                                                |
+| Body    | `{ "dlnumber": "AP01120130018301" }` — compact alphanumeric, max 25        |
+| Service | `UlipService::tgsarathi01()`                                               |
+| Lookup  | `SarathiLookupService` via `POST /sarathi-lookup` with `"telangana": true` |
+
+The same Driving licence section used for SARATHI shows **Verify with date of birth** and **Telangana Licence** on one row. Selecting Telangana disables the date-of-birth option and calls TGSARATHI/01 with the licence number already entered. ULIP returns JSON whose inner `response` is XML (`NewDataSet`). `isError=Y` or `No data found` is No Data. Masked personal values (`*`, `X`) are dropped. Unmasked licence number, address, mobile, state, city, status, transport validity, and vehicle classes are previewed. Confirming applies those unmasked values to the matching party fields, including State and City when they resolve in the geography master. SARATHI/01 and SARATHI/02 stay unchanged when the Telangana checkbox is off.
+
+Workspace users may call TGSARATHI when they can create or edit the branch, using the same SARATHI purpose and production gate. The ULIP TGSARATHI v2.0 specification still needs a live sandbox check before production use. Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.

@@ -13,6 +13,7 @@ const DISABLED: UlipShare = {
         sarathi_lookup: false,
         sarathi_number_lookup: false,
         sarathi_dob_lookup: false,
+        tgsarathi_lookup: false,
         mca: false,
     },
 };
@@ -33,6 +34,7 @@ export function readUlipShare(props: unknown): UlipShare {
                 ulip.features?.sarathi_number_lookup,
             ),
             sarathi_dob_lookup: Boolean(ulip.features?.sarathi_dob_lookup),
+            tgsarathi_lookup: Boolean(ulip.features?.tgsarathi_lookup),
             mca: Boolean(ulip.features?.mca),
         },
     };

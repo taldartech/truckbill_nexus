@@ -24,6 +24,8 @@ use App\Domains\Ulip\Support\EwbNormalizer;
 use App\Domains\Ulip\Support\GstAddressFormatter;
 use App\Domains\Ulip\Support\GstinNormalizer;
 use App\Domains\Ulip\Support\McaResponseSupport;
+use App\Domains\Ulip\Support\TgsarathiXml;
+use App\Domains\Ulip\Support\UlipMaskedValue;
 use App\Models\Ulip\UlipApi;
 use App\Models\Ulip\UlipApiRequest;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -38,7 +40,7 @@ use Throwable;
 /**
  * Single production entry point for all upstream ULIP API calls.
  *
- * Application modules call {@see execute()} or the dedicated MCA/GST/E-Way Bill/SARATHI methods.
+ * Application modules call {@see execute()} or the dedicated MCA/GST/E-Way Bill/SARATHI/TGSARATHI methods.
  * Authentication, token cache, HTTP, proxy, validation, parsing, retry and
  * audit orchestration live in this file. Catalogue metadata remains in `ulip_apis`.
  */
@@ -59,6 +61,7 @@ final class UlipService
         'EWAYBILL_01' => ['path' => '/ulip/v1.0.0/EWAYBILL/01', 'method' => 'POST'],
         'SARATHI_01' => ['path' => '/ulip/v1.0.0/SARATHI/01', 'method' => 'POST'],
         'SARATHI_02' => ['path' => '/ulip/v1.0.0/SARATHI/02', 'method' => 'POST'],
+        'TGSARATHI_01' => ['path' => '/ulip/v1.0.0/TGSARATHI/01', 'method' => 'POST'],
     ];
 
     public function __construct(
@@ -333,6 +336,14 @@ final class UlipService
     public function sarathi02(UlipExecutionContext $context, string $dlNumber): UlipResult
     {
         return $this->execute($context, 'SARATHI_02', ['dlnumber' => $dlNumber]);
+    }
+
+    /**
+     * TGSARATHI_01 — Telangana driving licence lookup by DL number.
+     */
+    public function tgsarathi01(UlipExecutionContext $context, string $dlNumber): UlipResult
+    {
+        return $this->execute($context, 'TGSARATHI_01', ['dlnumber' => $dlNumber]);
     }
 
     public function credentialsConfigured(): bool
@@ -936,6 +947,7 @@ final class UlipService
             'EWAYBILL_01' => $this->validateEwbNo($input),
             'SARATHI_01' => $this->validateSarathi01($input),
             'SARATHI_02' => $this->validateSarathi02($input),
+            'TGSARATHI_01' => $this->validateTgsarathi01($input),
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
@@ -953,6 +965,7 @@ final class UlipService
             'EWAYBILL_01' => ['ewbNo' => $validated['ewbNo']],
             'SARATHI_01' => ['dlnumber' => $validated['dlnumber'], 'dob' => $validated['dob']],
             'SARATHI_02' => ['dlnumber' => $validated['dlnumber']],
+            'TGSARATHI_01' => ['dlnumber' => $validated['dlnumber']],
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
@@ -971,6 +984,7 @@ final class UlipService
             'EWAYBILL_01' => $this->parseEwaybill01($raw, $httpStatus, (string) ($validated['ewbNo'] ?? '')),
             'SARATHI_01' => $this->parseSarathi01($raw, $httpStatus, (string) ($validated['dlnumber'] ?? '')),
             'SARATHI_02' => $this->parseSarathi02($raw, $httpStatus, (string) ($validated['dlnumber'] ?? '')),
+            'TGSARATHI_01' => $this->parseTgsarathi01($raw, $httpStatus, (string) ($validated['dlnumber'] ?? '')),
             default => new UlipAdapterResult(
                 status: UlipResultStatus::NotImplemented,
                 data: null,
@@ -1062,6 +1076,20 @@ final class UlipService
     {
         $dlNumber = DlNumberNormalizer::compact($input['dlnumber'] ?? $input['dl_number'] ?? null);
         if (! DlNumberNormalizer::isValidSarathi02($dlNumber)) {
+            throw new InvalidArgumentException('Enter a valid driving licence number.');
+        }
+
+        return ['dlnumber' => $dlNumber];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{dlnumber: string}
+     */
+    private function validateTgsarathi01(array $input): array
+    {
+        $dlNumber = DlNumberNormalizer::tgsarathiForm($input['dlnumber'] ?? $input['dl_number'] ?? null);
+        if ($dlNumber === null) {
             throw new InvalidArgumentException('Enter a valid driving licence number.');
         }
 
@@ -1568,6 +1596,80 @@ final class UlipService
     /**
      * @param  array<string, mixed>  $raw
      */
+    private function parseTgsarathi01(array $raw, int $httpStatus, string $requestedDlNumber): UlipAdapterResult
+    {
+        $failure = $this->sarathiHttpOrProviderFailure($raw, $httpStatus, 'Driving licence lookup');
+        if ($failure !== null) {
+            return $failure;
+        }
+
+        $item = $this->firstNestedResult($raw);
+        if ($item === null) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Driving licence lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        $status = strtoupper((string) ($item['responseStatus'] ?? ''));
+        $parsed = TgsarathiXml::parse($item['response'] ?? null);
+        if ($parsed === null) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Driving licence lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        if ($parsed['not_found']) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::NoData,
+                data: null,
+                message: 'No driving licence was found for this number.',
+                errorClassification: 'record_not_found',
+            );
+        }
+
+        if ($status !== 'SUCCESS') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Driving licence lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        $normalized = $this->normalizeTgsarathiBody($parsed['data'], $requestedDlNumber);
+        if ($normalized === null) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Driving licence lookup returned an incomplete licence.',
+                errorClassification: 'incomplete_response',
+            );
+        }
+
+        if (! DlNumberNormalizer::sameLicence($normalized['dl_number'], $requestedDlNumber)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Driving licence lookup returned a different licence number.',
+                errorClassification: 'dl_mismatch',
+            );
+        }
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: $normalized,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     */
     private function sarathiHttpOrProviderFailure(array $raw, int $httpStatus, string $label): ?UlipAdapterResult
     {
         if ($httpStatus < 200 || $httpStatus >= 300) {
@@ -1678,6 +1780,98 @@ final class UlipService
             'transport_valid_to' => GstAddressFormatter::text($info['TransportValidityTodate'] ?? null),
             'vehicle_classes' => $this->sarathi02VehicleClasses($info['Classofcovs'] ?? null),
         ];
+    }
+
+    /**
+     * @param  array<string, string>  $data
+     * @return array<string, mixed>|null
+     */
+    private function normalizeTgsarathiBody(array $data, string $requestedDlNumber): ?array
+    {
+        $dlNumber = DlNumberNormalizer::compact($data['DLNumber'] ?? $requestedDlNumber);
+        if ($dlNumber === null) {
+            return null;
+        }
+
+        return [
+            'dl_number' => $dlNumber,
+            'holder_name' => UlipMaskedValue::unmasked($data['FullName'] ?? null),
+            'dob' => UlipMaskedValue::unmasked($data['DateOfBirth'] ?? null),
+            'mobile' => UlipMaskedValue::unmasked($data['MobileNumber'] ?? null),
+            'address' => $this->firstUnmaskedTgsarathi($data, 'PermanentAddress', 'TemporaryAddress'),
+            'state_name' => UlipMaskedValue::unmasked($data['StateName'] ?? null),
+            'state_code' => UlipMaskedValue::unmasked($data['StateCode'] ?? null),
+            'city_name' => $this->firstUnmaskedTgsarathi($data, 'PermanentDistrictName', 'TemporaryDistictName'),
+            'status' => GstAddressFormatter::text($data['DLStatus'] ?? null),
+            'non_transport_valid_to' => GstAddressFormatter::text($data['DLNonTransportValidityToDate'] ?? null),
+            'transport_valid_to' => GstAddressFormatter::text($data['DLTransportValidityToDate'] ?? null),
+            'vehicle_classes' => $this->tgsarathiVehicleClasses(
+                $data['DLCovcode'] ?? null,
+                $data['covDescription'] ?? null,
+            ),
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $data
+     */
+    private function firstUnmaskedTgsarathi(array $data, string ...$keys): ?string
+    {
+        foreach ($keys as $key) {
+            $value = UlipMaskedValue::unmasked($data[$key] ?? null);
+            if ($value !== null) {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<array{code: string|null, description: string|null}>
+     */
+    private function tgsarathiVehicleClasses(mixed $codes, mixed $descriptions): array
+    {
+        $codeParts = $this->splitTgsarathiList($codes);
+        $descriptionParts = $this->splitTgsarathiList($descriptions);
+        $count = max(count($codeParts), count($descriptionParts));
+        $classes = [];
+
+        for ($index = 0; $index < $count; $index++) {
+            $code = $codeParts[$index] ?? null;
+            $description = $descriptionParts[$index] ?? null;
+            if ($code === null && $description === null) {
+                continue;
+            }
+
+            $classes[] = [
+                'code' => $code,
+                'description' => $description,
+            ];
+        }
+
+        return $classes;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function splitTgsarathiList(mixed $value): array
+    {
+        $text = GstAddressFormatter::text($value);
+        if ($text === null) {
+            return [];
+        }
+
+        $parts = [];
+        foreach (explode(',', $text) as $part) {
+            $normalized = GstAddressFormatter::text($part);
+            if ($normalized !== null) {
+                $parts[] = $normalized;
+            }
+        }
+
+        return $parts;
     }
 
     /**

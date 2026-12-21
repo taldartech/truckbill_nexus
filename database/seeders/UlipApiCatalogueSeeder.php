@@ -25,6 +25,7 @@ class UlipApiCatalogueSeeder extends Seeder
         $this->upsertGst($mcaEnabled);
         $this->upsertEwaybill($mcaEnabled);
         $this->upsertSarathi($mcaEnabled);
+        $this->upsertTgsarathi($mcaEnabled);
     }
 
     /**
@@ -100,12 +101,6 @@ class UlipApiCatalogueSeeder extends Seeder
                 'adapter_key' => 'mca_05',
                 'upstream_path' => '/ulip/v1.0.0/MCA/05',
                 'description' => 'MCA director profile lookup.',
-            ]),
-            array_merge($pending, [
-                'code' => 'TGSARATHI_01',
-                'name' => 'TG SARATHI',
-                'category' => 'TGSARATHI',
-                'description' => 'TG SARATHI (Pending Implementation).',
             ]),
             array_merge($pending, [
                 'code' => 'TGVAHAN_01',
@@ -277,6 +272,22 @@ class UlipApiCatalogueSeeder extends Seeder
             'Driving licence lookup by DL number.',
             'sarathi_02',
             '/ulip/v1.0.0/SARATHI/02',
+            $enabledOutsideProduction,
+        );
+    }
+
+    /**
+     * Promote TGSARATHI_01 without resetting enablement or production authorization.
+     */
+    private function upsertTgsarathi(bool $enabledOutsideProduction): void
+    {
+        $this->upsertImplementedApi(
+            'TGSARATHI_01',
+            'TG SARATHI',
+            'TGSARATHI',
+            'Telangana driving licence lookup by DL number.',
+            'tgsarathi_01',
+            '/ulip/v1.0.0/TGSARATHI/01',
             $enabledOutsideProduction,
         );
     }

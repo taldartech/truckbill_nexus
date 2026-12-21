@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Ulip\Sarathi;
 
+use App\Domains\Geography\GeographyLookupService;
 use App\Domains\Ulip\DTOs\UlipExecutionContext;
 use App\Domains\Ulip\DTOs\UlipResult;
 use App\Domains\Ulip\Enums\UlipConsumerType;
@@ -11,17 +12,20 @@ use App\Domains\Ulip\Enums\UlipResultStatus;
 use App\Domains\Ulip\Support\DlNumberNormalizer;
 use App\Domains\Ulip\Support\SarathiDate;
 use App\Domains\Ulip\UlipService;
+use App\Models\City;
+use App\Models\State;
 use App\Models\User;
 use Illuminate\Support\Str;
 
 /**
- * Turns a SARATHI/01 or SARATHI/02 result into the fields Driver Master may review.
+ * Turns a SARATHI/01, SARATHI/02, or TGSARATHI/01 result into the fields Driver Master may review.
  * The raw provider body is not returned or stored here.
  */
 final class SarathiLookupService
 {
     public function __construct(
         private readonly UlipService $ulip,
+        private readonly GeographyLookupService $geography,
     ) {}
 
     /**
@@ -34,8 +38,22 @@ final class SarathiLookupService
         bool $withDob,
         ?string $companyId,
         ?string $branchId,
+        bool $telangana = false,
     ): array {
-        if ($withDob) {
+        if ($telangana) {
+            $normalized = DlNumberNormalizer::tgsarathiForm($dlNumber);
+            if ($normalized === null) {
+                return [
+                    'status' => 'invalid',
+                    'message' => 'Enter a valid driving licence number.',
+                ];
+            }
+
+            $result = $this->ulip->tgsarathi01(
+                $this->context($user, $companyId, $branchId),
+                $normalized,
+            );
+        } elseif ($withDob) {
             $normalized = DlNumberNormalizer::sarathi01Form($dlNumber);
             if ($normalized === null) {
                 return [
@@ -111,7 +129,11 @@ final class SarathiLookupService
         return [
             'status' => 'success',
             'message' => null,
-            'licence' => $this->licence($result, $normalized, $withDob ? $this->normalizedDob($dob) : null),
+            'licence' => $this->licence(
+                $result,
+                $normalized,
+                ! $telangana && $withDob ? $this->normalizedDob($dob) : null,
+            ),
         ];
     }
 
@@ -175,9 +197,13 @@ final class SarathiLookupService
         $dlNumber = DlNumberNormalizer::compact($data['dl_number'] ?? null) ?? DlNumberNormalizer::compact($requested);
         $holderName = is_string($data['holder_name'] ?? null) ? trim($data['holder_name']) : null;
         $dob = SarathiDate::isoDate($data['dob'] ?? null) ?? $requestedDob;
+        $address = is_string($data['address'] ?? null) ? trim($data['address']) : null;
+        $mobile = $this->indianMobile($data['mobile'] ?? null);
         $warnings = [];
+        $active = $this->licenceIsActive($status);
+        $geography = $this->resolvedGeography($data, $warnings);
 
-        if ($status !== null && $status !== '' && strcasecmp(rtrim($status, '.'), 'Active') !== 0) {
+        if ($status !== null && $status !== '' && ! $active) {
             $warnings[] = 'This licence is not active ('.$status.').';
         }
 
@@ -189,9 +215,15 @@ final class SarathiLookupService
             'dl_number' => $dlNumber,
             'holder_name' => $holderName !== '' ? $holderName : null,
             'dob' => $dob,
+            'mobile' => $mobile,
+            'address' => $address !== '' ? $address : null,
+            'state_id' => $geography['state_id'],
+            'state_name' => $geography['state_name'],
+            'city_id' => $geography['city_id'],
+            'city_name' => $geography['city_name'],
             'status' => $status,
             'status_label' => $status !== null && $status !== '' ? rtrim($status, '.') : 'Unknown status',
-            'is_active' => $status !== null && strcasecmp(rtrim($status, '.'), 'Active') === 0,
+            'is_active' => $active,
             'non_transport_valid_to' => $nonTransport,
             'transport_valid_to' => $transport,
             'valid_until' => $validUntil,
@@ -199,5 +231,86 @@ final class SarathiLookupService
             'warnings' => $warnings,
             'source' => $result->apiCode,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<string>  $warnings
+     * @return array{state_id: string|null, state_name: string|null, city_id: string|null, city_name: string|null}
+     */
+    private function resolvedGeography(array $data, array &$warnings): array
+    {
+        $returnedState = $this->text($data['state_name'] ?? null);
+        $returnedCode = $this->text($data['state_code'] ?? null);
+        $returnedCity = $this->text($data['city_name'] ?? null);
+        $stateId = $returnedState !== null ? $this->geography->findActiveStateIdByName($returnedState) : null;
+        if ($stateId === null && $returnedCode !== null) {
+            $stateId = $this->geography->findActiveStateIdByName($returnedCode);
+        }
+
+        $stateName = null;
+        if ($stateId !== null) {
+            $masterName = State::query()->whereKey($stateId)->value('name');
+            $stateName = is_string($masterName) && $masterName !== '' ? $masterName : $returnedState;
+        } elseif ($returnedState !== null || $returnedCode !== null) {
+            $stateName = $returnedState ?? $returnedCode;
+            $warnings[] = 'State "'.$stateName.'" is not in the state master. Select a state manually.';
+        }
+
+        $cityId = null;
+        $cityName = $returnedCity;
+        if ($returnedCity !== null && $stateId !== null) {
+            $cityId = $this->geography->findActiveCityIdByName($stateId, $returnedCity);
+            if ($cityId === null) {
+                $warnings[] = 'City "'.$returnedCity.'" is not in the city master. Select a city manually.';
+            } else {
+                $masterCity = City::query()->whereKey($cityId)->value('name');
+                $cityName = is_string($masterCity) && $masterCity !== '' ? $masterCity : $returnedCity;
+            }
+        }
+
+        return [
+            'state_id' => $stateId,
+            'state_name' => $stateName,
+            'city_id' => $cityId,
+            'city_name' => $cityName,
+        ];
+    }
+
+    private function indianMobile(mixed $value): ?string
+    {
+        $text = $this->text($value);
+        if ($text === null) {
+            return null;
+        }
+
+        $digits = preg_replace('/\D+/', '', $text) ?? '';
+        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+            $digits = substr($digits, 2);
+        }
+
+        return preg_match('/^[6-9][0-9]{9}$/', $digits) === 1 ? $digits : null;
+    }
+
+    private function text(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $text = trim($value);
+
+        return $text === '' ? null : $text;
+    }
+
+    private function licenceIsActive(?string $status): bool
+    {
+        if ($status === null || $status === '') {
+            return false;
+        }
+
+        $normalized = strtolower(rtrim($status, '.'));
+
+        return $normalized === 'active' || $normalized === 'approved';
     }
 }

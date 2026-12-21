@@ -30,6 +30,7 @@ final class SarathiLookupController extends Controller
             'dl_number' => ['required', 'string', 'max:32'],
             'dob' => ['nullable', 'string', 'max:10'],
             'with_dob' => ['sometimes', 'boolean'],
+            'telangana' => ['sometimes', 'boolean'],
         ]);
 
         [$companyId, $branchId] = $this->context($request, $user, $access);
@@ -41,6 +42,7 @@ final class SarathiLookupController extends Controller
             (bool) ($validated['with_dob'] ?? false),
             $companyId,
             $branchId,
+            (bool) ($validated['telangana'] ?? false),
         );
         if (($payload['status'] ?? '') === 'forbidden') {
             abort(403, (string) ($payload['message'] ?? 'Driving licence verification is not available for this account.'));

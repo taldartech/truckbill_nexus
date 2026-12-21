@@ -23,6 +23,8 @@ final class UlipFeatureAvailability
 
     public const FEATURE_SARATHI_DOB_LOOKUP = 'sarathi_dob_lookup';
 
+    public const FEATURE_TGSARATHI_LOOKUP = 'tgsarathi_lookup';
+
     public const FEATURE_MCA = 'mca';
 
     /**
@@ -34,9 +36,10 @@ final class UlipFeatureAvailability
     private const FEATURE_APIS = [
         self::FEATURE_GSTIN_LOOKUP => ['GST_01'],
         self::FEATURE_EWAYBILL_LOOKUP => ['EWAYBILL_01'],
-        self::FEATURE_SARATHI_LOOKUP => ['SARATHI_01', 'SARATHI_02'],
+        self::FEATURE_SARATHI_LOOKUP => ['SARATHI_01', 'SARATHI_02', 'TGSARATHI_01'],
         self::FEATURE_SARATHI_NUMBER_LOOKUP => ['SARATHI_02'],
         self::FEATURE_SARATHI_DOB_LOOKUP => ['SARATHI_01'],
+        self::FEATURE_TGSARATHI_LOOKUP => ['TGSARATHI_01'],
         self::FEATURE_MCA => ['MCA_03', 'MCA_04', 'MCA_05'],
     ];
 

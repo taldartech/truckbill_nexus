@@ -62,6 +62,10 @@ function fakeUlipHttp(): void
                 return Http::response(ulipFakeSarathi02($json), 200);
             }
 
+            if (str_contains($path, '/tgsarathi/01')) {
+                return Http::response(ulipFakeTgsarathi01($json), 200);
+            }
+
             return Http::response(['message' => 'Fake ULIP route not implemented.'], 404);
         },
     ]);
@@ -498,6 +502,77 @@ function ulipFakeSarathi02Success(): array
                     'DL_status' => 'Active.',
                 ],
             ],
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeTgsarathi01(array $json): array
+{
+    $dlNumber = DlNumberNormalizer::tgsarathiForm($json['dlnumber'] ?? null);
+
+    if ($dlNumber === 'AP01120130018301') {
+        return ulipFakeTgsarathi01Success($dlNumber);
+    }
+
+    if ($dlNumber === 'TG0120990000001') {
+        return ulipFakeTgsarathi01Success('AP01120130018301');
+    }
+
+    return ulipFakeTgsarathi01NotFound();
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeTgsarathi01NotFound(): array
+{
+    return [
+        'response' => [[
+            'response' => "<NewDataSet>\n <errors>\n <isError>Y</isError>\n <errorMessage>No data found</errorMessage>\n </errors>\n <data>\n <FullName></FullName>\n <DateOfBirth></DateOfBirth>\n <MobileNumber></MobileNumber>\n <DLNumber></DLNumber>\n <DLStatus></DLStatus>\n </data>\n</NewDataSet>",
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeTgsarathi01Success(string $dlNumber): array
+{
+    $xml = "<NewDataSet>\n <errors>\n <isError>N</isError>\n <errorMessage></errorMessage>\n </errors>\n <data>\n"
+        ." <FullName>M*D*U*U*A* S*Y*N*</FullName>\n"
+        ." <DateOfBirth>XXXXXXXXXXX</DateOfBirth>\n"
+        ." <MobileNumber>XXXXXX1253</MobileNumber>\n"
+        ." <PermanentAddress>29-4851/3 RAJAMPET COLONY,SECENDERABAD,502001</PermanentAddress>\n"
+        ." <TemporaryAddress>29-4851/3 RAJAMPET COLONY,SECENDERABAD,502001</TemporaryAddress>\n"
+        .' <DLNumber>'.$dlNumber."</DLNumber>\n"
+        ." <PermanentDistrictName>HYDERABAD</PermanentDistrictName>\n"
+        ." <TemporaryDistictName>HYDERABAD</TemporaryDistictName>\n"
+        ." <StateCode>TG</StateCode>\n"
+        ." <StateName>TELANGANA</StateName>\n"
+        ." <DLTransportValidityToDate>25/09/2027</DLTransportValidityToDate>\n"
+        ." <DLNonTransportValidityFromDate>25/09/2030</DLNonTransportValidityFromDate>\n"
+        ." <DLStatus>APPROVED</DLStatus>\n"
+        ." <DLCovcode>MCWG, LMVNT,TVEH,HZRD</DLCovcode>\n"
+        ." <covDescription>MOTORCYCLEWITHGEAR,LIGHTMOTORVEHICLE</covDescription>\n"
+        ." </data>\n</NewDataSet>";
+
+    return [
+        'response' => [[
+            'response' => $xml,
             'responseStatus' => 'SUCCESS',
             'message' => null,
         ]],

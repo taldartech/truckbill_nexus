@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { DateInput } from '@/components/ui/date-input';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getCsrfToken } from '@/lib/csrf';
 import {
     isIsoDate,
     isSarathi02DlNumber,
+    isTgsarathiDlNumber,
     sarathi01DlNumber,
 } from '@/lib/driving-licence';
 import { useUlipFeature } from '@/lib/ulip-availability';
@@ -21,6 +23,12 @@ export type DrivingLicenceSuggestion = {
     dl_number: string | null;
     holder_name: string | null;
     dob: string | null;
+    mobile: string | null;
+    address: string | null;
+    state_id: string | null;
+    state_name: string | null;
+    city_id: string | null;
+    city_name: string | null;
     status: string | null;
     status_label: string;
     is_active: boolean;
@@ -36,6 +44,12 @@ export type DrivingLicenceAppliedValues = {
     name?: string;
     licenseNumber?: string;
     licenseExpiry?: string;
+    address?: string;
+    mobile?: string;
+    stateId?: string;
+    stateName?: string;
+    cityId?: string;
+    cityName?: string;
 };
 
 type ReviewField = {
@@ -64,6 +78,10 @@ function reviewFields(
         name: string;
         licenseNumber: string;
         licenseExpiry: string;
+        address: string;
+        mobile: string;
+        stateName: string;
+        cityName: string;
     },
 ): ReviewField[] {
     const fields: ReviewField[] = [];
@@ -97,6 +115,14 @@ function reviewFields(
         suggestion.valid_until,
         current.licenseExpiry,
     );
+    push('mobile', 'Mobile number', suggestion.mobile, current.mobile);
+    push('address', 'Address', suggestion.address, current.address);
+    if (suggestion.state_id && suggestion.state_name) {
+        push('stateId', 'State', suggestion.state_name, current.stateName);
+    }
+    if (suggestion.city_id && suggestion.city_name) {
+        push('cityId', 'City', suggestion.city_name, current.cityName);
+    }
 
     return fields;
 }
@@ -106,6 +132,10 @@ export function DrivingLicenceLookup({
     licenseNumber,
     licenseExpiry,
     driverName,
+    driverAddress = '',
+    driverMobile = '',
+    stateName = '',
+    cityName = '',
     required,
     error,
     nativeForm,
@@ -117,6 +147,10 @@ export function DrivingLicenceLookup({
     licenseNumber: string;
     licenseExpiry: string;
     driverName: string;
+    driverAddress?: string;
+    driverMobile?: string;
+    stateName?: string;
+    cityName?: string;
     required: boolean;
     error?: string;
     nativeForm: boolean;
@@ -127,7 +161,9 @@ export function DrivingLicenceLookup({
     const lookupAvailable = useUlipFeature('sarathi_lookup');
     const numberLookupAvailable = useUlipFeature('sarathi_number_lookup');
     const dobLookupAvailable = useUlipFeature('sarathi_dob_lookup');
+    const telanganaLookupAvailable = useUlipFeature('tgsarathi_lookup');
     const [withDob, setWithDob] = useState(false);
+    const [telangana, setTelangana] = useState(false);
     const [dob, setDob] = useState('');
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
@@ -138,17 +174,33 @@ export function DrivingLicenceLookup({
     const licenseRef = useRef(licenseNumber);
     licenseRef.current = licenseNumber;
 
-    const useDob = dobLookupAvailable && (withDob || !numberLookupAvailable);
-    const canVerify = useDob
-        ? sarathi01DlNumber(licenseNumber) !== null && isIsoDate(dob)
-        : isSarathi02DlNumber(licenseNumber);
-    const fields = suggestion
-        ? reviewFields(suggestion, {
-              name: driverName,
-              licenseNumber,
-              licenseExpiry,
-          })
-        : [];
+    const telanganaOnly =
+        telanganaLookupAvailable &&
+        !numberLookupAvailable &&
+        !dobLookupAvailable;
+    const useTelangana =
+        telanganaLookupAvailable && (telangana || telanganaOnly);
+    const useDob =
+        !useTelangana &&
+        dobLookupAvailable &&
+        (withDob || !numberLookupAvailable);
+    const canVerify = useTelangana
+        ? isTgsarathiDlNumber(licenseNumber)
+        : useDob
+          ? sarathi01DlNumber(licenseNumber) !== null && isIsoDate(dob)
+          : isSarathi02DlNumber(licenseNumber);
+    const currentValues = {
+        name: driverName,
+        licenseNumber,
+        licenseExpiry,
+        address: driverAddress,
+        mobile: driverMobile,
+        stateName,
+        cityName,
+    };
+    const fields = suggestion ? reviewFields(suggestion, currentValues) : [];
+    const showDobCheckbox = numberLookupAvailable && dobLookupAvailable;
+    const showLookupOptions = showDobCheckbox || telanganaLookupAvailable;
 
     async function verify(): Promise<void> {
         if (!canVerify || loading) {
@@ -172,6 +224,7 @@ export function DrivingLicenceLookup({
                 },
                 body: JSON.stringify({
                     dl_number: requested,
+                    telangana: useTelangana,
                     with_dob: useDob,
                     ...(useDob ? { dob } : {}),
                 }),
@@ -196,11 +249,7 @@ export function DrivingLicenceLookup({
             }
 
             setSuggestion(body.licence);
-            const nextFields = reviewFields(body.licence, {
-                name: driverName,
-                licenseNumber,
-                licenseExpiry,
-            });
+            const nextFields = reviewFields(body.licence, currentValues);
             setSelected(
                 Object.fromEntries(
                     nextFields.map((field) => [
@@ -236,7 +285,25 @@ export function DrivingLicenceLookup({
             if (!selected[field.key]) {
                 continue;
             }
-            applied[field.key] = field.next;
+            if (field.key === 'stateId') {
+                applied.stateId = suggestion.state_id ?? undefined;
+                applied.stateName = suggestion.state_name ?? undefined;
+                continue;
+            }
+            if (field.key === 'cityId') {
+                applied.cityId = suggestion.city_id ?? undefined;
+                applied.cityName = suggestion.city_name ?? undefined;
+                continue;
+            }
+            if (
+                field.key === 'name' ||
+                field.key === 'licenseNumber' ||
+                field.key === 'licenseExpiry' ||
+                field.key === 'address' ||
+                field.key === 'mobile'
+            ) {
+                applied[field.key] = field.next;
+            }
         }
 
         onApply(applied);
@@ -245,11 +312,12 @@ export function DrivingLicenceLookup({
     return (
         <div className="space-y-3" data-testid="driving-licence-lookup">
             <div className="space-y-2">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
                     <div className="min-w-0 flex-1 space-y-2">
                         <Label
                             htmlFor={`${idPrefix}license_number`}
                             required={required}
+                            className="block"
                         >
                             Licence number
                         </Label>
@@ -264,22 +332,18 @@ export function DrivingLicenceLookup({
                                 setMessage(null);
                             }}
                         />
-                        {nativeForm && licenseNumber !== '' ? (
-                            <input
-                                type="hidden"
-                                name={licenseFieldName}
-                                value={licenseNumber}
-                            />
-                        ) : null}
                     </div>
                     {lookupAvailable && useDob ? (
-                        <div className="w-full space-y-2 sm:w-44">
-                            <Label htmlFor={`${idPrefix}dl_dob`} required>
+                        <div className="space-y-2 sm:w-44">
+                            <Label
+                                htmlFor={`${idPrefix}dl_dob`}
+                                required
+                                className="block"
+                            >
                                 Date of birth
                             </Label>
-                            <Input
+                            <DateInput
                                 id={`${idPrefix}dl_dob`}
-                                type="date"
                                 value={dob}
                                 onChange={(event) => {
                                     setDob(event.target.value);
@@ -290,34 +354,73 @@ export function DrivingLicenceLookup({
                         </div>
                     ) : null}
                     {lookupAvailable ? (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className="h-9 shrink-0"
-                            disabled={!canVerify || loading}
-                            onClick={() => {
-                                void verify();
-                            }}
-                        >
-                            {loading ? 'Verifying…' : 'Verify'}
-                        </Button>
+                        <div className="space-y-2">
+                            <span
+                                className="invisible hidden text-sm leading-none font-medium sm:block"
+                                aria-hidden="true"
+                            >
+                                Verify
+                            </span>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="h-9 w-full shrink-0 sm:w-auto"
+                                disabled={!canVerify || loading}
+                                onClick={() => {
+                                    void verify();
+                                }}
+                            >
+                                {loading ? 'Verifying…' : 'Verify'}
+                            </Button>
+                        </div>
                     ) : null}
                 </div>
+                {nativeForm && licenseNumber !== '' ? (
+                    <input
+                        type="hidden"
+                        name={licenseFieldName}
+                        value={licenseNumber}
+                    />
+                ) : null}
                 <InputError message={error} />
             </div>
-            {numberLookupAvailable && dobLookupAvailable ? (
-                <label className="flex items-center gap-2 text-sm">
-                    <input
-                        type="checkbox"
-                        checked={withDob}
-                        onChange={(event) => {
-                            setWithDob(event.target.checked);
-                            setSuggestion(null);
-                            setMessage(null);
-                        }}
-                    />
-                    Verify with date of birth
-                </label>
+            {showLookupOptions ? (
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                    {showDobCheckbox ? (
+                        <label className="flex items-center gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={withDob && !useTelangana}
+                                disabled={useTelangana}
+                                onChange={(event) => {
+                                    setWithDob(event.target.checked);
+                                    setSuggestion(null);
+                                    setMessage(null);
+                                }}
+                            />
+                            Verify with date of birth
+                        </label>
+                    ) : null}
+                    {telanganaLookupAvailable ? (
+                        <label className="flex items-center gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={telangana || telanganaOnly}
+                                disabled={telanganaOnly}
+                                onChange={(event) => {
+                                    const checked = event.target.checked;
+                                    setTelangana(checked);
+                                    if (checked) {
+                                        setWithDob(false);
+                                    }
+                                    setSuggestion(null);
+                                    setMessage(null);
+                                }}
+                            />
+                            Telangana Licence
+                        </label>
+                    ) : null}
+                </div>
             ) : null}
             {message ? (
                 <p role="status" className="text-sm text-destructive">
@@ -353,6 +456,14 @@ export function DrivingLicenceLookup({
                                     Holder
                                 </dt>
                                 <dd>{suggestion.holder_name}</dd>
+                            </div>
+                        ) : null}
+                        {suggestion.mobile ? (
+                            <div>
+                                <dt className="text-xs text-muted-foreground">
+                                    Mobile
+                                </dt>
+                                <dd>{suggestion.mobile}</dd>
                             </div>
                         ) : null}
                         {suggestion.transport_valid_to ? (

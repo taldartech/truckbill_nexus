@@ -73,6 +73,24 @@ final class DlNumberNormalizer
         return $length >= 1 && $length <= 25;
     }
 
+    /**
+     * Documented TGSARATHI/01 form: compact alphanumeric, max 25.
+     */
+    public static function tgsarathiForm(mixed $value): ?string
+    {
+        $compact = self::compact($value);
+        if ($compact === null || preg_match('/^[A-Z0-9]{1,25}$/', $compact) !== 1) {
+            return null;
+        }
+
+        return $compact;
+    }
+
+    public static function isValidTgsarathi(mixed $value): bool
+    {
+        return self::tgsarathiForm($value) !== null;
+    }
+
     public static function sameLicence(?string $left, ?string $right): bool
     {
         $compactLeft = self::compact($left);

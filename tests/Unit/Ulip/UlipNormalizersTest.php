@@ -7,6 +7,8 @@ use App\Domains\Ulip\Support\DinNormalizer;
 use App\Domains\Ulip\Support\DlNumberNormalizer;
 use App\Domains\Ulip\Support\EwbNormalizer;
 use App\Domains\Ulip\Support\SarathiDate;
+use App\Domains\Ulip\Support\TgsarathiXml;
+use App\Domains\Ulip\Support\UlipMaskedValue;
 use App\Domains\Ulip\Support\UlipNullish;
 
 test('cin normalizer accepts documented happy path and rejects invalid', function () {
@@ -40,7 +42,29 @@ test('dl number normalizer accepts documented sarathi forms', function () {
         ->and(DlNumberNormalizer::compact(' UP96 20110001440 '))->toBe('UP9620110001440')
         ->and(DlNumberNormalizer::isValidSarathi02('UP9620110001440'))->toBeTrue()
         ->and(DlNumberNormalizer::isValidSarathi01('not-a-licence'))->toBeFalse()
-        ->and(DlNumberNormalizer::sameLicence('GJ04 20120005008', 'GJ0420120005008'))->toBeTrue();
+        ->and(DlNumberNormalizer::sameLicence('GJ04 20120005008', 'GJ0420120005008'))->toBeTrue()
+        ->and(DlNumberNormalizer::tgsarathiForm(' ap01 120130018301 '))->toBe('AP01120130018301')
+        ->and(DlNumberNormalizer::isValidTgsarathi('AP01120130018301'))->toBeTrue()
+        ->and(DlNumberNormalizer::isValidTgsarathi('AP01-12013'))->toBeTrue()
+        ->and(DlNumberNormalizer::tgsarathiForm('bad licence!'))->toBeNull();
+});
+
+test('tgsarathi xml parser reads documented success and not-found envelopes', function () {
+    $success = TgsarathiXml::parse(
+        '<NewDataSet><errors><isError>N</isError><errorMessage></errorMessage></errors><data><FullName>M*D*</FullName><DLNumber>AP01120130018301</DLNumber><DLStatus>APPROVED</DLStatus></data></NewDataSet>',
+    );
+    $missing = TgsarathiXml::parse(
+        '<NewDataSet><errors><isError>Y</isError><errorMessage>No data found</errorMessage></errors><data><DLNumber></DLNumber></data></NewDataSet>',
+    );
+
+    expect($success)->not->toBeNull()
+        ->and($success['not_found'])->toBeFalse()
+        ->and($success['data']['DLNumber'])->toBe('AP01120130018301')
+        ->and($missing['not_found'] ?? null)->toBeTrue()
+        ->and(UlipMaskedValue::unmasked('M*D*U*U*A* S*Y*N*'))->toBeNull()
+        ->and(UlipMaskedValue::unmasked('XXXXXXXXXXX'))->toBeNull()
+        ->and(UlipMaskedValue::unmasked('XXXXXX1253'))->toBeNull()
+        ->and(UlipMaskedValue::unmasked('29-4851/3 RAJAMPET COLONY'))->toBe('29-4851/3 RAJAMPET COLONY');
 });
 
 test('sarathi dates convert documented validity values to iso dates', function () {

@@ -30,6 +30,10 @@ export function isSarathi02DlNumber(value: string): boolean {
     return normalized.length >= 1 && normalized.length <= 25;
 }
 
+export function isTgsarathiDlNumber(value: string): boolean {
+    return /^[A-Z0-9]{1,25}$/.test(compactDlNumber(value));
+}
+
 export function isIsoDate(value: string): boolean {
     return /^\d{4}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])$/.test(value);
 }

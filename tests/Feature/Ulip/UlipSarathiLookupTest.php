@@ -95,6 +95,40 @@ test('company owner can review a driving licence with date of birth', function (
         ->assertJsonPath('licence.vehicle_classes.0.description', 'LIGHT MOTOR VEHICLE');
 });
 
+test('company owner can review a telangana driving licence and masked fields are omitted', function () {
+    [$owner, $company, $branch] = sarathiCustomer();
+    $geography = geographyIdsFor('Telangana', 'Hyderabad');
+
+    actAsSarathiCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('sarathi.lookup'), [
+        'dl_number' => 'AP01120130018301',
+        'telangana' => true,
+        'with_dob' => true,
+        'dob' => '1987-05-26',
+    ])
+        ->assertOk()
+        ->assertJsonPath('status', 'success')
+        ->assertJsonPath('licence.dl_number', 'AP01120130018301')
+        ->assertJsonPath('licence.holder_name', null)
+        ->assertJsonPath('licence.dob', null)
+        ->assertJsonPath('licence.mobile', null)
+        ->assertJsonPath('licence.address', '29-4851/3 RAJAMPET COLONY,SECENDERABAD,502001')
+        ->assertJsonPath('licence.state_id', $geography['state_id'])
+        ->assertJsonPath('licence.state_name', 'Telangana')
+        ->assertJsonPath('licence.city_id', $geography['city_id'])
+        ->assertJsonPath('licence.city_name', 'Hyderabad')
+        ->assertJsonPath('licence.status_label', 'APPROVED')
+        ->assertJsonPath('licence.is_active', true)
+        ->assertJsonPath('licence.transport_valid_to', '2027-09-25')
+        ->assertJsonPath('licence.valid_until', '2027-09-25')
+        ->assertJsonPath('licence.source', 'TGSARATHI_01');
+
+    expect(UlipApiRequest::query()->where('api_code', 'TGSARATHI_01')->where('was_dispatched', true)->count())->toBe(1)
+        ->and(UlipApiRequest::query()->where('api_code', 'SARATHI_01')->where('was_dispatched', true)->count())->toBe(0);
+});
+
 test('driving licence lookup reports no data for an unknown number', function () {
     [$owner, $company, $branch] = sarathiCustomer();
 
@@ -135,6 +169,7 @@ test('party create and edit pages share driving licence lookup when ulip is enab
             ->component('branch/masters/parties/form')
             ->where('mode', 'create')
             ->where('ulip.features.sarathi_lookup', true)
+            ->where('ulip.features.tgsarathi_lookup', true)
             ->missing('driverMasterContext'));
 
     actAsSarathiCustomer($owner);
@@ -146,6 +181,7 @@ test('party create and edit pages share driving licence lookup when ulip is enab
             ->component('branch/masters/parties/form')
             ->where('mode', 'edit')
             ->where('ulip.features.sarathi_lookup', true)
+            ->where('ulip.features.tgsarathi_lookup', true)
             ->missing('driverMasterContext'));
 });
 
