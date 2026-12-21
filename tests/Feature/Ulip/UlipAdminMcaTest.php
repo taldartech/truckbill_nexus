@@ -15,6 +15,7 @@ beforeEach(function (): void {
     config([
         'ulip.enabled' => true,
         'ulip.mca_crm_purpose_enabled' => true,
+        'inertia.ssr.enabled' => false,
     ]);
     fakeUlipHttp();
 

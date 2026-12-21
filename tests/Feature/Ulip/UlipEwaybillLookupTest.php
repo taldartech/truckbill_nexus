@@ -65,6 +65,8 @@ test('company owner can review an e-way bill and an invalid value is not dispatc
         ->assertJsonPath('bill.status', 'ACT')
         ->assertJsonPath('bill.status_label', 'Active')
         ->assertJsonPath('bill.is_active', true)
+        ->assertJsonPath('bill.is_expired', true)
+        ->assertJsonPath('bill.can_apply_dates', false)
         ->assertJsonPath('bill.from_pincode', '301404')
         ->assertJsonPath('bill.to_pincode', '302014')
         ->assertJsonPath('bill.eway_bill_date', '29/11/2017 04:30:00 PM')
@@ -73,6 +75,21 @@ test('company owner can review an e-way bill and an invalid value is not dispatc
         ->assertJsonPath('bill.valid_until', '2017-12-11')
         ->assertJsonPath('bill.vehicles.0.vehicle_no', 'RJ14CG4508')
         ->assertJsonPath('bill.vehicles.0.trans_mode_label', 'Road');
+});
+
+test('e-way bill lookup keeps a cancelled bill visible and does not mark it applicable', function () {
+    [$owner, $company, $branch] = ewaybillCustomer();
+
+    actAsEwaybillCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('ewaybill.lookup'), ['ewb_no' => '101000609219'])
+        ->assertOk()
+        ->assertJsonPath('status', 'success')
+        ->assertJsonPath('bill.status', 'CNL')
+        ->assertJsonPath('bill.status_label', 'Cancelled')
+        ->assertJsonPath('bill.is_active', false)
+        ->assertJsonPath('bill.can_apply_dates', false);
 });
 
 test('e-way bill lookup reports no data for an unknown number', function () {

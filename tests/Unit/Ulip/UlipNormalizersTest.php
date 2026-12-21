@@ -43,6 +43,8 @@ test('dl number normalizer accepts documented sarathi forms', function () {
         ->and(DlNumberNormalizer::sarathi01Form('GJ04 20120005008'))->toBe('GJ04 20120005008')
         ->and(DlNumberNormalizer::compact(' UP96 20110001440 '))->toBe('UP9620110001440')
         ->and(DlNumberNormalizer::isValidSarathi02('UP9620110001440'))->toBeTrue()
+        ->and(DlNumberNormalizer::isValidSarathi02('ABC'))->toBeFalse()
+        ->and(DlNumberNormalizer::isValidSarathi02('12345678'))->toBeFalse()
         ->and(DlNumberNormalizer::isValidSarathi01('not-a-licence'))->toBeFalse()
         ->and(DlNumberNormalizer::sameLicence('GJ04 20120005008', 'GJ0420120005008'))->toBeTrue()
         ->and(DlNumberNormalizer::tgsarathiForm(' ap01 120130018301 '))->toBe('AP01120130018301')
@@ -58,11 +60,15 @@ test('tgsarathi xml parser reads documented success and not-found envelopes', fu
     $missing = TgsarathiXml::parse(
         '<NewDataSet><errors><isError>Y</isError><errorMessage>No data found</errorMessage></errors><data><DLNumber></DLNumber></data></NewDataSet>',
     );
+    $incomplete = TgsarathiXml::parse(
+        '<NewDataSet><errors><isError>N</isError><errorMessage></errorMessage></errors><data><DLNumber></DLNumber></data></NewDataSet>',
+    );
 
     expect($success)->not->toBeNull()
         ->and($success['not_found'])->toBeFalse()
         ->and($success['data']['DLNumber'])->toBe('AP01120130018301')
         ->and($missing['not_found'] ?? null)->toBeTrue()
+        ->and($incomplete)->toBeNull()
         ->and(UlipMaskedValue::unmasked('M*D*U*U*A* S*Y*N*'))->toBeNull()
         ->and(UlipMaskedValue::unmasked('XXXXXXXXXXX'))->toBeNull()
         ->and(UlipMaskedValue::unmasked('XXXXXX1253'))->toBeNull()
@@ -72,6 +78,8 @@ test('tgsarathi xml parser reads documented success and not-found envelopes', fu
 test('sarathi dates convert documented validity values to iso dates', function () {
     expect(SarathiDate::isoDate('27-04-2031'))->toBe('2031-04-27')
         ->and(SarathiDate::isoDate('1987-05-26'))->toBe('1987-05-26')
+        ->and(SarathiDate::isIsoDate('1987-05-26'))->toBeTrue()
+        ->and(SarathiDate::isIsoDate('2020-02-31'))->toBeFalse()
         ->and(SarathiDate::later('2028-02-16', '2031-04-27'))->toBe('2031-04-27');
 });
 

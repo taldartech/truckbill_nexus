@@ -14,7 +14,7 @@ final class EwbNormalizer
             return null;
         }
 
-        $ewbNo = trim((string) $value);
+        $ewbNo = preg_replace('/\s+/', '', trim((string) $value)) ?? '';
 
         return $ewbNo === '' ? null : $ewbNo;
     }

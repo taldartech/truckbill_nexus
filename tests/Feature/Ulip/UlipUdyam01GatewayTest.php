@@ -98,6 +98,14 @@ test('udyam01 classifies a nested wrong detail envelope as no data', function ()
         ->and($result->data)->toBeNull();
 });
 
+test('udyam01 does not treat a non not-found provider error as no data', function () {
+    $result = app(UlipService::class)->udyam01(udyamExecutionContext(), 'UDYAM-AP-01-0088888');
+
+    expect($result->status)->toBe(UlipResultStatus::ProviderFailed)
+        ->and($result->wasDispatched)->toBeTrue()
+        ->and($result->data)->toBeNull();
+});
+
 test('udyam01 fails when the returned registration number does not match the request', function () {
     $result = app(UlipService::class)->udyam01(udyamExecutionContext(), 'UDYAM-AP-01-0099999');
 

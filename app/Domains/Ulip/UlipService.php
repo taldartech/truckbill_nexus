@@ -24,6 +24,7 @@ use App\Domains\Ulip\Support\EwbNormalizer;
 use App\Domains\Ulip\Support\GstAddressFormatter;
 use App\Domains\Ulip\Support\GstinNormalizer;
 use App\Domains\Ulip\Support\McaResponseSupport;
+use App\Domains\Ulip\Support\SarathiDate;
 use App\Domains\Ulip\Support\TgsarathiXml;
 use App\Domains\Ulip\Support\UdyamAddressFormatter;
 use App\Domains\Ulip\Support\UdyamNormalizer;
@@ -1075,7 +1076,7 @@ final class UlipService
         }
 
         $dob = trim((string) ($input['dob'] ?? ''));
-        if (preg_match('/^\d{4}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])$/', $dob) !== 1) {
+        if (! SarathiDate::isIsoDate($dob)) {
             throw new InvalidArgumentException('Enter the date of birth as YYYY-MM-DD.');
         }
 
@@ -1088,8 +1089,8 @@ final class UlipService
      */
     private function validateSarathi02(array $input): array
     {
-        $dlNumber = DlNumberNormalizer::compact($input['dlnumber'] ?? $input['dl_number'] ?? null);
-        if (! DlNumberNormalizer::isValidSarathi02($dlNumber)) {
+        $dlNumber = DlNumberNormalizer::sarathi02Form($input['dlnumber'] ?? $input['dl_number'] ?? null);
+        if ($dlNumber === null) {
             throw new InvalidArgumentException('Enter a valid driving licence number.');
         }
 
@@ -1492,11 +1493,21 @@ final class UlipService
 
         $status = strtoupper((string) ($item['responseStatus'] ?? ''));
         if ($status === 'ERROR') {
+            $text = $this->nestedProviderText($item);
+            if (str_contains($text, 'wrong detail') || str_contains($text, 'not found') || str_contains($text, 'no record')) {
+                return new UlipAdapterResult(
+                    status: UlipResultStatus::NoData,
+                    data: null,
+                    message: 'No Udyam registration was found for this number.',
+                    errorClassification: 'record_not_found',
+                );
+            }
+
             return new UlipAdapterResult(
-                status: UlipResultStatus::NoData,
+                status: UlipResultStatus::ProviderFailed,
                 data: null,
-                message: 'No Udyam registration was found for this number.',
-                errorClassification: 'record_not_found',
+                message: 'Udyam lookup could not be completed.',
+                errorClassification: 'provider_error',
             );
         }
 
@@ -1631,6 +1642,19 @@ final class UlipService
         $first = $response[0] ?? null;
 
         return is_array($first) ? $first : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     */
+    private function nestedProviderText(array $item): string
+    {
+        $message = $item['message'] ?? '';
+        if (is_array($message)) {
+            $message = $message['text'] ?? '';
+        }
+
+        return strtolower(trim((string) $message));
     }
 
     /**
@@ -1776,9 +1800,19 @@ final class UlipService
             );
         }
 
+        $normalized = $this->normalizeSarathi02Body($info, $requestedDlNumber);
+        if ($normalized === null) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Driving licence lookup returned a different licence number.',
+                errorClassification: 'dl_mismatch',
+            );
+        }
+
         return new UlipAdapterResult(
             status: UlipResultStatus::Success,
-            data: $this->normalizeSarathi02Body($info, $requestedDlNumber),
+            data: $normalized,
         );
     }
 
@@ -1956,12 +1990,19 @@ final class UlipService
 
     /**
      * @param  array<string, mixed>  $info
-     * @return array<string, mixed>
+     * @return array<string, mixed>|null
      */
-    private function normalizeSarathi02Body(array $info, string $requestedDlNumber): array
+    private function normalizeSarathi02Body(array $info, string $requestedDlNumber): ?array
     {
+        $returned = DlNumberNormalizer::compact(
+            $info['DLNumber'] ?? $info['dlnumber'] ?? $info['DL_No'] ?? $info['dlNo'] ?? null,
+        );
+        if ($returned !== null && ! DlNumberNormalizer::sameLicence($returned, $requestedDlNumber)) {
+            return null;
+        }
+
         return [
-            'dl_number' => DlNumberNormalizer::compact($requestedDlNumber),
+            'dl_number' => $returned ?? DlNumberNormalizer::compact($requestedDlNumber),
             'holder_name' => GstAddressFormatter::text($info['DL_Holder_FullName'] ?? null),
             'dob' => null,
             'status' => GstAddressFormatter::text($info['DL_status'] ?? null),

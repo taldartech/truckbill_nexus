@@ -140,7 +140,7 @@ test('driving licence lookup reports no data for an unknown number', function ()
         ->assertJsonPath('status', 'no_data');
 });
 
-test('party create and edit pages share driving licence lookup when ulip is enabled', function () {
+test('party and driver master pages share driving licence lookup when ulip is enabled', function () {
     [$owner, $company, $branch] = sarathiCustomer();
 
     actAsSarathiCustomer($owner);
@@ -183,6 +183,15 @@ test('party create and edit pages share driving licence lookup when ulip is enab
             ->where('ulip.features.sarathi_lookup', true)
             ->where('ulip.features.tgsarathi_lookup', true)
             ->missing('driverMasterContext'));
+
+    actAsSarathiCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->get(route('branch.drivers.create'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('ulip.features.sarathi_lookup', true)
+            ->where('ulip.features.tgsarathi_lookup', true));
 });
 
 test('a branch viewer cannot look up a driving licence', function () {

@@ -76,8 +76,8 @@ final class SarathiLookupService
                 $normalizedDob,
             );
         } else {
-            $normalized = DlNumberNormalizer::compact($dlNumber);
-            if (! DlNumberNormalizer::isValidSarathi02($normalized)) {
+            $normalized = DlNumberNormalizer::sarathi02Form($dlNumber);
+            if ($normalized === null) {
                 return [
                     'status' => 'invalid',
                     'message' => 'Enter a valid driving licence number.',
@@ -152,11 +152,8 @@ final class SarathiLookupService
     private function normalizedDob(?string $dob): ?string
     {
         $value = trim((string) $dob);
-        if ($value === '' || preg_match('/^\d{4}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])$/', $value) !== 1) {
-            return null;
-        }
 
-        return $value;
+        return SarathiDate::isIsoDate($value) ? $value : null;
     }
 
     private function safeFailureMessage(?string $message, string $fallback): string
@@ -209,6 +206,10 @@ final class SarathiLookupService
 
         if ($validUntil !== null && $validUntil < now()->toDateString()) {
             $warnings[] = 'This licence validity date is in the past.';
+        }
+
+        if ($result->apiCode === 'TGSARATHI_01' && $geography['city_name'] !== null) {
+            $warnings[] = 'City was taken from the returned district. Confirm the city manually.';
         }
 
         return [

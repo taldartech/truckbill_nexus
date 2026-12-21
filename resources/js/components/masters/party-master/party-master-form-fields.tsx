@@ -5,7 +5,10 @@ import {
     AppFormSection,
 } from '@/components/app-form-page';
 import { GstinLookup } from '@/components/gst/gstin-lookup';
-import { DrivingLicenceLookup } from '@/components/sarathi/driving-licence-lookup';
+import {
+    DrivingLicenceLookup,
+    type DrivingLicenceAppliedValues,
+} from '@/components/sarathi/driving-licence-lookup';
 import { UdyamLookup } from '@/components/udyam/udyam-lookup';
 import { StateCityFields } from '@/components/geography/state-city-fields';
 import InputError from '@/components/input-error';
@@ -163,8 +166,7 @@ export function PartyMasterFormFields({
     const udyamLookupAvailable = useUlipFeature('udyam_lookup');
     const isSheet = variant === 'sheet';
     const sarathiLookupAvailable = useUlipFeature('sarathi_lookup');
-    const showDriverLicenceLookup =
-        !isSheet && model.needsDriver && sarathiLookupAvailable;
+    const showDriverLicenceLookup = model.needsDriver && sarathiLookupAvailable;
     const roleLabel = (role: string): string =>
         partyRoleDisplayLabel(
             role,
@@ -669,6 +671,29 @@ export function PartyMasterFormFields({
         </>
     );
 
+    const applyDrivingLicence = (values: DrivingLicenceAppliedValues): void => {
+        if (values.name || values.address || values.mobile) {
+            onBasicChange({
+                ...(values.name ? nameChangePatch(basic, values.name) : {}),
+                ...(values.address ? { address: values.address } : {}),
+                ...(values.mobile ? { contact_number: values.mobile } : {}),
+            });
+        }
+        if (values.stateId || values.cityId) {
+            onGeographyChange({
+                state_id: values.stateId ?? stateId,
+                city_id: values.cityId ?? (values.stateId ? '' : cityId),
+                state: values.stateName ?? state,
+                city: values.cityName ?? (values.stateId ? '' : city),
+            });
+        }
+        setDriver((current) => ({
+            ...current,
+            license_number: values.licenseNumber ?? current.license_number,
+            license_expiry: values.licenseExpiry ?? current.license_expiry,
+        }));
+    };
+
     if (isSheet) {
         const roleField = (
             <div className="space-y-2">
@@ -740,10 +765,45 @@ export function PartyMasterFormFields({
                         </QuickAddGrid>
                     </QuickAddSection>
                     <QuickAddSection title="Driving Licence">
-                        <QuickAddGrid cols={2}>
-                            {licenseNumberField}
-                            {licenseExpiryField}
-                        </QuickAddGrid>
+                        {showDriverLicenceLookup ? (
+                            <div className="space-y-3">
+                                <DrivingLicenceLookup
+                                    idPrefix={idPrefix}
+                                    licenseNumber={driver.license_number}
+                                    licenseExpiry={driver.license_expiry}
+                                    driverName={basic.name}
+                                    driverAddress={basic.address}
+                                    driverMobile={basic.contact_number}
+                                    stateName={state}
+                                    cityName={city}
+                                    required={
+                                        driver.driver_type === 'permanent'
+                                    }
+                                    error={
+                                        errors[
+                                            'roles.attributes.license_number'
+                                        ]
+                                    }
+                                    nativeForm={nativeForm}
+                                    licenseFieldName={`roles[${roleIndex.driver}][attributes][license_number]`}
+                                    onLicenseNumberChange={(value) =>
+                                        setDriver((current) => ({
+                                            ...current,
+                                            license_number: value,
+                                        }))
+                                    }
+                                    onApply={applyDrivingLicence}
+                                />
+                                <QuickAddGrid cols={2}>
+                                    {licenseExpiryField}
+                                </QuickAddGrid>
+                            </div>
+                        ) : (
+                            <QuickAddGrid cols={2}>
+                                {licenseNumberField}
+                                {licenseExpiryField}
+                            </QuickAddGrid>
+                        )}
                     </QuickAddSection>
                     {addressSection(2)}
                     {bankSection}
@@ -916,46 +976,7 @@ export function PartyMasterFormFields({
                                   license_number: value,
                               }))
                           }
-                          onApply={(values) => {
-                              if (
-                                  values.name ||
-                                  values.address ||
-                                  values.mobile
-                              ) {
-                                  onBasicChange({
-                                      ...(values.name
-                                          ? nameChangePatch(basic, values.name)
-                                          : {}),
-                                      ...(values.address
-                                          ? { address: values.address }
-                                          : {}),
-                                      ...(values.mobile
-                                          ? { contact_number: values.mobile }
-                                          : {}),
-                                  });
-                              }
-                              if (values.stateId || values.cityId) {
-                                  onGeographyChange({
-                                      state_id: values.stateId ?? stateId,
-                                      city_id:
-                                          values.cityId ??
-                                          (values.stateId ? '' : cityId),
-                                      state: values.stateName ?? state,
-                                      city:
-                                          values.cityName ??
-                                          (values.stateId ? '' : city),
-                                  });
-                              }
-                              setDriver((current) => ({
-                                  ...current,
-                                  license_number:
-                                      values.licenseNumber ??
-                                      current.license_number,
-                                  license_expiry:
-                                      values.licenseExpiry ??
-                                      current.license_expiry,
-                              }));
-                          }}
+                          onApply={applyDrivingLicence}
                       />,
                   )
                 : null}
@@ -1007,7 +1028,6 @@ export function PartyMasterFormFields({
                       </AppFormGrid>,
                   )
                 : null}
-
 
             {model.showGstBusinessTax
                 ? sectionWrapper(

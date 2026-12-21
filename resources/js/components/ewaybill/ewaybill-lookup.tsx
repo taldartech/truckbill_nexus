@@ -9,10 +9,18 @@ const EWB_PATTERN = /^[0-9]{12}$/;
 
 type EwaybillBill = {
     ewb_no: string;
+    status: string | null;
+    status_label: string;
+    is_active: boolean;
+    is_expired: boolean;
+    can_apply_dates: boolean;
     eway_bill_date: string | null;
     valid_upto: string | null;
     ewb_date: string | null;
     valid_until: string | null;
+    from_pincode: string | null;
+    to_pincode: string | null;
+    hsn_code: string | null;
 };
 
 type EwaybillAppliedDates = {
@@ -78,6 +86,10 @@ function BillPanel({ bill }: { bill: EwaybillBill }) {
                 <span className="font-medium">{bill.ewb_no}</span>
             </p>
             <p>
+                <span className="text-muted-foreground">Status </span>
+                <span className="font-medium">{bill.status_label}</span>
+            </p>
+            <p>
                 <span className="text-muted-foreground">Bill date </span>
                 <span className="font-medium">
                     {displayDate(bill.ewb_date, bill.eway_bill_date)}
@@ -89,6 +101,20 @@ function BillPanel({ bill }: { bill: EwaybillBill }) {
                     {displayDate(bill.valid_until, bill.valid_upto)}
                 </span>
             </p>
+            {bill.hsn_code ? (
+                <p>
+                    <span className="text-muted-foreground">HSN </span>
+                    <span className="font-medium">{bill.hsn_code}</span>
+                </p>
+            ) : null}
+            {bill.from_pincode || bill.to_pincode ? (
+                <p>
+                    <span className="text-muted-foreground">PIN </span>
+                    <span className="font-medium">
+                        {bill.from_pincode ?? '—'} → {bill.to_pincode ?? '—'}
+                    </span>
+                </p>
+            ) : null}
         </div>
     );
 }
@@ -193,6 +219,17 @@ export function EwaybillLookup({
             }
 
             setMessage(null);
+            if (!body.bill.can_apply_dates) {
+                setApplied(null);
+                setBill(body.bill);
+                setMessage(
+                    body.bill.is_expired
+                        ? 'This E-Way Bill is expired. Dates were not applied.'
+                        : 'This E-Way Bill is not active. Dates were not applied.',
+                );
+                return;
+            }
+
             const dates = appliedDates(body.bill);
             if (dates.ewb_date || dates.valid_until) {
                 setBill(null);
@@ -247,7 +284,14 @@ export function EwaybillLookup({
         message || bill ? (
             <>
                 {message ? (
-                    <p role="status" className="text-sm text-destructive">
+                    <p
+                        role="status"
+                        className={
+                            bill && !bill.can_apply_dates
+                                ? 'text-sm text-amber-800 dark:text-amber-200'
+                                : 'text-sm text-destructive'
+                        }
+                    >
                         {message}
                     </p>
                 ) : null}

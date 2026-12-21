@@ -295,6 +295,13 @@ function ulipFakeEwaybill01(array $json): array
         return ulipFakeEwaybillSuccess('101000609218');
     }
 
+    if ($ewbNo === '101000609219') {
+        $payload = ulipFakeEwaybillSuccess($ewbNo);
+        $payload['response'][0]['response']['status'] = 'CNL';
+
+        return $payload;
+    }
+
     return ulipFakeEwaybillNotFound();
 }
 
@@ -455,6 +462,13 @@ function ulipFakeSarathi02(array $json): array
         return ulipFakeSarathi02Success();
     }
 
+    if ($dlNumber === 'UP9620110001441') {
+        $payload = ulipFakeSarathi02Success();
+        $payload['response'][0]['response']['DLinformation']['DLNumber'] = 'UP9620110001999';
+
+        return $payload;
+    }
+
     return ulipFakeSarathi02NotFound();
 }
 
@@ -601,6 +615,22 @@ function ulipFakeUdyam01(array $json): array
 
     if ($udyamNo === 'UDYAM-AP-01-0099999') {
         return ulipFakeUdyamSuccess('UDYAM-AP-01-0019566');
+    }
+
+    if ($udyamNo === 'UDYAM-AP-01-0088888') {
+        return [
+            'response' => [[
+                'responseStatus' => 'ERROR',
+                'message' => [
+                    'id' => null,
+                    'params' => null,
+                    'text' => 'Service unavailable',
+                ],
+            ]],
+            'error' => 'false',
+            'code' => '200',
+            'message' => 'Success',
+        ];
     }
 
     return ulipFakeUdyamNotFound();

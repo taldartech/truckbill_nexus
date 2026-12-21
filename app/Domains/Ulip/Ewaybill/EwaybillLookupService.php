@@ -103,6 +103,9 @@ final class EwaybillLookupService
         $status = is_string($data['status'] ?? null) ? trim($data['status']) : null;
         $ewayBillDate = is_string($data['eway_bill_date'] ?? null) ? $data['eway_bill_date'] : null;
         $validUpto = is_string($data['valid_upto'] ?? null) ? $data['valid_upto'] : null;
+        $validUntil = $this->isoDate($validUpto);
+        $isActive = strtoupper((string) $status) === 'ACT';
+        $isExpired = $validUntil !== null && $validUntil < now()->toDateString();
         $vehicles = [];
         $rawVehicles = is_array($data['vehicles'] ?? null) ? $data['vehicles'] : [];
 
@@ -124,11 +127,13 @@ final class EwaybillLookupService
             'ewb_no' => $ewbNo,
             'status' => $status,
             'status_label' => $this->statusLabel($status),
-            'is_active' => strtoupper((string) $status) === 'ACT',
+            'is_active' => $isActive,
+            'is_expired' => $isExpired,
+            'can_apply_dates' => $isActive && ! $isExpired,
             'eway_bill_date' => $ewayBillDate,
             'valid_upto' => $validUpto,
             'ewb_date' => $this->isoDate($ewayBillDate),
-            'valid_until' => $this->isoDate($validUpto),
+            'valid_until' => $validUntil,
             'from_pincode' => is_string($data['from_pincode'] ?? null) ? $data['from_pincode'] : null,
             'to_pincode' => is_string($data['to_pincode'] ?? null) ? $data['to_pincode'] : null,
             'hsn_code' => is_string($data['hsn_code'] ?? null) ? $data['hsn_code'] : null,

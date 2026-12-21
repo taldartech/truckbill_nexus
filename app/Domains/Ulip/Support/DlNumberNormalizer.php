@@ -63,14 +63,20 @@ final class DlNumberNormalizer
 
     public static function isValidSarathi02(mixed $value): bool
     {
-        $normalized = self::normalize($value);
-        if ($normalized === null) {
-            return false;
+        return self::sarathi02Form($value) !== null;
+    }
+
+    /**
+     * SARATHI/02 accepts a compact licence number. Reject short or digit-only probes.
+     */
+    public static function sarathi02Form(mixed $value): ?string
+    {
+        $compact = self::compact($value);
+        if ($compact === null || preg_match('/^(?=.*[A-Z])[A-Z0-9]{8,25}$/', $compact) !== 1) {
+            return null;
         }
 
-        $length = strlen($normalized);
-
-        return $length >= 1 && $length <= 25;
+        return $compact;
     }
 
     /**
@@ -79,7 +85,7 @@ final class DlNumberNormalizer
     public static function tgsarathiForm(mixed $value): ?string
     {
         $compact = self::compact($value);
-        if ($compact === null || preg_match('/^[A-Z0-9]{1,25}$/', $compact) !== 1) {
+        if ($compact === null || preg_match('/^(?=.*[A-Z])[A-Z0-9]{8,25}$/', $compact) !== 1) {
             return null;
         }
 

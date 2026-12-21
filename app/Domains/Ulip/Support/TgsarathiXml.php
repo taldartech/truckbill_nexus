@@ -39,9 +39,11 @@ final class TgsarathiXml
         $data = self::dataFields($document->data ?? null);
         $dlNumber = $data['DLNumber'] ?? '';
 
-        $notFound = $isError === 'Y'
-            || str_contains($errorMessage, 'no data found')
-            || $dlNumber === '';
+        $notFound = $isError === 'Y' || str_contains($errorMessage, 'no data found');
+
+        if (! $notFound && $dlNumber === '') {
+            return null;
+        }
 
         return [
             'not_found' => $notFound,

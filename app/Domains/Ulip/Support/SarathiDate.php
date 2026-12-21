@@ -8,6 +8,11 @@ use DateTimeImmutable;
 
 final class SarathiDate
 {
+    public static function isIsoDate(mixed $value): bool
+    {
+        return self::isoDate($value) !== null && is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($value)) === 1;
+    }
+
     public static function isoDate(mixed $value): ?string
     {
         $text = GstAddressFormatter::text($value);

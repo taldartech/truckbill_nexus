@@ -25,15 +25,24 @@ export function sarathi01DlNumber(value: string): string | null {
 }
 
 export function isSarathi02DlNumber(value: string): boolean {
-    const normalized = normalizeDlNumber(value);
-
-    return normalized.length >= 1 && normalized.length <= 25;
+    return /^(?=.*[A-Z])[A-Z0-9]{8,25}$/.test(compactDlNumber(value));
 }
 
 export function isTgsarathiDlNumber(value: string): boolean {
-    return /^[A-Z0-9]{1,25}$/.test(compactDlNumber(value));
+    return /^(?=.*[A-Z])[A-Z0-9]{8,25}$/.test(compactDlNumber(value));
 }
 
 export function isIsoDate(value: string): boolean {
-    return /^\d{4}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])$/.test(value);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return false;
+    }
+
+    const [year, month, day] = value.split('-').map(Number);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+
+    return (
+        parsed.getUTCFullYear() === year &&
+        parsed.getUTCMonth() === month - 1 &&
+        parsed.getUTCDate() === day
+    );
 }

@@ -49,19 +49,27 @@ test('sarathi apis are catalogued as implemented and remain toggleable', functio
         ->and($sarathi02?->is_enabled)->toBeTrue();
 });
 
-test('sarathi02 rejects an invalid dl number before a payload is built', function () {
-    $result = app(UlipService::class)->sarathi02(sarathiExecutionContext(), '  ');
+test('sarathi02 rejects an invalid dl number before a payload is built', function (string $dlNumber) {
+    $result = app(UlipService::class)->sarathi02(sarathiExecutionContext(), $dlNumber);
 
     expect($result->status)->toBe(UlipResultStatus::ValidationRejected)
         ->and($result->wasDispatched)->toBeFalse()
         ->and(UlipApiRequest::query()->where('api_code', 'SARATHI_02')->where('was_dispatched', true)->count())->toBe(0);
-});
+})->with(['  ', 'ABC', '12345678']);
 
-test('sarathi01 rejects an invalid dob before a payload is built', function () {
-    $result = app(UlipService::class)->sarathi01(sarathiExecutionContext(), 'GJ04 20120005008', '26-05-1987');
+test('sarathi01 rejects an invalid dob before a payload is built', function (string $dob) {
+    $result = app(UlipService::class)->sarathi01(sarathiExecutionContext(), 'GJ04 20120005008', $dob);
 
     expect($result->status)->toBe(UlipResultStatus::ValidationRejected)
         ->and($result->wasDispatched)->toBeFalse();
+})->with(['26-05-1987', '2020-02-31']);
+
+test('sarathi02 fails when the provider returns a different licence number', function () {
+    $result = app(UlipService::class)->sarathi02(sarathiExecutionContext(), 'UP9620110001441');
+
+    expect($result->status)->toBe(UlipResultStatus::ProviderFailed)
+        ->and($result->wasDispatched)->toBeTrue()
+        ->and($result->data)->toBeNull();
 });
 
 test('sarathi02 sends a compact dlnumber and normalizes a successful licence', function () {
