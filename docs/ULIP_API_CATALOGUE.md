@@ -13,8 +13,8 @@
 | MCA_03       | MCA        | Company information  | Implemented (code)     | Pending live     | No                    | Configurable |
 | MCA_04       | MCA        | Company directors    | Implemented (code)     | Pending live     | No                    | Configurable |
 | MCA_05       | MCA        | Director information | Implemented (code)     | Pending live     | No                    | Configurable |
-| SARATHI_01   | SARATHI    | SARATHI API 01       | Pending Implementation | No               | No                    | Disabled     |
-| SARATHI_02   | SARATHI    | SARATHI API 02       | Pending Implementation | No               | No                    | Disabled     |
+| SARATHI_01   | SARATHI    | SARATHI API 01       | Implemented (code)     | Pending live     | No                    | Configurable |
+| SARATHI_02   | SARATHI    | SARATHI API 02       | Implemented (code)     | Pending live     | No                    | Configurable |
 | TGSARATHI_01 | TGSARATHI  | TG SARATHI           | Pending Implementation | No               | No                    | Disabled     |
 | TGVAHAN_01   | TGVAHAN    | TG VAHAN             | Pending Implementation | No               | No                    | Disabled     |
 | TOLL_01      | Toll       | Toll charges         | Pending Implementation | No               | No                    | Disabled     |
@@ -63,3 +63,17 @@ HTTP 200 with nested `responseStatus: ERROR` and `errorCodes: "404"` is No Data.
 The lookup endpoint still returns the full normalized bill, including status, PIN codes, HSN, and vehicles. A successful lookup fills Date and Valid until on Bilty / Partload rows, and Expiry on OwnFleet legs and multi-point allocations, and does not show a result row after those dates are applied. The button then reads Applied, stays green, and stays disabled until the E-Way Bill number or an applied date changes. If a date cannot be applied, a compact single row shows the bill number, bill date, and valid upto, using dates only.
 
 Workspace users may call EWAYBILL_01 when they can create or edit the branch. Internal Team with `INTERNAL_ULIP_MANAGE` can still execute the gateway. Customer E-Way Bill lookup in production stays off (`ulip.ewaybill_lookup_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. The ULIP EWAYBILL v3.0 specification still needs a live sandbox check before production use. Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.
+
+## SARATHI_01 and SARATHI_02
+
+|         |                                                                                        |
+| ------- | -------------------------------------------------------------------------------------- |
+| Method  | POST                                                                                   |
+| Path    | `/ulip/v1.0.0/SARATHI/01` and `/ulip/v1.0.0/SARATHI/02`                                |
+| Body    | SARATHI/02 `{ "dlnumber": "UP9620110001440" }`. SARATHI/01 adds `"dob": "YYYY-MM-DD"`. |
+| Service | `UlipService::sarathi01()` and `UlipService::sarathi02()`                              |
+| Lookup  | `SarathiLookupService` via `POST /sarathi-lookup`                                      |
+
+Driver Master create and edit, and Party create or edit with the Driver role selected, show a compact Driving licence section above Basic information. Verification defaults to SARATHI/02 (DL number only). Date of birth appears only when the operator chooses SARATHI/01. A successful lookup previews holder name, licence status, transport and non-transport validity, and vehicle classes. Confirming applies the name, licence number, and the later validity date to the existing driver fields. Manual entry stays available, and the licence number is not repeated in Driver details while verification is shown.
+
+HTTP 200 with the documented not-found envelopes is No Data. SARATHI/01 returns only holder, licence, status, validity, and class fields; biometric identifiers, photos, and addresses are dropped. Workspace users may call SARATHI when they can create or edit the branch. Internal Team with `INTERNAL_ULIP_MANAGE` can still execute the gateway. Customer driving-licence verification in production stays off (`ulip.sarathi_verification_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. The ULIP SARATHI v5.0 specification still needs a live sandbox check before production use. The SARATHI/01 success body is not fully printed in that PDF; the adapter reads the documented `dldetobj` keys (`dlobj`, `bioObj`, `dlcovs`). Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.

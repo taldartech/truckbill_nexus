@@ -555,7 +555,9 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     'role' => PartyRoleType::Driver->value,
                     'attributes' => [
                         'driver_type' => 'permanent',
-                        'license_number' => 'MH12P5'.substr((string) abs(crc32($company->id.'p')), 0, 6),
+                        'license_number' => $companyName === self::COMPANY_A_NAME
+                            ? 'MH12 20180001234'
+                            : 'MH12P5'.substr((string) abs(crc32($company->id.'p')), 0, 6),
                         'license_expiry' => CarbonImmutable::now()->addYears(2)->toDateString(),
                         'joining_date' => '2024-06-01',
                     ],

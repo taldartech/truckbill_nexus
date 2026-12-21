@@ -5,6 +5,7 @@ import {
     AppFormSection,
 } from '@/components/app-form-page';
 import { GstinLookup } from '@/components/gst/gstin-lookup';
+import { DrivingLicenceLookup } from '@/components/sarathi/driving-licence-lookup';
 import { StateCityFields } from '@/components/geography/state-city-fields';
 import InputError from '@/components/input-error';
 import { partyRoleDisplayLabel } from '@/components/masters/party-master/party-role-labels';
@@ -32,6 +33,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { DRIVER_TYPE_OPTIONS, isDriverType } from '@/lib/driver-type';
+import { useUlipFeature } from '@/lib/ulip-availability';
 import { MobileNumberInput } from '@/components/ui/mobile-number-input';
 import { cn } from '@/lib/utils';
 
@@ -158,6 +160,9 @@ export function PartyMasterFormFields({
 }: PartyMasterFormFieldsProps) {
     const model = derivePartyFieldModel(selectedRoles);
     const isSheet = variant === 'sheet';
+    const sarathiLookupAvailable = useUlipFeature('sarathi_lookup');
+    const showDriverLicenceLookup =
+        !isSheet && model.needsDriver && sarathiLookupAvailable;
     const roleLabel = (role: string): string =>
         partyRoleDisplayLabel(
             role,
@@ -840,6 +845,45 @@ export function PartyMasterFormFields({
                 </>,
             )}
 
+            {showDriverLicenceLookup
+                ? sectionWrapper(
+                      'Driving licence',
+                      'Verify the licence, then confirm the fetched details.',
+                      <DrivingLicenceLookup
+                          idPrefix={idPrefix}
+                          licenseNumber={driver.license_number}
+                          licenseExpiry={driver.license_expiry}
+                          driverName={basic.name}
+                          required={driver.driver_type === 'permanent'}
+                          error={errors['roles.attributes.license_number']}
+                          nativeForm={nativeForm}
+                          licenseFieldName={`roles[${roleIndex.driver}][attributes][license_number]`}
+                          onLicenseNumberChange={(value) =>
+                              setDriver((current) => ({
+                                  ...current,
+                                  license_number: value,
+                              }))
+                          }
+                          onApply={(values) => {
+                              if (values.name) {
+                                  onBasicChange(
+                                      nameChangePatch(basic, values.name),
+                                  );
+                              }
+                              setDriver((current) => ({
+                                  ...current,
+                                  license_number:
+                                      values.licenseNumber ??
+                                      current.license_number,
+                                  license_expiry:
+                                      values.licenseExpiry ??
+                                      current.license_expiry,
+                              }));
+                          }}
+                      />,
+                  )
+                : null}
+
             {sectionWrapper(
                 'Basic information',
                 model.driverOnly
@@ -873,7 +917,7 @@ export function PartyMasterFormFields({
                       'Shown when the driver role is selected.',
                       <AppFormGrid cols={2}>
                           {driverTypeField}
-                          {licenseNumberField}
+                          {showDriverLicenceLookup ? null : licenseNumberField}
                           {licenseExpiryField}
                           {permanentDriverFields(
                               PERMANENT_DRIVER_FIELDS.map(([key]) => key),

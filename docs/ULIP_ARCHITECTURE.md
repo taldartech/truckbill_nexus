@@ -12,7 +12,7 @@
 | `UlipAuditService`        | Request logs and dispatch tracking                                              |
 | `UlipFeatureAvailability` | `ULIP_ENABLED` visibility and backend block                                     |
 
-Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, `gst01()`, and `ewaybill01()`. CRM, GST, and E-Way Bill workflows stay in `UlipLeadIntegrationService`, `GstinLookupService`, and `EwaybillLookupService`.
+Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, `gst01()`, `ewaybill01()`, `sarathi01()`, and `sarathi02()`. CRM, GST, E-Way Bill, and SARATHI workflows stay in `UlipLeadIntegrationService`, `GstinLookupService`, `EwaybillLookupService`, and `SarathiLookupService`.
 
 ## Environment configuration
 

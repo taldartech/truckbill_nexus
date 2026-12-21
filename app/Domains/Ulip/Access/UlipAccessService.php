@@ -100,6 +100,15 @@ final class UlipAccessService
         }
 
         if (
+            $api->category === 'SARATHI'
+            && $purpose === 'business_sarathi_verification'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.sarathi_verification_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
             $environment === UlipEnvironment::Production
             && in_array($purpose, self::STAGING_ONLY_PURPOSES, true)
         ) {
@@ -134,6 +143,10 @@ final class UlipAccessService
 
         if ($apiModel->category === 'E-Way Bill') {
             return $this->canUseWorkspaceLookup($user, $context, 'business_ewaybill_lookup');
+        }
+
+        if ($apiModel->category === 'SARATHI') {
+            return $this->canUseWorkspaceLookup($user, $context, 'business_sarathi_verification');
         }
 
         return $user->isInternal()

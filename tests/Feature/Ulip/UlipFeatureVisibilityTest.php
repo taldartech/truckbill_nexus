@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Cache;
 
 beforeEach(function (): void {
     Cache::flush();
+    config(['inertia.ssr.enabled' => false]);
     fakeUlipHttp();
     (new RbacSeeder)->run();
     (new UlipApiCatalogueSeeder)->run();
@@ -57,6 +58,7 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
             ->where('ulip.enabled', false)
             ->where('ulip.features.gstin_lookup', false)
             ->where('ulip.features.ewaybill_lookup', false)
+            ->where('ulip.features.sarathi_lookup', false)
             ->where('ulip.features.mca', false));
 
     $owner = User::factory()->customer()->create();
@@ -71,6 +73,11 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
     actAsUlipCustomer($owner);
     seedBranchSession($company, $branch);
     $this->postJson(route('ewaybill.lookup'), ['ewb_no' => '101000609218'])
+        ->assertNotFound();
+
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+    $this->postJson(route('sarathi.lookup'), ['dl_number' => 'UP9620110001440'])
         ->assertNotFound();
 
     $result = app(UlipService::class)->gst01(
@@ -104,6 +111,9 @@ test('enabled ulip shares only catalogue-enabled features', function (): void {
             ->where('ulip.enabled', true)
             ->where('ulip.features.gstin_lookup', false)
             ->where('ulip.features.ewaybill_lookup', true)
+            ->where('ulip.features.sarathi_lookup', true)
+            ->where('ulip.features.sarathi_number_lookup', true)
+            ->where('ulip.features.sarathi_dob_lookup', true)
             ->where('ulip.features.mca', true));
 
     $this->actingAs($admin)
@@ -157,6 +167,25 @@ test('enabled e-way bill feature allows lookup when catalogue permits it', funct
     seedBranchSession($company, $branch);
 
     $this->postJson(route('ewaybill.lookup'), ['ewb_no' => '101000609218'])
+        ->assertOk()
+        ->assertJsonPath('status', 'success');
+});
+
+test('enabled sarathi feature allows lookup when catalogue permits it', function (): void {
+    config(['ulip.enabled' => true]);
+
+    UlipApi::query()->whereIn('code', ['SARATHI_01', 'SARATHI_02'])->update([
+        'is_enabled' => true,
+        'implementation_status' => UlipImplementationStatus::Implemented,
+    ]);
+
+    $owner = User::factory()->customer()->create();
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Sarathi On Co');
+    $branch = $company->branches()->firstOrFail();
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('sarathi.lookup'), ['dl_number' => 'UP9620110001440'])
         ->assertOk()
         ->assertJsonPath('status', 'success');
 });

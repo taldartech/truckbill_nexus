@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domains\Ulip\Support\CinNormalizer;
 use App\Domains\Ulip\Support\DinNormalizer;
+use App\Domains\Ulip\Support\DlNumberNormalizer;
 use App\Domains\Ulip\Support\EwbNormalizer;
 use App\Domains\Ulip\Support\GstinNormalizer;
 use Illuminate\Http\Client\Factory;
@@ -51,6 +52,14 @@ function fakeUlipHttp(): void
 
             if (str_contains($path, '/ewaybill/01')) {
                 return Http::response(ulipFakeEwaybill01($json), 200);
+            }
+
+            if (str_contains($path, '/sarathi/01')) {
+                return Http::response(ulipFakeSarathi01($json), 200);
+            }
+
+            if (str_contains($path, '/sarathi/02')) {
+                return Http::response(ulipFakeSarathi02($json), 200);
             }
 
             return Http::response(['message' => 'Fake ULIP route not implemented.'], 404);
@@ -322,6 +331,175 @@ function ulipFakeEwaybillSuccess(string $ewbNo): array
                 'status' => 'ACT',
             ],
             'responseStatus' => 'SUCCESS',
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeSarathi01(array $json): array
+{
+    $dlNumber = DlNumberNormalizer::sarathi01Form($json['dlnumber'] ?? null);
+    $dob = trim((string) ($json['dob'] ?? ''));
+
+    if ($dlNumber === 'GJ04 20120005008' && $dob === '1987-05-26') {
+        return ulipFakeSarathi01Success('GJ04 20120005008');
+    }
+
+    if ($dlNumber === 'MH12 20180009999' && $dob === '1987-05-26') {
+        return ulipFakeSarathi01Success('GJ04 20120005008');
+    }
+
+    return ulipFakeSarathi01NotFound();
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeSarathi01NotFound(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'dldetobj' => [[
+                    'transReqObj' => null,
+                    'dlTest' => null,
+                    'dlEndorsementObj' => null,
+                    'objections' => null,
+                    'psvBadgeissued' => null,
+                    'dbLoc' => 'National Register',
+                    'dlHzHillObj' => null,
+                    'errorcd' => -1,
+                    'dlCovHistObj' => null,
+                    'dlcovs' => null,
+                    'bioObj' => null,
+                    'idIdpIssuedpPojo' => null,
+                    'dlobj' => null,
+                    'erormsg' => 'No Details are available.',
+                    'bioImgObj' => null,
+                    'dlHistObj' => null,
+                ]],
+            ],
+            'responseStatus' => 'SUCCESS',
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeSarathi01Success(string $dlNumber): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'dldetobj' => [[
+                    'errorcd' => 0,
+                    'erormsg' => null,
+                    'bioObj' => [
+                        'bioFullName' => 'RAMSANEHI',
+                        'bioDob' => '1987-05-26',
+                    ],
+                    'dlobj' => [
+                        'dlLicno' => $dlNumber,
+                        'dlStatus' => 'Active',
+                        'dlNtValdtoDt' => '27-04-2031',
+                        'dlTrValdtoDt' => '16-02-2028',
+                    ],
+                    'dlcovs' => [
+                        [
+                            'covabbrv' => 'LMV',
+                            'covdesc' => 'LIGHT MOTOR VEHICLE',
+                        ],
+                        [
+                            'covabbrv' => 'TRANS',
+                            'covdesc' => 'Transport Vehicle-M/HMV (Goods and Passenger)',
+                        ],
+                    ],
+                ]],
+            ],
+            'responseStatus' => 'SUCCESS',
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeSarathi02(array $json): array
+{
+    $dlNumber = DlNumberNormalizer::compact($json['dlnumber'] ?? null);
+
+    if ($dlNumber === 'UP9620110001440') {
+        return ulipFakeSarathi02Success();
+    }
+
+    return ulipFakeSarathi02NotFound();
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeSarathi02NotFound(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'errormessage' => 'Details not Found For Given DLNumber',
+                'errorcode' => -1,
+            ],
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeSarathi02Success(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'DLinformation' => [
+                    'Classofcovs' => [
+                        [
+                            'CovDiscription' => 'Motor Cycle with Gear(Non Transport)',
+                            'CovCode' => 3,
+                        ],
+                        [
+                            'CovDiscription' => 'LIGHT MOTOR VEHICLE',
+                            'CovCode' => 4,
+                        ],
+                        [
+                            'CovDiscription' => 'Transport Vehicle-M/HMV (Goods and Passenger)',
+                            'CovCode' => 10,
+                        ],
+                    ],
+                    'NonTransportValidityTodate' => '27-04-2031',
+                    'TransportValidityTodate' => '16-02-2028',
+                    'DL_Holder_FullName' => 'RAMSANEHI',
+                    'DL_status' => 'Active.',
+                ],
+            ],
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
         ]],
         'error' => 'false',
         'code' => '200',
