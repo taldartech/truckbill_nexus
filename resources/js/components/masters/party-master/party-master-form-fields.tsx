@@ -6,6 +6,7 @@ import {
 } from '@/components/app-form-page';
 import { GstinLookup } from '@/components/gst/gstin-lookup';
 import { DrivingLicenceLookup } from '@/components/sarathi/driving-licence-lookup';
+import { UdyamLookup } from '@/components/udyam/udyam-lookup';
 import { StateCityFields } from '@/components/geography/state-city-fields';
 import InputError from '@/components/input-error';
 import { partyRoleDisplayLabel } from '@/components/masters/party-master/party-role-labels';
@@ -159,6 +160,7 @@ export function PartyMasterFormFields({
     maskedAccountNumber,
 }: PartyMasterFormFieldsProps) {
     const model = derivePartyFieldModel(selectedRoles);
+    const udyamLookupAvailable = useUlipFeature('udyam_lookup');
     const isSheet = variant === 'sheet';
     const sarathiLookupAvailable = useUlipFeature('sarathi_lookup');
     const showDriverLicenceLookup =
@@ -568,6 +570,47 @@ export function PartyMasterFormFields({
         </>
     ) : null;
 
+    const udyamLookupFields =
+        model.driverOnly || !udyamLookupAvailable ? null : (
+            <UdyamLookup
+                idPrefix={idPrefix}
+                current={{
+                    name: basic.name,
+                    contactPerson: basic.contact_person,
+                    email: basic.email,
+                    address: basic.address,
+                    stateName: state,
+                    cityName: city,
+                }}
+                showContactPerson={model.showBusinessContact}
+                showEmail={model.showBusinessContact}
+                onApply={(applied) => {
+                    onBasicChange({
+                        ...(applied.name ? { name: applied.name } : {}),
+                        ...(applied.contactPerson
+                            ? { contact_person: applied.contactPerson }
+                            : {}),
+                        ...(applied.email ? { email: applied.email } : {}),
+                        ...(applied.address
+                            ? { address: applied.address }
+                            : {}),
+                    });
+                    if (applied.stateId || applied.cityId) {
+                        onGeographyChange({
+                            state_id: applied.stateId ?? stateId,
+                            city_id:
+                                applied.cityId ??
+                                (applied.stateId ? '' : cityId),
+                            state: applied.stateName ?? state,
+                            city:
+                                applied.cityName ??
+                                (applied.stateId ? '' : city),
+                        });
+                    }
+                }}
+            />
+        );
+
     const tdsPanel = model.needsTransporter ? (
         <TransporterTdsPanel
             roleIndexes={payeeRoleIndexes(selectedRoles, roleIndex)}
@@ -710,6 +753,11 @@ export function PartyMasterFormFields({
 
         return (
             <div className="space-y-4">
+                {udyamLookupFields ? (
+                    <QuickAddSection title="Udyam lookup">
+                        {udyamLookupFields}
+                    </QuickAddSection>
+                ) : null}
                 <QuickAddSection title="General Information">
                     <QuickAddGrid cols={3}>
                         {nameField}
@@ -911,7 +959,13 @@ export function PartyMasterFormFields({
                       />,
                   )
                 : null}
-
+            {udyamLookupFields
+                ? sectionWrapper(
+                      'Udyam lookup',
+                      'Fetch business details using the Udyam registration number.',
+                      udyamLookupFields,
+                  )
+                : null}
             {sectionWrapper(
                 'Basic information',
                 model.driverOnly
@@ -953,6 +1007,7 @@ export function PartyMasterFormFields({
                       </AppFormGrid>,
                   )
                 : null}
+
 
             {model.showGstBusinessTax
                 ? sectionWrapper(

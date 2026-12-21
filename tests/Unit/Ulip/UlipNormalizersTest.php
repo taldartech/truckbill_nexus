@@ -8,6 +8,8 @@ use App\Domains\Ulip\Support\DlNumberNormalizer;
 use App\Domains\Ulip\Support\EwbNormalizer;
 use App\Domains\Ulip\Support\SarathiDate;
 use App\Domains\Ulip\Support\TgsarathiXml;
+use App\Domains\Ulip\Support\UdyamAddressFormatter;
+use App\Domains\Ulip\Support\UdyamNormalizer;
 use App\Domains\Ulip\Support\UlipMaskedValue;
 use App\Domains\Ulip\Support\UlipNullish;
 
@@ -71,6 +73,35 @@ test('sarathi dates convert documented validity values to iso dates', function (
     expect(SarathiDate::isoDate('27-04-2031'))->toBe('2031-04-27')
         ->and(SarathiDate::isoDate('1987-05-26'))->toBe('1987-05-26')
         ->and(SarathiDate::later('2028-02-16', '2031-04-27'))->toBe('2031-04-27');
+});
+
+test('udyam normalizer accepts a documented registration number and rejects other formats', function () {
+    expect(UdyamNormalizer::normalize(' udyam-ap-01-0019566 '))->toBe('UDYAM-AP-01-0019566')
+        ->and(UdyamNormalizer::isValid('UDYAM-AP-01-0019566'))->toBeTrue()
+        ->and(UdyamNormalizer::stateCode('UDYAM-AP-01-0019566'))->toBe('AP')
+        ->and(UdyamNormalizer::isValid('UDYAM-AP-01-001956'))->toBeFalse()
+        ->and(UdyamNormalizer::isValid('UDYAM-A-01-0019566'))->toBeFalse()
+        ->and(UdyamNormalizer::isValid('UDYAM-AP-1-0019566'))->toBeFalse()
+        ->and(UdyamNormalizer::normalize(''))->toBeNull();
+});
+
+test('udyam address line omits city, district, and state', function () {
+    $line = UdyamAddressFormatter::line([
+        'flat_no' => '4/440',
+        'building_name' => 'Tarimela',
+        'road_street_lane' => 'Tarimela',
+        'village_town' => 'Tarimela',
+        'block_name' => 'Tarimela',
+        'city_name' => 'Anantapur',
+        'district_name' => 'ANANTHAPUR',
+        'state' => 'ANDHRA PRADESH',
+        'pincode' => '515611',
+    ]);
+
+    expect($line)->toBe('4/440, Tarimela, 515611')
+        ->and($line)->not->toContain('Anantapur')
+        ->and($line)->not->toContain('ANANTHAPUR')
+        ->and($line)->not->toContain('ANDHRA PRADESH');
 });
 
 test('ulip nullish normalizes provider nullish strings', function () {

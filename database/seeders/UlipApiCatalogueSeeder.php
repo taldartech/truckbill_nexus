@@ -26,6 +26,7 @@ class UlipApiCatalogueSeeder extends Seeder
         $this->upsertEwaybill($mcaEnabled);
         $this->upsertSarathi($mcaEnabled);
         $this->upsertTgsarathi($mcaEnabled);
+        $this->upsertUdyam($mcaEnabled);
     }
 
     /**
@@ -113,12 +114,6 @@ class UlipApiCatalogueSeeder extends Seeder
                 'name' => 'Toll charges',
                 'category' => 'Toll',
                 'description' => 'Toll charges (Pending Implementation).',
-            ]),
-            array_merge($pending, [
-                'code' => 'UDYAM_01',
-                'name' => 'Udyam lookup',
-                'category' => 'Udyam',
-                'description' => 'Udyam lookup (Pending Implementation).',
             ]),
             array_merge($pending, [
                 'code' => 'VAHAN_04',
@@ -290,6 +285,64 @@ class UlipApiCatalogueSeeder extends Seeder
             '/ulip/v1.0.0/TGSARATHI/01',
             $enabledOutsideProduction,
         );
+    }
+
+    /**
+     * Promote UDYAM_01 without resetting an existing enablement or production authorization.
+     */
+    private function upsertUdyam(bool $enabledOutsideProduction): void
+    {
+        $purposes = [
+            'business_udyam_verification',
+            'internal_staging_test',
+            'internal_admin_probe',
+        ];
+
+        $existing = UlipApi::query()->where('code', 'UDYAM_01')->first();
+        if ($existing === null) {
+            UlipApi::query()->create([
+                'code' => 'UDYAM_01',
+                'name' => 'Udyam lookup',
+                'category' => 'Udyam',
+                'description' => 'Udyam lookup by Udyam registration number.',
+                'adapter_key' => 'udyam_01',
+                'upstream_path' => '/ulip/v1.0.0/UDYAM/01',
+                'implementation_status' => UlipImplementationStatus::Implemented,
+                'staging_verification_status' => 'pending',
+                'production_authorization_status' => 'not_authorized',
+                'is_enabled' => $enabledOutsideProduction,
+                'supported_consumer_types' => ['internal_admin', 'workspace'],
+                'approved_purposes' => $purposes,
+            ]);
+
+            return;
+        }
+
+        $wasPending = $existing->implementation_status !== UlipImplementationStatus::Implemented;
+        $existing->forceFill([
+            'name' => 'Udyam lookup',
+            'category' => 'Udyam',
+            'description' => 'Udyam lookup by Udyam registration number.',
+            'adapter_key' => 'udyam_01',
+            'upstream_path' => '/ulip/v1.0.0/UDYAM/01',
+            'implementation_status' => UlipImplementationStatus::Implemented,
+            'supported_consumer_types' => array_values(array_unique(array_merge(
+                is_array($existing->supported_consumer_types) ? $existing->supported_consumer_types : [],
+                ['internal_admin', 'workspace'],
+            ))),
+            'approved_purposes' => array_values(array_unique(array_merge(
+                is_array($existing->approved_purposes) ? $existing->approved_purposes : [],
+                $purposes,
+            ))),
+            'production_authorization_status' => $existing->production_authorization_status ?: 'not_authorized',
+        ]);
+
+        if ($wasPending) {
+            $existing->is_enabled = $enabledOutsideProduction;
+            $existing->staging_verification_status = $existing->staging_verification_status ?: 'pending';
+        }
+
+        $existing->save();
     }
 
     private function upsertImplementedApi(

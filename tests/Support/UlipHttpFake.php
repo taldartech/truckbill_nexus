@@ -7,6 +7,7 @@ use App\Domains\Ulip\Support\DinNormalizer;
 use App\Domains\Ulip\Support\DlNumberNormalizer;
 use App\Domains\Ulip\Support\EwbNormalizer;
 use App\Domains\Ulip\Support\GstinNormalizer;
+use App\Domains\Ulip\Support\UdyamNormalizer;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -64,6 +65,10 @@ function fakeUlipHttp(): void
 
             if (str_contains($path, '/tgsarathi/01')) {
                 return Http::response(ulipFakeTgsarathi01($json), 200);
+            }
+
+            if (str_contains($path, '/udyam/01')) {
+                return Http::response(ulipFakeUdyam01($json), 200);
             }
 
             return Http::response(['message' => 'Fake ULIP route not implemented.'], 404);
@@ -575,6 +580,110 @@ function ulipFakeTgsarathi01Success(string $dlNumber): array
             'response' => $xml,
             'responseStatus' => 'SUCCESS',
             'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeUdyam01(array $json): array
+{
+    $udyamNo = UdyamNormalizer::normalize($json['UdyamNo'] ?? null);
+
+    if ($udyamNo === 'UDYAM-AP-01-0019566') {
+        return ulipFakeUdyamSuccess($udyamNo);
+    }
+
+    if ($udyamNo === 'UDYAM-AP-01-0099999') {
+        return ulipFakeUdyamSuccess('UDYAM-AP-01-0019566');
+    }
+
+    return ulipFakeUdyamNotFound();
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeUdyamNotFound(): array
+{
+    return [
+        'response' => [[
+            'responseStatus' => 'ERROR',
+            'message' => [
+                'id' => null,
+                'params' => null,
+                'text' => 'Wrong Detail',
+            ],
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeUdyamSuccess(string $udyamNo): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'EnterpriseDetails' => [[
+                    'ApplicationId' => 9401089,
+                    'UdyamNo' => $udyamNo,
+                    'OwnerName' => 'SHRI DEVARAKONDA VENKATESH',
+                    'EnterpriseName' => 'SHRI DEVARAKONDA VENKATESH',
+                    'OrganisationType' => 'Proprietary',
+                    'SocialCategory' => 'OBC',
+                    'Gender' => 'Male',
+                    'PH' => 'No',
+                    'FlatNo' => '4/440',
+                    'BuildingName' => 'Tarimela',
+                    'RoadStreetLane' => 'Tarimela',
+                    'VillageTown' => 'Tarimela',
+                    'BlockName' => 'Tarimela',
+                    'CityName' => 'Anantapur',
+                    'LG_ST_Code' => 28,
+                    'State' => 'ANDHRA PRADESH',
+                    'LG_DT_Code' => 502,
+                    'DISTRICT_NAME' => 'ANANTHAPUR',
+                    'PINCode' => '515611',
+                    'EmailId' => 'sv.netcentre143@gmail.com',
+                    'MajorActivity' => 'Services',
+                    'IncorporationDate' => '13/06/2022',
+                    'WhetherProdCommenced' => 'YES',
+                    'CommmenceDate' => '14/06/2022',
+                    'MaleEmp' => 1,
+                    'FemaleEmp' => 0,
+                    'OthersEmp' => 1,
+                    'RegistrationDate' => '27/06/2022',
+                ]],
+                'EType' => [[
+                    'ApplicationId' => 9401089,
+                    'CL_Year' => '2022-23',
+                    'CL_Date' => '27/06/2022',
+                    'EnterpriseTypee' => 'Micro',
+                ]],
+                'PlantLocation' => [[
+                    'ApplicationId' => 9401089,
+                    'UnitName' => 'SHRI DEVARAKONDA VENKATESH',
+                    'PCity' => 'Anantapur',
+                    'State' => 'ANDHRA PRADESH',
+                    'PPin' => '515611',
+                ]],
+                'Activities' => [[
+                    'ApplicationId' => 9401089,
+                    'NIC5DigitId' => '64990',
+                    'Activity' => 'Services',
+                ]],
+            ],
+            'responseStatus' => 'SUCCESS',
         ]],
         'error' => 'false',
         'code' => '200',

@@ -25,6 +25,8 @@ use App\Domains\Ulip\Support\GstAddressFormatter;
 use App\Domains\Ulip\Support\GstinNormalizer;
 use App\Domains\Ulip\Support\McaResponseSupport;
 use App\Domains\Ulip\Support\TgsarathiXml;
+use App\Domains\Ulip\Support\UdyamAddressFormatter;
+use App\Domains\Ulip\Support\UdyamNormalizer;
 use App\Domains\Ulip\Support\UlipMaskedValue;
 use App\Models\Ulip\UlipApi;
 use App\Models\Ulip\UlipApiRequest;
@@ -40,7 +42,7 @@ use Throwable;
 /**
  * Single production entry point for all upstream ULIP API calls.
  *
- * Application modules call {@see execute()} or the dedicated MCA/GST/E-Way Bill/SARATHI/TGSARATHI methods.
+ * Application modules call {@see execute()} or the dedicated MCA/GST/E-Way Bill/SARATHI/TGSARATHI/Udyam methods.
  * Authentication, token cache, HTTP, proxy, validation, parsing, retry and
  * audit orchestration live in this file. Catalogue metadata remains in `ulip_apis`.
  */
@@ -62,6 +64,7 @@ final class UlipService
         'SARATHI_01' => ['path' => '/ulip/v1.0.0/SARATHI/01', 'method' => 'POST'],
         'SARATHI_02' => ['path' => '/ulip/v1.0.0/SARATHI/02', 'method' => 'POST'],
         'TGSARATHI_01' => ['path' => '/ulip/v1.0.0/TGSARATHI/01', 'method' => 'POST'],
+        'UDYAM_01' => ['path' => '/ulip/v1.0.0/UDYAM/01', 'method' => 'POST'],
     ];
 
     public function __construct(
@@ -344,6 +347,14 @@ final class UlipService
     public function tgsarathi01(UlipExecutionContext $context, string $dlNumber): UlipResult
     {
         return $this->execute($context, 'TGSARATHI_01', ['dlnumber' => $dlNumber]);
+    }
+
+    /**
+     * UDYAM_01 — Udyam registration lookup by Udyam number.
+     */
+    public function udyam01(UlipExecutionContext $context, string $udyamNo): UlipResult
+    {
+        return $this->execute($context, 'UDYAM_01', ['UdyamNo' => $udyamNo]);
     }
 
     public function credentialsConfigured(): bool
@@ -948,6 +959,7 @@ final class UlipService
             'SARATHI_01' => $this->validateSarathi01($input),
             'SARATHI_02' => $this->validateSarathi02($input),
             'TGSARATHI_01' => $this->validateTgsarathi01($input),
+            'UDYAM_01' => $this->validateUdyamNo($input),
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
@@ -966,6 +978,7 @@ final class UlipService
             'SARATHI_01' => ['dlnumber' => $validated['dlnumber'], 'dob' => $validated['dob']],
             'SARATHI_02' => ['dlnumber' => $validated['dlnumber']],
             'TGSARATHI_01' => ['dlnumber' => $validated['dlnumber']],
+            'UDYAM_01' => ['UdyamNo' => $validated['UdyamNo']],
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
@@ -985,6 +998,7 @@ final class UlipService
             'SARATHI_01' => $this->parseSarathi01($raw, $httpStatus, (string) ($validated['dlnumber'] ?? '')),
             'SARATHI_02' => $this->parseSarathi02($raw, $httpStatus, (string) ($validated['dlnumber'] ?? '')),
             'TGSARATHI_01' => $this->parseTgsarathi01($raw, $httpStatus, (string) ($validated['dlnumber'] ?? '')),
+            'UDYAM_01' => $this->parseUdyam01($raw, $httpStatus, (string) ($validated['UdyamNo'] ?? '')),
             default => new UlipAdapterResult(
                 status: UlipResultStatus::NotImplemented,
                 data: null,
@@ -1094,6 +1108,20 @@ final class UlipService
         }
 
         return ['dlnumber' => $dlNumber];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{UdyamNo: string}
+     */
+    private function validateUdyamNo(array $input): array
+    {
+        $udyamNo = UdyamNormalizer::normalize($input['UdyamNo'] ?? $input['udyam_no'] ?? $input['udyamNo'] ?? null);
+        if (! UdyamNormalizer::isValid($udyamNo)) {
+            throw new InvalidArgumentException('Enter a valid Udyam number.');
+        }
+
+        return ['UdyamNo' => $udyamNo];
     }
 
     /**
@@ -1426,6 +1454,167 @@ final class UlipService
             status: UlipResultStatus::Success,
             data: $this->normalizeEwaybillBody($body, $ewbNo),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     */
+    private function parseUdyam01(array $raw, int $httpStatus, string $requestedUdyamNo): UlipAdapterResult
+    {
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Udyam lookup could not be completed.',
+                errorClassification: 'http_'.$httpStatus,
+            );
+        }
+
+        $outerError = $raw['error'] ?? null;
+        if (is_string($outerError) && ! in_array(strtolower($outerError), ['false', '0', ''], true)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Udyam lookup was rejected.',
+                errorClassification: 'provider_error',
+            );
+        }
+
+        $item = $this->firstNestedResult($raw);
+        if ($item === null) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Udyam lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        $status = strtoupper((string) ($item['responseStatus'] ?? ''));
+        if ($status === 'ERROR') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::NoData,
+                data: null,
+                message: 'No Udyam registration was found for this number.',
+                errorClassification: 'record_not_found',
+            );
+        }
+
+        $body = is_array($item['response'] ?? null) ? $item['response'] : [];
+        if ($status !== 'SUCCESS' || $body === []) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Udyam lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        $enterprise = $this->firstUdyamEnterprise($body);
+        if ($enterprise === null) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Udyam lookup returned an incomplete registration.',
+                errorClassification: 'incomplete_response',
+            );
+        }
+
+        $udyamNo = UdyamNormalizer::normalize($enterprise['UdyamNo'] ?? null);
+        if (! UdyamNormalizer::isValid($udyamNo)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Udyam lookup returned an incomplete registration.',
+                errorClassification: 'incomplete_response',
+            );
+        }
+
+        if ($udyamNo !== $requestedUdyamNo) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Udyam lookup returned a different registration number.',
+                errorClassification: 'udyam_mismatch',
+            );
+        }
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: $this->normalizeUdyamBody($body, $enterprise, $udyamNo),
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>|null
+     */
+    private function firstUdyamEnterprise(array $body): ?array
+    {
+        $details = $body['EnterpriseDetails'] ?? null;
+        if (! is_array($details) || ! array_is_list($details)) {
+            return null;
+        }
+
+        $first = $details[0] ?? null;
+
+        return is_array($first) ? $first : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @param  array<string, mixed>  $enterprise
+     * @return array<string, mixed>
+     */
+    private function normalizeUdyamBody(array $body, array $enterprise, string $udyamNo): array
+    {
+        $normalized = [
+            'udyam_no' => $udyamNo,
+            'enterprise_name' => GstAddressFormatter::text($enterprise['EnterpriseName'] ?? null),
+            'owner_name' => GstAddressFormatter::text($enterprise['OwnerName'] ?? null),
+            'organisation_type' => GstAddressFormatter::text($enterprise['OrganisationType'] ?? null),
+            'flat_no' => GstAddressFormatter::text($enterprise['FlatNo'] ?? null),
+            'building_name' => GstAddressFormatter::text($enterprise['BuildingName'] ?? null),
+            'road_street_lane' => GstAddressFormatter::text($enterprise['RoadStreetLane'] ?? null),
+            'village_town' => GstAddressFormatter::text($enterprise['VillageTown'] ?? null),
+            'block_name' => GstAddressFormatter::text($enterprise['BlockName'] ?? null),
+            'city_name' => GstAddressFormatter::text($enterprise['CityName'] ?? null),
+            'district_name' => GstAddressFormatter::text($enterprise['DISTRICT_NAME'] ?? null),
+            'state' => GstAddressFormatter::text($enterprise['State'] ?? null),
+            'pincode' => GstAddressFormatter::text($enterprise['PINCode'] ?? null),
+            'email' => GstAddressFormatter::text($enterprise['EmailId'] ?? null),
+            'major_activity' => GstAddressFormatter::text($enterprise['MajorActivity'] ?? null),
+            'registration_date' => GstAddressFormatter::text($enterprise['RegistrationDate'] ?? null),
+            'enterprise_type' => $this->udyamEnterpriseType($body),
+        ];
+        $normalized['address'] = UdyamAddressFormatter::line($normalized);
+
+        return $normalized;
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    private function udyamEnterpriseType(array $body): ?string
+    {
+        $rows = $body['EType'] ?? null;
+        if (! is_array($rows) || ! array_is_list($rows)) {
+            return null;
+        }
+
+        $latest = null;
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $type = GstAddressFormatter::text($row['EnterpriseTypee'] ?? $row['EnterpriseType'] ?? null);
+            if ($type !== null) {
+                $latest = $type;
+            }
+        }
+
+        return $latest;
     }
 
     /**
@@ -2145,6 +2334,10 @@ final class UlipService
 
         if (isset($validated['dlnumber'])) {
             return UlipAuditService::maskIdentifier((string) $validated['dlnumber']);
+        }
+
+        if (isset($validated['UdyamNo'])) {
+            return UlipAuditService::maskIdentifier((string) $validated['UdyamNo']);
         }
 
         return null;

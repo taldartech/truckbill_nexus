@@ -18,7 +18,7 @@
 | TGSARATHI_01 | TGSARATHI  | TG SARATHI           | Implemented (code)     | Pending live     | No                    | Configurable |
 | TGVAHAN_01   | TGVAHAN    | TG VAHAN             | Pending Implementation | No               | No                    | Disabled     |
 | TOLL_01      | Toll       | Toll charges         | Pending Implementation | No               | No                    | Disabled     |
-| UDYAM_01     | Udyam      | Udyam lookup         | Pending Implementation | No               | No                    | Disabled     |
+| UDYAM_01     | Udyam      | Udyam lookup         | Implemented (code)     | Pending live     | No                    | Configurable |
 | VAHAN_04     | VAHAN      | VAHAN API 04         | Pending Implementation | No               | No                    | Disabled     |
 | VAHAN_05     | VAHAN      | VAHAN API 05         | Pending Implementation | No               | No                    | Disabled     |
 
@@ -46,7 +46,7 @@ HTTP 200 with nested `responseStatus: ERROR` and `error: record_not_found` is No
 
 The same Fetch Details control is used on company create, company settings, independent branch GST, and party create/edit (including quick create). Inherited branch GST does not call ULIP. Invoices, bilties, and print formats keep their saved snapshots.
 
-Workspace users may call GST_01 when they can create or edit the company, branch, or party, and EWAYBILL_01 when they can create or edit the branch. MCA stays Internal Team only. Customer GST verification in production stays off (`ulip.gst_verification_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. The 2021 GST specification still needs a live sandbox check before production use. Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.
+Workspace users may call GST_01 when they can create or edit the company, branch, or party, EWAYBILL_01 when they can create or edit the branch, and UDYAM_01 when they can create or edit a company or party. MCA stays Internal Team only. Customer GST verification in production stays off (`ulip.gst_verification_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. The 2021 GST specification still needs a live sandbox check before production use. Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.
 
 ## EWAYBILL_01
 
@@ -91,3 +91,19 @@ HTTP 200 with the documented not-found envelopes is No Data. SARATHI/01 returns 
 The same Driving licence section used for SARATHI shows **Verify with date of birth** and **Telangana Licence** on one row. Selecting Telangana disables the date-of-birth option and calls TGSARATHI/01 with the licence number already entered. ULIP returns JSON whose inner `response` is XML (`NewDataSet`). `isError=Y` or `No data found` is No Data. Masked personal values (`*`, `X`) are dropped. Unmasked licence number, address, mobile, state, city, status, transport validity, and vehicle classes are previewed. Confirming applies those unmasked values to the matching party fields, including State and City when they resolve in the geography master. SARATHI/01 and SARATHI/02 stay unchanged when the Telangana checkbox is off.
 
 Workspace users may call TGSARATHI when they can create or edit the branch, using the same SARATHI purpose and production gate. The ULIP TGSARATHI v2.0 specification still needs a live sandbox check before production use. Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.
+
+## UDYAM_01
+
+|         |                                                                       |
+| ------- | --------------------------------------------------------------------- |
+| Method  | POST                                                                  |
+| Path    | `/ulip/v1.0.0/UDYAM/01`                                               |
+| Body    | `{ "UdyamNo": "UDYAM-AP-01-0019566" }` — format `UDYAM-XX-00-0000000` |
+| Service | `UlipService::udyam01()`                                              |
+| Lookup  | `UdyamLookupService` via `POST /udyam-lookup`                         |
+
+HTTP 200 with nested `responseStatus: ERROR` and message text `Wrong Detail` is No Data. A returned `UdyamNo` that does not match the request is a failed lookup. Documented enterprise rows are read from `EnterpriseDetails`. Social category, gender, disability, and employee counts are not returned to the form.
+
+The same Fetch Details control is used on company create, company settings, party create, party edit, and quick-create. After a successful lookup the form shows the returned details with checkboxes and a **Use data** action. Selected values fill existing fields only. Company forms can take name, contact person, email, registered address, PIN, state, and city. Party forms can take name, contact person, email, address, state, and city. The applied address is the street-level line; city and state go to their own fields. The Udyam number is not saved.
+
+Workspace users may call UDYAM_01 when they can create or edit the company or party. Internal Team with `INTERNAL_ULIP_MANAGE` can still execute the gateway. Customer Udyam lookup in production stays off (`ulip.udyam_verification_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. The ULIP UDYAM specification still needs a live sandbox check before production use. Re-run `UlipApiCatalogueSeeder` to refresh catalogue metadata in an existing database; it does not reset production authorization.

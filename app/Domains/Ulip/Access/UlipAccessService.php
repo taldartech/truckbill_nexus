@@ -109,6 +109,15 @@ final class UlipAccessService
         }
 
         if (
+            $api->category === 'Udyam'
+            && $purpose === 'business_udyam_verification'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.udyam_verification_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
             $environment === UlipEnvironment::Production
             && in_array($purpose, self::STAGING_ONLY_PURPOSES, true)
         ) {
@@ -147,6 +156,10 @@ final class UlipAccessService
 
         if (in_array($apiModel->category, ['SARATHI', 'TGSARATHI'], true)) {
             return $this->canUseWorkspaceLookup($user, $context, 'business_sarathi_verification');
+        }
+
+        if ($apiModel->category === 'Udyam') {
+            return $this->canUseWorkspaceLookup($user, $context, 'business_udyam_verification');
         }
 
         return $user->isInternal()

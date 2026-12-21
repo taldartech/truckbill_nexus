@@ -5,6 +5,7 @@ export type UlipFeatureKey =
     | 'sarathi_number_lookup'
     | 'sarathi_dob_lookup'
     | 'tgsarathi_lookup'
+    | 'udyam_lookup'
     | 'mca';
 
 export type UlipShare = {
