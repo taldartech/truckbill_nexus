@@ -23,6 +23,7 @@ class UlipApiCatalogueSeeder extends Seeder
         }
 
         $this->upsertGst($mcaEnabled);
+        $this->upsertEwaybill($mcaEnabled);
     }
 
     /**
@@ -65,12 +66,6 @@ class UlipApiCatalogueSeeder extends Seeder
                 'name' => 'E-Challan lookup',
                 'category' => 'E-Challan',
                 'description' => 'E-Challan lookup (Pending Implementation).',
-            ]),
-            array_merge($pending, [
-                'code' => 'EWAYBILL_01',
-                'name' => 'E-Way Bill lookup',
-                'category' => 'E-Way Bill',
-                'description' => 'E-Way Bill lookup (Pending Implementation).',
             ]),
             array_merge($pending, [
                 'code' => 'FASTAG_01',
@@ -194,6 +189,64 @@ class UlipApiCatalogueSeeder extends Seeder
             'description' => 'GSTIN business information lookup.',
             'adapter_key' => 'gst_01',
             'upstream_path' => '/ulip/v1.0.0/GST/01',
+            'implementation_status' => UlipImplementationStatus::Implemented,
+            'supported_consumer_types' => array_values(array_unique(array_merge(
+                is_array($existing->supported_consumer_types) ? $existing->supported_consumer_types : [],
+                ['internal_admin', 'workspace'],
+            ))),
+            'approved_purposes' => array_values(array_unique(array_merge(
+                is_array($existing->approved_purposes) ? $existing->approved_purposes : [],
+                $purposes,
+            ))),
+            'production_authorization_status' => $existing->production_authorization_status ?: 'not_authorized',
+        ]);
+
+        if ($wasPending) {
+            $existing->is_enabled = $enabledOutsideProduction;
+            $existing->staging_verification_status = $existing->staging_verification_status ?: 'pending';
+        }
+
+        $existing->save();
+    }
+
+    /**
+     * Promote EWAYBILL_01 without resetting an existing enablement or production authorization.
+     */
+    private function upsertEwaybill(bool $enabledOutsideProduction): void
+    {
+        $purposes = [
+            'business_ewaybill_lookup',
+            'internal_staging_test',
+            'internal_admin_probe',
+        ];
+
+        $existing = UlipApi::query()->where('code', 'EWAYBILL_01')->first();
+        if ($existing === null) {
+            UlipApi::query()->create([
+                'code' => 'EWAYBILL_01',
+                'name' => 'E-Way Bill lookup',
+                'category' => 'E-Way Bill',
+                'description' => 'E-Way Bill lookup by 12-digit EWB number.',
+                'adapter_key' => 'ewaybill_01',
+                'upstream_path' => '/ulip/v1.0.0/EWAYBILL/01',
+                'implementation_status' => UlipImplementationStatus::Implemented,
+                'staging_verification_status' => 'pending',
+                'production_authorization_status' => 'not_authorized',
+                'is_enabled' => $enabledOutsideProduction,
+                'supported_consumer_types' => ['internal_admin', 'workspace'],
+                'approved_purposes' => $purposes,
+            ]);
+
+            return;
+        }
+
+        $wasPending = $existing->implementation_status !== UlipImplementationStatus::Implemented;
+        $existing->forceFill([
+            'name' => 'E-Way Bill lookup',
+            'category' => 'E-Way Bill',
+            'description' => 'E-Way Bill lookup by 12-digit EWB number.',
+            'adapter_key' => 'ewaybill_01',
+            'upstream_path' => '/ulip/v1.0.0/EWAYBILL/01',
             'implementation_status' => UlipImplementationStatus::Implemented,
             'supported_consumer_types' => array_values(array_unique(array_merge(
                 is_array($existing->supported_consumer_types) ? $existing->supported_consumer_types : [],

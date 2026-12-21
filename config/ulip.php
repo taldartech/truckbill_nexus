@@ -57,11 +57,18 @@ return [
      */
     'gst_verification_purpose_enabled' => false,
 
+    /**
+     * Customer E-Way Bill lookup in production stays off until the ULIP use case is authorized.
+     * This is not an environment variable.
+     */
+    'ewaybill_lookup_purpose_enabled' => false,
+
     'purposes' => [
         'internal_lead_identification' => 'Internal lead identification and verification',
         'internal_staging_test' => 'Authorized Internal Team staging test',
         'internal_admin_probe' => 'Authorized Internal Team API probe',
         'business_gstin_verification' => 'Verify a GSTIN while maintaining a company, branch, or party',
+        'business_ewaybill_lookup' => 'Look up an E-Way Bill while creating or editing a bilty',
     ],
 
     'default_purpose' => 'internal_lead_identification',

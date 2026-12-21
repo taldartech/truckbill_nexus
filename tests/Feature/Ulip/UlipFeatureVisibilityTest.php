@@ -56,6 +56,7 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
         ->assertInertia(fn ($page) => $page
             ->where('ulip.enabled', false)
             ->where('ulip.features.gstin_lookup', false)
+            ->where('ulip.features.ewaybill_lookup', false)
             ->where('ulip.features.mca', false));
 
     $owner = User::factory()->customer()->create();
@@ -65,6 +66,11 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
     seedBranchSession($company, $branch);
 
     $this->postJson(route('gstin.lookup'), ['gstin' => '06AAXCS8821M1ZF'])
+        ->assertNotFound();
+
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+    $this->postJson(route('ewaybill.lookup'), ['ewb_no' => '101000609218'])
         ->assertNotFound();
 
     $result = app(UlipService::class)->gst01(
@@ -97,6 +103,7 @@ test('enabled ulip shares only catalogue-enabled features', function (): void {
         ->assertInertia(fn ($page) => $page
             ->where('ulip.enabled', true)
             ->where('ulip.features.gstin_lookup', false)
+            ->where('ulip.features.ewaybill_lookup', true)
             ->where('ulip.features.mca', true));
 
     $this->actingAs($admin)
@@ -131,6 +138,25 @@ test('enabled gst feature allows gst lookup when catalogue permits it', function
     seedBranchSession($company, $branch);
 
     $this->postJson(route('gstin.lookup'), ['gstin' => '06AAXCS8821M1ZF'])
+        ->assertOk()
+        ->assertJsonPath('status', 'success');
+});
+
+test('enabled e-way bill feature allows lookup when catalogue permits it', function (): void {
+    config(['ulip.enabled' => true]);
+
+    UlipApi::query()->where('code', 'EWAYBILL_01')->update([
+        'is_enabled' => true,
+        'implementation_status' => UlipImplementationStatus::Implemented,
+    ]);
+
+    $owner = User::factory()->customer()->create();
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Eway On Co');
+    $branch = $company->branches()->firstOrFail();
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('ewaybill.lookup'), ['ewb_no' => '101000609218'])
         ->assertOk()
         ->assertJsonPath('status', 'success');
 });

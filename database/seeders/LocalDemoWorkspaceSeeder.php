@@ -231,6 +231,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $this->call(SubscriptionCatalogueSeeder::class);
         $this->call(TdsReferenceRulesSeeder::class);
         $this->call(CommunicationFoundationSeeder::class);
+        $this->call(UlipApiCatalogueSeeder::class);
 
         $this->ensureDemoRoles();
 
@@ -3234,7 +3235,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             ],
             'eway_bills' => [
                 [
-                    'ewb_number' => 'EWB'.substr((string) abs(crc32($fixtureKey)), 0, 10),
+                    'ewb_number' => $index === 1 ? '101000609218' : 'EWB'.substr((string) abs(crc32($fixtureKey)), 0, 10),
                     'ewb_date' => CarbonImmutable::now()->subDays($index)->toDateString(),
                     'valid_until' => CarbonImmutable::now()->addDays(7 + $index)->toDateString(),
                 ],

@@ -1,4 +1,4 @@
-export type UlipFeatureKey = 'gstin_lookup' | 'mca';
+export type UlipFeatureKey = 'gstin_lookup' | 'ewaybill_lookup' | 'mca';
 
 export type UlipShare = {
     enabled: boolean;

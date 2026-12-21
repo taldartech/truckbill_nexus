@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domains\Ulip\Support\CinNormalizer;
 use App\Domains\Ulip\Support\DinNormalizer;
+use App\Domains\Ulip\Support\EwbNormalizer;
 use App\Domains\Ulip\Support\GstinNormalizer;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
@@ -46,6 +47,10 @@ function fakeUlipHttp(): void
 
             if (str_contains($path, '/gst/01')) {
                 return Http::response(ulipFakeGst01($json), 200);
+            }
+
+            if (str_contains($path, '/ewaybill/01')) {
+                return Http::response(ulipFakeEwaybill01($json), 200);
             }
 
             return Http::response(['message' => 'Fake ULIP route not implemented.'], 404);
@@ -247,6 +252,74 @@ function ulipFakeGstSuccess(string $gstin, string $status, string $cancelledOn):
                         'pincode' => '122002',
                     ],
                 ]],
+            ],
+            'responseStatus' => 'SUCCESS',
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeEwaybill01(array $json): array
+{
+    $ewbNo = EwbNormalizer::normalize($json['ewbNo'] ?? null);
+
+    if ($ewbNo === '101000609218') {
+        return ulipFakeEwaybillSuccess($ewbNo);
+    }
+
+    if ($ewbNo === '871347047092') {
+        return ulipFakeEwaybillSuccess('101000609218');
+    }
+
+    return ulipFakeEwaybillNotFound();
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeEwaybillNotFound(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'errorCodes' => '404',
+            ],
+            'responseStatus' => 'ERROR',
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeEwaybillSuccess(string $ewbNo): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'fromPincode' => 301404,
+                'hsnCode' => '',
+                'ewayBillDate' => '29/11/2017 04:30:00 PM',
+                'validUpto' => '11/12/2017 11:59:00 PM',
+                'ewbNo' => (int) $ewbNo,
+                'toPincode' => 302014,
+                'VehiclListDetails' => [
+                    [
+                        'vehicleNo' => 'RJ14CG4508',
+                        'enteredDate' => '29/11/2017 04:30:00 PM',
+                        'transMode' => '1',
+                    ],
+                ],
+                'status' => 'ACT',
             ],
             'responseStatus' => 'SUCCESS',
         ]],

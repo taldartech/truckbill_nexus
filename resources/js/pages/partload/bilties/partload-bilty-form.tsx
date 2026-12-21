@@ -8,6 +8,7 @@ import {
 } from '@/components/bilty/gst-payable-by-fields';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
+import { EwaybillLookup } from '@/components/ewaybill/ewaybill-lookup';
 import InputError from '@/components/input-error';
 import {
     QuickCreateCatalogueSheet,
@@ -339,65 +340,84 @@ function PartloadEwayBillRow({
     const validUntilId = `ewb-${index}-valid`;
 
     return (
-        <div className="flex min-w-0 flex-wrap items-end gap-3">
-            <div className="w-full min-w-[12rem] flex-1 space-y-1 sm:w-auto">
-                <Label htmlFor={numberId} required>
-                    E-Way Bill No.
-                </Label>
-                <Input
-                    id={numberId}
-                    value={row.ewb_number}
-                    onChange={(event) =>
-                        onChange({ ewb_number: event.target.value })
-                    }
-                    placeholder="E-Way Bill No."
-                    required
-                />
-            </div>
-            <div className="w-full min-w-0 flex-1 space-y-1 sm:max-w-[15rem]">
-                <Label htmlFor={dateId}>
-                    Date{' '}
-                    <span className="font-normal text-muted-foreground">
-                        (optional)
-                    </span>
-                </Label>
-                <Input
-                    id={dateId}
-                    type="date"
-                    value={row.ewb_date}
-                    onChange={(event) =>
-                        onChange({ ewb_date: event.target.value })
-                    }
-                    className="w-full"
-                />
-            </div>
-            <div className="w-full min-w-0 flex-1 space-y-1 sm:max-w-[15rem]">
-                <Label htmlFor={validUntilId} required>
-                    Valid Until
-                </Label>
-                <Input
-                    id={validUntilId}
-                    type="date"
-                    value={row.valid_until}
-                    onChange={(event) =>
-                        onChange({ valid_until: event.target.value })
-                    }
-                    className="w-full"
-                    required
-                />
-            </div>
-            <Button
-                type="button"
-                size="sm"
-                variant="destructive"
-                className="gap-1.5"
-                aria-label={`Remove E-Way Bill ${index + 1}`}
-                onClick={onRemove}
-            >
-                <Trash2 className="size-3.5" aria-hidden />
-                Remove
-            </Button>
-        </div>
+        <EwaybillLookup
+            ewbNumber={row.ewb_number}
+            ewbDate={row.ewb_date}
+            validUntil={row.valid_until}
+            onApply={(dates) => onChange(dates)}
+        >
+            {({ fetchButton, panel }) => (
+                <div className="space-y-3">
+                    <div className="flex min-w-0 flex-wrap items-end gap-3">
+                        <div className="w-full min-w-[12rem] flex-1 space-y-1 sm:w-auto">
+                            <Label htmlFor={numberId} required>
+                                E-Way Bill No.
+                            </Label>
+                            <div className="flex items-center gap-2">
+                                <Input
+                                    id={numberId}
+                                    value={row.ewb_number}
+                                    onChange={(event) =>
+                                        onChange({
+                                            ewb_number: event.target.value,
+                                        })
+                                    }
+                                    placeholder="E-Way Bill No."
+                                    required
+                                />
+                                {fetchButton}
+                            </div>
+                        </div>
+                        <div className="w-full min-w-0 flex-1 space-y-1 sm:max-w-[15rem]">
+                            <Label htmlFor={dateId}>
+                                Date{' '}
+                                <span className="font-normal text-muted-foreground">
+                                    (optional)
+                                </span>
+                            </Label>
+                            <Input
+                                id={dateId}
+                                type="date"
+                                value={row.ewb_date}
+                                onChange={(event) =>
+                                    onChange({ ewb_date: event.target.value })
+                                }
+                                className="w-full"
+                            />
+                        </div>
+                        <div className="w-full min-w-0 flex-1 space-y-1 sm:max-w-[15rem]">
+                            <Label htmlFor={validUntilId} required>
+                                Valid Until
+                            </Label>
+                            <Input
+                                id={validUntilId}
+                                type="date"
+                                value={row.valid_until}
+                                onChange={(event) =>
+                                    onChange({
+                                        valid_until: event.target.value,
+                                    })
+                                }
+                                className="w-full"
+                                required
+                            />
+                        </div>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            className="gap-1.5"
+                            aria-label={`Remove E-Way Bill ${index + 1}`}
+                            onClick={onRemove}
+                        >
+                            <Trash2 className="size-3.5" aria-hidden />
+                            Remove
+                        </Button>
+                    </div>
+                    {panel}
+                </div>
+            )}
+        </EwaybillLookup>
     );
 }
 

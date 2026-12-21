@@ -19,6 +19,7 @@ use App\Domains\Ulip\Enums\UlipImplementationStatus;
 use App\Domains\Ulip\Enums\UlipResultStatus;
 use App\Domains\Ulip\Support\CinNormalizer;
 use App\Domains\Ulip\Support\DinNormalizer;
+use App\Domains\Ulip\Support\EwbNormalizer;
 use App\Domains\Ulip\Support\GstAddressFormatter;
 use App\Domains\Ulip\Support\GstinNormalizer;
 use App\Domains\Ulip\Support\McaResponseSupport;
@@ -36,7 +37,7 @@ use Throwable;
 /**
  * Single production entry point for all upstream ULIP API calls.
  *
- * Application modules call {@see execute()} or the dedicated MCA/GST methods.
+ * Application modules call {@see execute()} or the dedicated MCA/GST/E-Way Bill methods.
  * Authentication, token cache, HTTP, proxy, validation, parsing, retry and
  * audit orchestration live in this file. Catalogue metadata remains in `ulip_apis`.
  */
@@ -54,6 +55,7 @@ final class UlipService
         'MCA_04' => ['path' => '/ulip/v1.0.0/MCA/04', 'method' => 'POST'],
         'MCA_05' => ['path' => '/ulip/v1.0.0/MCA/05', 'method' => 'POST'],
         'GST_01' => ['path' => '/ulip/v1.0.0/GST/01', 'method' => 'POST'],
+        'EWAYBILL_01' => ['path' => '/ulip/v1.0.0/EWAYBILL/01', 'method' => 'POST'],
     ];
 
     public function __construct(
@@ -242,7 +244,7 @@ final class UlipService
             }
 
             $raw = is_array($httpResponse->json) ? $httpResponse->json : [];
-            $parsed = $this->parseApiResponse($apiCode, $raw, $httpResponse->status);
+            $parsed = $this->parseApiResponse($apiCode, $raw, $httpResponse->status, $validated);
 
             if ($parsed->status === UlipResultStatus::Success) {
                 $api->forceFill(['last_successful_at' => now()])->save();
@@ -304,6 +306,14 @@ final class UlipService
     public function gst01(UlipExecutionContext $context, string $gstin): UlipResult
     {
         return $this->execute($context, 'GST_01', ['gstin' => $gstin]);
+    }
+
+    /**
+     * EWAYBILL_01 — E-Way Bill lookup by 12-digit EWB number.
+     */
+    public function ewaybill01(UlipExecutionContext $context, string $ewbNo): UlipResult
+    {
+        return $this->execute($context, 'EWAYBILL_01', ['ewbNo' => $ewbNo]);
     }
 
     public function credentialsConfigured(): bool
@@ -904,6 +914,7 @@ final class UlipService
             'MCA_03', 'MCA_04' => $this->validateCin($input),
             'MCA_05' => $this->validateDin($input),
             'GST_01' => $this->validateGstin($input),
+            'EWAYBILL_01' => $this->validateEwbNo($input),
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
@@ -918,20 +929,23 @@ final class UlipService
             'MCA_03', 'MCA_04' => ['CIN' => $validated['cin']],
             'MCA_05' => ['DIN' => $validated['din']],
             'GST_01' => ['gstin' => $validated['gstin']],
+            'EWAYBILL_01' => ['ewbNo' => $validated['ewbNo']],
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
 
     /**
      * @param  array<string, mixed>  $raw
+     * @param  array<string, mixed>  $validated
      */
-    private function parseApiResponse(string $apiCode, array $raw, int $httpStatus): UlipAdapterResult
+    private function parseApiResponse(string $apiCode, array $raw, int $httpStatus, array $validated): UlipAdapterResult
     {
         return match ($apiCode) {
             'MCA_03' => $this->parseMca03($raw, $httpStatus),
             'MCA_04' => $this->parseMca04($raw, $httpStatus),
             'MCA_05' => $this->parseMca05($raw, $httpStatus),
             'GST_01' => $this->parseGst01($raw, $httpStatus),
+            'EWAYBILL_01' => $this->parseEwaybill01($raw, $httpStatus, (string) ($validated['ewbNo'] ?? '')),
             default => new UlipAdapterResult(
                 status: UlipResultStatus::NotImplemented,
                 data: null,
@@ -980,6 +994,20 @@ final class UlipService
         }
 
         return ['gstin' => $gstin];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{ewbNo: string}
+     */
+    private function validateEwbNo(array $input): array
+    {
+        $ewbNo = EwbNormalizer::normalize($input['ewbNo'] ?? $input['ewb_no'] ?? null);
+        if (! EwbNormalizer::isValid($ewbNo)) {
+            throw new InvalidArgumentException('Enter a valid 12-digit E-Way Bill number.');
+        }
+
+        return ['ewbNo' => $ewbNo];
     }
 
     /**
@@ -1167,7 +1195,7 @@ final class UlipService
             );
         }
 
-        $item = $this->firstGstResult($raw);
+        $item = $this->firstNestedResult($raw);
         if ($item === null) {
             return new UlipAdapterResult(
                 status: UlipResultStatus::ProviderFailed,
@@ -1226,9 +1254,99 @@ final class UlipService
 
     /**
      * @param  array<string, mixed>  $raw
+     */
+    private function parseEwaybill01(array $raw, int $httpStatus, string $requestedEwbNo): UlipAdapterResult
+    {
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Way Bill lookup could not be completed.',
+                errorClassification: 'http_'.$httpStatus,
+            );
+        }
+
+        $outerError = $raw['error'] ?? null;
+        if (is_string($outerError) && ! in_array(strtolower($outerError), ['false', '0', ''], true)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Way Bill lookup was rejected.',
+                errorClassification: 'provider_error',
+            );
+        }
+
+        $item = $this->firstNestedResult($raw);
+        if ($item === null) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Way Bill lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        $status = strtoupper((string) ($item['responseStatus'] ?? ''));
+        $body = is_array($item['response'] ?? null) ? $item['response'] : [];
+
+        if ($status === 'ERROR') {
+            $errorCodes = trim((string) ($body['errorCodes'] ?? ''));
+            if ($errorCodes === '404') {
+                return new UlipAdapterResult(
+                    status: UlipResultStatus::NoData,
+                    data: null,
+                    message: 'No E-Way Bill was found for this number.',
+                    errorClassification: 'record_not_found',
+                );
+            }
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Way Bill lookup could not be completed.',
+                errorClassification: $errorCodes !== '' ? $errorCodes : 'provider_error',
+            );
+        }
+
+        if ($status !== 'SUCCESS' || $body === []) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Way Bill lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        $ewbNo = EwbNormalizer::normalize($body['ewbNo'] ?? null);
+        if (! EwbNormalizer::isValid($ewbNo)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Way Bill lookup returned an incomplete bill.',
+                errorClassification: 'incomplete_response',
+            );
+        }
+
+        if ($ewbNo !== $requestedEwbNo) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Way Bill lookup returned a different bill number.',
+                errorClassification: 'ewb_mismatch',
+            );
+        }
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: $this->normalizeEwaybillBody($body, $ewbNo),
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
      * @return array<string, mixed>|null
      */
-    private function firstGstResult(array $raw): ?array
+    private function firstNestedResult(array $raw): ?array
     {
         $response = $raw['response'] ?? null;
         if (! is_array($response) || ! array_is_list($response)) {
@@ -1238,6 +1356,40 @@ final class UlipService
         $first = $response[0] ?? null;
 
         return is_array($first) ? $first : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    private function normalizeEwaybillBody(array $body, string $ewbNo): array
+    {
+        $vehicles = [];
+        $rawVehicles = $body['VehiclListDetails'] ?? [];
+        if (is_array($rawVehicles)) {
+            foreach ($rawVehicles as $vehicle) {
+                if (! is_array($vehicle)) {
+                    continue;
+                }
+
+                $vehicles[] = [
+                    'vehicle_no' => GstAddressFormatter::text($vehicle['vehicleNo'] ?? null),
+                    'entered_date' => GstAddressFormatter::text($vehicle['enteredDate'] ?? null),
+                    'trans_mode' => GstAddressFormatter::text($vehicle['transMode'] ?? null),
+                ];
+            }
+        }
+
+        return [
+            'ewb_no' => $ewbNo,
+            'eway_bill_date' => GstAddressFormatter::text($body['ewayBillDate'] ?? null),
+            'valid_upto' => GstAddressFormatter::text($body['validUpto'] ?? null),
+            'from_pincode' => GstAddressFormatter::text($body['fromPincode'] ?? null),
+            'to_pincode' => GstAddressFormatter::text($body['toPincode'] ?? null),
+            'hsn_code' => GstAddressFormatter::text($body['hsnCode'] ?? null),
+            'status' => GstAddressFormatter::text($body['status'] ?? null),
+            'vehicles' => $vehicles,
+        ];
     }
 
     /**
@@ -1454,6 +1606,10 @@ final class UlipService
 
         if (isset($validated['gstin'])) {
             return UlipAuditService::maskIdentifier((string) $validated['gstin']);
+        }
+
+        if (isset($validated['ewbNo'])) {
+            return UlipAuditService::maskIdentifier((string) $validated['ewbNo']);
         }
 
         return null;

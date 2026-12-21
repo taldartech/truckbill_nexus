@@ -118,6 +118,7 @@ use App\Http\Controllers\Branch\VehicleController;
 use App\Http\Controllers\Branch\VehicleDriverController;
 use App\Http\Controllers\Branch\VendorExpensePaymentController;
 use App\Http\Controllers\CommunicationCallbackController;
+use App\Http\Controllers\EwaybillLookupController;
 use App\Http\Controllers\GstinLookupController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HomeController;
@@ -246,6 +247,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/gstin-lookup', GstinLookupController::class)
         ->middleware(['ulip.enabled:gstin_lookup', 'throttle:30,1'])
         ->name('gstin.lookup');
+    Route::post('/ewaybill-lookup', EwaybillLookupController::class)
+        ->middleware(['ulip.enabled:ewaybill_lookup', 'throttle:30,1'])
+        ->name('ewaybill.lookup');
     Route::get('/management/branches', OwnerGlobalBranchesController::class)->name('owner.branches.all');
     // Global Create Branch — explicit Company target via route/query (not WorkspaceSession).
     Route::get('/management/branches/create', [OwnerBranchesController::class, 'createGlobal'])
