@@ -29,6 +29,7 @@ test('din normalizer preserves leading zeros', function () {
 
 test('ewb normalizer accepts a documented 12-digit number and rejects other formats', function () {
     expect(EwbNormalizer::normalize(' 101000609218 '))->toBe('101000609218')
+        ->and(EwbNormalizer::normalize('1010 0060 9218'))->toBe('101000609218')
         ->and(EwbNormalizer::isValid('101000609218'))->toBeTrue()
         ->and(EwbNormalizer::normalize(101000609218))->toBe('101000609218')
         ->and(EwbNormalizer::isValid(EwbNormalizer::normalize(101000609218)))->toBeTrue()

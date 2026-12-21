@@ -302,6 +302,14 @@ function ulipFakeEwaybill01(array $json): array
         return $payload;
     }
 
+    if ($ewbNo === '101000609220') {
+        $payload = ulipFakeEwaybillSuccess($ewbNo);
+        $payload['response'][0]['response']['ewayBillDate'] = '01/01/2027 10:00:00 AM';
+        $payload['response'][0]['response']['validUpto'] = '10/01/2027 11:59:00 PM';
+
+        return $payload;
+    }
+
     return ulipFakeEwaybillNotFound();
 }
 

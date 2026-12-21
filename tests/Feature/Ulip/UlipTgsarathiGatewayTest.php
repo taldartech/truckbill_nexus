@@ -45,13 +45,13 @@ test('tgsarathi01 is catalogued as implemented and remains toggleable', function
         ->and($api?->is_enabled)->toBeTrue();
 });
 
-test('tgsarathi01 rejects an invalid dl number before a payload is built', function () {
-    $result = app(UlipService::class)->tgsarathi01(tgsarathiExecutionContext(), '  ');
+test('tgsarathi01 rejects an invalid dl number before a payload is built', function (string $dlNumber) {
+    $result = app(UlipService::class)->tgsarathi01(tgsarathiExecutionContext(), $dlNumber);
 
     expect($result->status)->toBe(UlipResultStatus::ValidationRejected)
         ->and($result->wasDispatched)->toBeFalse()
         ->and(UlipApiRequest::query()->where('api_code', 'TGSARATHI_01')->where('was_dispatched', true)->count())->toBe(0);
-});
+})->with(['  ', 'ABC', '12345678']);
 
 test('tgsarathi01 sends a compact dlnumber and maps unmasked xml fields', function () {
     $result = app(UlipService::class)->tgsarathi01(
@@ -122,6 +122,34 @@ test('tgsarathi01 classifies documented provider http failures', function (int $
     expect($result->status)->toBe(UlipResultStatus::ProviderFailed)
         ->and($result->wasDispatched)->toBeTrue();
 })->with([400, 403, 500, 502]);
+
+test('tgsarathi01 rejects a disabled catalogue row without dispatch', function () {
+    UlipApi::query()->where('code', 'TGSARATHI_01')->update(['is_enabled' => false]);
+
+    $result = app(UlipService::class)->tgsarathi01(tgsarathiExecutionContext(), 'AP01120130018301');
+
+    expect($result->status)->toBe(UlipResultStatus::ApiDisabled)
+        ->and($result->wasDispatched)->toBeFalse();
+});
+
+test('tgsarathi01 denies a customer and an internal user without manage permission', function () {
+    $customer = User::factory()->customer()->create();
+    $internal = User::factory()->internal()->create();
+
+    $customerResult = app(UlipService::class)->tgsarathi01(
+        tgsarathiExecutionContext($customer),
+        'AP01120130018301',
+    );
+    $internalResult = app(UlipService::class)->tgsarathi01(
+        tgsarathiExecutionContext($internal),
+        'AP01120130018301',
+    );
+
+    expect($customerResult->status)->toBe(UlipResultStatus::AccessDenied)
+        ->and($customerResult->wasDispatched)->toBeFalse()
+        ->and($internalResult->status)->toBe(UlipResultStatus::AccessDenied)
+        ->and($internalResult->wasDispatched)->toBeFalse();
+});
 
 test('sarathi02 still succeeds after tgsarathi is implemented', function () {
     $result = app(UlipService::class)->sarathi02(tgsarathiExecutionContext(), 'UP9620110001440');

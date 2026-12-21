@@ -77,6 +77,23 @@ test('company owner can review an e-way bill and an invalid value is not dispatc
         ->assertJsonPath('bill.vehicles.0.trans_mode_label', 'Road');
 });
 
+test('e-way bill lookup marks an active unexpired bill as applicable', function () {
+    [$owner, $company, $branch] = ewaybillCustomer();
+
+    actAsEwaybillCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('ewaybill.lookup'), ['ewb_no' => '101000609220'])
+        ->assertOk()
+        ->assertJsonPath('status', 'success')
+        ->assertJsonPath('bill.status', 'ACT')
+        ->assertJsonPath('bill.is_active', true)
+        ->assertJsonPath('bill.is_expired', false)
+        ->assertJsonPath('bill.can_apply_dates', true)
+        ->assertJsonPath('bill.ewb_date', '2027-01-01')
+        ->assertJsonPath('bill.valid_until', '2027-01-10');
+});
+
 test('e-way bill lookup keeps a cancelled bill visible and does not mark it applicable', function () {
     [$owner, $company, $branch] = ewaybillCustomer();
 
