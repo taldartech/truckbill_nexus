@@ -154,3 +154,10 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - OwnFleet Bilty create/edit places the optional GST Payable By dropdown beside Consignor/Consignee in Route & Stops (One Way / Round Trip) and Pickups & Drops (Multi-Point). The field stays visible before those parties are chosen.
 - Round Trip persists an independent GST selection on each loaded stop Bilty. One Way and Multi-Point still generate one Bilty and store that Bilty’s selection. Existing LR GST columns are reused.
 - Automatic remains the default and keeps FCM/RCM determination. Manual selection is subject to the existing GST snapshot rules. Confirmation, view, edit hydrate, and OwnFleet Trip Bilty (GST Payable By) print use the stored value.
+
+## 2026-12-21 — Unregistered invoice GST hide and later GST registration
+
+- Customer invoices issued while the effective issuer GST registration is Unregistered print as Invoice and omit GSTIN, GST rate, CGST/SGST/IGST, GST amount, reverse/forward charge declarations, and GST summary rows. Registered issuers, including a 0% rate, keep Tax Invoice and GST details.
+- Invoice print uses the stored `gst_rate_snapshot`. Missing historical registration is not filled from current company GST. After an Unregistered company later registers, previously issued invoices keep their original print and totals.
+- Company Owners may change GST registration from Unregistered to Registered or Composition after current-financial-year invoices exist, entering GSTIN, type, scheme, and rate through existing validation and GSTIN lookup. Other GST scheme changes remain locked. Inheriting branches follow company GST; independent branch GST is not rewritten.
+- Verification: `CustomerInvoiceUnregisteredGstPrintTest` 9/9, `EffectiveBranchGstInvoiceTest` 3/3, LEG-BRO-00371…00374 4/4. PDF previews under `storage/app/print-previews/`. Commit: `d0c5b970f1f361785603c2d778357beb8b3417cc`. No push.
