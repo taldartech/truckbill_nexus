@@ -174,3 +174,9 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Broker/OwnFleet customer invoice print (`broker/invoices/print`) now builds the company address with `formatPostalAddressLine`, matching LR print. City, state, and PIN are added only when they are not already in `registered_address`.
 - New invoice GST snapshots and PDF fallbacks use `PostalAddressFormatter::line` instead of concatenating the same parts again. Historical snapshot text is still printed as stored.
 - Verification: `PostalAddressFormatterTest` 2/2; `npm run types:check`, `npm run check`, Pint, and Larastan on the changed PHP files passed. Feature test `BrokerInvoicePrintCompanyAddressTest` is added; local PostgreSQL was not running, so that Feature test was not executed here. No push.
+
+## 2026-12-22 — Customer invoice address wrap on print
+
+- Standard and Broker Classic invoice PDFs wrap the company and billing-party address onto extra lines instead of truncating with an ellipsis.
+- Browser invoice print address lines use wrapping so the full registered address stays visible.
+- Verification: `InvoiceAddressWrapPdfTest` plus `PrintConfigurationUnitTest` 5/5; Pint and Larastan on `UnifiedPdfRenderer` passed. No push.

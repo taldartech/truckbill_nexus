@@ -417,9 +417,15 @@ final class UnifiedPdfRenderer
         $this->drawClassicPartyBillGridRow([
             ['text' => $companyName, 'span' => 11, 'align' => 'center', 'bold' => true, 'size' => 12.0],
         ], $cols, $x, $contentWidth, 16.0);
+        $addressLines = $this->wrapPdfText(
+            $companyAddress !== '' ? $companyAddress : '—',
+            9.0,
+            true,
+            $contentWidth - 5.0,
+        );
         $this->drawClassicPartyBillGridRow([
-            ['text' => $companyAddress !== '' ? $companyAddress : '—', 'span' => 11, 'align' => 'center', 'bold' => true, 'size' => 9.0],
-        ], $cols, $x, $contentWidth, 13.0);
+            ['text' => implode("\n", $addressLines), 'span' => 11, 'align' => 'center', 'bold' => true, 'size' => 9.0],
+        ], $cols, $x, $contentWidth, max(13.0, (count($addressLines) * 10.5) + 3.0));
         $this->drawClassicPartyBillGridRow([
             ['text' => 'Phone No: '.$phone, 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 9.0],
         ], $cols, $x, $contentWidth, 12.0);
@@ -453,13 +459,16 @@ final class UnifiedPdfRenderer
                 ['State: '.$customerState, 'Reverse Charge: '.(string) ($bill['reverse_charge'] ?? '—')],
                 ['', 'SAC Code: '.(string) ($bill['sac_code'] ?? '996511')],
             ];
+        $leftMetaWidth = $contentWidth * array_sum(array_slice($cols, 0, 5));
         foreach ($metaPairs as $i => [$left, $right]) {
             $leftBold = $i <= 2;
+            $leftLines = $this->wrapPdfText($left, 7.6, $leftBold, $leftMetaWidth - 5.0);
+            $leftText = $leftLines !== [] ? implode("\n", $leftLines) : $left;
             $this->drawClassicPartyBillGridRow([
-                ['text' => $left, 'span' => 5, 'align' => 'left', 'bold' => $leftBold, 'size' => 7.6],
+                ['text' => $leftText, 'span' => 5, 'align' => 'left', 'bold' => $leftBold, 'size' => 7.6],
                 ['text' => '', 'span' => 2, 'align' => 'left', 'bold' => false, 'size' => 7.6],
                 ['text' => $right, 'span' => 4, 'align' => 'left', 'bold' => true, 'size' => 7.6],
-            ], $cols, $x, $contentWidth, 12.0);
+            ], $cols, $x, $contentWidth, max(12.0, (count($leftLines) * 9.1) + 3.0));
         }
 
         $this->drawClassicPartyBillGridRow([
@@ -582,7 +591,9 @@ final class UnifiedPdfRenderer
         // Company | TAX INVOICE (no vertical grid from line table)
         $companyLines = [mb_strtoupper($companyName)];
         if ($companyAddress !== '') {
-            $companyLines[] = $companyAddress;
+            foreach ($this->wrapPdfText($companyAddress, 9.0, false, $innerHalf - 4.0) as $addressLine) {
+                $companyLines[] = $addressLine;
+            }
         }
         $contactLine = $branchName !== '' ? $branchName : '';
         if ($phone !== '' && $phone !== '—') {
@@ -612,7 +623,9 @@ final class UnifiedPdfRenderer
         $customerGstin = (string) ($bill['customer_gstin'] ?? '—');
         $partyLines = ['TO / BILLING PARTY', $customerName];
         if ($customerAddress !== '' && $customerAddress !== '—') {
-            $partyLines[] = $customerAddress;
+            foreach ($this->wrapPdfText($customerAddress, 8.0, false, $innerHalf - 12.0) as $addressLine) {
+                $partyLines[] = $addressLine;
+            }
         }
         if (! $hideGstDetails && $customerGstin !== '' && $customerGstin !== '—') {
             $partyLines[] = 'GSTIN: '.$customerGstin;
@@ -1007,6 +1020,25 @@ final class UnifiedPdfRenderer
         }
 
         return $best !== '' ? $best : $ellipsis;
+    }
+
+    /**
+     * Wrap printable text onto as many lines as needed. Invoice addresses must
+     * stay complete; ellipsis truncation is reserved for fixed table cells.
+     *
+     * @return list<string>
+     */
+    private function wrapPdfText(string $text, float $fontSize, bool $bold, float $maxWidth): array
+    {
+        $normalized = trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
+        if ($normalized === '') {
+            return [];
+        }
+
+        $font = $bold ? $this->boldFont : $this->regularFont;
+        $lines = $font->wrapText($normalized, $fontSize, max(8.0, $maxWidth));
+
+        return $lines === [] ? [$normalized] : $lines;
     }
 
     private function startNewPage(): void

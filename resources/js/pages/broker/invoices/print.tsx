@@ -416,7 +416,7 @@ export default function BrokerInvoicePrint({
                                     <tr>
                                         <td
                                             colSpan={11}
-                                            className="border border-black px-2 py-0.5 text-center text-[11.5px] font-bold"
+                                            className="border border-black px-2 py-0.5 text-center text-[11.5px] font-bold break-words whitespace-normal"
                                         >
                                             {addr || '—'}
                                         </td>
@@ -490,7 +490,7 @@ export default function BrokerInvoicePrint({
                                     <tr>
                                         <td
                                             colSpan={5}
-                                            className="border border-black px-2 py-0.5 font-bold"
+                                            className="border border-black px-2 py-0.5 font-bold break-words whitespace-normal"
                                         >
                                             {customerAddress || '—'}
                                         </td>
@@ -942,7 +942,7 @@ export default function BrokerInvoicePrint({
                                             {company.name}
                                         </p>
                                         {addr ? (
-                                            <p className="text-[7.8pt] opacity-95">
+                                            <p className="text-[7.8pt] break-words whitespace-normal opacity-95">
                                                 {addr}
                                             </p>
                                         ) : null}
@@ -983,7 +983,7 @@ export default function BrokerInvoicePrint({
                                                 invoice.billing_customer_name ??
                                                 '—'}
                                         </p>
-                                        <p className="text-[7.8pt] text-slate-700">
+                                        <p className="text-[7.8pt] break-words whitespace-normal text-slate-700">
                                             {customerAddressLine(customer)}
                                         </p>
                                         <p className="text-[7.8pt]">
@@ -1158,7 +1158,9 @@ export default function BrokerInvoicePrint({
                                         invoice.billing_customer_name ??
                                         '—'}
                                     <br />
-                                    <span>{customerAddressLine(customer)}</span>
+                                    <span className="break-words whitespace-normal">
+                                        {customerAddressLine(customer)}
+                                    </span>
                                 </div>
                                 <div className="text-right">
                                     {showGstDetails ? (
@@ -1279,7 +1281,7 @@ export default function BrokerInvoicePrint({
                                             {company.name}
                                         </h1>
                                         {addr ? (
-                                            <p className="text-[7.8pt]">
+                                            <p className="text-[7.8pt] break-words whitespace-normal">
                                                 {addr}
                                             </p>
                                         ) : null}
@@ -1315,7 +1317,7 @@ export default function BrokerInvoicePrint({
                                             invoice.billing_customer_name ??
                                             '—'}
                                     </p>
-                                    <p className="text-[7.8pt]">
+                                    <p className="text-[7.8pt] break-words whitespace-normal">
                                         {customerAddressLine(customer)}
                                     </p>
                                     <p className="text-[7.8pt]">
