@@ -77,9 +77,12 @@ final class VahanVehicleDocumentRegistrar
         }
 
         $fromTgvahan = $source === 'tgvahan';
-        $feature = $fromTgvahan
-            ? UlipFeatureAvailability::FEATURE_TGVAHAN_LOOKUP
-            : UlipFeatureAvailability::FEATURE_VAHAN_LOOKUP;
+        $fromVahanChassis = $source === 'vahan05';
+        $feature = match (true) {
+            $fromTgvahan => UlipFeatureAvailability::FEATURE_TGVAHAN_LOOKUP,
+            $fromVahanChassis => UlipFeatureAvailability::FEATURE_VAHAN_CHASSIS_LOOKUP,
+            default => UlipFeatureAvailability::FEATURE_VAHAN_LOOKUP,
+        };
         $sourceLabel = $fromTgvahan ? 'Telangana VAHAN' : 'VAHAN';
 
         if (! $this->features->featureAvailable($feature)) {
@@ -89,14 +92,34 @@ final class VahanVehicleDocumentRegistrar
             ];
         }
 
-        $lookup = $fromTgvahan ? $this->tgvahanLookup : $this->lookup;
-        $result = $lookup->lookup(
-            $actor,
-            $vehicle->registration_number,
-            $company->id,
-            $branch->id,
-            $vehicle,
-        );
+        if ($fromVahanChassis) {
+            $chassis = trim((string) $vehicle->chassis_number);
+            $engine = trim((string) $vehicle->engine_number);
+            if ($chassis === '' || $engine === '') {
+                return [
+                    'created' => 0,
+                    'warning' => 'Vehicle documents were not created because chassis number and engine number are required.',
+                ];
+            }
+
+            $result = $this->lookup->lookupByChassisAndEngine(
+                $actor,
+                $chassis,
+                $engine,
+                $company->id,
+                $branch->id,
+                $vehicle,
+            );
+        } else {
+            $lookup = $fromTgvahan ? $this->tgvahanLookup : $this->lookup;
+            $result = $lookup->lookup(
+                $actor,
+                $vehicle->registration_number,
+                $company->id,
+                $branch->id,
+                $vehicle,
+            );
+        }
 
         $status = (string) ($result['status'] ?? '');
         if ($status !== 'success' || ! is_array($result['suggestion'] ?? null)) {

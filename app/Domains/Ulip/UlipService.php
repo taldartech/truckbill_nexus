@@ -25,6 +25,7 @@ use App\Domains\Ulip\Support\GstAddressFormatter;
 use App\Domains\Ulip\Support\GstinNormalizer;
 use App\Domains\Ulip\Support\McaResponseSupport;
 use App\Domains\Ulip\Support\TgvahanResponseSupport;
+use App\Domains\Ulip\Support\VahanChassisEngine;
 use App\Domains\Ulip\Support\VahanResponseSupport;
 use App\Domains\Ulip\Support\VahanVehicleNumber;
 use App\Models\Ulip\UlipApi;
@@ -61,6 +62,7 @@ final class UlipService
         'GST_01' => ['path' => '/ulip/v1.0.0/GST/01', 'method' => 'POST'],
         'ECHALLAN_01' => ['path' => '/ulip/v1.0.0/ECHALLAN/01', 'method' => 'POST'],
         'VAHAN_04' => ['path' => '/ulip/v1.0.0/VAHAN/04', 'method' => 'POST'],
+        'VAHAN_05' => ['path' => '/ulip/v1.0.0/VAHAN/05', 'method' => 'POST'],
         'TGVAHAN_01' => ['path' => '/ulip/v1.0.0/TGVAHAN/01', 'method' => 'POST'],
     ];
 
@@ -328,6 +330,17 @@ final class UlipService
     public function vahan04(UlipExecutionContext $context, string $vehicleNumber): UlipResult
     {
         return $this->execute($context, 'VAHAN_04', ['vehiclenumber' => $vehicleNumber]);
+    }
+
+    /**
+     * VAHAN_05 — vehicle RC lookup by chassis number and engine number.
+     */
+    public function vahan05(UlipExecutionContext $context, string $chassisNumber, string $engineNumber): UlipResult
+    {
+        return $this->execute($context, 'VAHAN_05', [
+            'chasisnumber' => $chassisNumber,
+            'enginenumber' => $engineNumber,
+        ]);
     }
 
     /**
@@ -938,6 +951,7 @@ final class UlipService
             'GST_01' => $this->validateGstin($input),
             'ECHALLAN_01' => $this->validateVehicleNumber($input),
             'VAHAN_04' => $this->validateVahanVehicleNumber($input),
+            'VAHAN_05' => $this->validateVahanChassisEngine($input),
             'TGVAHAN_01' => $this->validateTgvahanVehicleNumber($input),
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
@@ -955,6 +969,10 @@ final class UlipService
             'GST_01' => ['gstin' => $validated['gstin']],
             'ECHALLAN_01' => ['vehicleNumber' => $validated['vehicle_number']],
             'VAHAN_04' => ['vehiclenumber' => $validated['vehicle_number']],
+            'VAHAN_05' => [
+                'chasisnumber' => $validated['chassis_number'],
+                'enginenumber' => $validated['engine_number'],
+            ],
             'TGVAHAN_01' => ['vehiclenumber' => $validated['vehicle_number']],
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
@@ -973,6 +991,7 @@ final class UlipService
             'GST_01' => $this->parseGst01($raw, $httpStatus),
             'ECHALLAN_01' => $this->parseEchallan01($raw, $httpStatus, (string) ($validated['vehicle_number'] ?? '')),
             'VAHAN_04' => $this->parseVahan04($raw, $httpStatus, (string) ($validated['vehicle_number'] ?? '')),
+            'VAHAN_05' => $this->parseVahan05($raw, $httpStatus),
             'TGVAHAN_01' => $this->parseTgvahan01($raw, $httpStatus, (string) ($validated['vehicle_number'] ?? '')),
             default => new UlipAdapterResult(
                 status: UlipResultStatus::NotImplemented,
@@ -1068,6 +1087,33 @@ final class UlipService
         }
 
         return $validated;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{chassis_number: string, engine_number: string}
+     */
+    private function validateVahanChassisEngine(array $input): array
+    {
+        $chassisNumber = VahanChassisEngine::normalize(
+            $input['chasisnumber'] ?? $input['chassis_number'] ?? $input['chassisnumber'] ?? '',
+        );
+        $engineNumber = VahanChassisEngine::normalize(
+            $input['enginenumber'] ?? $input['engine_number'] ?? '',
+        );
+
+        if (! VahanChassisEngine::isValidChassis($chassisNumber)) {
+            throw new InvalidArgumentException('Enter a chassis number using 5 to 24 characters without spaces.');
+        }
+
+        if (! VahanChassisEngine::isValidEngine($engineNumber)) {
+            throw new InvalidArgumentException('Enter an engine number using 1 to 30 characters without spaces.');
+        }
+
+        return [
+            'chassis_number' => $chassisNumber,
+            'engine_number' => $engineNumber,
+        ];
     }
 
     /**
@@ -1603,6 +1649,87 @@ final class UlipService
     }
 
     /**
+     * @param  array<string, mixed>  $raw
+     */
+    private function parseVahan05(array $raw, int $httpStatus): UlipAdapterResult
+    {
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            $providerMessage = is_string($raw['message'] ?? null) && trim((string) $raw['message']) !== ''
+                ? trim((string) $raw['message'])
+                : 'VAHAN lookup could not be completed.';
+            $invalidFormat = $httpStatus === 400
+                || str_starts_with((string) ($raw['code'] ?? ''), '400');
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $invalidFormat ? $providerMessage : 'VAHAN lookup could not be completed.',
+                errorClassification: $invalidFormat ? 'invalid_chassis_engine_format' : 'http_'.$httpStatus,
+            );
+        }
+
+        $outerError = $raw['error'] ?? null;
+        if (is_string($outerError) && ! in_array(strtolower($outerError), ['false', '0', ''], true)) {
+            $providerMessage = is_string($raw['message'] ?? null) && trim((string) $raw['message']) !== ''
+                ? trim((string) $raw['message'])
+                : 'VAHAN lookup was rejected.';
+            $code = (string) ($raw['code'] ?? '');
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $providerMessage,
+                errorClassification: str_starts_with($code, '400') ? 'invalid_chassis_engine_format' : 'provider_error',
+            );
+        }
+
+        $item = VahanResponseSupport::firstGatewayItem($raw) ?? [];
+        $body = VahanResponseSupport::unwrapBody($raw);
+        $status = strtoupper((string) ($item['responseStatus'] ?? ''));
+
+        if (VahanResponseSupport::isNoDataEnvelope($raw, $body)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::NoData,
+                data: null,
+                message: 'No VAHAN vehicle details were found for this chassis and engine number.',
+                errorClassification: 'no_data_found',
+            );
+        }
+
+        if ($status === 'ERROR' || $status === 'FAILED' || $status === 'FAILURE') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'VAHAN lookup could not be completed.',
+                errorClassification: 'provider_error',
+            );
+        }
+
+        if ($body === null || ! VahanResponseSupport::looksLikeRcPayload($body)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'VAHAN lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        if ($status !== '' && $status !== 'SUCCESS') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'VAHAN lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: VahanResponseSupport::normalize($body, ''),
+        );
+    }
+
+    /**
      * @param  array<string, string|null>  $tgBody
      * @return array<string, string|null>
      */
@@ -1864,6 +1991,10 @@ final class UlipService
 
         if (isset($validated['vehicle_number'])) {
             return UlipAuditService::maskIdentifier((string) $validated['vehicle_number']);
+        }
+
+        if (isset($validated['chassis_number'])) {
+            return UlipAuditService::maskIdentifier((string) $validated['chassis_number']);
         }
 
         return null;

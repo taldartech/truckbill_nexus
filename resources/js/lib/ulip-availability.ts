@@ -12,6 +12,7 @@ const DISABLED: UlipShare = {
         echallan_lookup: false,
         mca: false,
         vahan_lookup: false,
+        vahan_chassis_lookup: false,
         tgvahan_lookup: false,
     },
 };
@@ -29,6 +30,7 @@ export function readUlipShare(props: unknown): UlipShare {
             echallan_lookup: Boolean(ulip.features?.echallan_lookup),
             mca: Boolean(ulip.features?.mca),
             vahan_lookup: Boolean(ulip.features?.vahan_lookup),
+            vahan_chassis_lookup: Boolean(ulip.features?.vahan_chassis_lookup),
             tgvahan_lookup: Boolean(ulip.features?.tgvahan_lookup),
         },
     };

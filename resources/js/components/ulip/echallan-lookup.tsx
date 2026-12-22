@@ -283,7 +283,7 @@ export function EchallanLookup({
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-muted-foreground">
                     {canFetch
-                        ? `Saved E-Challan records for ${vehicleNumber}. Fetch details loads the latest ULIP data and updates these records.`
+                        ? 'Fetch e-Challan records for this truck.'
                         : `Saved E-Challan records for ${vehicleNumber}.`}
                 </p>
                 {canFetch ? (

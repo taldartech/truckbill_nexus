@@ -21,6 +21,8 @@ final class UlipFeatureAvailability
 
     public const FEATURE_VAHAN_LOOKUP = 'vahan_lookup';
 
+    public const FEATURE_VAHAN_CHASSIS_LOOKUP = 'vahan_chassis_lookup';
+
     public const FEATURE_TGVAHAN_LOOKUP = 'tgvahan_lookup';
 
     /**
@@ -34,6 +36,7 @@ final class UlipFeatureAvailability
         self::FEATURE_ECHALLAN_LOOKUP => ['ECHALLAN_01'],
         self::FEATURE_MCA => ['MCA_03', 'MCA_04', 'MCA_05'],
         self::FEATURE_VAHAN_LOOKUP => ['VAHAN_04'],
+        self::FEATURE_VAHAN_CHASSIS_LOOKUP => ['VAHAN_05'],
         self::FEATURE_TGVAHAN_LOOKUP => ['TGVAHAN_01'],
     ];
 

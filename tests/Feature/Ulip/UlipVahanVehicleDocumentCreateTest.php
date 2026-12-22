@@ -76,7 +76,8 @@ test('selected truck create document types register mapped own vehicle documents
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('branch/masters/vehicles/form')
-            ->where('canFetchVehicleDocuments', true));
+            ->where('canFetchVehicleDocuments', true)
+            ->where('canFetchVahanChassisDocuments', true));
 
     actAsVahanDocumentUser($owner);
     seedBranchSession($company, $branch);
@@ -114,6 +115,53 @@ test('selected truck create document types register mapped own vehicle documents
         ->and($documents['puc']->expiry_date?->toDateString())->toBe('2027-02-03')
         ->and($documents['road_tax']->expiry_date?->toDateString())->toBe('2026-09-30')
         ->and(UlipApiRequest::query()->where('api_code', 'VAHAN_04')->where('was_dispatched', true)->count())->toBe(1);
+});
+
+test('selected truck create document types register mapped own vehicle documents from vahan chassis lookup', function () {
+    $ctx = vahanDocumentWorkspace();
+    $owner = $ctx['owner'];
+    $company = $ctx['company'];
+    $branch = $ctx['branch'];
+
+    actAsVahanDocumentUser($owner);
+    seedBranchSession($company, $branch);
+
+    $this->post(route('branch.vehicles.store'), array_merge(
+        ownVehicleMasterPayload($owner),
+        [
+            'registration_number' => 'UP32NY5563',
+            'chassis_number' => 'MBJTYKL1SPK188136',
+            'engine_number' => '62242',
+            'vahan_lookup_source' => 'vahan05',
+            'vahan_document_types' => [
+                'registration_certificate',
+                'insurance',
+                'fitness_certificate',
+                'puc',
+                'road_tax',
+            ],
+        ],
+    ))->assertRedirect();
+
+    $vehicle = Vehicle::query()->where('registration_number', 'UP32NY5563')->firstOrFail();
+    $documents = documentsByTypeCode($vehicle);
+
+    expect($documents)->toHaveKeys([
+        'registration_certificate',
+        'insurance',
+        'fitness_certificate',
+        'puc',
+        'road_tax',
+    ])
+        ->and($documents['registration_certificate']->document_number)->toBe('UP32NY5563')
+        ->and($documents['insurance']->document_number)->toBe('177974/N0003107554')
+        ->and($documents['insurance']->issuing_authority)->toBe('SBI GENERAL INS CO LTD')
+        ->and($documents['insurance']->expiry_date?->toDateString())->toBe('2026-10-30')
+        ->and($documents['fitness_certificate']->expiry_date?->toDateString())->toBe('2038-11-05')
+        ->and($documents['puc']->expiry_date?->toDateString())->toBe('2026-08-13')
+        ->and($documents['road_tax']->expiry_date?->toDateString())->toBe('2038-11-05')
+        ->and(UlipApiRequest::query()->where('api_code', 'VAHAN_05')->where('was_dispatched', true)->count())->toBe(1)
+        ->and(UlipApiRequest::query()->where('api_code', 'VAHAN_04')->where('was_dispatched', true)->count())->toBe(0);
 });
 
 test('truck create registers only the selected vahan document types', function () {

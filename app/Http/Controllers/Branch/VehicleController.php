@@ -366,6 +366,7 @@ class VehicleController extends Controller
             'driversEnabled' => $driversEnabled,
             'canFetchVehicleDocuments' => $this->canFetchVehicleDocuments($actor, $company, $branch),
             'canFetchTgvahanDocuments' => $this->canFetchTgvahanDocuments($actor, $company, $branch),
+            'canFetchVahanChassisDocuments' => $this->canFetchVahanChassisDocuments($actor, $company, $branch),
             'formOptions' => $this->formOptions($company, $branch),
             'dataVisibility' => $this->dataVisibilityPresentation($company),
             'links' => array_merge($this->branchMasterNavLinks(), [
@@ -418,6 +419,7 @@ class VehicleController extends Controller
                 'puc',
                 'road_tax',
             ])],
+            'vahan_lookup_source' => ['sometimes', 'nullable', 'string', Rule::in(['vahan', 'vahan05'])],
             'tgvahan_document_types' => ['sometimes', 'array'],
             'tgvahan_document_types.*' => ['string', Rule::in([
                 'registration_certificate',
@@ -920,12 +922,14 @@ class VehicleController extends Controller
             return ['success' => $success, 'warning' => null];
         }
 
+        $source = $request->input('vahan_lookup_source') === 'vahan05' ? 'vahan05' : 'vahan';
         $result = $this->vahanDocuments->registerForVehicle(
             $actor,
             $company,
             $branch,
             $vehicle,
             array_values(array_map(static fn (mixed $code): string => (string) $code, $selectedCodes)),
+            $source,
         );
         if ($result['created'] > 0) {
             $success = 'Vehicle created. Selected Vehicle Documents were added from VAHAN.';
@@ -945,6 +949,13 @@ class VehicleController extends Controller
     {
         return $this->capabilities->allowsMutate($company, CompanyCapabilities::VEHICLE_OWNERSHIP_OWN)
             && app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_TGVAHAN_LOOKUP)
+            && $this->vahanDocuments->canManageDocuments($actor, $company, $branch);
+    }
+
+    private function canFetchVahanChassisDocuments(User $actor, Company $company, Branch $branch): bool
+    {
+        return $this->capabilities->allowsMutate($company, CompanyCapabilities::VEHICLE_OWNERSHIP_OWN)
+            && app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_VAHAN_CHASSIS_LOOKUP)
             && $this->vahanDocuments->canManageDocuments($actor, $company, $branch);
     }
 }

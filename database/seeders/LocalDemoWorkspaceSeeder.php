@@ -680,6 +680,17 @@ class LocalDemoWorkspaceSeeder extends Seeder
             truckTypeId: $catalogues['truck']->id,
             tyreLayoutId: $catalogues['tyre']->id,
         );
+        // Official ULIP VAHAN/05 staging sample used by Truck Create chassis fetch.
+        $this->ensureVehicle(
+            $company,
+            $head,
+            'UP32NY5563',
+            ownership: VehicleOwnership::Own,
+            truckTypeId: $catalogues['truck']->id,
+            tyreLayoutId: $catalogues['tyre']->id,
+            chassisNumber: 'MBJTYKL1SPK188136',
+            engineNumber: '62242',
+        );
         $vehicleRoundTrip = $this->ensureVehicle(
             $company,
             $head,
@@ -2011,6 +2022,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
         ?string $ownerPartyId = null,
         bool $sharedScope = false,
         ?string $registrationDate = null,
+        ?string $chassisNumber = null,
+        ?string $engineNumber = null,
     ): Vehicle {
         $existing = Vehicle::query()
             ->where('company_id', $company->id)
@@ -2028,6 +2041,12 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'is_active' => true,
             'branch_id' => $sharedScope ? null : $branch->id,
         ];
+        if ($chassisNumber !== null) {
+            $attributes['chassis_number'] = $chassisNumber;
+        }
+        if ($engineNumber !== null) {
+            $attributes['engine_number'] = $engineNumber;
+        }
 
         if ($existing !== null) {
             $existing->forceFill($attributes)->save();

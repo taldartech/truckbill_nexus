@@ -1,5 +1,5 @@
 import { Form, Head, Link } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
 import { useFormConfirmation } from '@/components/form-confirmation/use-form-confirmation';
@@ -16,17 +16,15 @@ import {
 } from '@/components/searchable-party-select';
 import {
     availableVahanDocumentTypes,
-    defaultSelectedFields,
     fetchTruckCreateSuggestion,
-    reviewNeedsConfirmation,
+    fetchVahanChassisSuggestion,
     truckCreateLookupSource,
     truckReviewFields,
     useVahanRequestGuard,
     vahanDocumentPreviewLines,
-    VahanReviewPanel,
+    VahanChassisFetchButton,
     VahanTruckFetchButton,
     type VahanDocumentSuggestion,
-    type VahanSuggestion,
 } from '@/components/ulip/vahan-lookup';
 import {
     LrfPage,
@@ -91,6 +89,7 @@ type Props = {
     driversEnabled?: boolean;
     canFetchVehicleDocuments?: boolean;
     canFetchTgvahanDocuments?: boolean;
+    canFetchVahanChassisDocuments?: boolean;
     formOptions: {
         ownershipOptions: OwnershipOption[];
         truckTypesAvailable: boolean;
@@ -119,6 +118,7 @@ export default function VehicleForm({
     driversEnabled = true,
     canFetchVehicleDocuments = false,
     canFetchTgvahanDocuments = false,
+    canFetchVahanChassisDocuments = false,
     formOptions,
     links,
 }: Props) {
@@ -169,12 +169,11 @@ export default function VehicleForm({
         string | null
     >(null);
     const [vahanLoading, setVahanLoading] = useState(false);
+    const [vahanChassisLoading, setVahanChassisLoading] = useState(false);
+    const [lastTruckLookupNumber, setLastTruckLookupNumber] = useState<
+        string | null
+    >(null);
     const [vahanMessage, setVahanMessage] = useState<string | null>(null);
-    const [vahanSuggestion, setVahanSuggestion] =
-        useState<VahanSuggestion | null>(null);
-    const [vahanSelected, setVahanSelected] = useState<Record<string, boolean>>(
-        {},
-    );
     const [vahanDocuments, setVahanDocuments] = useState<Record<
         string,
         VahanDocumentSuggestion
@@ -184,7 +183,7 @@ export default function VehicleForm({
     >({});
     const vahanRequestId = useVahanRequestGuard();
     const [vahanLookupSource, setVahanLookupSource] = useState<
-        'vahan' | 'tgvahan'
+        'vahan' | 'tgvahan' | 'vahan05'
     >('vahan');
     const [primaryDriverPartyId, setPrimaryDriverPartyId] = useState(
         vehicle?.primary_driver_party_id ?? '',
@@ -207,32 +206,6 @@ export default function VehicleForm({
     });
     const isOwn = ownership === 'own';
     const isMarket = ownership === 'market';
-    const vahanFields = useMemo(
-        () =>
-            vahanSuggestion
-                ? truckReviewFields(vahanSuggestion, {
-                      registrationDate,
-                      vehicleType: ownFleetValues.vehicle_type,
-                      make: ownFleetValues.make,
-                      model: ownFleetValues.model,
-                      manufactureYear: ownFleetValues.manufacture_year,
-                      chassisNumber: ownFleetValues.chassis_number,
-                      engineNumber: ownFleetValues.engine_number,
-                      includeOwnFleet: isOwn,
-                  })
-                : [],
-        [
-            isOwn,
-            ownFleetValues.chassis_number,
-            ownFleetValues.engine_number,
-            ownFleetValues.make,
-            ownFleetValues.manufacture_year,
-            ownFleetValues.model,
-            ownFleetValues.vehicle_type,
-            registrationDate,
-            vahanSuggestion,
-        ],
-    );
     const availableDocumentTypes = useMemo(
         () => availableVahanDocumentTypes(vahanDocuments),
         [vahanDocuments],
@@ -240,19 +213,42 @@ export default function VehicleForm({
     const canShowFetchedDocuments =
         vahanLookupSource === 'tgvahan'
             ? canFetchTgvahanDocuments
-            : canFetchVehicleDocuments;
+            : vahanLookupSource === 'vahan05'
+              ? canFetchVahanChassisDocuments
+              : canFetchVehicleDocuments;
     const documentTypeFieldName =
         vahanLookupSource === 'tgvahan'
             ? 'tgvahan_document_types[]'
             : 'vahan_document_types[]';
 
     const clearVahanLookup = () => {
-        setVahanSuggestion(null);
-        setVahanSelected({});
         setVahanDocuments(null);
         setSelectedVahanDocuments({});
         setVahanMessage(null);
         setVahanLookupSource('vahan');
+    };
+
+    const clearFetchedTruckFields = () => {
+        setRegistrationDate('');
+        setOwnFleetValues((current) => ({
+            ...current,
+            vehicle_type: '',
+            make: '',
+            model: '',
+            manufacture_year: '',
+            chassis_number: '',
+            engine_number: '',
+        }));
+        setLastTruckLookupNumber(null);
+    };
+
+    const resetFetchedTruckFieldsIfNumberChanged = (nextNumber: string) => {
+        if (
+            lastTruckLookupNumber !== null &&
+            normalizeVehicleRegistration(nextNumber) !== lastTruckLookupNumber
+        ) {
+            clearFetchedTruckFields();
+        }
     };
 
     const rememberParty = (party: PartyOption | null) => {
@@ -272,12 +268,10 @@ export default function VehicleForm({
         formOptions.ownershipOptions.find((option) => option.value === value)
             ?.label ?? '';
 
-    const applyVahanFields = (
-        fields: ReturnType<typeof truckReviewFields>,
-        selected: Record<string, boolean>,
-    ) => {
+    const applyVahanFields = (fields: ReturnType<typeof truckReviewFields>) => {
         fields.forEach((field) => {
-            if (!selected[field.key]) {
+            if (field.key === 'registration_number') {
+                setRegistrationNumber(field.next);
                 return;
             }
             if (field.key === 'registration_date') {
@@ -298,20 +292,17 @@ export default function VehicleForm({
                 }));
             }
         });
-        setVahanSuggestion(null);
-        setVahanSelected({});
         setVahanMessage(null);
     };
 
     const fetchVahanDetails = async () => {
-        if (mode !== 'create' || vahanLoading) {
+        if (mode !== 'create' || vahanLoading || vahanChassisLoading) {
             return;
         }
 
         const id = ++vahanRequestId.current;
         setVahanLoading(true);
         setVahanMessage(null);
-        setVahanSuggestion(null);
         setVahanDocuments(null);
         setSelectedVahanDocuments({});
         setVahanLookupSource('vahan');
@@ -353,19 +344,15 @@ export default function VehicleForm({
 
             setVahanLookupSource(lookupSource);
             setVahanDocuments(result.suggestion.documents);
+            setLastTruckLookupNumber(
+                normalizeVehicleRegistration(registrationNumber),
+            );
 
             if (fields.length === 0) {
                 return;
             }
 
-            const selected = defaultSelectedFields(fields);
-            if (!reviewNeedsConfirmation(fields)) {
-                applyVahanFields(fields, selected);
-                return;
-            }
-
-            setVahanSuggestion(result.suggestion);
-            setVahanSelected(selected);
+            applyVahanFields(fields);
         } catch {
             if (id === vahanRequestId.current) {
                 setVahanMessage('VAHAN lookup could not be completed.');
@@ -373,6 +360,102 @@ export default function VehicleForm({
         } finally {
             if (id === vahanRequestId.current) {
                 setVahanLoading(false);
+            }
+        }
+    };
+
+    const fetchVahanChassisDetails = async () => {
+        if (mode !== 'create' || vahanLoading || vahanChassisLoading) {
+            return;
+        }
+
+        const id = ++vahanRequestId.current;
+        setVahanChassisLoading(true);
+        setVahanMessage(null);
+        setVahanDocuments(null);
+        setSelectedVahanDocuments({});
+        setVahanLookupSource('vahan05');
+
+        try {
+            const result = await fetchVahanChassisSuggestion({
+                chassisNumber: ownFleetValues.chassis_number,
+                engineNumber: ownFleetValues.engine_number,
+            });
+            if (id !== vahanRequestId.current) {
+                return;
+            }
+            if (result.status !== 'success' || !result.suggestion) {
+                setVahanMessage(
+                    result.message || 'VAHAN lookup could not be completed.',
+                );
+                return;
+            }
+
+            const returnedNumber = normalizeVehicleRegistration(
+                result.suggestion.vehicle_number,
+            );
+            const currentNumber =
+                normalizeVehicleRegistration(registrationNumber);
+            if (
+                currentNumber !== '' &&
+                returnedNumber !== '' &&
+                currentNumber !== returnedNumber
+            ) {
+                setVahanMessage(
+                    'VAHAN returned a different truck number for this chassis and engine.',
+                );
+                return;
+            }
+
+            const fields = truckReviewFields(result.suggestion, {
+                registrationDate,
+                vehicleType: ownFleetValues.vehicle_type,
+                make: ownFleetValues.make,
+                model: ownFleetValues.model,
+                manufactureYear: ownFleetValues.manufacture_year,
+                chassisNumber: ownFleetValues.chassis_number,
+                engineNumber: ownFleetValues.engine_number,
+                includeOwnFleet: isOwn,
+            });
+            if (
+                registrationNumber.trim() === '' &&
+                result.suggestion.truck.registration_number
+            ) {
+                fields.unshift({
+                    key: 'registration_number',
+                    label: 'Truck Number',
+                    next: result.suggestion.truck.registration_number,
+                    current: '',
+                });
+            }
+            const documentTypes = availableVahanDocumentTypes(
+                result.suggestion.documents,
+            );
+            if (fields.length === 0 && documentTypes.length === 0) {
+                setVahanMessage(
+                    'VAHAN returned no details that match this Truck Create form.',
+                );
+                return;
+            }
+
+            setVahanLookupSource('vahan05');
+            setVahanDocuments(result.suggestion.documents);
+            setLastTruckLookupNumber(
+                returnedNumber !== '' ? returnedNumber : currentNumber,
+            );
+
+            if (fields.length === 0) {
+                return;
+            }
+
+            applyVahanFields(fields);
+        } catch {
+            if (id === vahanRequestId.current) {
+                setVahanMessage('VAHAN lookup could not be completed.');
+            }
+        } finally {
+            if (id === vahanRequestId.current) {
+                setVahanChassisLoading(false);
             }
         }
     };
@@ -528,6 +611,9 @@ export default function VehicleForm({
                                                         null,
                                                     );
                                                     clearVahanLookup();
+                                                    resetFetchedTruckFieldsIfNumberChanged(
+                                                        event.target.value,
+                                                    );
                                                 }}
                                                 onBlur={() => {
                                                     const normalized =
@@ -535,6 +621,9 @@ export default function VehicleForm({
                                                             registrationNumber,
                                                         );
                                                     setRegistrationNumber(
+                                                        normalized,
+                                                    );
+                                                    resetFetchedTruckFieldsIfNumberChanged(
                                                         normalized,
                                                     );
                                                     if (
@@ -560,7 +649,10 @@ export default function VehicleForm({
                                                     vehicleNumber={
                                                         registrationNumber
                                                     }
-                                                    loading={vahanLoading}
+                                                    loading={
+                                                        vahanLoading ||
+                                                        vahanChassisLoading
+                                                    }
                                                     onClick={() => {
                                                         void fetchVahanDetails();
                                                     }}
@@ -579,22 +671,6 @@ export default function VehicleForm({
                                             </p>
                                         ) : null}
                                         {mode === 'create' &&
-                                        vahanSuggestion ? (
-                                            <VahanReviewPanel
-                                                fields={vahanFields}
-                                                selected={vahanSelected}
-                                                onSelectedChange={
-                                                    setVahanSelected
-                                                }
-                                                onApply={() =>
-                                                    applyVahanFields(
-                                                        vahanFields,
-                                                        vahanSelected,
-                                                    )
-                                                }
-                                            />
-                                        ) : null}
-                                        {mode === 'create' &&
                                         isOwn &&
                                         canShowFetchedDocuments &&
                                         availableDocumentTypes.length > 0 ? (
@@ -607,6 +683,14 @@ export default function VehicleForm({
                                                     create after this truck is
                                                     saved.
                                                 </p>
+                                                {vahanLookupSource ===
+                                                'vahan05' ? (
+                                                    <input
+                                                        type="hidden"
+                                                        name="vahan_lookup_source"
+                                                        value="vahan05"
+                                                    />
+                                                ) : null}
                                                 <ul className="space-y-2">
                                                     {availableDocumentTypes.map(
                                                         ({ code, label }) => {
@@ -944,38 +1028,78 @@ export default function VehicleForm({
                                     {isOwn
                                         ? OWN_FLEET_FIELDS.map(
                                               ([name, label]) => (
-                                                  <div
-                                                      key={name}
-                                                      className="space-y-2"
-                                                  >
-                                                      <Label htmlFor={name}>
-                                                          {label}
-                                                      </Label>
-                                                      <Input
-                                                          id={name}
-                                                          name={name}
-                                                          value={
-                                                              ownFleetValues[
-                                                                  name
-                                                              ]
-                                                          }
-                                                          onChange={(event) =>
-                                                              setOwnFleetValues(
-                                                                  (
-                                                                      current,
-                                                                  ) => ({
-                                                                      ...current,
-                                                                      [name]: event
-                                                                          .target
-                                                                          .value,
-                                                                  }),
-                                                              )
-                                                          }
-                                                      />
-                                                      <InputError
-                                                          message={errors[name]}
-                                                      />
-                                                  </div>
+                                                  <Fragment key={name}>
+                                                      <div className="space-y-2">
+                                                          <Label htmlFor={name}>
+                                                              {label}
+                                                          </Label>
+                                                          <Input
+                                                              id={name}
+                                                              name={name}
+                                                              value={
+                                                                  ownFleetValues[
+                                                                      name
+                                                                  ]
+                                                              }
+                                                              onChange={(
+                                                                  event,
+                                                              ) => {
+                                                                  setOwnFleetValues(
+                                                                      (
+                                                                          current,
+                                                                      ) => ({
+                                                                          ...current,
+                                                                          [name]: event
+                                                                              .target
+                                                                              .value,
+                                                                      }),
+                                                                  );
+                                                                  if (
+                                                                      name ===
+                                                                          'chassis_number' ||
+                                                                      name ===
+                                                                          'engine_number'
+                                                                  ) {
+                                                                      clearVahanLookup();
+                                                                  }
+                                                              }}
+                                                          />
+                                                          <InputError
+                                                              message={
+                                                                  errors[name]
+                                                              }
+                                                          />
+                                                      </div>
+                                                      {mode === 'create' &&
+                                                      name ===
+                                                          'engine_number' ? (
+                                                          <div className="flex flex-col gap-2 sm:flex-row sm:items-center md:col-span-2">
+                                                              <VahanChassisFetchButton
+                                                                  chassisNumber={
+                                                                      ownFleetValues.chassis_number
+                                                                  }
+                                                                  engineNumber={
+                                                                      ownFleetValues.engine_number
+                                                                  }
+                                                                  loading={
+                                                                      vahanLoading ||
+                                                                      vahanChassisLoading
+                                                                  }
+                                                                  onClick={() => {
+                                                                      void fetchVahanChassisDetails();
+                                                                  }}
+                                                              />
+                                                              <p className="text-xs text-muted-foreground">
+                                                                  Fetch RC
+                                                                  details from
+                                                                  VAHAN using
+                                                                  the chassis
+                                                                  number and
+                                                                  engine number.
+                                                              </p>
+                                                          </div>
+                                                      ) : null}
+                                                  </Fragment>
                                               ),
                                           )
                                         : null}

@@ -5,9 +5,12 @@ import { formatDisplayDate } from '@/lib/dates';
 import { useUlipFeature } from '@/lib/ulip-availability';
 import { normalizeVehicleRegistration } from '@/lib/vehicle-registration';
 import { lookup as tgvahanLookup } from '@/routes/tgvahan';
+import { chassisLookup as vahanChassisLookup } from '@/routes/vahan';
 import { lookup as vahanLookup } from '@/routes/vahan';
 
 const ULIP_VEHICLE_PATTERN = /^[A-Z0-9]{5,11}$/;
+const VAHAN_CHASSIS_PATTERN = /^[^\s]{5,24}$/;
+const VAHAN_ENGINE_PATTERN = /^[^\s]{1,30}$/;
 
 export type VahanTruckSuggestion = {
     registration_number: string | null;
@@ -136,6 +139,18 @@ export function isVahanVehicleNumber(value: string): boolean {
 
 export function isTelanganaVehicleNumber(value: string): boolean {
     return normalizeVahanVehicleNumber(value).startsWith('TG');
+}
+
+export function normalizeVahanChassisOrEngine(value: string): string {
+    return value.trim();
+}
+
+export function isVahanChassisNumber(value: string): boolean {
+    return VAHAN_CHASSIS_PATTERN.test(normalizeVahanChassisOrEngine(value));
+}
+
+export function isVahanEngineNumber(value: string): boolean {
+    return VAHAN_ENGINE_PATTERN.test(normalizeVahanChassisOrEngine(value));
 }
 
 function csrfToken(): string {
@@ -500,6 +515,87 @@ export async function fetchTgvahanSuggestion(input: {
         message: null,
         suggestion: body.suggestion,
     };
+}
+
+export async function fetchVahanChassisSuggestion(input: {
+    chassisNumber: string;
+    engineNumber: string;
+    vehicleId?: string;
+}): Promise<{
+    status: string;
+    message: string | null;
+    suggestion: VahanSuggestion | null;
+}> {
+    const response = await fetch(vahanChassisLookup.url(), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-XSRF-TOKEN': csrfToken(),
+        },
+        body: JSON.stringify({
+            chassis_number: normalizeVahanChassisOrEngine(input.chassisNumber),
+            engine_number: normalizeVahanChassisOrEngine(input.engineNumber),
+            ...(input.vehicleId ? { vehicle_id: input.vehicleId } : {}),
+        }),
+    });
+    const body = (await response.json()) as {
+        status?: string;
+        message?: string;
+        suggestion?: VahanSuggestion;
+    };
+
+    if (!response.ok || body.status !== 'success' || !body.suggestion) {
+        return {
+            status: body.status ?? 'error',
+            message: body.message || 'VAHAN lookup could not be completed.',
+            suggestion: null,
+        };
+    }
+
+    return {
+        status: 'success',
+        message: null,
+        suggestion: body.suggestion,
+    };
+}
+
+export function VahanChassisFetchButton({
+    chassisNumber,
+    engineNumber,
+    disabled,
+    loading,
+    onClick,
+}: {
+    chassisNumber: string;
+    engineNumber: string;
+    disabled?: boolean;
+    loading: boolean;
+    onClick: () => void;
+}) {
+    const lookupAvailable = useUlipFeature('vahan_chassis_lookup');
+    if (!lookupAvailable) {
+        return null;
+    }
+
+    return (
+        <Button
+            type="button"
+            variant="outline"
+            className="shrink-0"
+            disabled={
+                disabled ||
+                loading ||
+                !isVahanChassisNumber(chassisNumber) ||
+                !isVahanEngineNumber(engineNumber)
+            }
+            onClick={onClick}
+        >
+            {loading ? 'Fetching…' : 'Fetch Details'}
+        </Button>
+    );
 }
 
 export async function fetchTruckCreateSuggestion(input: {

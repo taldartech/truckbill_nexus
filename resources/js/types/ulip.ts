@@ -3,6 +3,7 @@ export type UlipFeatureKey =
     | 'echallan_lookup'
     | 'mca'
     | 'vahan_lookup'
+    | 'vahan_chassis_lookup'
     | 'tgvahan_lookup';
 
 export type UlipShare = {

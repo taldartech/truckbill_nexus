@@ -20,7 +20,7 @@
 
 ## Must not log
 
-Passwords, bearer tokens, complete response bodies, unnecessary PII. ECHALLAN_01 mapped payloads keep the official document fields, including `dl_no` and `court_address`. Truck Master stores those mapped challan fields in `vehicle_echallans` for the owning company truck. VAHAN/04 and TGVAHAN/01 store only mapped truck fields entered on the form and, when requested, mapped Vehicle Document rows. The raw VAHAN and Telangana VAHAN payloads are not stored. Audit rows still store only a masked vehicle number and a sanitized message.
+Passwords, bearer tokens, complete response bodies, unnecessary PII. ECHALLAN_01 mapped payloads keep the official document fields, including `dl_no` and `court_address`. Truck Master stores those mapped challan fields in `vehicle_echallans` for the owning company truck. VAHAN/04, VAHAN/05, and TGVAHAN/01 store only mapped truck fields entered on the form and, when requested, mapped Vehicle Document rows. The raw VAHAN and Telangana VAHAN payloads are not stored. Audit rows still store only a masked vehicle, chassis, or engine identifier and a sanitized message.
 
 ## Testing
 

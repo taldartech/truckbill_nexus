@@ -58,6 +58,10 @@ function fakeUlipHttp(): void
                 return Http::response(ulipFakeVahan04($json), 200);
             }
 
+            if (str_contains($path, '/vahan/05')) {
+                return Http::response(ulipFakeVahan05($json), 200);
+            }
+
             if (str_contains($path, '/tgvahan/01')) {
                 return Http::response(ulipFakeTgvahan01($json), 200);
             }
@@ -522,6 +526,82 @@ function ulipFakeVahanSuccess(): array
         'error' => 'false',
         'code' => '200',
         'message' => 'Success',
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeVahan05(array $json): array
+{
+    $chassis = trim((string) ($json['chasisnumber'] ?? ''));
+    $engine = trim((string) ($json['enginenumber'] ?? ''));
+
+    if ($chassis === 'MBJTYKL1SPK188136' && $engine === '62242') {
+        return ulipFakeVahan05Success();
+    }
+
+    return ulipFakeVahanNotFound();
+}
+
+/**
+ * Official VAHAN/05 success sample from ULIP VAHAN Integration Requirement Document Version 7.0.
+ *
+ * @return array<string, mixed>
+ */
+function ulipFakeVahan05Success(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'rcInsurancePolicyNo' => '177974/N0003107554',
+                'rcFinancer' => 'STATE BANK OF INDIA',
+                'rcStatus' => 'ACTIVE',
+                'rcUnldWt' => '1150',
+                'rcManuMonthYr' => '10/2023',
+                'rcSeatCap' => '5',
+                'rcInsuranceUpto' => '30-Oct-2026',
+                'rcInsuranceComp' => 'SBI GENERAL INS CO LTD',
+                'rcSaleAmt' => '1070000.0',
+                'rcPresentAddress' => null,
+                'rcBodyTypeDesc' => 'RIGID (PASSENGER CAR)',
+                'rcTaxUpto' => '05-Nov-2038',
+                'rcPurchaseDt' => '31-Oct-2023',
+                'rcFuelDesc' => 'PETROL/HYBRID',
+                'rcRegisteredAt' => 'TRANS GOMTI ARTO LUCKNOW (UP321), Uttar Pradesh',
+                'rcPermanentAddress' => null,
+                'rcPuccUpto' => '13-Aug-2026',
+                'rcMakerDesc' => 'MARUTI SUZUKI INDIA LTD',
+                'rcRegnDt' => '06-Nov-2023',
+                'rcColor' => 'PRME CELESTIAL BLUE',
+                'rcMakerModel' => 'G VITARA SMART HYBRID SIGMA',
+                'rcVhClassDesc' => 'Motor Car',
+                'rcVhType' => 'N',
+                'rcFitUpto' => '05-Nov-2038',
+                'rcNoCyl' => '4',
+                'rcRegnNo' => 'UP32NY5563',
+                'rcWheelbase' => '2600',
+            ],
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeVahan05InvalidFormat(): array
+{
+    return [
+        'response' => null,
+        'error' => 'true',
+        'code' => '400 BAD_REQUEST',
+        'message' => 'Data format failed OR wrong value entered at: chasisnumber. Format should follow ^[^\\s]{5,24}$',
     ];
 }
 
