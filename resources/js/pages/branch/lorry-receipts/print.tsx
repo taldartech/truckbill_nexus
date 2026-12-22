@@ -1502,8 +1502,7 @@ function SingleLorryReceiptPrint({
                                               {lorryReceipt.trip_pickup_code &&
                                               lorryReceipt.trip_drop_code
                                                   ? ` (${lorryReceipt.trip_pickup_code} → ${lorryReceipt.trip_drop_code})`
-                                                  : ''}{' '}
-                                              · {lorryReceipt.status}
+                                                  : ''}
                                           </p>
                                           {branch.gstin || company.gstin ? (
                                               <p className="text-xs text-muted-foreground">

@@ -192,9 +192,6 @@ export default function PartloadBiltyShow({
                     title={`Partload Bilty ${bilty.lr_number}`}
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="outline">
-                                {bilty.status_label}
-                            </Badge>
                             {bilty.freight_payment_term_label ? (
                                 <Badge variant="secondary">
                                     {bilty.freight_payment_term_label}

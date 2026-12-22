@@ -39,7 +39,6 @@ import {
     BiltyStatusChangeDialog,
     type BiltyActionSubject,
 } from '@/components/lorry-receipts/bilty-action-dialogs';
-import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import {
     formatAmount,
     formatKgAsMt,
@@ -353,11 +352,6 @@ export default function LorryReceiptShow({
                         <>
                             <FbDetailCard
                                 title={`Bilty Information (${lorryReceipt.lr_number})`}
-                                badges={
-                                    <WorkspaceStatusBadge
-                                        status={lorryReceipt.status}
-                                    />
-                                }
                                 actions={
                                     <>
                                         <AppIconAction
@@ -543,16 +537,6 @@ export default function LorryReceiptShow({
                                         value={workflowContextLabel(
                                             lorryReceipt.workflow_context,
                                         )}
-                                    />
-                                    <FbInfoItem
-                                        label="Status"
-                                        value={
-                                            lorryReceipt.status_label ??
-                                            lorryReceipt.status.replaceAll(
-                                                '_',
-                                                ' ',
-                                            )
-                                        }
                                     />
                                     {lorryReceipt.vehicle_registration ? (
                                         <FbInfoItem
@@ -936,7 +920,6 @@ export default function LorryReceiptShow({
                                         'Billing Customer',
                                         'Weight (chg.)',
                                         ...(mayViewFreight ? ['Freight'] : []),
-                                        'Status',
                                     ]}
                                     empty="No sibling bilties."
                                 >
@@ -1011,9 +994,6 @@ export default function LorryReceiptShow({
                                                     )}
                                                 </td>
                                             ) : null}
-                                            <td className="px-2.5 py-2 whitespace-nowrap">
-                                                {sib.status_label}
-                                            </td>
                                         </tr>
                                     ))}
                                 </FbCompactTable>

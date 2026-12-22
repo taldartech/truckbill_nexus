@@ -319,7 +319,6 @@ final class DocumentPrintDataProvider
                     $lr->lc_date !== null ? ['label' => 'LC Date', 'value' => $lr->lc_date->format('d-m-Y')] : null,
                     $this->ownFleetDeclaredValuePair($lr),
                     ['label' => 'E-Way Bill', 'value' => $ewbSummary !== '' ? $ewbSummary : '—'],
-                    ['label' => 'Status', 'value' => strtoupper((string) $lr->status->value)],
                 ])),
                 'party_boxes' => [
                     [
@@ -373,7 +372,7 @@ final class DocumentPrintDataProvider
             title: $lr->workflow_context === LrWorkflowContext::Partload ? 'PARTLOAD BILTY / LR' : 'CONSIGNMENT NOTE / BILTY',
             documentNumber: (string) $lr->lr_number,
             documentDate: $lr->lr_date?->format('d-m-Y') ?: '',
-            statusBadge: strtoupper((string) $lr->status->value),
+            statusBadge: null,
             watermark: $lr->status->value === 'cancelled' ? 'CANCELLED' : null,
             gstinOverride: $effectiveGst->gstin,
             pages: $pages,
