@@ -504,6 +504,9 @@ final class DocumentSamplePreviewService
             ['label' => 'Payment Term', 'value' => 'Paid'],
             ['label' => 'E-Way Bill', 'value' => '331009876543'],
         ];
+        if ($type === PrintDocumentType::OwnfleetBilty->value) {
+            $metaPairs[] = ['label' => 'Declared Value', 'value' => '₹2,50,000.00'];
+        }
 
         $partyBoxes = [
             ['heading' => 'Consignor / Party', 'lines' => ['Apex Manufacturing Pvt Ltd', 'MIDC Chakan, Pune', 'GSTIN: 27AAACA1234B1Z2']],

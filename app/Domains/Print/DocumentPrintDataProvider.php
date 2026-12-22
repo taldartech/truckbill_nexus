@@ -317,6 +317,7 @@ final class DocumentPrintDataProvider
                     filled($lr->seal_number) ? ['label' => 'Seal Number', 'value' => (string) $lr->seal_number] : null,
                     filled($lr->lc_number) ? ['label' => 'LC Number', 'value' => (string) $lr->lc_number] : null,
                     $lr->lc_date !== null ? ['label' => 'LC Date', 'value' => $lr->lc_date->format('d-m-Y')] : null,
+                    $this->ownFleetDeclaredValuePair($lr),
                     ['label' => 'E-Way Bill', 'value' => $ewbSummary !== '' ? $ewbSummary : '—'],
                     ['label' => 'Status', 'value' => strtoupper((string) $lr->status->value)],
                 ])),
@@ -2241,6 +2242,22 @@ final class DocumentPrintDataProvider
     private function inr(mixed $value): string
     {
         return DisplayNumberFormatter::amount($value);
+    }
+
+    /**
+     * @return array{label: string, value: string}|null
+     */
+    private function ownFleetDeclaredValuePair(LorryReceipt $lr): ?array
+    {
+        if ($lr->workflow_context !== LrWorkflowContext::OwnFleet) {
+            return null;
+        }
+
+        $declaredValue = app(OwnFleetBiltyDeclaredValue::class)->formatted($lr);
+
+        return $declaredValue === null
+            ? null
+            : ['label' => 'Declared Value', 'value' => $declaredValue];
     }
 
     private function moneyPlain(mixed $value): string

@@ -73,6 +73,7 @@ type LorryReceipt = {
     reference_by?: string | null;
     reference_by_party_name?: string | null;
     goods_value: string | null;
+    declared_value?: string | null;
     freight_total: string;
     additional_charges_total: string;
     freight_payment_term?: string | null;
@@ -621,6 +622,7 @@ function SingleLorryReceiptPrint({
             leg.lorry_receipt_id === null,
     );
 
+    const declaredValue = lorryReceipt.declared_value ?? '';
     const layoutVariant = printTemplate?.layout_variant ?? null;
     const isLegacyModernA = layoutVariant === 'legacy_modern_a';
     const isLegacyModernC = layoutVariant === 'legacy_modern_c';
@@ -1127,11 +1129,12 @@ function SingleLorryReceiptPrint({
                                               </tr>
                                               <tr>
                                                   <td className="border border-black px-2 py-1 font-bold">
-                                                      Declared Value
+                                                      {declaredValue !== ''
+                                                          ? 'Declared Value'
+                                                          : ''}
                                                   </td>
                                                   <td className="border border-black px-2 py-1">
-                                                      {lorryReceipt.goods_value ??
-                                                          ''}
+                                                      {declaredValue}
                                                   </td>
                                                   <td className="border border-black px-2 py-1 font-bold">
                                                       Freight Charges
@@ -1602,6 +1605,15 @@ function SingleLorryReceiptPrint({
                                           </span>{' '}
                                           {lorryReceipt.reference_by_party_name ??
                                               lorryReceipt.reference_by}
+                                      </p>
+                                  ) : null}
+                                  {lorryReceipt.workflow_context ===
+                                      'own_fleet' && declaredValue !== '' ? (
+                                      <p>
+                                          <span className="text-muted-foreground">
+                                              Declared Value:
+                                          </span>{' '}
+                                          {declaredValue}
                                       </p>
                                   ) : null}
                               </section>

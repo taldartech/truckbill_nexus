@@ -66,7 +66,7 @@
     $pickupDate = $isReal ? (string) ($d['pickup_date'] ?? $lrDate) : 'December 09, 2026';
     $totalWeight = $isReal ? (string) ($d['total_weight'] ?? '') : '10.000 MT';
     $packages = $isReal ? (string) ($d['packages'] ?? '') : '20';
-    $declaredValue = $isReal ? (string) ($d['declared_value'] ?? '') : '2,50,000.00';
+    $declaredValue = $isReal ? (string) ($d['declared_value'] ?? '') : '₹2,50,000.00';
     $freightDisplay = $showAmount
         ? ($isReal ? (string) ($d['freight_total'] ?? '') : '₹18,500.00')
         : ($paymentStamp !== '' ? $paymentStamp : '( TO BE BILLED )');
@@ -172,7 +172,7 @@
                     <td class="of-grid-label">No. of Packages</td><td class="of-grid-val">{{ $packages }}</td>
                 </tr>
                 <tr>
-                    <td class="of-grid-label">Declared Value</td><td class="of-grid-val">{{ $declaredValue }}</td>
+                    <td class="of-grid-label">{{ $declaredValue !== '' ? 'Declared Value' : '' }}</td><td class="of-grid-val">{{ $declaredValue }}</td>
                     <td class="of-grid-label">Freight Charges</td>
                     <td class="of-grid-val"><b>{{ $freightDisplay }}</b></td>
                 </tr>

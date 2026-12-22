@@ -448,7 +448,7 @@ final class DocumentPrintAttachmentService
             'pickup_date' => $lr->lr_date?->toDateString() ?: '',
             'total_weight' => DisplayNumberFormatter::kgAsMt($weightKg),
             'packages' => $hasPackages ? (string) $packageTotal : '',
-            'declared_value' => $lr->goods_value !== null ? (string) $lr->goods_value : '',
+            'declared_value' => app(OwnFleetBiltyDeclaredValue::class)->formatted($lr) ?? '',
             'freight_total' => DisplayNumberFormatter::amount($lr->freight_total ?? 0),
             'ewb_number' => $ewb !== null ? (string) $ewb->ewb_number : '',
             'ewb_date' => $ewb?->ewb_date?->toDateString() ?: '',
