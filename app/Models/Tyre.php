@@ -184,6 +184,12 @@ class Tyre extends Model
         return $this->belongsTo(Party::class, 'supplier_party_id');
     }
 
+    /** @return BelongsTo<InventoryPurchase, $this> */
+    public function purchase(): BelongsTo
+    {
+        return $this->belongsTo(InventoryPurchase::class, 'inventory_purchase_id');
+    }
+
     /** @return HasMany<TyreFitment, $this> */
     public function fitments(): HasMany
     {

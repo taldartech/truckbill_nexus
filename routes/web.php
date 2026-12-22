@@ -1100,11 +1100,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/fleet/stock-adjustments/{adjustment}/reverse', [StockAdjustmentController::class, 'reverse'])->name('branch.fleet.stock-adjustments.reverse');
 
             Route::get('/fleet/purchases', [InventoryPurchaseController::class, 'index'])->name('branch.fleet.purchases.index');
+            Route::get('/fleet/purchases/create', [InventoryPurchaseController::class, 'create'])->name('branch.fleet.purchases.create');
             Route::post('/fleet/purchases', [InventoryPurchaseController::class, 'store'])->name('branch.fleet.purchases.store');
+            Route::get('/fleet/purchases/export', [InventoryPurchaseController::class, 'export'])->name('branch.fleet.purchases.export');
+            Route::get('/fleet/purchases/{purchase}', [InventoryPurchaseController::class, 'show'])->name('branch.fleet.purchases.show');
+            Route::get('/fleet/purchases/{purchase}/edit', [InventoryPurchaseController::class, 'edit'])->name('branch.fleet.purchases.edit');
+            Route::put('/fleet/purchases/{purchase}', [InventoryPurchaseController::class, 'update'])->name('branch.fleet.purchases.update');
+            Route::get('/fleet/purchases/{purchase}/print', [InventoryPurchaseController::class, 'print'])->name('branch.fleet.purchases.print');
             Route::post('/fleet/purchases/{purchase}/pay', [InventoryPurchaseController::class, 'pay'])->name('branch.fleet.purchases.pay');
             Route::post('/fleet/purchases/{purchase}/return', [InventoryPurchaseController::class, 'returnItems'])->name('branch.fleet.purchases.return');
             Route::post('/fleet/purchases/{purchase}/cancel', [InventoryPurchaseController::class, 'cancel'])->name('branch.fleet.purchases.cancel');
-            Route::get('/fleet/purchases/export', [InventoryPurchaseController::class, 'export'])->name('branch.fleet.purchases.export');
         });
 
         Route::middleware('company.capability:documents')->group(function () {

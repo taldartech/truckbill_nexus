@@ -183,6 +183,14 @@ class Battery extends Model
     }
 
     /**
+     * @return BelongsTo<InventoryPurchase, $this>
+     */
+    public function purchase(): BelongsTo
+    {
+        return $this->belongsTo(InventoryPurchase::class, 'inventory_purchase_id');
+    }
+
+    /**
      * @return HasOne<BatteryFitment, $this>
      */
     public function activeFitment(): HasOne

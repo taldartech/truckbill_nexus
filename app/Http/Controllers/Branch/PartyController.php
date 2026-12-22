@@ -1022,6 +1022,7 @@ class PartyController extends Controller
             'contact_number' => $party->contact_number,
             'email' => $party->email,
             'gstin' => $party->gstin,
+            'is_gst_applicable' => (bool) $party->is_gst_applicable,
             'city' => $party->city,
             'state' => $party->state,
             'default_bilty_charge' => $party->default_bilty_charge !== null ? (string) $party->default_bilty_charge : null,

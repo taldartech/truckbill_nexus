@@ -69,6 +69,8 @@ function parseCreatedParty(json: unknown): PartyOption | null {
         city: created.city ?? null,
         state: created.state ?? null,
         contact_number: created.contact_number ?? null,
+        gstin: created.gstin ?? null,
+        is_gst_applicable: created.is_gst_applicable ?? null,
     };
 }
 

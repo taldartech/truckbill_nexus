@@ -27,4 +27,13 @@ enum SparePartClassification: string
     {
         return in_array($this, [self::SerializedAsset, self::Tyre, self::Battery], true);
     }
+
+    /** @return list<array{value: string, label: string}> */
+    public static function options(): array
+    {
+        return array_map(
+            static fn (self $case): array => ['value' => $case->value, 'label' => $case->label()],
+            self::cases(),
+        );
+    }
 }

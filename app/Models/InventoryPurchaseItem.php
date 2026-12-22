@@ -14,10 +14,17 @@ use Illuminate\Support\Str;
  * @property string $id
  * @property string $inventory_purchase_id
  * @property string $spare_part_id
+ * @property string|null $item_name_snapshot
+ * @property string|null $brand_snapshot
+ * @property string|null $model_snapshot
+ * @property string|null $hsn_code_snapshot
+ * @property string|null $unit_snapshot
+ * @property string|null $classification_snapshot
  * @property string $quantity
  * @property string $returned_quantity
  * @property string $unit_rate
  * @property string $discount_amount
+ * @property string $taxable_amount
  * @property string $gst_rate_percent
  * @property string $gst_amount
  * @property string $apportioned_charge_amount
@@ -39,10 +46,17 @@ class InventoryPurchaseItem extends Model
         'id',
         'inventory_purchase_id',
         'spare_part_id',
+        'item_name_snapshot',
+        'brand_snapshot',
+        'model_snapshot',
+        'hsn_code_snapshot',
+        'unit_snapshot',
+        'classification_snapshot',
         'quantity',
         'returned_quantity',
         'unit_rate',
         'discount_amount',
+        'taxable_amount',
         'gst_rate_percent',
         'gst_amount',
         'apportioned_charge_amount',
@@ -62,6 +76,7 @@ class InventoryPurchaseItem extends Model
             'returned_quantity' => 'decimal:3',
             'unit_rate' => 'decimal:4',
             'discount_amount' => 'decimal:2',
+            'taxable_amount' => 'decimal:2',
             'gst_rate_percent' => 'decimal:3',
             'gst_amount' => 'decimal:2',
             'apportioned_charge_amount' => 'decimal:4',

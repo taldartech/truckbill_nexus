@@ -10,15 +10,19 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Support\MasterAccess;
 use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\OwnFleetAssets\Accounting\FleetAssetAccountingPoster;
+use App\Domains\OwnFleetAssets\Enums\BatteryStatus;
 use App\Domains\OwnFleetAssets\Enums\PurchaseGstType;
 use App\Domains\OwnFleetAssets\Enums\PurchasePaymentStatus;
 use App\Domains\OwnFleetAssets\Enums\PurchaseReturnSettlementType;
+use App\Domains\OwnFleetAssets\Enums\SparePartClassification;
 use App\Domains\OwnFleetAssets\Enums\StockTransactionType;
+use App\Domains\OwnFleetAssets\Enums\TyreStatus;
 use App\Domains\OwnFleetAssets\Support\FleetAssetAccess;
 use App\Domains\OwnFleetAssets\Support\FleetDecimal;
 use App\Domains\OwnFleetAssets\Support\FleetDocumentNumberGenerator;
 use App\Domains\Rbac\PermissionCodes;
 use App\Models\BankCashAccount;
+use App\Models\Battery;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\FleetStore;
@@ -29,6 +33,8 @@ use App\Models\InventoryPurchaseReturnItem;
 use App\Models\Party;
 use App\Models\PartyRole;
 use App\Models\SparePart;
+use App\Models\StoreStockBalance;
+use App\Models\Tyre;
 use App\Models\User;
 use App\Models\VendorExpensePayment;
 use App\Support\Audit\AuditAction;
@@ -60,6 +66,8 @@ final class InventoryPurchaseService
         private readonly AuditWriter $audit = new AuditWriter,
         private readonly FreightAmountPresentation $freightPresentation = new FreightAmountPresentation,
         private readonly FleetAssetAccountingPoster $accounting = new FleetAssetAccountingPoster,
+        private readonly PurchaseGstResolver $gstResolver = new PurchaseGstResolver,
+        private readonly PurchasedSerializedAssetRegistrar $serializedAssets = new PurchasedSerializedAssetRegistrar,
     ) {}
 
     /**
@@ -71,6 +79,7 @@ final class InventoryPurchaseService
      *     status?: string|null,
      *     from_date?: string|null,
      *     to_date?: string|null,
+     *     asset_category?: string|null,
      * }  $filters
      * @return LengthAwarePaginator<int, InventoryPurchase>
      */
@@ -129,6 +138,15 @@ final class InventoryPurchaseService
         if (filled($filters['to_date'] ?? null)) {
             $query->where('receipt_date', '<=', (string) $filters['to_date']);
         }
+        if (filled($filters['asset_category'] ?? null)) {
+            $category = (string) $filters['asset_category'];
+            $query->whereHas('items', function ($itemQuery) use ($category): void {
+                $itemQuery->where(function ($inner) use ($category): void {
+                    $inner->where('classification_snapshot', $category)
+                        ->orWhereHas('sparePart', fn ($partQuery) => $partQuery->where('part_classification', $category));
+                });
+            });
+        }
 
         return $query->paginate($perPage);
     }
@@ -139,12 +157,16 @@ final class InventoryPurchaseService
      * @param  array{
      *     store_id: string,
      *     supplier_party_id: string,
-     *     supplier_invoice_number: string,
-     *     supplier_invoice_date: string,
+     *     purchase_number?: string|null,
+     *     supplier_invoice_number?: string|null,
+     *     supplier_invoice_date?: string|null,
      *     receipt_date?: string|null,
      *     gst_type?: string|null,
+     *     gst_inclusive?: bool|null,
+     *     place_of_supply?: string|null,
      *     discount_amount?: numeric-string|float|int|null,
      *     additional_charges?: numeric-string|float|int|null,
+     *     round_off_amount?: numeric-string|float|int|null,
      *     payment_status?: string|null,
      *     paid_amount?: numeric-string|float|int|null,
      *     bank_cash_account_id?: string|null,
@@ -157,6 +179,8 @@ final class InventoryPurchaseService
      *         gst_rate_percent?: numeric-string|float|int|null,
      *         warranty_months?: int|null,
      *         remarks?: string|null,
+     *         units?: list<array<string, mixed>>,
+     *         serialized_specs?: list<array<string, mixed>>,
      *     }>,
      * }  $payload
      */
@@ -188,34 +212,44 @@ final class InventoryPurchaseService
         $this->fleetAccess->assertStoreAccessible($actor, $company, $resolvedBranch, $store);
 
         $supplier = $this->assertValidVendor($company, (string) $payload['supplier_party_id']);
-        $supplierInvoiceNo = trim((string) $payload['supplier_invoice_number']);
-        if ($supplierInvoiceNo === '') {
-            throw ValidationException::withMessages(['supplier_invoice_number' => 'Supplier invoice number is required.']);
+        $supplierInvoiceNo = trim((string) ($payload['supplier_invoice_number'] ?? ''));
+        $normalizedInvoice = $supplierInvoiceNo !== '' ? strtoupper($supplierInvoiceNo) : null;
+
+        if ($normalizedInvoice !== null) {
+            $duplicate = InventoryPurchase::query()
+                ->where('company_id', $company->id)
+                ->where('supplier_party_id', $supplier->id)
+                ->where('supplier_invoice_normalized', $normalizedInvoice)
+                ->where('status', '!=', 'cancelled')
+                ->whereNull('deleted_at')
+                ->exists();
+
+            if ($duplicate) {
+                throw ValidationException::withMessages([
+                    'supplier_invoice_number' => "Duplicate supplier invoice [{$supplierInvoiceNo}] already recorded for [{$supplier->name}].",
+                ]);
+            }
         }
-        $normalizedInvoice = strtoupper($supplierInvoiceNo);
 
-        $duplicate = InventoryPurchase::query()
-            ->where('company_id', $company->id)
-            ->where('supplier_party_id', $supplier->id)
-            ->where('supplier_invoice_normalized', $normalizedInvoice)
-            ->where('status', '!=', 'cancelled')
-            ->whereNull('deleted_at')
-            ->exists();
-
-        if ($duplicate) {
-            throw ValidationException::withMessages([
-                'supplier_invoice_number' => "Duplicate supplier invoice [{$supplierInvoiceNo}] already recorded for [{$supplier->name}].",
-            ]);
-        }
-
-        $invoiceDate = CarbonImmutable::parse((string) $payload['supplier_invoice_date'])->toDateString();
+        $invoiceDate = filled($payload['supplier_invoice_date'] ?? null)
+            ? CarbonImmutable::parse((string) $payload['supplier_invoice_date'])->toDateString()
+            : null;
         $receiptDate = filled($payload['receipt_date'] ?? null)
             ? CarbonImmutable::parse((string) $payload['receipt_date'])->toDateString()
             : CompanyBusinessClock::today($company);
 
-        $gstType = PurchaseGstType::tryFrom((string) ($payload['gst_type'] ?? 'intra_state')) ?? PurchaseGstType::IntraState;
+        $gstResolution = $this->gstResolver->resolve(
+            $company,
+            $resolvedBranch,
+            $supplier,
+            filled($payload['gst_type'] ?? null) ? (string) $payload['gst_type'] : null,
+            filled($payload['place_of_supply'] ?? null) ? (string) $payload['place_of_supply'] : null,
+        );
+        $gstType = $gstResolution['gst_type'];
+        $gstInclusive = (bool) ($payload['gst_inclusive'] ?? false);
         $headerDiscount = FleetDecimal::scale((string) ($payload['discount_amount'] ?? '0'), 2);
         $additionalCharges = FleetDecimal::scale((string) ($payload['additional_charges'] ?? '0'), 2);
+        $roundOff = FleetDecimal::scale((string) ($payload['round_off_amount'] ?? '0'), 2);
 
         if (bccomp($headerDiscount, '0.00', 2) === -1 || bccomp($additionalCharges, '0.00', 2) === -1) {
             throw ValidationException::withMessages(['additional_charges' => 'Discount and additional charges cannot be negative.']);
@@ -253,7 +287,7 @@ final class InventoryPurchaseService
                 throw ValidationException::withMessages(["items.{$idx}.discount_amount" => 'Line discount cannot exceed line amount.']);
             }
 
-            $lineTaxable = bcsub($lineGross, $lineDiscount, 2);
+            $lineNet = bcsub($lineGross, $lineDiscount, 2);
             $gstPct = $gstType === PurchaseGstType::None
                 ? '0.000'
                 : FleetDecimal::scale((string) ($itemInput['gst_rate_percent'] ?? $part->gst_rate_percent), 3);
@@ -262,9 +296,13 @@ final class InventoryPurchaseService
                 throw ValidationException::withMessages(["items.{$idx}.gst_rate_percent" => 'GST rate must be between 0 and 100%.']);
             }
 
+            $lineTaxable = $this->exclusiveTaxableAmount($lineNet, $gstPct, $gstInclusive, $gstType);
+
             $warrantyMonths = isset($itemInput['warranty_months'])
                 ? max(0, (int) $itemInput['warranty_months'])
                 : null;
+
+            $units = $this->normalizeSerializedUnits($part, $qty, $itemInput, $idx);
 
             $preparedLines[] = [
                 'part' => $part,
@@ -273,12 +311,14 @@ final class InventoryPurchaseService
                 'line_gross' => $lineGross,
                 'line_discount' => $lineDiscount,
                 'line_taxable_raw' => $lineTaxable,
+                'line_net_raw' => $lineNet,
                 'gst_rate_percent' => $gstPct,
                 'warranty_months' => $warrantyMonths,
                 'warranty_expiry_date' => $warrantyMonths !== null && $warrantyMonths > 0
                     ? CarbonImmutable::parse($receiptDate)->addMonths($warrantyMonths)->toDateString()
                     : null,
                 'remarks' => filled($itemInput['remarks'] ?? null) ? trim((string) $itemInput['remarks']) : null,
+                'units' => $units,
             ];
 
             $grossSubtotal = bcadd($grossSubtotal, $lineGross, 2);
@@ -286,7 +326,10 @@ final class InventoryPurchaseService
         }
 
         $totalDiscount = bcadd($lineDiscountSum, $headerDiscount, 2);
-        $taxableAfterLineDiscount = bcsub($grossSubtotal, $lineDiscountSum, 2);
+        $taxableAfterLineDiscount = '0.00';
+        foreach ($preparedLines as $preparedLine) {
+            $taxableAfterLineDiscount = bcadd($taxableAfterLineDiscount, $preparedLine['line_taxable_raw'], 2);
+        }
         if (bccomp($headerDiscount, $taxableAfterLineDiscount, 2) === 1) {
             throw ValidationException::withMessages(['discount_amount' => 'Header discount exceeds net taxable amount.']);
         }
@@ -320,6 +363,9 @@ final class InventoryPurchaseService
             $lineTotal = bcadd(bcadd($lineTaxable, $lineGst, 2), FleetDecimal::round($ac, 2), 2);
 
             $costNumerator = bcadd(FleetDecimal::scale($lineTaxable, 4), $ac, 4);
+            if (! $gstResolution['itc_eligible']) {
+                $costNumerator = bcadd($costNumerator, FleetDecimal::scale($lineGst, 4), 4);
+            }
             $effectiveUnitCost = FleetDecimal::round(bcdiv($costNumerator, $line['quantity'], 10), 6);
 
             $line['line_taxable'] = $lineTaxable;
@@ -334,7 +380,12 @@ final class InventoryPurchaseService
         unset($line);
 
         [$cgstAmount, $sgstAmount, $igstAmount] = $this->splitGst($gstType, $totalGst);
-        $grandTotal = bcadd(bcadd($netSubtotal, $totalGst, 2), $additionalCharges, 2);
+        $grandTotal = bcadd(bcadd(bcadd($netSubtotal, $totalGst, 2), $additionalCharges, 2), $roundOff, 2);
+        if (bccomp($grandTotal, '0.00', 2) !== 1) {
+            throw ValidationException::withMessages(['round_off_amount' => 'Invoice total after round off must be greater than zero.']);
+        }
+        $gstResolution['snapshot']['gst_inclusive'] = $gstInclusive;
+        $gstResolution['snapshot']['round_off_amount'] = $roundOff;
 
         $paymentStatus = PurchasePaymentStatus::tryFrom((string) ($payload['payment_status'] ?? 'credit')) ?? PurchasePaymentStatus::Credit;
         $paidAmount = match ($paymentStatus) {
@@ -365,6 +416,8 @@ final class InventoryPurchaseService
             $invoiceDate,
             $receiptDate,
             $gstType,
+            $gstInclusive,
+            $gstResolution,
             $grossSubtotal,
             $totalDiscount,
             $cgstAmount,
@@ -372,6 +425,7 @@ final class InventoryPurchaseService
             $igstAmount,
             $totalGst,
             $additionalCharges,
+            $roundOff,
             $grandTotal,
             $paymentStatus,
             $paidAmount,
@@ -391,6 +445,8 @@ final class InventoryPurchaseService
                 $invoiceDate,
                 $receiptDate,
                 $gstType,
+                $gstInclusive,
+                $gstResolution,
                 $grossSubtotal,
                 $totalDiscount,
                 $cgstAmount,
@@ -398,6 +454,7 @@ final class InventoryPurchaseService
                 $igstAmount,
                 $totalGst,
                 $additionalCharges,
+                $roundOff,
                 $grandTotal,
                 $paymentStatus,
                 $paidAmount,
@@ -406,7 +463,13 @@ final class InventoryPurchaseService
                 $payload,
                 $invoiceFile,
             ): InventoryPurchase {
-                $purchaseNumber = $this->numbers->next($company->id, DocumentNumberType::InventoryPurchase, $store->branch_id);
+                $purchaseNumber = filled($payload['purchase_number'] ?? null)
+                    ? strtoupper(trim((string) $payload['purchase_number']))
+                    : $this->numbers->next($company->id, DocumentNumberType::InventoryPurchase, $store->branch_id);
+
+                if (InventoryPurchase::query()->where('company_id', $company->id)->where('purchase_number', $purchaseNumber)->whereNull('deleted_at')->exists()) {
+                    throw ValidationException::withMessages(['purchase_number' => "Purchase number [{$purchaseNumber}] already exists."]);
+                }
                 $purchaseId = (string) Str::uuid();
                 $paymentBranchId = $store->branch_id ?? $resolvedBranch->id;
 
@@ -423,6 +486,8 @@ final class InventoryPurchaseService
                         $invoiceDate,
                         $receiptDate,
                         $gstType,
+                        $gstInclusive,
+                        $gstResolution,
                         $grossSubtotal,
                         $totalDiscount,
                         $cgstAmount,
@@ -430,6 +495,7 @@ final class InventoryPurchaseService
                         $igstAmount,
                         $totalGst,
                         $additionalCharges,
+                        $roundOff,
                         $grandTotal,
                         $paymentStatus,
                         $paidAmount,
@@ -444,11 +510,22 @@ final class InventoryPurchaseService
                             'store_id' => $store->id,
                             'purchase_number' => $purchaseNumber,
                             'supplier_party_id' => $supplier->id,
-                            'supplier_invoice_number' => $supplierInvoiceNo,
+                            'supplier_invoice_number' => $supplierInvoiceNo !== '' ? $supplierInvoiceNo : null,
                             'supplier_invoice_normalized' => $normalizedInvoice,
                             'supplier_invoice_date' => $invoiceDate,
                             'receipt_date' => $receiptDate,
                             'gst_type' => $gstType->value,
+                            'supplier_gstin' => $gstResolution['supplier_gstin'],
+                            'supplier_gst_applicable' => $gstResolution['supplier_gst_applicable'],
+                            'supplier_state_snapshot' => $gstResolution['supplier_state'],
+                            'buyer_gstin' => $gstResolution['buyer_gstin'],
+                            'buyer_gst_registration_type' => $gstResolution['buyer_gst_registration_type'],
+                            'buyer_state_snapshot' => $gstResolution['buyer_state'],
+                            'place_of_supply' => $gstResolution['place_of_supply'],
+                            'gst_inclusive' => $gstInclusive,
+                            'itc_eligible' => $gstResolution['itc_eligible'],
+                            'round_off_amount' => $roundOff,
+                            'tax_treatment_snapshot' => $gstResolution['snapshot'],
                             'subtotal_amount' => $grossSubtotal,
                             'discount_amount' => $totalDiscount,
                             'cgst_amount' => $cgstAmount,
@@ -470,7 +547,9 @@ final class InventoryPurchaseService
                 } catch (QueryException $e) {
                     if ($this->isUniqueConstraintViolation($e)) {
                         throw ValidationException::withMessages([
-                            'supplier_invoice_number' => "Duplicate supplier invoice [{$supplierInvoiceNo}] already exists for this supplier.",
+                            'supplier_invoice_number' => $supplierInvoiceNo !== ''
+                                ? "Duplicate supplier invoice [{$supplierInvoiceNo}] already exists for this supplier."
+                                : 'Duplicate purchase number detected.',
                         ]);
                     }
                     throw $e;
@@ -495,14 +574,21 @@ final class InventoryPurchaseService
                         remarks: "Supplier Inv {$supplierInvoiceNo}".($line['remarks'] !== null ? " · {$line['remarks']}" : ''),
                     );
 
-                    InventoryPurchaseItem::query()->create([
+                    $purchaseItem = InventoryPurchaseItem::query()->create([
                         'id' => (string) Str::uuid(),
                         'inventory_purchase_id' => $purchase->id,
                         'spare_part_id' => $part->id,
+                        'item_name_snapshot' => $part->name,
+                        'brand_snapshot' => $part->manufacturer,
+                        'model_snapshot' => $part->manufacturer_part_number,
+                        'hsn_code_snapshot' => $part->hsn_code,
+                        'unit_snapshot' => $part->unit_of_measurement,
+                        'classification_snapshot' => $part->part_classification->value,
                         'quantity' => $line['quantity'],
                         'returned_quantity' => '0.000',
                         'unit_rate' => $line['unit_rate'],
                         'discount_amount' => $line['line_discount'],
+                        'taxable_amount' => $line['line_taxable'],
                         'gst_rate_percent' => $line['gst_rate_percent'],
                         'gst_amount' => $line['gst_amount'],
                         'apportioned_charge_amount' => $line['apportioned_charge'],
@@ -511,8 +597,23 @@ final class InventoryPurchaseService
                         'warranty_months' => $line['warranty_months'],
                         'warranty_expiry_date' => $line['warranty_expiry_date'],
                         'stock_movement_id' => $movement->id,
+                        'serialized_specs' => $line['units'] !== [] ? $line['units'] : null,
                         'remarks' => $line['remarks'],
                     ]);
+
+                    if ($line['units'] !== []) {
+                        $this->serializedAssets->registerForPurchaseItem(
+                            actor: $actor,
+                            company: $company,
+                            branch: $resolvedBranch,
+                            store: $store,
+                            purchase: $purchase,
+                            item: $purchaseItem,
+                            part: $part,
+                            units: $line['units'],
+                            purchaseCost: FleetDecimal::scale($line['effective_unit_cost'], 2),
+                        );
+                    }
                 }
 
                 $immediatePayment = null;
@@ -528,7 +629,7 @@ final class InventoryPurchaseService
                         'payment_mode' => $account->account_kind,
                         'bank_cash_account_id' => $account->id,
                         'reference' => $purchase->purchase_number,
-                        'remark' => "Purchase payment for {$supplierInvoiceNo}",
+                        'remark' => 'Purchase payment for '.($supplierInvoiceNo !== '' ? $supplierInvoiceNo : $purchase->purchase_number),
                         'created_by_user_id' => (int) $actor->id,
                     ]);
                 }
@@ -542,8 +643,8 @@ final class InventoryPurchaseService
                         parentId: $purchase->id,
                         upload: $invoiceFile,
                         documentType: 'supplier_invoice',
-                        label: "Supplier Invoice {$supplierInvoiceNo}",
-                        remark: "Supplier invoice {$supplierInvoiceNo}",
+                        label: 'Supplier Invoice '.($supplierInvoiceNo !== '' ? $supplierInvoiceNo : $purchase->purchase_number),
+                        remark: 'Supplier invoice '.($supplierInvoiceNo !== '' ? $supplierInvoiceNo : $purchase->purchase_number),
                     );
                 }
 
@@ -560,6 +661,136 @@ final class InventoryPurchaseService
                     subjectId: $purchase->id,
                     remark: "Recorded purchase {$purchase->purchase_number} ({$supplierInvoiceNo})",
                     before: null,
+                    after: $fresh->toArray(),
+                );
+
+                return $fresh;
+            });
+        });
+    }
+
+    /**
+     * Update non-financial purchase metadata. Historical GST, amounts and posted
+     * vouchers stay immutable; a mandatory remark is required.
+     *
+     * @param  array{
+     *     supplier_invoice_number?: string|null,
+     *     supplier_invoice_date?: string|null,
+     *     place_of_supply?: string|null,
+     *     remarks?: string|null,
+     *     remark: string,
+     * }  $payload
+     */
+    public function updatePurchase(
+        User $actor,
+        Company $company,
+        ?Branch $branch,
+        InventoryPurchase $purchase,
+        array $payload,
+        ?UploadedFile $invoiceFile = null,
+    ): InventoryPurchase {
+        $resolvedBranch = $this->fleetAccess->assertCapabilityAndPermission(
+            $actor,
+            $company,
+            $branch,
+            PermissionCodes::FLEET_INVENTORY_PURCHASE,
+            'spare_parts_inventory',
+            requireMutation: true,
+        );
+
+        $editRemark = trim($payload['remark']);
+        if ($editRemark === '') {
+            throw ValidationException::withMessages(['remark' => 'A mandatory audit remark is required to edit a purchase.']);
+        }
+
+        if ($purchase->company_id !== $company->id || $purchase->status === 'cancelled') {
+            throw ValidationException::withMessages(['purchase' => 'Active purchase record not found.']);
+        }
+
+        $store = FleetStore::query()->where('company_id', $company->id)->findOrFail($purchase->store_id);
+        $this->fleetAccess->assertStoreAccessible($actor, $company, $resolvedBranch, $store);
+
+        return $this->masterAccess->withTenant($actor, $company, $resolvedBranch, function () use (
+            $actor,
+            $company,
+            $resolvedBranch,
+            $purchase,
+            $payload,
+            $invoiceFile,
+            $editRemark,
+        ): InventoryPurchase {
+            return $this->auditedTransaction->run(function () use (
+                $actor,
+                $company,
+                $resolvedBranch,
+                $purchase,
+                $payload,
+                $invoiceFile,
+                $editRemark,
+            ): InventoryPurchase {
+                /** @var InventoryPurchase $locked */
+                $locked = InventoryPurchase::query()
+                    ->where('company_id', $company->id)
+                    ->lockForUpdate()
+                    ->findOrFail($purchase->id);
+
+                $before = $locked->toArray();
+                $invoiceNo = array_key_exists('supplier_invoice_number', $payload)
+                    ? trim((string) $payload['supplier_invoice_number'])
+                    : (string) ($locked->supplier_invoice_number ?? '');
+                $normalized = $invoiceNo !== '' ? strtoupper($invoiceNo) : null;
+
+                if ($normalized !== null) {
+                    $duplicate = InventoryPurchase::query()
+                        ->where('company_id', $company->id)
+                        ->where('supplier_party_id', $locked->supplier_party_id)
+                        ->where('supplier_invoice_normalized', $normalized)
+                        ->where('status', '!=', 'cancelled')
+                        ->whereNull('deleted_at')
+                        ->where('id', '!=', $locked->id)
+                        ->exists();
+                    if ($duplicate) {
+                        throw ValidationException::withMessages([
+                            'supplier_invoice_number' => "Duplicate supplier invoice [{$invoiceNo}] already recorded for this supplier.",
+                        ]);
+                    }
+                }
+
+                $locked->forceFill([
+                    'supplier_invoice_number' => $invoiceNo !== '' ? $invoiceNo : null,
+                    'supplier_invoice_normalized' => $normalized,
+                    'supplier_invoice_date' => array_key_exists('supplier_invoice_date', $payload)
+                        ? (filled($payload['supplier_invoice_date'] ?? null) ? CarbonImmutable::parse((string) $payload['supplier_invoice_date'])->toDateString() : null)
+                        : $locked->supplier_invoice_date,
+                    'place_of_supply' => array_key_exists('place_of_supply', $payload)
+                        ? (filled($payload['place_of_supply'] ?? null) ? trim((string) $payload['place_of_supply']) : $locked->place_of_supply)
+                        : $locked->place_of_supply,
+                    'remarks' => array_key_exists('remarks', $payload)
+                        ? (filled($payload['remarks'] ?? null) ? trim((string) $payload['remarks']) : null)
+                        : $locked->remarks,
+                ])->save();
+
+                if ($invoiceFile !== null) {
+                    $this->attachments->uploadAndAttach(
+                        actor: $actor,
+                        company: $company,
+                        branch: $resolvedBranch,
+                        parentType: DocumentParentTypes::INVENTORY_PURCHASE,
+                        parentId: $locked->id,
+                        upload: $invoiceFile,
+                        documentType: 'supplier_invoice',
+                        label: 'Supplier Invoice '.($invoiceNo !== '' ? $invoiceNo : $locked->purchase_number),
+                        remark: $editRemark,
+                    );
+                }
+
+                $fresh = $locked->fresh(['store', 'supplier', 'items.sparePart', 'payments']) ?? $locked;
+                $this->audit->write(
+                    action: AuditAction::Updated,
+                    subjectType: InventoryPurchase::class,
+                    subjectId: $locked->id,
+                    remark: $editRemark,
+                    before: $before,
                     after: $fresh->toArray(),
                 );
 
@@ -794,12 +1025,8 @@ final class InventoryPurchaseService
                     }
 
                     $unitCost = FleetDecimal::scale((string) $item->effective_unit_cost, 6);
-                    $lineNet = FleetDecimal::round(bcmul($qty, $unitCost, 10), 2);
                     $gstPct = FleetDecimal::scale((string) $item->gst_rate_percent, 3);
-                    $lineGst = $lockedPurchase->gst_type === PurchaseGstType::None
-                        ? '0.00'
-                        : FleetDecimal::round(bcdiv(bcmul($lineNet, $gstPct, 10), '100', 10), 2);
-                    $lineTotal = bcadd($lineNet, $lineGst, 2);
+                    [$lineNet, $lineGst, $lineTotal] = $this->returnAmountsForQuantity($lockedPurchase, $item, $qty, $unitCost, $gstPct);
 
                     $purchaseLineInventoryValue = FleetDecimal::round(bcmul($qty, $unitCost, 10), 4);
 
@@ -827,6 +1054,7 @@ final class InventoryPurchaseService
 
                     $item->returned_quantity = bcadd(FleetDecimal::scale((string) $item->returned_quantity, 3), $qty, 3);
                     $item->save();
+                    $this->retireReturnedSerializedAssets($lockedPurchase, $part, $qty);
 
                     $linePayloads[] = [
                         'id' => (string) Str::uuid(),
@@ -957,6 +1185,9 @@ final class InventoryPurchaseService
                     ]);
                 }
 
+                $this->serializedAssets->assertPurchaseAssetsAreUnused($locked);
+                $this->assertPurchaseStockStillAvailable($locked, $store);
+
                 $before = $locked->toArray();
                 $reversalDate = CompanyBusinessClock::today($company);
 
@@ -984,7 +1215,10 @@ final class InventoryPurchaseService
                     );
                 }
 
+                $this->serializedAssets->retireUnusedPurchaseAssets($locked, $trimmedRemark);
+
                 foreach ($locked->payments as $payment) {
+                    $this->accounting->reverseVendorPayment($payment, $actor, $trimmedRemark);
                     $payment->delete();
                 }
 
@@ -1135,6 +1369,168 @@ final class InventoryPurchaseService
         );
 
         return bccomp($net, '0.00', 2) === 1 ? $net : '0.00';
+    }
+
+    /**
+     * @param  array<string, mixed>  $itemInput
+     * @return list<array<string, mixed>>
+     */
+    private function normalizeSerializedUnits(SparePart $part, string $qty, array $itemInput, int $idx): array
+    {
+        if (! $part->part_classification->isSerialized()) {
+            return [];
+        }
+
+        $rawUnits = $itemInput['units'] ?? $itemInput['serialized_specs'] ?? [];
+        if (! is_array($rawUnits)) {
+            $rawUnits = [];
+        }
+
+        $expected = (int) $qty;
+        if (count($rawUnits) !== $expected) {
+            throw ValidationException::withMessages([
+                "items.{$idx}.units" => "Enter serial details for all {$expected} purchased units of [{$part->part_code}].",
+            ]);
+        }
+
+        $seen = [];
+        $units = [];
+        foreach (array_values($rawUnits) as $unitIndex => $unit) {
+            if (! is_array($unit)) {
+                throw ValidationException::withMessages(["items.{$idx}.units.{$unitIndex}" => 'Serial details are required.']);
+            }
+            $serial = strtoupper(trim((string) ($unit['serial_number'] ?? '')));
+            if ($serial === '') {
+                throw ValidationException::withMessages(["items.{$idx}.units.{$unitIndex}.serial_number" => 'Serial number is required.']);
+            }
+            if (isset($seen[$serial])) {
+                throw ValidationException::withMessages(["items.{$idx}.units.{$unitIndex}.serial_number" => "Duplicate serial [{$serial}] in this purchase."]);
+            }
+            $seen[$serial] = true;
+            $units[] = [
+                'serial_number' => $serial,
+                'brand' => filled($unit['brand'] ?? null) ? trim((string) $unit['brand']) : $part->manufacturer,
+                'model' => filled($unit['model'] ?? null) ? trim((string) $unit['model']) : $part->manufacturer_part_number,
+                'size' => filled($unit['size'] ?? null) ? trim((string) $unit['size']) : null,
+                'tyre_type' => filled($unit['tyre_type'] ?? null) ? trim((string) $unit['tyre_type']) : null,
+                'battery_type' => filled($unit['battery_type'] ?? null) ? trim((string) $unit['battery_type']) : null,
+                'voltage' => filled($unit['voltage'] ?? null) ? trim((string) $unit['voltage']) : null,
+                'capacity_ah' => filled($unit['capacity_ah'] ?? null) ? trim((string) $unit['capacity_ah']) : null,
+            ];
+        }
+
+        return $units;
+    }
+
+    /**
+     * @return array{0: numeric-string, 1: numeric-string, 2: numeric-string}
+     */
+    private function returnAmountsForQuantity(
+        InventoryPurchase $purchase,
+        InventoryPurchaseItem $item,
+        string $qty,
+        string $unitCost,
+        string $gstPct,
+    ): array {
+        $qty = FleetDecimal::scale($qty, 3);
+        $unitCost = FleetDecimal::scale($unitCost, 6);
+        $gstPct = FleetDecimal::scale($gstPct, 3);
+        $originalQty = FleetDecimal::scale((string) $item->quantity, 3);
+        $snapshotTaxable = FleetDecimal::scale((string) ($item->taxable_amount ?? '0'), 2);
+        if (bccomp($snapshotTaxable, '0.00', 2) === 1 && bccomp($originalQty, '0.000', 3) === 1) {
+            $ratio = bcdiv($qty, $originalQty, 10);
+            $lineNet = FleetDecimal::round(bcmul($snapshotTaxable, $ratio, 10), 2);
+            $lineGst = $purchase->gst_type === PurchaseGstType::None
+                ? '0.00'
+                : FleetDecimal::round(bcmul(FleetDecimal::scale((string) $item->gst_amount, 2), $ratio, 10), 2);
+
+            return [$lineNet, $lineGst, bcadd($lineNet, $lineGst, 2)];
+        }
+
+        $lineNet = FleetDecimal::round(bcmul($qty, $unitCost, 10), 2);
+        $lineGst = $purchase->gst_type === PurchaseGstType::None
+            ? '0.00'
+            : FleetDecimal::round(bcdiv(bcmul($lineNet, $gstPct, 10), '100', 10), 2);
+
+        return [$lineNet, $lineGst, bcadd($lineNet, $lineGst, 2)];
+    }
+
+    /**
+     * @return numeric-string
+     */
+    private function exclusiveTaxableAmount(string $lineNet, string $gstPct, bool $gstInclusive, PurchaseGstType $gstType): string
+    {
+        $lineNet = FleetDecimal::scale($lineNet, 2);
+        $gstPct = FleetDecimal::scale($gstPct, 3);
+        if (! $gstInclusive || $gstType === PurchaseGstType::None || bccomp($gstPct, '0.000', 3) !== 1) {
+            return $lineNet;
+        }
+
+        $divisor = bcadd('1', bcdiv($gstPct, '100', 10), 10);
+
+        return FleetDecimal::round(bcdiv($lineNet, $divisor, 10), 2);
+    }
+
+    private function assertPurchaseStockStillAvailable(InventoryPurchase $purchase, FleetStore $store): void
+    {
+        foreach ($purchase->items as $item) {
+            $part = $item->sparePart;
+            if ($part === null) {
+                continue;
+            }
+            $onHand = (string) StoreStockBalance::query()
+                ->where('store_id', $store->id)
+                ->where('spare_part_id', $part->id)
+                ->value('physical_qty');
+            $onHand = FleetDecimal::scale($onHand !== '' ? $onHand : '0', 3);
+            if (bccomp($onHand, FleetDecimal::scale((string) $item->quantity, 3), 3) === -1) {
+                throw ValidationException::withMessages([
+                    'purchase' => "Purchase cannot be cancelled because [{$part->part_code}] has already been consumed, installed or transferred.",
+                ]);
+            }
+        }
+    }
+
+    private function retireReturnedSerializedAssets(InventoryPurchase $purchase, SparePart $part, string $qty): void
+    {
+        if (! $part->part_classification->isSerialized()) {
+            return;
+        }
+
+        $needed = (int) $qty;
+        if ($part->part_classification === SparePartClassification::Tyre) {
+            $assets = Tyre::query()
+                ->where('company_id', $purchase->company_id)
+                ->where('inventory_purchase_id', $purchase->id)
+                ->where('spare_part_id', $part->id)
+                ->where('status', TyreStatus::InStock->value)
+                ->whereNull('deleted_at')
+                ->orderBy('created_at')
+                ->limit($needed)
+                ->get();
+            if ($assets->count() !== $needed) {
+                throw ValidationException::withMessages(['items' => 'Returned tyre quantity exceeds unused purchased serials still in stock.']);
+            }
+            $assets->each(fn (Tyre $tyre) => $tyre->delete());
+
+            return;
+        }
+
+        if ($part->part_classification === SparePartClassification::Battery) {
+            $assets = Battery::query()
+                ->where('company_id', $purchase->company_id)
+                ->where('inventory_purchase_id', $purchase->id)
+                ->where('spare_part_id', $part->id)
+                ->where('status', BatteryStatus::InStock->value)
+                ->whereNull('deleted_at')
+                ->orderBy('created_at')
+                ->limit($needed)
+                ->get();
+            if ($assets->count() !== $needed) {
+                throw ValidationException::withMessages(['items' => 'Returned battery quantity exceeds unused purchased serials still in stock.']);
+            }
+            $assets->each(fn (Battery $battery) => $battery->delete());
+        }
     }
 
     /**

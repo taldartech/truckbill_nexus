@@ -4834,6 +4834,57 @@ class LocalDemoWorkspaceSeeder extends Seeder
             ]);
         }
 
+        if (! InventoryPurchase::query()->where('company_id', $company->id)->where('supplier_invoice_number', 'DEMO-ASSET-PUR-001')->exists()) {
+            $vendor = Party::query()
+                ->where('company_id', $company->id)
+                ->whereHas('roles', fn ($q) => $q->where('role', PartyRoleType::GeneralVendor->value))
+                ->first();
+            $tyrePart = SparePart::query()->where('company_id', $company->id)->where('part_code', 'TYR-1000R20')->first();
+            $batteryPart = SparePart::query()->where('company_id', $company->id)->where('part_code', 'BAT-12V-150AH')->first();
+
+            if ($vendor !== null && $tyrePart !== null && $batteryPart !== null) {
+                app(InventoryPurchaseService::class)->createPurchase($owner, $company, $head, [
+                    'store_id' => $mainStore->id,
+                    'supplier_party_id' => $vendor->id,
+                    'supplier_invoice_number' => 'DEMO-ASSET-PUR-001',
+                    'supplier_invoice_date' => $today,
+                    'receipt_date' => $today,
+                    'gst_type' => 'intra_state',
+                    'payment_status' => 'credit',
+                    'remarks' => 'Demo common asset purchase for tyre and battery stock',
+                    'items' => [
+                        [
+                            'spare_part_id' => $tyrePart->id,
+                            'quantity' => '1',
+                            'unit_rate' => '22500.00',
+                            'gst_rate_percent' => '28',
+                            'units' => [[
+                                'serial_number' => 'MRF-DEMO-PUR-3001',
+                                'brand' => 'MRF',
+                                'model' => 'Steel Muscle',
+                                'size' => '10.00R20',
+                                'tyre_type' => 'Radial',
+                            ]],
+                        ],
+                        [
+                            'spare_part_id' => $batteryPart->id,
+                            'quantity' => '1',
+                            'unit_rate' => '14500.00',
+                            'gst_rate_percent' => '28',
+                            'units' => [[
+                                'serial_number' => 'EXD-DEMO-PUR-4001',
+                                'brand' => 'Exide',
+                                'model' => 'Xpress 1500',
+                                'battery_type' => 'Lead-Acid',
+                                'voltage' => '12V',
+                                'capacity_ah' => '150Ah',
+                            ]],
+                        ],
+                    ],
+                ]);
+            }
+        }
+
         if (! VehicleMaintenanceRecord::query()->where('company_id', $company->id)->exists()) {
             $maintMaster = app(MaintenanceMasterService::class);
             $maintMaster->ensureDefaultsSeeded($company, $owner);

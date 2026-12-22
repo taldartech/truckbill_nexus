@@ -21,6 +21,7 @@ export type PartyOption = {
     state_id?: string | null;
     contact_number?: string | null;
     gstin?: string | null;
+    is_gst_applicable?: boolean | null;
     default_bilty_charge?: string | null;
     default_bilty_charge_type?: string | null;
     default_surcharge?: string | null;

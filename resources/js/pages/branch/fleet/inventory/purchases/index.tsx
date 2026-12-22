@@ -1,12 +1,14 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     CreditCard,
     Download,
     Paperclip,
+    Eye,
+    Pencil,
     Plus,
+    Printer,
     Receipt,
     RotateCcw,
-    Trash2,
     XCircle,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -72,16 +74,18 @@ type PurchaseRow = {
     purchase_number: string;
     supplier_party_id: string;
     supplier_name: string;
-    supplier_invoice_number: string;
-    supplier_invoice_date: string;
+    supplier_invoice_number: string | null;
+    supplier_invoice_date: string | null;
     receipt_date: string;
     store_id: string;
     store_name: string;
+    asset_categories: string[];
     gst_type: string;
     gst_type_label: string;
     subtotal_amount: string | null;
     discount_amount: string | null;
     gst_amount: string | null;
+    taxable_amount: string | null;
     additional_charges: string | null;
     total_amount: string | null;
     paid_amount: string | null;
@@ -96,6 +100,9 @@ type PurchaseRow = {
     items: PurchaseItemRow[];
     returns: PurchaseReturnRow[];
     links: {
+        show: string;
+        edit: string;
+        print: string;
         pay: string;
         return: string;
         cancel: string;
@@ -140,6 +147,7 @@ type Props = {
         status: string;
         from_date: string;
         to_date: string;
+        asset_category: string;
     };
     purchases: {
         data: PurchaseRow[];
@@ -161,9 +169,11 @@ type Props = {
     suppliers: SupplierOption[];
     bankAccounts: BankOption[];
     gstTypes: SelectOption[];
+    assetCategories: SelectOption[];
     paymentStatuses: SelectOption[];
     returnSettlementTypes: SelectOption[];
     routes: {
+        create: string;
         store: string;
         exportExcel: string;
         exportPdf: string;
@@ -188,10 +198,9 @@ export default function InventoryPurchasesIndex() {
         purchases,
         vendorOutstanding,
         stores,
-        parts,
         suppliers,
         bankAccounts,
-        gstTypes,
+        assetCategories,
         paymentStatuses,
         returnSettlementTypes,
         routes,
@@ -203,60 +212,14 @@ export default function InventoryPurchasesIndex() {
         filters.supplier_party_id ?? '',
     );
     const [payStatus, setPayStatus] = useState(filters.payment_status ?? '');
-    const [createOpen, setCreateOpen] = useState(false);
+    const [assetCategory, setAssetCategory] = useState(
+        filters.asset_category ?? '',
+    );
+    const [fromDate, setFromDate] = useState(filters.from_date ?? '');
+    const [toDate, setToDate] = useState(filters.to_date ?? '');
     const [payingTarget, setPayingTarget] = useState<PurchaseRow | null>(null);
     const [returnTarget, setReturnTarget] = useState<PurchaseRow | null>(null);
     const [cancelTarget, setCancelTarget] = useState<PurchaseRow | null>(null);
-
-    const createForm = useForm<{
-        store_id: string;
-        supplier_party_id: string;
-        supplier_invoice_number: string;
-        supplier_invoice_date: string;
-        receipt_date: string;
-        gst_type: string;
-        discount_amount: string;
-        additional_charges: string;
-        payment_status: string;
-        paid_amount: string;
-        bank_cash_account_id: string;
-        remarks: string;
-        invoice_file: File | null;
-        items: Array<{
-            spare_part_id: string;
-            quantity: string;
-            unit_rate: string;
-            discount_amount: string;
-            gst_rate_percent: string;
-            warranty_months: string;
-            remarks: string;
-        }>;
-    }>({
-        store_id: stores[0]?.id ?? '',
-        supplier_party_id: suppliers[0]?.id ?? '',
-        supplier_invoice_number: '',
-        supplier_invoice_date: today,
-        receipt_date: today,
-        gst_type: 'intra_state',
-        discount_amount: '0',
-        additional_charges: '0',
-        payment_status: 'credit',
-        paid_amount: '0',
-        bank_cash_account_id: bankAccounts[0]?.id ?? '',
-        remarks: '',
-        invoice_file: null,
-        items: [
-            {
-                spare_part_id: parts[0]?.id ?? '',
-                quantity: '1',
-                unit_rate: '0',
-                discount_amount: '0',
-                gst_rate_percent: parts[0]?.gst_rate_percent ?? '18',
-                warranty_months: '',
-                remarks: '',
-            },
-        ],
-    });
 
     const payForm = useForm({
         amount: '',
@@ -291,21 +254,12 @@ export default function InventoryPurchasesIndex() {
                 store_id: storeId || undefined,
                 supplier_party_id: supplierId || undefined,
                 payment_status: payStatus || undefined,
+                asset_category: assetCategory || undefined,
+                from_date: fromDate || undefined,
+                to_date: toDate || undefined,
             },
             { preserveState: true, replace: true },
         );
-    };
-
-    const submitCreate = (e: FormEvent) => {
-        e.preventDefault();
-        createForm.post(routes.store, {
-            forceFormData: true,
-            preserveScroll: true,
-            onSuccess: () => {
-                setCreateOpen(false);
-                createForm.reset();
-            },
-        });
     };
 
     const openPayDialog = (row: PurchaseRow) => {
@@ -358,34 +312,6 @@ export default function InventoryPurchasesIndex() {
             onSuccess: () => setReturnTarget(null),
         });
     };
-
-    const previewSubtotal = createForm.data.items.reduce((acc, it) => {
-        const q = Number.parseFloat(it.quantity) || 0;
-        const r = Number.parseFloat(it.unit_rate) || 0;
-        const d = Number.parseFloat(it.discount_amount) || 0;
-        return acc + Math.max(0, q * r - d);
-    }, 0);
-    const headerDiscount =
-        Number.parseFloat(createForm.data.discount_amount) || 0;
-    const extraCharge =
-        Number.parseFloat(createForm.data.additional_charges) || 0;
-    const netTaxablePreview = Math.max(0, previewSubtotal - headerDiscount);
-    const previewGst =
-        createForm.data.gst_type === 'none'
-            ? 0
-            : createForm.data.items.reduce((acc, it) => {
-                  const q = Number.parseFloat(it.quantity) || 0;
-                  const r = Number.parseFloat(it.unit_rate) || 0;
-                  const d = Number.parseFloat(it.discount_amount) || 0;
-                  const lineNet = Math.max(0, q * r - d);
-                  const ratio =
-                      previewSubtotal > 0
-                          ? netTaxablePreview / previewSubtotal
-                          : 1;
-                  const g = Number.parseFloat(it.gst_rate_percent) || 0;
-                  return acc + (lineNet * ratio * g) / 100;
-              }, 0);
-    const previewTotal = netTaxablePreview + previewGst + extraCharge;
 
     return (
         <AppIndexPage>
@@ -462,13 +388,11 @@ export default function InventoryPurchasesIndex() {
                             </>
                         ) : null}
                         {permissions.can_purchase ? (
-                            <Button
-                                size="sm"
-                                variant="primary"
-                                onClick={() => setCreateOpen(true)}
-                            >
-                                <Plus className="mr-1.5 h-4 w-4" />
-                                Record Purchase
+                            <Button asChild size="sm" variant="primary">
+                                <Link href={routes.create}>
+                                    <Plus className="mr-1.5 h-4 w-4" />
+                                    Create Purchase
+                                </Link>
                             </Button>
                         ) : null}
                     </div>
@@ -517,6 +441,47 @@ export default function InventoryPurchasesIndex() {
                                     </option>
                                 ))}
                             </select>
+                        </div>
+                        <div>
+                            <Label htmlFor="pur-cat">Asset Category</Label>
+                            <select
+                                id="pur-cat"
+                                className="mt-1 flex h-9 w-52 rounded-md border border-input bg-background px-3 text-sm"
+                                value={assetCategory}
+                                onChange={(e) =>
+                                    setAssetCategory(e.target.value)
+                                }
+                            >
+                                <option value="">All Categories</option>
+                                {assetCategories.map((category) => (
+                                    <option
+                                        key={category.value}
+                                        value={category.value}
+                                    >
+                                        {category.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <Label htmlFor="pur-from">From Date</Label>
+                            <Input
+                                id="pur-from"
+                                type="date"
+                                value={fromDate}
+                                onChange={(e) => setFromDate(e.target.value)}
+                                className="h-9 w-40"
+                            />
+                        </div>
+                        <div>
+                            <Label htmlFor="pur-to">To Date</Label>
+                            <Input
+                                id="pur-to"
+                                type="date"
+                                value={toDate}
+                                onChange={(e) => setToDate(e.target.value)}
+                                className="h-9 w-40"
+                            />
                         </div>
                         <div>
                             <Label htmlFor="pur-pay">Payment Status</Label>
@@ -573,12 +538,21 @@ export default function InventoryPurchasesIndex() {
                                             Supplier / Invoice
                                         </th>
                                         <th className="px-3 py-2">Store</th>
-                                        <th className="px-3 py-2">Items</th>
+                                        <th className="px-3 py-2">Category</th>
+                                        <th className="px-3 py-2 text-right">
+                                            Taxable
+                                        </th>
+                                        <th className="px-3 py-2 text-right">
+                                            GST
+                                        </th>
                                         <th className="px-3 py-2 text-right">
                                             Invoice Total
                                         </th>
                                         <th className="px-3 py-2 text-right">
-                                            Balance Due
+                                            Paid
+                                        </th>
+                                        <th className="px-3 py-2 text-right">
+                                            Outstanding
                                         </th>
                                         <th className="px-3 py-2">Status</th>
                                         <th className="px-3 py-2 text-right">
@@ -638,29 +612,40 @@ export default function InventoryPurchasesIndex() {
                                                 {row.store_name}
                                             </td>
                                             <td className="px-3 py-2">
-                                                {row.items.map((it) => (
-                                                    <div key={it.id}>
-                                                        {it.part_code} ×{' '}
-                                                        {it.quantity} {it.uom}
-                                                        {Number.parseFloat(
-                                                            it.returned_quantity,
-                                                        ) > 0
-                                                            ? ` (Ret ${it.returned_quantity})`
-                                                            : ''}
-                                                    </div>
-                                                ))}
-                                                {row.returns.length > 0 ? (
-                                                    <div className="mt-1 text-[11px] text-amber-700">
-                                                        {row.returns.length}{' '}
-                                                        return(s) posted
-                                                    </div>
-                                                ) : null}
+                                                {(row.asset_categories ?? [])
+                                                    .join(', ')
+                                                    .replaceAll('_', ' ') ||
+                                                    '—'}
+                                            </td>
+                                            <td className="px-3 py-2 text-right font-mono">
+                                                {permissions.can_view_amounts &&
+                                                row.taxable_amount !== null
+                                                    ? formatAmount(
+                                                          row.taxable_amount,
+                                                      )
+                                                    : 'Restricted'}
+                                            </td>
+                                            <td className="px-3 py-2 text-right font-mono">
+                                                {permissions.can_view_amounts &&
+                                                row.gst_amount !== null
+                                                    ? formatAmount(
+                                                          row.gst_amount,
+                                                      )
+                                                    : 'Restricted'}
                                             </td>
                                             <td className="px-3 py-2 text-right font-mono">
                                                 {permissions.can_view_amounts &&
                                                 row.total_amount !== null
                                                     ? formatAmount(
                                                           row.total_amount,
+                                                      )
+                                                    : 'Restricted'}
+                                            </td>
+                                            <td className="px-3 py-2 text-right font-mono">
+                                                {permissions.can_view_amounts &&
+                                                row.paid_amount !== null
+                                                    ? formatAmount(
+                                                          row.paid_amount,
                                                       )
                                                     : 'Restricted'}
                                             </td>
@@ -689,56 +674,107 @@ export default function InventoryPurchasesIndex() {
                                                 </div>
                                             </td>
                                             <td className="px-3 py-2 text-right">
-                                                {permissions.can_purchase &&
-                                                row.status === 'received' ? (
-                                                    <div className="flex justify-end gap-1">
-                                                        {row.raw_remaining_payable !==
-                                                            null &&
-                                                        Number.parseFloat(
-                                                            row.raw_remaining_payable,
-                                                        ) > 0 ? (
+                                                <div className="flex justify-end gap-1">
+                                                    <Button
+                                                        asChild
+                                                        size="sm"
+                                                        variant="ghost"
+                                                    >
+                                                        <Link
+                                                            href={
+                                                                row.links.show
+                                                            }
+                                                            title="View"
+                                                        >
+                                                            <Eye className="h-3.5 w-3.5" />
+                                                        </Link>
+                                                    </Button>
+                                                    {permissions.can_purchase &&
+                                                    row.status ===
+                                                        'received' ? (
+                                                        <Button
+                                                            asChild
+                                                            size="sm"
+                                                            variant="ghost"
+                                                        >
+                                                            <Link
+                                                                href={
+                                                                    row.links
+                                                                        .edit
+                                                                }
+                                                                title="Edit"
+                                                            >
+                                                                <Pencil className="h-3.5 w-3.5" />
+                                                            </Link>
+                                                        </Button>
+                                                    ) : null}
+                                                    <Button
+                                                        asChild
+                                                        size="sm"
+                                                        variant="ghost"
+                                                    >
+                                                        <Link
+                                                            href={
+                                                                row.links.print
+                                                            }
+                                                            title="Print"
+                                                        >
+                                                            <Printer className="h-3.5 w-3.5" />
+                                                        </Link>
+                                                    </Button>
+                                                    {permissions.can_purchase &&
+                                                    row.status ===
+                                                        'received' ? (
+                                                        <div className="flex justify-end gap-1">
+                                                            {row.raw_remaining_payable !==
+                                                                null &&
+                                                            Number.parseFloat(
+                                                                row.raw_remaining_payable,
+                                                            ) > 0 ? (
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    onClick={() =>
+                                                                        openPayDialog(
+                                                                            row,
+                                                                        )
+                                                                    }
+                                                                    title="Record Vendor Payment"
+                                                                >
+                                                                    <CreditCard className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                            ) : null}
                                                             <Button
                                                                 size="sm"
                                                                 variant="outline"
                                                                 onClick={() =>
-                                                                    openPayDialog(
+                                                                    openReturnDialog(
                                                                         row,
                                                                     )
                                                                 }
-                                                                title="Record Vendor Payment"
+                                                                title="Purchase Return"
                                                             >
-                                                                <CreditCard className="h-3.5 w-3.5" />
+                                                                <RotateCcw className="h-3.5 w-3.5" />
                                                             </Button>
-                                                        ) : null}
-                                                        <Button
-                                                            size="sm"
-                                                            variant="outline"
-                                                            onClick={() =>
-                                                                openReturnDialog(
-                                                                    row,
-                                                                )
-                                                            }
-                                                            title="Purchase Return"
-                                                        >
-                                                            <RotateCcw className="h-3.5 w-3.5" />
-                                                        </Button>
-                                                        {row.returns.length ===
-                                                        0 ? (
-                                                            <Button
-                                                                size="sm"
-                                                                variant="ghost"
-                                                                onClick={() =>
-                                                                    setCancelTarget(
-                                                                        row,
-                                                                    )
-                                                                }
-                                                                title="Cancel Purchase"
-                                                            >
-                                                                <XCircle className="h-3.5 w-3.5 text-destructive" />
-                                                            </Button>
-                                                        ) : null}
-                                                    </div>
-                                                ) : null}
+                                                            {row.returns
+                                                                .length ===
+                                                            0 ? (
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="ghost"
+                                                                    onClick={() =>
+                                                                        setCancelTarget(
+                                                                            row,
+                                                                        )
+                                                                    }
+                                                                    title="Cancel Purchase"
+                                                                >
+                                                                    <XCircle className="h-3.5 w-3.5 text-destructive" />
+                                                                </Button>
+                                                            ) : null}
+                                                        </div>
+                                                    ) : null}
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}
@@ -762,485 +798,6 @@ export default function InventoryPurchasesIndex() {
                     </>
                 )}
             </AppIndexListCard>
-
-            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-                    <DialogHeader>
-                        <DialogTitle>Record Spare Parts Purchase</DialogTitle>
-                        <DialogDescription>
-                            Updates store stock ledger, weighted-average cost,
-                            and vendor outstanding atomically.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <form onSubmit={submitCreate} className="space-y-4">
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                            <div>
-                                <Label>Receiving Store *</Label>
-                                <select
-                                    className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                    value={createForm.data.store_id}
-                                    onChange={(e) =>
-                                        createForm.setData(
-                                            'store_id',
-                                            e.target.value,
-                                        )
-                                    }
-                                    required
-                                >
-                                    {stores.map((s) => (
-                                        <option key={s.id} value={s.id}>
-                                            {s.store_code} · {s.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                <InputError
-                                    message={createForm.errors.store_id}
-                                />
-                            </div>
-                            <div>
-                                <Label>Supplier *</Label>
-                                <select
-                                    className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                    value={createForm.data.supplier_party_id}
-                                    onChange={(e) =>
-                                        createForm.setData(
-                                            'supplier_party_id',
-                                            e.target.value,
-                                        )
-                                    }
-                                    required
-                                >
-                                    {suppliers.map((sup) => (
-                                        <option key={sup.id} value={sup.id}>
-                                            {sup.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                <InputError
-                                    message={
-                                        createForm.errors.supplier_party_id
-                                    }
-                                />
-                            </div>
-                            <div>
-                                <Label>Supplier Invoice # *</Label>
-                                <Input
-                                    value={
-                                        createForm.data.supplier_invoice_number
-                                    }
-                                    onChange={(e) =>
-                                        createForm.setData(
-                                            'supplier_invoice_number',
-                                            e.target.value,
-                                        )
-                                    }
-                                    required
-                                />
-                                <InputError
-                                    message={
-                                        createForm.errors
-                                            .supplier_invoice_number
-                                    }
-                                />
-                            </div>
-                            <div>
-                                <Label>Invoice Date *</Label>
-                                <Input
-                                    type="date"
-                                    value={
-                                        createForm.data.supplier_invoice_date
-                                    }
-                                    onChange={(e) =>
-                                        createForm.setData(
-                                            'supplier_invoice_date',
-                                            e.target.value,
-                                        )
-                                    }
-                                    required
-                                />
-                            </div>
-                            <div>
-                                <Label>Store Receipt Date *</Label>
-                                <Input
-                                    type="date"
-                                    value={createForm.data.receipt_date}
-                                    onChange={(e) =>
-                                        createForm.setData(
-                                            'receipt_date',
-                                            e.target.value,
-                                        )
-                                    }
-                                    required
-                                />
-                            </div>
-                            <div>
-                                <Label>GST Treatment</Label>
-                                <select
-                                    className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                    value={createForm.data.gst_type}
-                                    onChange={(e) =>
-                                        createForm.setData(
-                                            'gst_type',
-                                            e.target.value,
-                                        )
-                                    }
-                                >
-                                    {gstTypes.map((gt) => (
-                                        <option key={gt.value} value={gt.value}>
-                                            {gt.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        </div>
-
-                        <div className="space-y-2 rounded-md border p-3">
-                            <div className="flex items-center justify-between">
-                                <Label>Line Items *</Label>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() =>
-                                        createForm.setData('items', [
-                                            ...createForm.data.items,
-                                            {
-                                                spare_part_id:
-                                                    parts[0]?.id ?? '',
-                                                quantity: '1',
-                                                unit_rate: '0',
-                                                discount_amount: '0',
-                                                gst_rate_percent:
-                                                    parts[0]
-                                                        ?.gst_rate_percent ??
-                                                    '18',
-                                                warranty_months: '',
-                                                remarks: '',
-                                            },
-                                        ])
-                                    }
-                                >
-                                    <Plus className="mr-1 h-3.5 w-3.5" /> Add
-                                    Line
-                                </Button>
-                            </div>
-                            {createForm.data.items.map((item, idx) => (
-                                <div
-                                    key={idx}
-                                    className="grid grid-cols-12 items-end gap-2"
-                                >
-                                    <div className="col-span-4">
-                                        <Label className="text-xs">Part</Label>
-                                        <select
-                                            className="flex h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                                            value={item.spare_part_id}
-                                            onChange={(e) => {
-                                                const part = parts.find(
-                                                    (p) =>
-                                                        p.id === e.target.value,
-                                                );
-                                                const next = [
-                                                    ...createForm.data.items,
-                                                ];
-                                                next[idx] = {
-                                                    ...next[idx],
-                                                    spare_part_id:
-                                                        e.target.value,
-                                                    gst_rate_percent:
-                                                        part?.gst_rate_percent ??
-                                                        next[idx]
-                                                            .gst_rate_percent,
-                                                };
-                                                createForm.setData(
-                                                    'items',
-                                                    next,
-                                                );
-                                            }}
-                                        >
-                                            {parts.map((p) => (
-                                                <option key={p.id} value={p.id}>
-                                                    {p.part_code} · {p.name}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div className="col-span-2">
-                                        <Label
-                                            className="text-xs"
-                                            htmlFor={`purchase-qty-${idx}`}
-                                        >
-                                            Qty
-                                        </Label>
-                                        <NumericInput
-                                            id={`purchase-qty-${idx}`}
-                                            decimals={3}
-                                            className="h-8 text-xs"
-                                            value={item.quantity}
-                                            onChange={(value) => {
-                                                const next = [
-                                                    ...createForm.data.items,
-                                                ];
-                                                next[idx] = {
-                                                    ...next[idx],
-                                                    quantity: value,
-                                                };
-                                                createForm.setData(
-                                                    'items',
-                                                    next,
-                                                );
-                                            }}
-                                            required
-                                            data-testid={
-                                                idx === 0
-                                                    ? 'purchase-line-qty'
-                                                    : undefined
-                                            }
-                                            aria-label={`Purchase quantity line ${idx + 1}`}
-                                        />
-                                    </div>
-                                    <div className="col-span-2">
-                                        <Label
-                                            className="text-xs"
-                                            htmlFor={`purchase-rate-${idx}`}
-                                        >
-                                            Rate
-                                        </Label>
-                                        <NumericInput
-                                            id={`purchase-rate-${idx}`}
-                                            decimals={2}
-                                            className="h-8 text-xs"
-                                            value={item.unit_rate}
-                                            onChange={(value) => {
-                                                const next = [
-                                                    ...createForm.data.items,
-                                                ];
-                                                next[idx] = {
-                                                    ...next[idx],
-                                                    unit_rate: value,
-                                                };
-                                                createForm.setData(
-                                                    'items',
-                                                    next,
-                                                );
-                                            }}
-                                            required
-                                            data-testid={
-                                                idx === 0
-                                                    ? 'purchase-line-rate'
-                                                    : undefined
-                                            }
-                                            aria-label={`Purchase rate line ${idx + 1}`}
-                                        />
-                                    </div>
-                                    <div className="col-span-2">
-                                        <Label className="text-xs">GST %</Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            className="h-8 text-xs"
-                                            value={item.gst_rate_percent}
-                                            onChange={(value) => {
-                                                const next = [
-                                                    ...createForm.data.items,
-                                                ];
-                                                next[idx] = {
-                                                    ...next[idx],
-                                                    gst_rate_percent: value,
-                                                };
-                                                createForm.setData(
-                                                    'items',
-                                                    next,
-                                                );
-                                            }}
-                                        />
-                                    </div>
-                                    <div className="col-span-1">
-                                        <Label className="text-xs">
-                                            Warr(m)
-                                        </Label>
-                                        <NumericInput
-                                            decimals={2}
-                                            className="h-8 text-xs"
-                                            value={item.warranty_months}
-                                            onChange={(value) => {
-                                                const next = [
-                                                    ...createForm.data.items,
-                                                ];
-                                                next[idx] = {
-                                                    ...next[idx],
-                                                    warranty_months: value,
-                                                };
-                                                createForm.setData(
-                                                    'items',
-                                                    next,
-                                                );
-                                            }}
-                                        />
-                                    </div>
-                                    <div className="col-span-1 text-right">
-                                        {createForm.data.items.length > 1 ? (
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="ghost"
-                                                onClick={() =>
-                                                    createForm.setData(
-                                                        'items',
-                                                        createForm.data.items.filter(
-                                                            (_, i) => i !== idx,
-                                                        ),
-                                                    )
-                                                }
-                                            >
-                                                <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                                            </Button>
-                                        ) : null}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                            <div>
-                                <Label>Header Discount</Label>
-                                <NumericInput
-                                    decimals={2}
-                                    value={createForm.data.discount_amount}
-                                    onChange={(value) =>
-                                        createForm.setData(
-                                            'discount_amount',
-                                            value,
-                                        )
-                                    }
-                                />
-                            </div>
-                            <div>
-                                <Label>Freight / Extra Charges</Label>
-                                <NumericInput
-                                    decimals={2}
-                                    value={createForm.data.additional_charges}
-                                    onChange={(value) =>
-                                        createForm.setData(
-                                            'additional_charges',
-                                            value,
-                                        )
-                                    }
-                                />
-                            </div>
-                            <div>
-                                <Label>Payment Status</Label>
-                                <select
-                                    className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                    value={createForm.data.payment_status}
-                                    onChange={(e) =>
-                                        createForm.setData(
-                                            'payment_status',
-                                            e.target.value,
-                                        )
-                                    }
-                                >
-                                    {paymentStatuses.map((ps) => (
-                                        <option key={ps.value} value={ps.value}>
-                                            {ps.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            {createForm.data.payment_status !== 'credit' ? (
-                                <div>
-                                    <Label>Bank / Cash Account *</Label>
-                                    <select
-                                        className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                        value={
-                                            createForm.data.bank_cash_account_id
-                                        }
-                                        onChange={(e) =>
-                                            createForm.setData(
-                                                'bank_cash_account_id',
-                                                e.target.value,
-                                            )
-                                        }
-                                    >
-                                        {bankAccounts.map((b) => (
-                                            <option key={b.id} value={b.id}>
-                                                {b.name} ({b.account_kind})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                            ) : (
-                                <div className="flex flex-col justify-end rounded bg-muted/40 p-2 text-xs">
-                                    <span>Estimated Invoice Total</span>
-                                    <span className="font-mono text-sm font-semibold">
-                                        {formatAmount(previewTotal.toFixed(2))}
-                                    </span>
-                                </div>
-                            )}
-                            {createForm.data.payment_status === 'partial' ? (
-                                <div>
-                                    <Label>Paid Amount *</Label>
-                                    <NumericInput
-                                        decimals={2}
-                                        value={createForm.data.paid_amount}
-                                        onChange={(value) =>
-                                            createForm.setData(
-                                                'paid_amount',
-                                                value,
-                                            )
-                                        }
-                                        required
-                                    />
-                                    <InputError
-                                        message={createForm.errors.paid_amount}
-                                    />
-                                </div>
-                            ) : null}
-                            <div className="sm:col-span-2">
-                                <Label>
-                                    Supporting Supplier Invoice (PDF/Image)
-                                </Label>
-                                <Input
-                                    type="file"
-                                    accept=".pdf,.jpg,.jpeg,.png,.webp"
-                                    onChange={(e) =>
-                                        createForm.setData(
-                                            'invoice_file',
-                                            e.target.files?.[0] ?? null,
-                                        )
-                                    }
-                                />
-                            </div>
-                            <div className="sm:col-span-2">
-                                <Label>Remarks</Label>
-                                <Input
-                                    value={createForm.data.remarks}
-                                    onChange={(e) =>
-                                        createForm.setData(
-                                            'remarks',
-                                            e.target.value,
-                                        )
-                                    }
-                                />
-                            </div>
-                        </div>
-
-                        <DialogFooter>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setCreateOpen(false)}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={createForm.processing}
-                            >
-                                Receive Into Stock
-                            </Button>
-                        </DialogFooter>
-                    </form>
-                </DialogContent>
-            </Dialog>
 
             <Dialog
                 open={payingTarget !== null}

@@ -128,18 +128,28 @@ final class FleetAssetAccountingPoster
             return;
         }
 
-        $branch = Branch::query()->findOrFail($purchase->branch_id);
+        $branch = $purchase->branch_id !== null
+            ? Branch::query()->find($purchase->branch_id)
+            : null;
         $this->prepare($company);
 
-        $inventoryValue = $this->money(bcadd(
-            bcsub(FleetDecimal::scale($purchase->subtotal_amount, 4), FleetDecimal::scale($purchase->discount_amount, 4), 4),
+        $purchase->loadMissing('items');
+        $taxableInventory = $this->money(bcadd(
+            FleetDecimal::scale($purchase->taxableAmount(), 4),
             FleetDecimal::scale($purchase->additional_charges, 4),
             4,
         ));
         $cgst = $this->money($purchase->cgst_amount);
         $sgst = $this->money($purchase->sgst_amount);
         $igst = $this->money($purchase->igst_amount);
+        $gstTotal = $this->money($purchase->gst_amount);
+        $roundOff = $this->money($purchase->round_off_amount ?? '0');
         $total = $this->money($purchase->total_amount);
+        $itcEligible = (bool) ($purchase->itc_eligible ?? true);
+
+        $inventoryValue = $itcEligible
+            ? $taxableInventory
+            : $this->money(bcadd($taxableInventory, $gstTotal, 2));
 
         if (bccomp($total, '0', 2) !== 1) {
             return;
@@ -153,17 +163,25 @@ final class FleetAssetAccountingPoster
             ['gl_ledger_id' => $inventory->id, 'debit_amount' => $inventoryValue, 'credit_amount' => $zero, 'narration' => 'Spare parts purchase '.$purchase->purchase_number],
         ];
 
-        if (bccomp($cgst, '0', 2) === 1) {
-            $lines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input CGST')->id, 'debit_amount' => $cgst, 'credit_amount' => $zero, 'narration' => 'Input CGST'];
-        }
-        if (bccomp($sgst, '0', 2) === 1) {
-            $lines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input SGST')->id, 'debit_amount' => $sgst, 'credit_amount' => $zero, 'narration' => 'Input SGST'];
-        }
-        if (bccomp($igst, '0', 2) === 1) {
-            $lines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input IGST')->id, 'debit_amount' => $igst, 'credit_amount' => $zero, 'narration' => 'Input IGST'];
+        if ($itcEligible) {
+            if (bccomp($cgst, '0', 2) === 1) {
+                $lines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input CGST')->id, 'debit_amount' => $cgst, 'credit_amount' => $zero, 'narration' => 'Input CGST'];
+            }
+            if (bccomp($sgst, '0', 2) === 1) {
+                $lines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input SGST')->id, 'debit_amount' => $sgst, 'credit_amount' => $zero, 'narration' => 'Input SGST'];
+            }
+            if (bccomp($igst, '0', 2) === 1) {
+                $lines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input IGST')->id, 'debit_amount' => $igst, 'credit_amount' => $zero, 'narration' => 'Input IGST'];
+            }
         }
 
-        $lines[] = ['gl_ledger_id' => $payable->id, 'debit_amount' => $zero, 'credit_amount' => $total, 'narration' => 'Vendor payable '.$purchase->supplier_invoice_number];
+        if (bccomp($roundOff, '0', 2) === 1) {
+            $lines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Round Off')->id, 'debit_amount' => $roundOff, 'credit_amount' => $zero, 'narration' => 'Round off '.$purchase->purchase_number];
+        } elseif (bccomp($roundOff, '0', 2) === -1) {
+            $lines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Round Off')->id, 'debit_amount' => $zero, 'credit_amount' => bcmul($roundOff, '-1', 2), 'narration' => 'Round off '.$purchase->purchase_number];
+        }
+
+        $lines[] = ['gl_ledger_id' => $payable->id, 'debit_amount' => $zero, 'credit_amount' => $total, 'narration' => 'Vendor payable '.($purchase->supplier_invoice_number ?: $purchase->purchase_number)];
 
         $this->postOperational(
             company: $company,
@@ -172,7 +190,7 @@ final class FleetAssetAccountingPoster
                 'voucher_type' => AccountingVoucherType::Purchase,
                 'voucher_date' => $purchase->receipt_date->toDateString(),
                 'narration' => 'Inventory purchase '.$purchase->purchase_number,
-                'branch_id' => $branch->id,
+                'branch_id' => $branch?->id,
                 'source_type' => InventoryPurchase::class,
                 'source_id' => $purchase->id,
                 'posting_purpose' => 'inventory_purchase_received',
@@ -191,6 +209,19 @@ final class FleetAssetAccountingPoster
             InventoryPurchase::class,
             $purchase->id,
             'inventory_purchase_received',
+            $actor,
+            $remark,
+        );
+    }
+
+    public function reverseVendorPayment(VendorExpensePayment $payment, User $actor, string $remark): void
+    {
+        $company = Company::query()->findOrFail($payment->company_id);
+        $this->reverseBySource(
+            $company,
+            VendorExpensePayment::class,
+            $payment->id,
+            'vendor_expense_payment',
             $actor,
             $remark,
         );
@@ -216,9 +247,13 @@ final class FleetAssetAccountingPoster
 
         $inventoryValue = $this->money($return->inventory_value_amount ?? $return->subtotal_amount);
         $valuationDifference = $this->money($return->valuation_difference_amount ?? '0');
-        $cgst = $this->money($return->cgst_amount);
-        $sgst = $this->money($return->sgst_amount);
-        $igst = $this->money($return->igst_amount);
+        $itcEligible = (bool) ($purchase->itc_eligible ?? true);
+        $cgst = $itcEligible ? $this->money($return->cgst_amount) : $this->zeroAmount();
+        $sgst = $itcEligible ? $this->money($return->sgst_amount) : $this->zeroAmount();
+        $igst = $itcEligible ? $this->money($return->igst_amount) : $this->zeroAmount();
+        if (! $itcEligible) {
+            $inventoryValue = $this->money(bcadd($inventoryValue, FleetDecimal::scale((string) $return->gst_amount, 2), 2));
+        }
 
         $zero = $this->zeroAmount();
         $inventory = $this->ledgers->requireByName($company, 'Spare Parts Inventory');
