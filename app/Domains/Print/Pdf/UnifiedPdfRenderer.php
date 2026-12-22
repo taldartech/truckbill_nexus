@@ -447,7 +447,8 @@ final class UnifiedPdfRenderer
                 ['To,', ''],
                 [$customerName, 'PAN No.: '.(string) ($bill['company_pan'] ?? '—')],
                 [$customerAddress, 'Bill No.: '.(string) ($bill['bill_no'] ?? '—')],
-                ['PAN No.: '.$customerPan, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
+                ['GSTIN: '.$customerGstin, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
+                ['PAN No.: '.$customerPan, ''],
                 ['State: '.$customerState, ''],
             ]
             : [
@@ -621,14 +622,18 @@ final class UnifiedPdfRenderer
         $customerName = (string) ($bill['customer_name'] ?? '—');
         $customerAddress = (string) ($bill['customer_address'] ?? '—');
         $customerGstin = (string) ($bill['customer_gstin'] ?? '—');
+        $customerPan = (string) ($bill['customer_pan'] ?? '—');
         $partyLines = ['TO / BILLING PARTY', $customerName];
         if ($customerAddress !== '' && $customerAddress !== '—') {
             foreach ($this->wrapPdfText($customerAddress, 8.0, false, $innerHalf - 12.0) as $addressLine) {
                 $partyLines[] = $addressLine;
             }
         }
-        if (! $hideGstDetails && $customerGstin !== '' && $customerGstin !== '—') {
+        if ($customerGstin !== '') {
             $partyLines[] = 'GSTIN: '.$customerGstin;
+        }
+        if ($customerPan !== '' && $customerPan !== '—') {
+            $partyLines[] = 'PAN: '.$customerPan;
         }
         $metaPairs = [
             ['Bill No.', (string) ($bill['bill_no'] ?? '—')],

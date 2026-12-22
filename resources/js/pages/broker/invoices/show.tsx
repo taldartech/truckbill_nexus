@@ -60,6 +60,14 @@ type Props = {
         due_date?: string | null;
         effective_due_date?: string | null;
         billing_customer_name: string | null;
+        billing_customer?: {
+            name: string | null;
+            gstin: string | null;
+            pan: string | null;
+            address: string | null;
+            city: string | null;
+            state: string | null;
+        } | null;
         taxable_total: string | null;
         gst_amount: string | null;
         cgst_amount?: string | null;
@@ -270,9 +278,39 @@ export default function BrokerInvoiceShow({
                             >
                                 <FbInfoGrid>
                                     <FbInfoItem
-                                        label="Customer"
-                                        value={invoice.billing_customer_name}
+                                        label="To / Billing"
+                                        value={
+                                            invoice.billing_customer?.name ??
+                                            invoice.billing_customer_name
+                                        }
                                         accent
+                                    />
+                                    <FbInfoItem
+                                        label="Billing address"
+                                        value={
+                                            [
+                                                invoice.billing_customer
+                                                    ?.address,
+                                                invoice.billing_customer?.city,
+                                                invoice.billing_customer?.state,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(', ') || null
+                                        }
+                                    />
+                                    <FbInfoItem
+                                        label="Billing GSTIN"
+                                        value={
+                                            invoice.billing_customer?.gstin ??
+                                            null
+                                        }
+                                    />
+                                    <FbInfoItem
+                                        label="Billing PAN"
+                                        value={
+                                            invoice.billing_customer?.pan ??
+                                            null
+                                        }
                                     />
                                     <FbInfoItem
                                         label="Manual invoice #"

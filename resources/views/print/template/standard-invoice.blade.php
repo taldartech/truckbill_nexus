@@ -21,8 +21,18 @@
     $partyGstin = $isReal ? (! empty($partyLines[2]) ? $partyLines[2] : 'GSTIN: —') : 'GSTIN: 27AAACA1234B1Z2';
     $amountInWords = $isReal ? ($page['amount_in_words'] ?? '') : 'Rupees Eighteen Thousand Five Hundred Only';
     $std = $standardInvoice ?? null;
-    $hideGstDetails = (bool) ($std['hide_gst_details'] ?? false);
-    $documentHeading = $std['document_heading'] ?? ($hideGstDetails ? 'INVOICE' : 'TAX INVOICE');
+    $bill = is_array($page['standard_party_bill'] ?? null) ? $page['standard_party_bill'] : [];
+    if ($isReal && $bill !== []) {
+        $partyName = (string) ($bill['customer_name'] ?? $partyName);
+        $partyAddress = (string) ($bill['customer_address'] ?? $partyAddress);
+        $customerGstin = trim((string) ($bill['customer_gstin'] ?? ''));
+        $partyGstin = 'GSTIN: '.($customerGstin !== '' ? $customerGstin : '—');
+        $partyPan = trim((string) ($bill['customer_pan'] ?? ''));
+    } else {
+        $partyPan = $isReal ? '' : 'AAACA1234B';
+    }
+    $hideGstDetails = (bool) ($std['hide_gst_details'] ?? ($bill['hide_gst_details'] ?? false));
+    $documentHeading = $std['document_heading'] ?? ($bill['document_heading'] ?? ($hideGstDetails ? 'INVOICE' : 'TAX INVOICE'));
     $rcmText = $std['reverse_charge'] ?? 'No';
     $showMoney = (bool) ($with_freight ?? true);
     if (! $showMoney) {
@@ -78,8 +88,9 @@
                 @if ($partyAddress !== '')
                     <div style="font-size:10px; color:#334155; margin-top:2px;">{{ $partyAddress }}</div>
                 @endif
-                @if (! $hideGstDetails && $partyGstin !== '')
-                    <div style="font-size:10px; margin-top:4px;">{{ $partyGstin }}</div>
+                <div style="font-size:10px; margin-top:4px;">{{ $partyGstin }}</div>
+                @if ($partyPan !== '' && $partyPan !== '—')
+                    <div style="font-size:10px; margin-top:2px;">PAN: {{ $partyPan }}</div>
                 @endif
             </div>
             <div>

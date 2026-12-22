@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -62,17 +63,18 @@ final class AccountingWorkspaceService
     /**
      * Authoritative dashboard KPIs from posted GL closing balances (current FY to today).
      *
+     * @param  list<string>|null  $branchIds
      * @return list<array{key: string, label: string, amount: numeric-string, href: string|null}>
      */
-    public function dashboardMetrics(Company $company, ?Branch $branch = null): array
+    public function dashboardMetrics(Company $company, ?Branch $branch = null, ?array $branchIds = null): array
     {
         $this->coa->ensureDefaults($company);
         $period = $this->periods->ensureCurrentFinancialYear($company);
         $fyStart = $period->starts_on->toDateString();
-        $asOf = CarbonImmutable::now('Asia/Kolkata')->toDateString();
-        $pnl = $this->profitAndLoss($company, $fyStart, $asOf, $branch);
+        $asOf = CompanyBusinessClock::today($company);
+        $pnl = $this->profitAndLoss($company, $fyStart, $asOf, $branch, $branchIds);
 
-        $balance = function (string $name) use ($company, $fyStart, $asOf, $branch): string {
+        $balance = function (string $name) use ($company, $fyStart, $asOf, $branch, $branchIds): string {
             $ledger = GlLedger::query()
                 ->where('company_id', $company->id)
                 ->where('name', $name)
@@ -81,7 +83,7 @@ final class AccountingWorkspaceService
             if ($ledger === null) {
                 return '0.00';
             }
-            $statement = $this->ledgerStatement($company, $ledger, $fyStart, $asOf, $branch);
+            $statement = $this->ledgerStatement($company, $ledger, $fyStart, $asOf, $branch, null, $branchIds);
 
             return $this->absoluteNet($statement['closing_debit'], $statement['closing_credit']);
         };
@@ -92,7 +94,7 @@ final class AccountingWorkspaceService
             if ($ledger->nature !== AccountNature::Expense) {
                 continue;
             }
-            $statement = $this->ledgerStatement($company, $ledger, $fyStart, $asOf, $branch);
+            $statement = $this->ledgerStatement($company, $ledger, $fyStart, $asOf, $branch, null, $branchIds);
             $amount = $this->absoluteNet($statement['closing_debit'], $statement['closing_credit']);
             $groupName = $ledger->accountGroup?->name;
             if ($groupName === 'Indirect Expenses') {
@@ -192,6 +194,7 @@ final class AccountingWorkspaceService
     }
 
     /**
+     * @param  list<string>|null  $branchIds
      * @return array{
      *     ledger: GlLedger,
      *     opening_debit: numeric-string,
@@ -224,9 +227,26 @@ final class AccountingWorkspaceService
         ?string $toDate = null,
         ?Branch $branch = null,
         ?string $searchQuery = null,
+        ?array $branchIds = null,
     ): array {
         if ($ledger->company_id !== $company->id) {
             throw new Exceptions\AccountingDomainException('Ledger does not belong to company.');
+        }
+
+        if ($branchIds === []) {
+            return [
+                'ledger' => $ledger,
+                'opening_debit' => '0.00',
+                'opening_credit' => '0.00',
+                'period_debit' => '0.00',
+                'period_credit' => '0.00',
+                'rows' => [],
+                'unfiltered_count' => 0,
+                'is_filtered' => trim((string) ($searchQuery ?? '')) !== '',
+                'is_negative_cash' => false,
+                'closing_debit' => '0.00',
+                'closing_credit' => '0.00',
+            ];
         }
 
         $from = filled($fromDate)
@@ -234,7 +254,7 @@ final class AccountingWorkspaceService
             : $this->periods->ensureCurrentFinancialYear($company)->starts_on->toImmutable()->startOfDay();
         $to = filled($toDate)
             ? CarbonImmutable::parse($toDate)->endOfDay()
-            : CarbonImmutable::now('Asia/Kolkata')->endOfDay();
+            : CompanyBusinessClock::now($company)->endOfDay();
 
         $carry = $this->yearEndCarry($company, $from->toDateString());
 
@@ -263,7 +283,12 @@ final class AccountingWorkspaceService
             }
         }
 
-        if ($branch !== null) {
+        if ($branchIds !== null) {
+            $openingQuery->where(function ($query) use ($branchIds): void {
+                $query->whereIn('accounting_vouchers.branch_id', $branchIds)
+                    ->orWhereNull('accounting_vouchers.branch_id');
+            });
+        } elseif ($branch !== null) {
             $openingQuery->where(function ($query) use ($branch): void {
                 $query->where('accounting_vouchers.branch_id', $branch->id)
                     ->orWhereNull('accounting_vouchers.branch_id');
@@ -296,7 +321,12 @@ final class AccountingWorkspaceService
                 'accounting_vouchers.narration as voucher_narration',
             ]);
 
-        if ($branch !== null) {
+        if ($branchIds !== null) {
+            $linesQuery->where(function ($query) use ($branchIds): void {
+                $query->whereIn('accounting_vouchers.branch_id', $branchIds)
+                    ->orWhereNull('accounting_vouchers.branch_id');
+            });
+        } elseif ($branch !== null) {
             $linesQuery->where(function ($query) use ($branch): void {
                 $query->where('accounting_vouchers.branch_id', $branch->id)
                     ->orWhereNull('accounting_vouchers.branch_id');
@@ -435,6 +465,7 @@ final class AccountingWorkspaceService
     }
 
     /**
+     * @param  list<string>|null  $branchIds
      * @return array{
      *     from_date: string,
      *     to_date: string,
@@ -458,13 +489,14 @@ final class AccountingWorkspaceService
         ?string $fromDate = null,
         ?string $toDate = null,
         ?Branch $branch = null,
+        ?array $branchIds = null,
     ): array {
         $from = filled($fromDate)
             ? CarbonImmutable::parse($fromDate)->toDateString()
             : $this->periods->ensureCurrentFinancialYear($company)->starts_on->toDateString();
         $to = filled($toDate)
             ? CarbonImmutable::parse($toDate)->toDateString()
-            : CarbonImmutable::now('Asia/Kolkata')->toDateString();
+            : CompanyBusinessClock::today($company);
 
         $income = [];
         $expenses = [];
@@ -483,7 +515,7 @@ final class AccountingWorkspaceService
                 continue;
             }
 
-            $statement = $this->ledgerStatement($company, $ledger, $from, $to, $branch);
+            $statement = $this->ledgerStatement($company, $ledger, $from, $to, $branch, null, $branchIds);
             $periodDebit = '0.00';
             $periodCredit = '0.00';
             foreach ($statement['rows'] as $row) {

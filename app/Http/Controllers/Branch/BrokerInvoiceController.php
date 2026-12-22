@@ -433,9 +433,6 @@ class BrokerInvoiceController extends Controller
         $snapshotAddress = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_address');
         $printInvoice = $this->detailPayload($brokerInvoice, $maySeeFreight, $hideGstDetails);
         $printInvoice['show_gst_details'] = ! $hideGstDetails;
-        if ($hideGstDetails && is_array($printInvoice['billing_customer'] ?? null)) {
-            $printInvoice['billing_customer']['gstin'] = null;
-        }
         $company->loadMissing(['branches']);
         $defaultBank = BankCashAccount::query()
             ->where('company_id', $company->id)
