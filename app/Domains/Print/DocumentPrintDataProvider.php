@@ -1079,7 +1079,12 @@ final class DocumentPrintDataProvider
                     'layout_style' => 'broker_classic_party_bill',
                     'classic_party_bill' => [
                         'company_name' => $snapshotSupplierName ?? (string) $company->name,
-                        'company_address' => $snapshotSupplierAddress ?? trim(($company->registered_address ?? '').(filled($company->city) ? ', '.$company->city : '')),
+                        'company_address' => $snapshotSupplierAddress ?? PostalAddressFormatter::line(
+                            $company->registered_address,
+                            $company->city,
+                            $company->state,
+                            $company->pin,
+                        ),
                         'phone' => $phone !== '' ? $phone : '—',
                         'customer_name' => (string) ($customer->name ?? '—'),
                         'customer_address' => $customerAddress !== '' ? $customerAddress : '—',
@@ -1181,7 +1186,12 @@ final class DocumentPrintDataProvider
                 'layout_style' => 'standard_transportation_bill',
                 'standard_party_bill' => [
                     'company_name' => $snapshotSupplierName ?? (string) $company->name,
-                    'company_address' => $snapshotSupplierAddress ?? trim(($company->registered_address ?? '').(filled($company->city) ? ', '.$company->city : '')),
+                    'company_address' => $snapshotSupplierAddress ?? PostalAddressFormatter::line(
+                        $company->registered_address,
+                        $company->city,
+                        $company->state,
+                        $company->pin,
+                    ),
                     'phone' => $phone !== '' ? $phone : '—',
                     'branch_name' => (string) ($branch->name ?? ''),
                     'customer_name' => (string) ($customer->name ?? '—'),

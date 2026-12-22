@@ -10,6 +10,7 @@ import {
     formatPercent,
     formatQuantity,
 } from '@/lib/display-format';
+import { formatPostalAddressLine } from '@/lib/postal-address';
 import type { PrintTemplateProps } from '@/lib/print-template';
 
 type BankDetails = {
@@ -144,14 +145,12 @@ function reverseChargeLabel(taxLiability: string | null | undefined): string {
 }
 
 function companyAddressLine(company: Props['company']): string {
-    return [
+    return formatPostalAddressLine(
         company.registered_address,
         company.city,
         company.state,
         company.pin,
-    ]
-        .filter(Boolean)
-        .join(', ');
+    );
 }
 
 function customerAddressLine(

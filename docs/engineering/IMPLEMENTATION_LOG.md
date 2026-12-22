@@ -168,3 +168,9 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Forward migration `ObsoletePartyRoleMerger` assigns Customer to existing Consignor/Consignee parties, avoids duplicate Customer assignments, and soft-deletes obsolete role rows. Party IDs, GSTIN, ledger balances, other roles, transaction FKs and audit history are preserved.
 - Selectors, backend eligibility, Party Master create/edit/filter, quick-create, bulk upload, Enquiry, Broker/OwnFleet/Partload Bilty, Trips, Inward Register, Delivery Receipt, invoicing and reports use the Customer role. Transactional Consignor/Consignee fields, billing derivation, GST Payable By and accounting relationships are unchanged.
 - Verification: git-dirty Pest 524/524 plus `PartyOptionsEndpointTest` 6/6 on PostgreSQL `:5433`. Commit: `a0e16a84750c6ac8cc1df7a269395c657771d0f9`. No push.
+
+## 2026-12-22 — Customer invoice company address de-duplication
+
+- Broker/OwnFleet customer invoice print (`broker/invoices/print`) now builds the company address with `formatPostalAddressLine`, matching LR print. City, state, and PIN are added only when they are not already in `registered_address`.
+- New invoice GST snapshots and PDF fallbacks use `PostalAddressFormatter::line` instead of concatenating the same parts again. Historical snapshot text is still printed as stored.
+- Verification: `PostalAddressFormatterTest` 2/2; `npm run types:check`, `npm run check`, Pint, and Larastan on the changed PHP files passed. Feature test `BrokerInvoicePrintCompanyAddressTest` is added; local PostgreSQL was not running, so that Feature test was not executed here. No push.
