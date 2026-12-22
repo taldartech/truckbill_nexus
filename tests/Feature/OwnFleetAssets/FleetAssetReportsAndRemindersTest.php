@@ -45,6 +45,13 @@ test('fleet asset reports render document tyre maintenance inventory and vehicle
         'stock_transfers',
         'stock_adjustments',
         'vehicle_costs',
+        'purchase_register',
+        'supplier_purchases',
+        'item_purchases',
+        'outstanding_purchases',
+        'tyre_purchases',
+        'battery_purchases',
+        'gst_purchases',
     ] as $report) {
         $built = $service->build($owner, $company, $branch, $report, [], 25);
         expect($built)->toHaveKeys(['rows', 'columns', 'summary'])

@@ -48,6 +48,8 @@ final class FleetAssetReportController extends Controller
             'status' => $request->string('status')->toString(),
             'vehicle_id' => $request->string('vehicle_id')->toString(),
             'view' => $request->string('view')->toString(),
+            'from_date' => $request->string('from_date')->toString(),
+            'to_date' => $request->string('to_date')->toString(),
         ];
 
         $built = $this->reports->build(
@@ -72,8 +74,8 @@ final class FleetAssetReportController extends Controller
             'can_export' => $this->authorizer->allowsCustomer($actor, PermissionCodes::FLEET_REPORT_EXPORT, $company, $branch)
                 || $this->access->isCompanyOwner($actor, $company),
             'links' => [
-                'index' => route('branch.fleet.reports.index', [$company, $branch]),
-                'export' => route('branch.fleet.reports.export', [$company, $branch]),
+                'index' => route('branch.fleet.reports.index', absolute: false),
+                'export' => route('branch.fleet.reports.export', absolute: false),
             ],
         ]);
     }
@@ -94,6 +96,8 @@ final class FleetAssetReportController extends Controller
             'status' => $request->string('status')->toString(),
             'vehicle_id' => $request->string('vehicle_id')->toString(),
             'view' => $request->string('view')->toString(),
+            'from_date' => $request->string('from_date')->toString(),
+            'to_date' => $request->string('to_date')->toString(),
         ];
 
         $export = $this->reports->exportRows($actor, $company, $branch, $report, $filters);
@@ -105,6 +109,8 @@ final class FleetAssetReportController extends Controller
                     'amount', 'quantity', 'avg_cost', 'value', 'purchase_cost', 'lifecycle_cost',
                     'total_cost', 'parts_cost', 'labour_cost', 'trip_expenses', 'maintenance_cost',
                     'tyre_lifecycle_cost', 'total_operating_cost', 'cumulative_km', 'cost_per_km',
+                    'taxable_amount', 'gst_amount', 'total_amount', 'paid_amount', 'outstanding_amount',
+                    'cgst_amount', 'sgst_amount', 'igst_amount',
                 ], true),
             ],
             $export['columns'],

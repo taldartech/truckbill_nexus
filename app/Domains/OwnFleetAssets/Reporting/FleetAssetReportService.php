@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domains\OwnFleetAssets\Reporting;
 
 use App\Domains\OwnFleetAssets\Enums\JobCardStatus;
+use App\Domains\OwnFleetAssets\Inventory\InventoryPurchaseService;
 use App\Domains\OwnFleetAssets\Inventory\StockAdjustmentService;
 use App\Domains\OwnFleetAssets\Inventory\StockLedgerService;
 use App\Domains\OwnFleetAssets\Inventory\StockTransferService;
@@ -15,6 +16,8 @@ use App\Domains\Rbac\PermissionCodes;
 use App\Models\Battery;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\InventoryPurchase;
+use App\Models\InventoryPurchaseItem;
 use App\Models\JobCard;
 use App\Models\StockAdjustment;
 use App\Models\StockMovement;
@@ -32,6 +35,7 @@ use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +53,7 @@ final class FleetAssetReportService
         private readonly StockTransferService $stockTransfers = new StockTransferService,
         private readonly StockAdjustmentService $stockAdjustments = new StockAdjustmentService,
         private readonly JobCardService $jobCards = new JobCardService,
+        private readonly InventoryPurchaseService $purchases = new InventoryPurchaseService,
     ) {}
 
     /**
@@ -67,6 +72,13 @@ final class FleetAssetReportService
             ['value' => 'stock_transfers', 'label' => 'Stock Transfers'],
             ['value' => 'stock_adjustments', 'label' => 'Stock Adjustments'],
             ['value' => 'vehicle_costs', 'label' => 'Vehicle Operating Cost'],
+            ['value' => 'purchase_register', 'label' => 'Asset Purchase Register'],
+            ['value' => 'supplier_purchases', 'label' => 'Supplier-wise Purchases'],
+            ['value' => 'item_purchases', 'label' => 'Item-wise Purchases'],
+            ['value' => 'outstanding_purchases', 'label' => 'Outstanding Purchase Payments'],
+            ['value' => 'tyre_purchases', 'label' => 'Tyre Purchase History'],
+            ['value' => 'battery_purchases', 'label' => 'Battery Purchase History'],
+            ['value' => 'gst_purchases', 'label' => 'GST Purchase Summary'],
         ];
     }
 
@@ -102,6 +114,13 @@ final class FleetAssetReportService
             'stock_transfers' => $this->stockTransferReport($actor, $company, $resolved, $filters, $perPage, $canViewFinancial),
             'stock_adjustments' => $this->stockAdjustmentReport($actor, $company, $resolved, $filters, $perPage, $canViewFinancial),
             'vehicle_costs' => $this->vehicleCostAnalysis($company, $resolved, $filters, $perPage, $accessibleBranchIds),
+            'purchase_register' => $this->purchaseRegisterReport($company, $filters, $perPage, $accessibleBranchIds, $canViewFinancial),
+            'supplier_purchases' => $this->supplierPurchaseReport($company, $filters, $perPage, $accessibleBranchIds, $canViewFinancial),
+            'item_purchases' => $this->itemPurchaseReport($company, $filters, $perPage, $accessibleBranchIds, $canViewFinancial),
+            'outstanding_purchases' => $this->outstandingPurchaseReport($company, $filters, $perPage, $accessibleBranchIds, $canViewFinancial),
+            'tyre_purchases' => $this->serializedPurchaseReport($company, $filters, $perPage, $accessibleBranchIds, $canViewFinancial, 'tyre'),
+            'battery_purchases' => $this->serializedPurchaseReport($company, $filters, $perPage, $accessibleBranchIds, $canViewFinancial, 'battery'),
+            'gst_purchases' => $this->gstPurchaseReport($company, $filters, $perPage, $accessibleBranchIds, $canViewFinancial),
             default => $this->documentExpiry($company, $resolved, $filters, $perPage, $accessibleBranchIds),
         };
     }
@@ -141,6 +160,13 @@ final class FleetAssetReportService
             'stock_transfers' => $this->exportStockTransferReport($actor, $company, $filters, $canViewFinancial),
             'stock_adjustments' => $this->exportStockAdjustmentReport($actor, $company, $filters, $canViewFinancial),
             'vehicle_costs' => $this->exportVehicleCostAnalysis($company, $filters, $accessibleBranchIds),
+            'purchase_register' => $this->exportBuiltReport($this->purchaseRegisterReport($company, $filters, 5000, $accessibleBranchIds, $canViewFinancial), 'Asset Purchase Register'),
+            'supplier_purchases' => $this->exportBuiltReport($this->supplierPurchaseReport($company, $filters, 5000, $accessibleBranchIds, $canViewFinancial), 'Supplier-wise Purchases'),
+            'item_purchases' => $this->exportBuiltReport($this->itemPurchaseReport($company, $filters, 5000, $accessibleBranchIds, $canViewFinancial), 'Item-wise Purchases'),
+            'outstanding_purchases' => $this->exportBuiltReport($this->outstandingPurchaseReport($company, $filters, 5000, $accessibleBranchIds, $canViewFinancial), 'Outstanding Purchase Payments'),
+            'tyre_purchases' => $this->exportBuiltReport($this->serializedPurchaseReport($company, $filters, 5000, $accessibleBranchIds, $canViewFinancial, 'tyre'), 'Tyre Purchase History'),
+            'battery_purchases' => $this->exportBuiltReport($this->serializedPurchaseReport($company, $filters, 5000, $accessibleBranchIds, $canViewFinancial, 'battery'), 'Battery Purchase History'),
+            'gst_purchases' => $this->exportBuiltReport($this->gstPurchaseReport($company, $filters, 5000, $accessibleBranchIds, $canViewFinancial), 'GST Purchase Summary'),
             default => $this->exportDocumentExpiry($company, $filters, $accessibleBranchIds),
         };
 
@@ -1017,7 +1043,9 @@ final class FleetAssetReportService
             'batteries' => 'battery_management',
             'maintenance' => 'maintenance_management',
             'job_cards' => 'workshop_job_cards',
-            'inventory', 'stock_movements', 'stock_transfers', 'stock_adjustments' => 'spare_parts_inventory',
+            'inventory', 'stock_movements', 'stock_transfers', 'stock_adjustments',
+            'purchase_register', 'supplier_purchases', 'item_purchases', 'outstanding_purchases',
+            'tyre_purchases', 'battery_purchases', 'gst_purchases' => 'spare_parts_inventory',
             'vehicle_costs' => null,
             default => null,
         };
@@ -1984,5 +2012,385 @@ final class FleetAssetReportService
         });
 
         return $rows;
+    }
+
+    /**
+     * @param  array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}  $built
+     * @return array{columns: list<array{key: string, label: string}>, rows: list<array<string, mixed>>, title: string, summary: array<string, mixed>}
+     */
+    private function exportBuiltReport(array $built, string $title): array
+    {
+        $rows = $built['rows'];
+        if ($rows instanceof LengthAwarePaginator) {
+            $rows = $rows->items();
+        }
+
+        return [
+            'columns' => $built['columns'],
+            'rows' => array_values(is_array($rows) ? $rows : []),
+            'title' => $title,
+            'summary' => $built['summary'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
+     * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
+     */
+    private function purchaseRegisterReport(Company $company, array $filters, int $perPage, ?array $accessibleBranchIds, bool $canViewFinancial): array
+    {
+        $query = $this->purchaseReportQuery($company, $filters, $accessibleBranchIds)
+            ->with(['store', 'supplier', 'items']);
+
+        $paginator = $query->orderByDesc('receipt_date')->orderByDesc('created_at')->paginate($perPage)->through(
+            function (InventoryPurchase $purchase) use ($canViewFinancial): array {
+                $outstanding = $this->purchases->remainingPayableForPurchase($purchase);
+
+                return [
+                    'purchase_number' => $purchase->purchase_number,
+                    'receipt_date' => $purchase->receipt_date->toDateString(),
+                    'supplier_name' => $purchase->supplier->name,
+                    'supplier_invoice_number' => $purchase->supplier_invoice_number ?? '—',
+                    'store' => $purchase->store->name,
+                    'asset_category' => $purchase->items->map(fn (InventoryPurchaseItem $item): string => (string) ($item->classification_snapshot ?: 'spare'))->unique()->implode(', '),
+                    'taxable_amount' => $canViewFinancial ? $purchase->taxableAmount() : null,
+                    'gst_amount' => $canViewFinancial ? FleetDecimal::scale((string) $purchase->gst_amount, 2) : null,
+                    'total_amount' => $canViewFinancial ? FleetDecimal::scale((string) $purchase->total_amount, 2) : null,
+                    'paid_amount' => $canViewFinancial ? FleetDecimal::scale((string) $purchase->paid_amount, 2) : null,
+                    'outstanding_amount' => $canViewFinancial ? $outstanding : null,
+                    'payment_status' => $purchase->payment_status->label(),
+                    'status' => $purchase->status,
+                ];
+            },
+        );
+
+        return [
+            'rows' => $paginator,
+            'columns' => [
+                ['key' => 'purchase_number', 'label' => 'Purchase'],
+                ['key' => 'receipt_date', 'label' => 'Date'],
+                ['key' => 'supplier_name', 'label' => 'Supplier'],
+                ['key' => 'supplier_invoice_number', 'label' => 'Invoice'],
+                ['key' => 'store', 'label' => 'Store'],
+                ['key' => 'asset_category', 'label' => 'Category'],
+                ['key' => 'taxable_amount', 'label' => 'Taxable'],
+                ['key' => 'gst_amount', 'label' => 'GST'],
+                ['key' => 'total_amount', 'label' => 'Total'],
+                ['key' => 'paid_amount', 'label' => 'Paid'],
+                ['key' => 'outstanding_amount', 'label' => 'Outstanding'],
+                ['key' => 'payment_status', 'label' => 'Payment'],
+                ['key' => 'status', 'label' => 'Status'],
+            ],
+            'summary' => [
+                'total' => $paginator->total(),
+                'financial_visible' => $canViewFinancial,
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
+     * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
+     */
+    private function supplierPurchaseReport(Company $company, array $filters, int $perPage, ?array $accessibleBranchIds, bool $canViewFinancial): array
+    {
+        $query = $this->purchaseReportQuery($company, $filters, $accessibleBranchIds)
+            ->join('parties', 'parties.id', '=', 'inventory_purchases.supplier_party_id')
+            ->selectRaw('inventory_purchases.supplier_party_id, parties.name as supplier_name, COUNT(*) as purchase_count, COALESCE(SUM(inventory_purchases.total_amount),0) as total_amount, COALESCE(SUM(inventory_purchases.gst_amount),0) as gst_amount, COALESCE(SUM(inventory_purchases.paid_amount),0) as paid_amount')
+            ->groupBy('inventory_purchases.supplier_party_id', 'parties.name')
+            ->orderBy('parties.name');
+
+        $paginator = $query->paginate($perPage);
+        $paginator->setCollection($paginator->getCollection()->map(static function (InventoryPurchase $row) use ($canViewFinancial): array {
+            $total = FleetDecimal::scale((string) $row->getAttribute('total_amount'), 2);
+            $paid = FleetDecimal::scale((string) $row->getAttribute('paid_amount'), 2);
+
+            return [
+                'supplier_name' => (string) $row->getAttribute('supplier_name'),
+                'purchase_count' => (int) $row->getAttribute('purchase_count'),
+                'gst_amount' => $canViewFinancial ? FleetDecimal::scale((string) $row->getAttribute('gst_amount'), 2) : null,
+                'total_amount' => $canViewFinancial ? $total : null,
+                'paid_amount' => $canViewFinancial ? $paid : null,
+                'outstanding_amount' => $canViewFinancial ? bcsub($total, $paid, 2) : null,
+            ];
+        }));
+
+        return [
+            'rows' => $paginator,
+            'columns' => [
+                ['key' => 'supplier_name', 'label' => 'Supplier'],
+                ['key' => 'purchase_count', 'label' => 'Purchases'],
+                ['key' => 'gst_amount', 'label' => 'GST'],
+                ['key' => 'total_amount', 'label' => 'Total'],
+                ['key' => 'paid_amount', 'label' => 'Paid'],
+                ['key' => 'outstanding_amount', 'label' => 'Outstanding'],
+            ],
+            'summary' => ['total' => $paginator->total(), 'financial_visible' => $canViewFinancial],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
+     * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
+     */
+    private function itemPurchaseReport(Company $company, array $filters, int $perPage, ?array $accessibleBranchIds, bool $canViewFinancial): array
+    {
+        $query = InventoryPurchaseItem::query()
+            ->join('inventory_purchases', 'inventory_purchases.id', '=', 'inventory_purchase_items.inventory_purchase_id')
+            ->join('spare_parts', 'spare_parts.id', '=', 'inventory_purchase_items.spare_part_id')
+            ->where('inventory_purchases.company_id', $company->id)
+            ->where('inventory_purchases.status', 'received')
+            ->whereNull('inventory_purchases.deleted_at')
+            ->selectRaw('inventory_purchase_items.spare_part_id, spare_parts.part_code, COALESCE(inventory_purchase_items.item_name_snapshot, spare_parts.name) as item_name, COALESCE(inventory_purchase_items.classification_snapshot, spare_parts.part_classification) as asset_category, COALESCE(SUM(inventory_purchase_items.quantity),0) as quantity, COALESCE(SUM(inventory_purchase_items.taxable_amount),0) as taxable_amount, COALESCE(SUM(inventory_purchase_items.gst_amount),0) as gst_amount, COALESCE(SUM(inventory_purchase_items.line_total),0) as total_amount')
+            ->groupBy('inventory_purchase_items.spare_part_id', 'spare_parts.part_code', 'inventory_purchase_items.item_name_snapshot', 'spare_parts.name', 'inventory_purchase_items.classification_snapshot', 'spare_parts.part_classification')
+            ->orderBy('spare_parts.part_code');
+
+        $this->applyPurchaseReportFilters($query, $filters, $accessibleBranchIds);
+
+        $paginator = $query->paginate($perPage);
+        $paginator->setCollection($paginator->getCollection()->map(static function (InventoryPurchaseItem $row) use ($canViewFinancial): array {
+            return [
+                'part_code' => (string) $row->getAttribute('part_code'),
+                'item_name' => (string) $row->getAttribute('item_name'),
+                'asset_category' => (string) $row->getAttribute('asset_category'),
+                'quantity' => FleetDecimal::scale((string) $row->getAttribute('quantity'), 3),
+                'taxable_amount' => $canViewFinancial ? FleetDecimal::scale((string) $row->getAttribute('taxable_amount'), 2) : null,
+                'gst_amount' => $canViewFinancial ? FleetDecimal::scale((string) $row->getAttribute('gst_amount'), 2) : null,
+                'total_amount' => $canViewFinancial ? FleetDecimal::scale((string) $row->getAttribute('total_amount'), 2) : null,
+            ];
+        }));
+
+        return [
+            'rows' => $paginator,
+            'columns' => [
+                ['key' => 'part_code', 'label' => 'Item'],
+                ['key' => 'item_name', 'label' => 'Name'],
+                ['key' => 'asset_category', 'label' => 'Category'],
+                ['key' => 'quantity', 'label' => 'Qty'],
+                ['key' => 'taxable_amount', 'label' => 'Taxable'],
+                ['key' => 'gst_amount', 'label' => 'GST'],
+                ['key' => 'total_amount', 'label' => 'Total'],
+            ],
+            'summary' => ['total' => $paginator->total(), 'financial_visible' => $canViewFinancial],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
+     * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
+     */
+    private function outstandingPurchaseReport(Company $company, array $filters, int $perPage, ?array $accessibleBranchIds, bool $canViewFinancial): array
+    {
+        $query = $this->purchaseReportQuery($company, $filters, $accessibleBranchIds)
+            ->where('status', 'received')
+            ->whereRaw(
+                'inventory_purchases.total_amount - inventory_purchases.paid_amount - COALESCE((
+                    select sum(inventory_purchase_returns.total_amount)
+                    from inventory_purchase_returns
+                    where inventory_purchase_returns.inventory_purchase_id = inventory_purchases.id
+                      and inventory_purchase_returns.settlement_type = ?
+                      and inventory_purchase_returns.deleted_at is null
+                ), 0) > 0',
+                ['vendor_credit'],
+            )
+            ->with(['supplier', 'store', 'items']);
+
+        $paginator = $query->orderByDesc('receipt_date')->paginate($perPage)->through(
+            function (InventoryPurchase $purchase) use ($canViewFinancial): array {
+                $outstanding = $this->purchases->remainingPayableForPurchase($purchase);
+
+                return [
+                    'purchase_number' => $purchase->purchase_number,
+                    'receipt_date' => $purchase->receipt_date->toDateString(),
+                    'supplier_name' => $purchase->supplier->name,
+                    'total_amount' => $canViewFinancial ? FleetDecimal::scale((string) $purchase->total_amount, 2) : null,
+                    'paid_amount' => $canViewFinancial ? FleetDecimal::scale((string) $purchase->paid_amount, 2) : null,
+                    'outstanding_amount' => $canViewFinancial ? $outstanding : null,
+                    'payment_status' => $purchase->payment_status->label(),
+                ];
+            },
+        );
+
+        $paginator->setCollection($paginator->getCollection()->filter()->values());
+
+        return [
+            'rows' => $paginator,
+            'columns' => [
+                ['key' => 'purchase_number', 'label' => 'Purchase'],
+                ['key' => 'receipt_date', 'label' => 'Date'],
+                ['key' => 'supplier_name', 'label' => 'Supplier'],
+                ['key' => 'total_amount', 'label' => 'Total'],
+                ['key' => 'paid_amount', 'label' => 'Paid'],
+                ['key' => 'outstanding_amount', 'label' => 'Outstanding'],
+                ['key' => 'payment_status', 'label' => 'Payment'],
+            ],
+            'summary' => ['total' => $paginator->total(), 'financial_visible' => $canViewFinancial],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
+     * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
+     */
+    private function serializedPurchaseReport(Company $company, array $filters, int $perPage, ?array $accessibleBranchIds, bool $canViewFinancial, string $kind): array
+    {
+        $query = $kind === 'battery'
+            ? Battery::query()->with(['purchase.supplier', 'store'])
+            : Tyre::query()->with(['purchase.supplier', 'store']);
+
+        $query->where('company_id', $company->id)
+            ->whereNotNull('inventory_purchase_id')
+            ->whereNull('deleted_at');
+
+        if ($accessibleBranchIds !== null) {
+            $query->where(static function (Builder $q) use ($accessibleBranchIds): void {
+                $q->whereNull('branch_id')->orWhereIn('branch_id', $accessibleBranchIds);
+            });
+        }
+        if (filled($filters['search'] ?? null)) {
+            $pattern = CaseInsensitiveLike::containsPattern(trim((string) $filters['search']));
+            $query->where(function (Builder $q) use ($pattern): void {
+                $q->whereRaw('LOWER(serial_number) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(internal_number) LIKE ?', [$pattern]);
+            });
+        }
+        if (filled($filters['from_date'] ?? null)) {
+            $query->whereDate('purchase_date', '>=', (string) $filters['from_date']);
+        }
+        if (filled($filters['to_date'] ?? null)) {
+            $query->whereDate('purchase_date', '<=', (string) $filters['to_date']);
+        }
+
+        $paginator = $query->orderByDesc('purchase_date')->paginate($perPage)->through(
+            static function (Tyre|Battery $asset) use ($canViewFinancial): array {
+                $purchase = $asset->purchase;
+                $store = $asset->store;
+
+                return [
+                    'internal_number' => $asset->internal_number,
+                    'serial_number' => $asset->serial_number,
+                    'purchase_number' => $purchase !== null ? $purchase->purchase_number : '—',
+                    'purchase_date' => $asset->purchase_date?->toDateString(),
+                    'supplier_name' => $purchase?->supplier !== null ? $purchase->supplier->name : '—',
+                    'store' => $store !== null ? $store->name : '—',
+                    'status' => $asset->status->value,
+                    'purchase_cost' => $canViewFinancial ? FleetDecimal::scale((string) $asset->purchase_cost, 2) : null,
+                ];
+            },
+        );
+
+        return [
+            'rows' => $paginator,
+            'columns' => [
+                ['key' => 'internal_number', 'label' => 'Asset'],
+                ['key' => 'serial_number', 'label' => 'Serial'],
+                ['key' => 'purchase_number', 'label' => 'Purchase'],
+                ['key' => 'purchase_date', 'label' => 'Date'],
+                ['key' => 'supplier_name', 'label' => 'Supplier'],
+                ['key' => 'store', 'label' => 'Store'],
+                ['key' => 'status', 'label' => 'Status'],
+                ['key' => 'purchase_cost', 'label' => 'Cost'],
+            ],
+            'summary' => ['total' => $paginator->total(), 'financial_visible' => $canViewFinancial],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
+     * @return array{rows: mixed, columns: list<array{key: string, label: string}>, summary: array<string, mixed>}
+     */
+    private function gstPurchaseReport(Company $company, array $filters, int $perPage, ?array $accessibleBranchIds, bool $canViewFinancial): array
+    {
+        $query = $this->purchaseReportQuery($company, $filters, $accessibleBranchIds)->with(['supplier', 'items']);
+
+        $paginator = $query->orderByDesc('receipt_date')->paginate($perPage)->through(
+            static function (InventoryPurchase $purchase) use ($canViewFinancial): array {
+                return [
+                    'purchase_number' => $purchase->purchase_number,
+                    'receipt_date' => $purchase->receipt_date->toDateString(),
+                    'supplier_name' => $purchase->supplier->name,
+                    'supplier_gstin' => $purchase->supplier_gstin ?? '—',
+                    'gst_type' => $purchase->gst_type->label(),
+                    'itc_eligible' => $purchase->itc_eligible ? 'Eligible' : 'Ineligible',
+                    'taxable_amount' => $canViewFinancial ? $purchase->taxableAmount() : null,
+                    'cgst_amount' => $canViewFinancial ? FleetDecimal::scale((string) $purchase->cgst_amount, 2) : null,
+                    'sgst_amount' => $canViewFinancial ? FleetDecimal::scale((string) $purchase->sgst_amount, 2) : null,
+                    'igst_amount' => $canViewFinancial ? FleetDecimal::scale((string) $purchase->igst_amount, 2) : null,
+                    'gst_amount' => $canViewFinancial ? FleetDecimal::scale((string) $purchase->gst_amount, 2) : null,
+                    'total_amount' => $canViewFinancial ? FleetDecimal::scale((string) $purchase->total_amount, 2) : null,
+                ];
+            },
+        );
+
+        return [
+            'rows' => $paginator,
+            'columns' => [
+                ['key' => 'purchase_number', 'label' => 'Purchase'],
+                ['key' => 'receipt_date', 'label' => 'Date'],
+                ['key' => 'supplier_name', 'label' => 'Supplier'],
+                ['key' => 'supplier_gstin', 'label' => 'GSTIN'],
+                ['key' => 'gst_type', 'label' => 'GST Type'],
+                ['key' => 'itc_eligible', 'label' => 'ITC'],
+                ['key' => 'taxable_amount', 'label' => 'Taxable'],
+                ['key' => 'cgst_amount', 'label' => 'CGST'],
+                ['key' => 'sgst_amount', 'label' => 'SGST'],
+                ['key' => 'igst_amount', 'label' => 'IGST'],
+                ['key' => 'gst_amount', 'label' => 'GST'],
+                ['key' => 'total_amount', 'label' => 'Total'],
+            ],
+            'summary' => ['total' => $paginator->total(), 'financial_visible' => $canViewFinancial],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
+     * @return Builder<InventoryPurchase>
+     */
+    private function purchaseReportQuery(Company $company, array $filters, ?array $accessibleBranchIds): Builder
+    {
+        $query = InventoryPurchase::query()
+            ->where('inventory_purchases.company_id', $company->id)
+            ->whereNull('inventory_purchases.deleted_at');
+
+        $this->applyPurchaseReportFilters($query, $filters, $accessibleBranchIds);
+
+        return $query;
+    }
+
+    /**
+     * @param  Builder<InventoryPurchase>|Builder<InventoryPurchaseItem>  $query
+     * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $accessibleBranchIds
+     */
+    private function applyPurchaseReportFilters(Builder $query, array $filters, ?array $accessibleBranchIds): void
+    {
+        if ($accessibleBranchIds !== null) {
+            $query->where(function (Builder $q) use ($accessibleBranchIds): void {
+                $q->whereNull('inventory_purchases.branch_id')->orWhereIn('inventory_purchases.branch_id', $accessibleBranchIds);
+            });
+        }
+        if (filled($filters['search'] ?? null)) {
+            $pattern = CaseInsensitiveLike::containsPattern(trim((string) $filters['search']));
+            $query->where(function (Builder $q) use ($pattern): void {
+                $q->whereRaw('LOWER(inventory_purchases.purchase_number) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(inventory_purchases.supplier_invoice_number) LIKE ?', [$pattern]);
+            });
+        }
+        if (filled($filters['from_date'] ?? null)) {
+            $query->where('inventory_purchases.receipt_date', '>=', (string) $filters['from_date']);
+        }
+        if (filled($filters['to_date'] ?? null)) {
+            $query->where('inventory_purchases.receipt_date', '<=', (string) $filters['to_date']);
+        }
+        if (filled($filters['status'] ?? null)) {
+            $query->where('inventory_purchases.status', (string) $filters['status']);
+        }
     }
 }

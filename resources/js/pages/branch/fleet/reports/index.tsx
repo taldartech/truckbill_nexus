@@ -47,10 +47,16 @@ type Props = {
         status: string;
         vehicle_id: string;
         view: string;
+        from_date?: string;
+        to_date?: string;
     };
     columns: Array<{ key: string; label: string }>;
     rows?: {
         data?: Array<Record<string, string | number | null>>;
+        current_page?: number;
+        last_page?: number;
+        total?: number;
+        per_page?: number;
         meta?: {
             current_page?: number;
             last_page?: number;
@@ -79,10 +85,10 @@ export default function FleetReportsIndex({
     const safeRows = {
         data: Array.isArray(rows?.data) ? rows.data : [],
         meta: {
-            current_page: rows?.meta?.current_page ?? 1,
-            last_page: rows?.meta?.last_page ?? 1,
-            total: rows?.meta?.total ?? 0,
-            per_page: rows?.meta?.per_page ?? 25,
+            current_page: rows?.meta?.current_page ?? rows?.current_page ?? 1,
+            last_page: rows?.meta?.last_page ?? rows?.last_page ?? 1,
+            total: rows?.meta?.total ?? rows?.total ?? 0,
+            per_page: rows?.meta?.per_page ?? rows?.per_page ?? 25,
         },
     };
 
@@ -92,6 +98,8 @@ export default function FleetReportsIndex({
         status: filters.status ?? '',
         vehicle_id: filters.vehicle_id ?? '',
         view: filters.view ?? '',
+        from_date: filters.from_date ?? '',
+        to_date: filters.to_date ?? '',
     });
 
     const apply = (e: FormEvent) => {
@@ -108,7 +116,7 @@ export default function FleetReportsIndex({
     };
 
     const exportUrl = (format: string) =>
-        `${links.export}?report=${encodeURIComponent(report)}&format=${format}&search=${encodeURIComponent(filters.search ?? '')}&status=${encodeURIComponent(filters.status ?? '')}&vehicle_id=${encodeURIComponent(filters.vehicle_id ?? '')}&view=${encodeURIComponent(filters.view ?? '')}`;
+        `${links.export}?report=${encodeURIComponent(report)}&format=${format}&search=${encodeURIComponent(filters.search ?? '')}&status=${encodeURIComponent(filters.status ?? '')}&vehicle_id=${encodeURIComponent(filters.vehicle_id ?? '')}&view=${encodeURIComponent(filters.view ?? '')}&from_date=${encodeURIComponent(filters.from_date ?? '')}&to_date=${encodeURIComponent(filters.to_date ?? '')}`;
 
     return (
         <AppIndexPage>
@@ -163,6 +171,24 @@ export default function FleetReportsIndex({
                                 filterForm.setData('search', e.target.value)
                             }
                             className="h-9 w-48"
+                        />
+                        <Input
+                            type="date"
+                            aria-label="From date"
+                            value={filterForm.data.from_date}
+                            onChange={(e) =>
+                                filterForm.setData('from_date', e.target.value)
+                            }
+                            className="h-9 w-40"
+                        />
+                        <Input
+                            type="date"
+                            aria-label="To date"
+                            value={filterForm.data.to_date}
+                            onChange={(e) =>
+                                filterForm.setData('to_date', e.target.value)
+                            }
+                            className="h-9 w-40"
                         />
                         {REPORT_STATUS_OPTIONS[report] ? (
                             <div className="space-y-1">
@@ -278,6 +304,8 @@ export default function FleetReportsIndex({
                         status: filters.status || undefined,
                         vehicle_id: filters.vehicle_id || undefined,
                         view: filters.view || undefined,
+                        from_date: filters.from_date || undefined,
+                        to_date: filters.to_date || undefined,
                     }}
                 />
             </AppIndexListCard>
