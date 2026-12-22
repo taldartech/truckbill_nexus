@@ -180,3 +180,11 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Standard and Broker Classic invoice PDFs wrap the company and billing-party address onto extra lines instead of truncating with an ellipsis.
 - Browser invoice print address lines use wrapping so the full registered address stays visible.
 - Verification: `InvoiceAddressWrapPdfTest` plus `PrintConfigurationUnitTest` 5/5; Pint and Larastan on `UnifiedPdfRenderer` passed. No push.
+
+## 2026-12-22 — Common asset purchase accounting integration
+
+- Extended the existing Purchase Register into one common workflow for tyres, batteries, spare parts and other stocked fleet assets, with GST/ITC snapshots, optional supplier invoices, and dedicated create/view/edit/print pages.
+- Purchase receipts create in-stock serialized tyre and battery records without auto-installation. Cancel is blocked after install, consumption or disposal.
+- Accounting posts inventory (not expense) on receipt, claims Input GST only when ITC-eligible, posts round-off, and reverses vendor payment vouchers on cancel. First installation still expenses inventory once through the existing install posting.
+- Fleet reports now include Asset Purchase Register, supplier/item/outstanding purchases, tyre/battery purchase history and GST Purchase Summary.
+- Verification: `AssetPurchaseWorkflowTest|InventoryPurchasingTest|FleetAssetAccountingTest|FleetAssetReportsAndRemindersTest|PurchaseReturnValuationAndTransferTest` 20/20 (244 assertions) on PostgreSQL `:5433`; `npm run types:check`, `npm run check`, `npm run build`, Pint and Larastan on changed PHP passed. Browser QA covered create GST preview, register, view, edit, print and purchase reports. Commits: `6ff3966fbfa4a5adc41d7924d214c7091035906b`, `4a387838fdeb796f200e6a1ec777c1599b70da28`. No push. See `docs/ASSET_PURCHASE_ACCOUNTING_INTEGRATION.md`.
