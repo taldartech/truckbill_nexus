@@ -17,8 +17,9 @@ import {
 import {
     availableVahanDocumentTypes,
     defaultSelectedFields,
-    fetchVahanSuggestion,
+    fetchTruckCreateSuggestion,
     reviewNeedsConfirmation,
+    truckCreateLookupSource,
     truckReviewFields,
     useVahanRequestGuard,
     vahanDocumentPreviewLines,
@@ -89,6 +90,7 @@ type Props = {
     vehicle: Vehicle | null;
     driversEnabled?: boolean;
     canFetchVehicleDocuments?: boolean;
+    canFetchTgvahanDocuments?: boolean;
     formOptions: {
         ownershipOptions: OwnershipOption[];
         truckTypesAvailable: boolean;
@@ -116,6 +118,7 @@ export default function VehicleForm({
     vehicle,
     driversEnabled = true,
     canFetchVehicleDocuments = false,
+    canFetchTgvahanDocuments = false,
     formOptions,
     links,
 }: Props) {
@@ -180,6 +183,9 @@ export default function VehicleForm({
         Record<string, boolean>
     >({});
     const vahanRequestId = useVahanRequestGuard();
+    const [vahanLookupSource, setVahanLookupSource] = useState<
+        'vahan' | 'tgvahan'
+    >('vahan');
     const [primaryDriverPartyId, setPrimaryDriverPartyId] = useState(
         vehicle?.primary_driver_party_id ?? '',
     );
@@ -210,11 +216,15 @@ export default function VehicleForm({
                       make: ownFleetValues.make,
                       model: ownFleetValues.model,
                       manufactureYear: ownFleetValues.manufacture_year,
+                      chassisNumber: ownFleetValues.chassis_number,
+                      engineNumber: ownFleetValues.engine_number,
                       includeOwnFleet: isOwn,
                   })
                 : [],
         [
             isOwn,
+            ownFleetValues.chassis_number,
+            ownFleetValues.engine_number,
             ownFleetValues.make,
             ownFleetValues.manufacture_year,
             ownFleetValues.model,
@@ -227,6 +237,14 @@ export default function VehicleForm({
         () => availableVahanDocumentTypes(vahanDocuments),
         [vahanDocuments],
     );
+    const canShowFetchedDocuments =
+        vahanLookupSource === 'tgvahan'
+            ? canFetchTgvahanDocuments
+            : canFetchVehicleDocuments;
+    const documentTypeFieldName =
+        vahanLookupSource === 'tgvahan'
+            ? 'tgvahan_document_types[]'
+            : 'vahan_document_types[]';
 
     const clearVahanLookup = () => {
         setVahanSuggestion(null);
@@ -234,6 +252,7 @@ export default function VehicleForm({
         setVahanDocuments(null);
         setSelectedVahanDocuments({});
         setVahanMessage(null);
+        setVahanLookupSource('vahan');
     };
 
     const rememberParty = (party: PartyOption | null) => {
@@ -269,7 +288,9 @@ export default function VehicleForm({
                 field.key === 'vehicle_type' ||
                 field.key === 'make' ||
                 field.key === 'model' ||
-                field.key === 'manufacture_year'
+                field.key === 'manufacture_year' ||
+                field.key === 'chassis_number' ||
+                field.key === 'engine_number'
             ) {
                 setOwnFleetValues((current) => ({
                     ...current,
@@ -293,9 +314,11 @@ export default function VehicleForm({
         setVahanSuggestion(null);
         setVahanDocuments(null);
         setSelectedVahanDocuments({});
+        setVahanLookupSource('vahan');
 
         try {
-            const result = await fetchVahanSuggestion({
+            const lookupSource = truckCreateLookupSource(registrationNumber);
+            const result = await fetchTruckCreateSuggestion({
                 vehicleNumber: registrationNumber,
             });
             if (id !== vahanRequestId.current) {
@@ -314,6 +337,8 @@ export default function VehicleForm({
                 make: ownFleetValues.make,
                 model: ownFleetValues.model,
                 manufactureYear: ownFleetValues.manufacture_year,
+                chassisNumber: ownFleetValues.chassis_number,
+                engineNumber: ownFleetValues.engine_number,
                 includeOwnFleet: isOwn,
             });
             const documentTypes = availableVahanDocumentTypes(
@@ -326,6 +351,7 @@ export default function VehicleForm({
                 return;
             }
 
+            setVahanLookupSource(lookupSource);
             setVahanDocuments(result.suggestion.documents);
 
             if (fields.length === 0) {
@@ -570,7 +596,7 @@ export default function VehicleForm({
                                         ) : null}
                                         {mode === 'create' &&
                                         isOwn &&
-                                        canFetchVehicleDocuments &&
+                                        canShowFetchedDocuments &&
                                         availableDocumentTypes.length > 0 ? (
                                             <div className="space-y-2 rounded-md border border-border p-3">
                                                 <p className="text-sm font-medium">
@@ -636,7 +662,9 @@ export default function VehicleForm({
                                                                         <>
                                                                             <input
                                                                                 type="hidden"
-                                                                                name="vahan_document_types[]"
+                                                                                name={
+                                                                                    documentTypeFieldName
+                                                                                }
                                                                                 value={
                                                                                     code
                                                                                 }

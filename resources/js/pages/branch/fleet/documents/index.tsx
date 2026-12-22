@@ -21,7 +21,8 @@ import InputError from '@/components/input-error';
 import {
     defaultSelectedFields,
     documentReviewFields,
-    fetchVahanSuggestion,
+    fetchTruckCreateSuggestion,
+    isTelanganaVehicleNumber,
     isVahanVehicleNumber,
     reviewNeedsConfirmation,
     useVahanLookupAvailability,
@@ -45,6 +46,7 @@ import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
+import { useUlipFeature } from '@/lib/ulip-availability';
 import { formatAmount } from '@/lib/display-format';
 import { cn } from '@/lib/utils';
 
@@ -217,6 +219,9 @@ export default function VehicleDocumentsIndex({
     const { flash } = usePage<{ flash?: { success?: string | null } }>().props;
     const [registerOpen, setRegisterOpen] = useState(false);
     const vahanLookupAvailable = useVahanLookupAvailability();
+    const tgvahanLookupAvailable = useUlipFeature('tgvahan_lookup');
+    const vehicleLookupAvailable =
+        vahanLookupAvailable || tgvahanLookupAvailable;
     const [fetchFromVahan, setFetchFromVahan] = useState(false);
     const [vahanLoading, setVahanLoading] = useState(false);
     const [vahanMessage, setVahanMessage] = useState<string | null>(null);
@@ -624,6 +629,22 @@ export default function VehicleDocumentsIndex({
             );
             return;
         }
+        if (
+            isTelanganaVehicleNumber(vehicle.registration_number) &&
+            !tgvahanLookupAvailable
+        ) {
+            setVahanMessage(
+                'Telangana VAHAN lookup is not available for this account.',
+            );
+            return;
+        }
+        if (
+            !isTelanganaVehicleNumber(vehicle.registration_number) &&
+            !vahanLookupAvailable
+        ) {
+            setVahanMessage('VAHAN lookup is not available for this account.');
+            return;
+        }
 
         const id = ++vahanRequestId.current;
         lastAppliedVahanTypeId.current = '';
@@ -633,7 +654,7 @@ export default function VehicleDocumentsIndex({
         setVahanReviewOpen(false);
 
         try {
-            const result = await fetchVahanSuggestion({
+            const result = await fetchTruckCreateSuggestion({
                 vehicleNumber: vehicle.registration_number,
                 vehicleId: vehicle.id,
             });
@@ -1342,7 +1363,7 @@ export default function VehicleDocumentsIndex({
                             </div>
                         </div>
 
-                        {vahanLookupAvailable ? (
+                        {vehicleLookupAvailable ? (
                             <div className="space-y-2 rounded-md border border-border p-3">
                                 <label className="flex items-center gap-2 text-sm">
                                     <input

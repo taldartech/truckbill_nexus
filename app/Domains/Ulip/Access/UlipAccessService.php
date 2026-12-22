@@ -109,6 +109,15 @@ final class UlipAccessService
         }
 
         if (
+            $api->category === 'TGVAHAN'
+            && $purpose === 'business_tgvahan_lookup'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.tgvahan_lookup_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
             $environment === UlipEnvironment::Production
             && in_array($purpose, self::STAGING_ONLY_PURPOSES, true)
         ) {
@@ -150,6 +159,15 @@ final class UlipAccessService
                 $user,
                 $context,
                 'business_vahan_lookup',
+                [PermissionCodes::FLEET_DOCUMENT_MANAGE],
+            );
+        }
+
+        if ($apiModel->category === 'TGVAHAN') {
+            return $this->canUseWorkspaceLookup(
+                $user,
+                $context,
+                'business_tgvahan_lookup',
                 [PermissionCodes::FLEET_DOCUMENT_MANAGE],
             );
         }

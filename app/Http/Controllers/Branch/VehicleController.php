@@ -365,6 +365,7 @@ class VehicleController extends Controller
             'vehicle' => null,
             'driversEnabled' => $driversEnabled,
             'canFetchVehicleDocuments' => $this->canFetchVehicleDocuments($actor, $company, $branch),
+            'canFetchTgvahanDocuments' => $this->canFetchTgvahanDocuments($actor, $company, $branch),
             'formOptions' => $this->formOptions($company, $branch),
             'dataVisibility' => $this->dataVisibilityPresentation($company),
             'links' => array_merge($this->branchMasterNavLinks(), [
@@ -416,6 +417,15 @@ class VehicleController extends Controller
                 'fitness_certificate',
                 'puc',
                 'road_tax',
+            ])],
+            'tgvahan_document_types' => ['sometimes', 'array'],
+            'tgvahan_document_types.*' => ['string', Rule::in([
+                'registration_certificate',
+                'insurance',
+                'fitness_certificate',
+                'puc',
+                'road_tax',
+                'national_permit',
             ])],
             'ownership' => ['required', Rule::enum(VehicleOwnership::class)],
             'truck_type_id' => ['nullable', 'uuid'],
@@ -888,6 +898,23 @@ class VehicleController extends Controller
         Vehicle $vehicle,
     ): array {
         $success = 'Vehicle created.';
+        $tgvahanCodes = $request->input('tgvahan_document_types', []);
+        if (is_array($tgvahanCodes) && $tgvahanCodes !== []) {
+            $result = $this->vahanDocuments->registerForVehicle(
+                $actor,
+                $company,
+                $branch,
+                $vehicle,
+                array_values(array_map(static fn (mixed $code): string => (string) $code, $tgvahanCodes)),
+                'tgvahan',
+            );
+            if ($result['created'] > 0) {
+                $success = 'Vehicle created. Selected Vehicle Documents were added from Telangana VAHAN.';
+            }
+
+            return ['success' => $success, 'warning' => $result['warning']];
+        }
+
         $selectedCodes = $request->input('vahan_document_types', []);
         if (! is_array($selectedCodes) || $selectedCodes === []) {
             return ['success' => $success, 'warning' => null];
@@ -911,6 +938,13 @@ class VehicleController extends Controller
     {
         return $this->capabilities->allowsMutate($company, CompanyCapabilities::VEHICLE_OWNERSHIP_OWN)
             && app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_VAHAN_LOOKUP)
+            && $this->vahanDocuments->canManageDocuments($actor, $company, $branch);
+    }
+
+    private function canFetchTgvahanDocuments(User $actor, Company $company, Branch $branch): bool
+    {
+        return $this->capabilities->allowsMutate($company, CompanyCapabilities::VEHICLE_OWNERSHIP_OWN)
+            && app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_TGVAHAN_LOOKUP)
             && $this->vahanDocuments->canManageDocuments($actor, $company, $branch);
     }
 }

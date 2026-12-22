@@ -127,11 +127,23 @@ final class VahanResponseSupport
             return true;
         }
 
-        $haystack = strtolower(trim((string) $text));
+        if (self::textContainsNoData((string) $text)) {
+            return true;
+        }
+
+        $statusMessage = self::text($body['statusMessage'] ?? ($item['statusMessage'] ?? null));
+
+        return self::textContainsNoData((string) $statusMessage);
+    }
+
+    public static function textContainsNoData(string $text): bool
+    {
+        $haystack = strtolower(trim($text));
 
         return $haystack !== '' && (
             str_contains($haystack, 'vehicle details not found')
             || str_contains($haystack, 'code 231')
+            || str_contains($haystack, 'no data found')
         );
     }
 
@@ -158,7 +170,7 @@ final class VahanResponseSupport
             return null;
         }
 
-        foreach (['d-M-Y', 'j-M-Y', 'd/m/Y', 'Y-m-d'] as $format) {
+        foreach (['d-M-Y', 'j-M-Y', 'd/m/Y', 'Y-m-d', 'M j Y g:iA', 'M j Y g:i A', 'M d Y'] as $format) {
             try {
                 $parsed = CarbonImmutable::createFromFormat('!'.$format, $text);
             } catch (Throwable) {

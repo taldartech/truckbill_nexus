@@ -58,6 +58,10 @@ function fakeUlipHttp(): void
                 return Http::response(ulipFakeVahan04($json), 200);
             }
 
+            if (str_contains($path, '/tgvahan/01')) {
+                return Http::response(ulipFakeTgvahan01($json), 200);
+            }
+
             return Http::response(['message' => 'Fake ULIP route not implemented.'], 404);
         },
     ]);
@@ -409,6 +413,16 @@ function ulipFakeVahan04(array $json): array
         return $payload;
     }
 
+    if ($vehicleNumber === 'RJ09AU9864') {
+        return ulipFakeVahanLiveNotFound();
+    }
+
+    if ($vehicleNumber === 'TG08T1024') {
+        $tg = ulipFakeTgvahanSuccess();
+
+        return $tg;
+    }
+
     return ulipFakeVahanNotFound();
 }
 
@@ -427,6 +441,25 @@ function ulipFakeVahanNotFound(): array
                 'params' => null,
                 'text' => 'Vehicle Details not Found (code 231)',
             ],
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeVahanLiveNotFound(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'statusMessage' => 'Vehicle Details not Found',
+            ],
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
         ]],
         'error' => 'false',
         'code' => '200',
@@ -483,6 +516,93 @@ function ulipFakeVahanSuccess(): array
                 'rcRegnNo' => 'TN28AQ3165',
                 'rcWheelbase' => '5200',
             ],
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeTgvahan01(array $json): array
+{
+    $vehicleNumber = VahanVehicleNumber::normalize($json['vehiclenumber'] ?? '');
+
+    if ($vehicleNumber === 'TG08T1024') {
+        return ulipFakeTgvahanSuccess();
+    }
+
+    return ulipFakeTgvahanNotFound();
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeTgvahanNotFound(): array
+{
+    return [
+        'response' => [[
+            'response' => '<NewDataSet><errors><isError>Y</isError><errorMessage>No data found</errorMessage></errors><data><Regn_No /><Owner_Name /></data></NewDataSet>',
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeTgvahanInvalidFormat(): array
+{
+    return [
+        'response' => null,
+        'error' => 'true',
+        'code' => '400',
+        'message' => 'Data format failed OR wrong value entered at: vehiclenumber. Format should follow ^[A-Z0-9]{5,11}$',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeTgvahanSuccess(): array
+{
+    $xml = '<NewDataSet><errors><isError>N</isError><errorMessage /></errors><data>'
+        .'<Regn_No>TG08T1024</Regn_No>'
+        .'<RegistrationDate>Apr 23 2024 4:07PM</RegistrationDate>'
+        .'<Chassis_No>MB1A5CHD7RPNA1586</Chassis_No>'
+        .'<Engine_No>RNPZ107043</Engine_No>'
+        .'<Vehicle_Classdesc>Goods Carriage</Vehicle_Classdesc>'
+        .'<Maker_Name>ASHOK LEYLAND LTD</Maker_Name>'
+        .'<Model_Desc>EA 1920/66 H CO FES BSVI-PH2</Model_Desc>'
+        .'<Make_Yr>Feb 2 2024 12:00AM</Make_Yr>'
+        .'<IssuePlace>TG008</IssuePlace>'
+        .'<Insurance_CmpyName>CHOLAMANDALAM MS GENERAL INSURANCE COMPANY LTD.</Insurance_CmpyName>'
+        .'<Insurance_No>123</Insurance_No>'
+        .'<Insurance_Validity>Mar 14 2025 12:00AM</Insurance_Validity>'
+        .'<FC_Validity>Apr 22 2026 2:45PM</FC_Validity>'
+        .'<PUCCVALIDFROM />'
+        .'<PUCCVALIDTO />'
+        .'<Tax_Validity>Sep 30 2024 12:00AM</Tax_Validity>'
+        .'<PERMITNO>TG008/2982/NPPUC/2024</PERMITNO>'
+        .'<Permit_Validity>Apr 23 2029 4:11PM</Permit_Validity>'
+        .'<PERMIT_TYPE>NP</PERMIT_TYPE>'
+        .'<rc_np_upto />'
+        .'<rc_np_issued_by />'
+        .'<RCValid_Upto>Apr 22 2026 4:07PM</RCValid_Upto>'
+        .'</data></NewDataSet>';
+
+    return [
+        'response' => [[
+            'response' => $xml,
             'responseStatus' => 'SUCCESS',
             'message' => null,
         ]],

@@ -671,6 +671,15 @@ class LocalDemoWorkspaceSeeder extends Seeder
             truckTypeId: $catalogues['truck']->id,
             tyreLayoutId: $catalogues['tyre']->id,
         );
+        // Official ULIP TGVAHAN/01 staging sample used by Truck Create Telangana fetch.
+        $this->ensureVehicle(
+            $company,
+            $head,
+            'TG08T1024',
+            ownership: VehicleOwnership::Own,
+            truckTypeId: $catalogues['truck']->id,
+            tyreLayoutId: $catalogues['tyre']->id,
+        );
         $vehicleRoundTrip = $this->ensureVehicle(
             $company,
             $head,

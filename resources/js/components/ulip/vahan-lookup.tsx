@@ -4,6 +4,7 @@ import { getCsrfToken } from '@/lib/csrf';
 import { formatDisplayDate } from '@/lib/dates';
 import { useUlipFeature } from '@/lib/ulip-availability';
 import { normalizeVehicleRegistration } from '@/lib/vehicle-registration';
+import { lookup as tgvahanLookup } from '@/routes/tgvahan';
 import { lookup as vahanLookup } from '@/routes/vahan';
 
 const ULIP_VEHICLE_PATTERN = /^[A-Z0-9]{5,11}$/;
@@ -15,6 +16,8 @@ export type VahanTruckSuggestion = {
     make: string | null;
     model: string | null;
     manufacture_year: string | null;
+    chassis_number?: string | null;
+    engine_number?: string | null;
 };
 
 export type VahanDocumentSuggestion = {
@@ -37,6 +40,7 @@ export const VAHAN_DOCUMENT_TYPE_OPTIONS = [
     ['fitness_certificate', 'Fitness Certificate'],
     ['puc', 'PUC Certificate'],
     ['road_tax', 'Road Tax'],
+    ['national_permit', 'National Permit'],
 ] as const;
 
 export type VahanDocumentTypeCode =
@@ -69,7 +73,8 @@ export function vahanDocumentHasEnoughData(
     if (
         code === 'fitness_certificate' ||
         code === 'puc' ||
-        code === 'road_tax'
+        code === 'road_tax' ||
+        code === 'national_permit'
     ) {
         return expiry !== null;
     }
@@ -129,6 +134,10 @@ export function isVahanVehicleNumber(value: string): boolean {
     return ULIP_VEHICLE_PATTERN.test(normalizeVahanVehicleNumber(value));
 }
 
+export function isTelanganaVehicleNumber(value: string): boolean {
+    return normalizeVahanVehicleNumber(value).startsWith('TG');
+}
+
 function csrfToken(): string {
     const fromMeta = getCsrfToken();
     if (fromMeta !== '') {
@@ -168,6 +177,8 @@ export function truckReviewFields(
         make: string;
         model: string;
         manufactureYear: string;
+        chassisNumber?: string;
+        engineNumber?: string;
         includeOwnFleet: boolean;
     },
 ): VahanReviewField[] {
@@ -210,6 +221,18 @@ export function truckReviewFields(
             'Manufacture year',
             suggestion.truck.manufacture_year,
             current.manufactureYear,
+        );
+        push(
+            'chassis_number',
+            'Chassis number',
+            suggestion.truck.chassis_number,
+            current.chassisNumber ?? '',
+        );
+        push(
+            'engine_number',
+            'Engine number',
+            suggestion.truck.engine_number,
+            current.engineNumber ?? '',
         );
     }
 
@@ -410,7 +433,11 @@ export function VahanTruckFetchButton({
     loading: boolean;
     onClick: () => void;
 }) {
-    const lookupAvailable = useUlipFeature('vahan_lookup');
+    const vahanAvailable = useUlipFeature('vahan_lookup');
+    const tgvahanAvailable = useUlipFeature('tgvahan_lookup');
+    const lookupAvailable = isTelanganaVehicleNumber(vehicleNumber)
+        ? tgvahanAvailable
+        : vahanAvailable;
     if (!lookupAvailable) {
         return null;
     }
@@ -428,6 +455,72 @@ export function VahanTruckFetchButton({
             {loading ? 'Fetching…' : 'Fetch Details'}
         </Button>
     );
+}
+
+export async function fetchTgvahanSuggestion(input: {
+    vehicleNumber: string;
+    vehicleId?: string;
+}): Promise<{
+    status: string;
+    message: string | null;
+    suggestion: VahanSuggestion | null;
+}> {
+    const response = await fetch(tgvahanLookup.url(), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-XSRF-TOKEN': csrfToken(),
+        },
+        body: JSON.stringify({
+            vehicle_number: normalizeVahanVehicleNumber(input.vehicleNumber),
+            ...(input.vehicleId ? { vehicle_id: input.vehicleId } : {}),
+        }),
+    });
+    const body = (await response.json()) as {
+        status?: string;
+        message?: string;
+        suggestion?: VahanSuggestion;
+    };
+
+    if (!response.ok || body.status !== 'success' || !body.suggestion) {
+        return {
+            status: body.status ?? 'error',
+            message:
+                body.message ||
+                'Telangana VAHAN lookup could not be completed.',
+            suggestion: null,
+        };
+    }
+
+    return {
+        status: 'success',
+        message: null,
+        suggestion: body.suggestion,
+    };
+}
+
+export async function fetchTruckCreateSuggestion(input: {
+    vehicleNumber: string;
+    vehicleId?: string;
+}): Promise<{
+    status: string;
+    message: string | null;
+    suggestion: VahanSuggestion | null;
+}> {
+    if (isTelanganaVehicleNumber(input.vehicleNumber)) {
+        return fetchTgvahanSuggestion(input);
+    }
+
+    return fetchVahanSuggestion(input);
+}
+
+export function truckCreateLookupSource(
+    vehicleNumber: string,
+): 'vahan' | 'tgvahan' {
+    return isTelanganaVehicleNumber(vehicleNumber) ? 'tgvahan' : 'vahan';
 }
 
 export function useVahanLookupAvailability(): boolean {

@@ -58,7 +58,8 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
             ->where('ulip.features.gstin_lookup', false)
             ->where('ulip.features.echallan_lookup', false)
             ->where('ulip.features.mca', false)
-            ->where('ulip.features.vahan_lookup', false));
+            ->where('ulip.features.vahan_lookup', false)
+            ->where('ulip.features.tgvahan_lookup', false));
 
     $owner = User::factory()->customer()->create();
     $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Visibility Co');
@@ -73,6 +74,9 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
         ->assertNotFound();
 
     $this->postJson(route('vahan.lookup'), ['vehicle_number' => 'TN28AQ3165'])
+        ->assertNotFound();
+
+    $this->postJson(route('tgvahan.lookup'), ['vehicle_number' => 'TG08T1024'])
         ->assertNotFound();
 
     $result = app(UlipService::class)->gst01(
@@ -107,7 +111,8 @@ test('enabled ulip shares only catalogue-enabled features', function (): void {
             ->where('ulip.features.gstin_lookup', false)
             ->where('ulip.features.echallan_lookup', true)
             ->where('ulip.features.mca', true)
-            ->where('ulip.features.vahan_lookup', true));
+            ->where('ulip.features.vahan_lookup', true)
+            ->where('ulip.features.tgvahan_lookup', true));
 
     $this->actingAs($admin)
         ->get(route('admin.ulip.mca.index'))

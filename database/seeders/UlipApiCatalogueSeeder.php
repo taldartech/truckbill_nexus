@@ -25,6 +25,7 @@ class UlipApiCatalogueSeeder extends Seeder
         $this->upsertGst($mcaEnabled);
         $this->upsertEchallan($mcaEnabled);
         $this->upsertVahan($mcaEnabled);
+        $this->upsertTgvahan($mcaEnabled);
     }
 
     /**
@@ -118,12 +119,6 @@ class UlipApiCatalogueSeeder extends Seeder
                 'name' => 'TG SARATHI',
                 'category' => 'TGSARATHI',
                 'description' => 'TG SARATHI (Pending Implementation).',
-            ]),
-            array_merge($pending, [
-                'code' => 'TGVAHAN_01',
-                'name' => 'TG VAHAN',
-                'category' => 'TGVAHAN',
-                'description' => 'TG VAHAN (Pending Implementation).',
             ]),
             array_merge($pending, [
                 'code' => 'TOLL_01',
@@ -300,6 +295,64 @@ class UlipApiCatalogueSeeder extends Seeder
             'description' => 'VAHAN goods vehicle RC lookup by vehicle number.',
             'adapter_key' => 'vahan_04',
             'upstream_path' => '/ulip/v1.0.0/VAHAN/04',
+            'implementation_status' => UlipImplementationStatus::Implemented,
+            'supported_consumer_types' => array_values(array_unique(array_merge(
+                is_array($existing->supported_consumer_types) ? $existing->supported_consumer_types : [],
+                ['internal_admin', 'workspace'],
+            ))),
+            'approved_purposes' => array_values(array_unique(array_merge(
+                is_array($existing->approved_purposes) ? $existing->approved_purposes : [],
+                $purposes,
+            ))),
+            'production_authorization_status' => $existing->production_authorization_status ?: 'not_authorized',
+        ]);
+
+        if ($wasPending) {
+            $existing->is_enabled = $enabledOutsideProduction;
+            $existing->staging_verification_status = $existing->staging_verification_status ?: 'pending';
+        }
+
+        $existing->save();
+    }
+
+    /**
+     * Promote TGVAHAN_01 without resetting an existing enablement or production authorization.
+     */
+    private function upsertTgvahan(bool $enabledOutsideProduction): void
+    {
+        $purposes = [
+            'business_tgvahan_lookup',
+            'internal_staging_test',
+            'internal_admin_probe',
+        ];
+
+        $existing = UlipApi::query()->where('code', 'TGVAHAN_01')->first();
+        if ($existing === null) {
+            UlipApi::query()->create([
+                'code' => 'TGVAHAN_01',
+                'name' => 'TG VAHAN',
+                'category' => 'TGVAHAN',
+                'description' => 'Telangana VAHAN vehicle lookup by vehicle number.',
+                'adapter_key' => 'tgvahan_01',
+                'upstream_path' => '/ulip/v1.0.0/TGVAHAN/01',
+                'implementation_status' => UlipImplementationStatus::Implemented,
+                'staging_verification_status' => 'pending',
+                'production_authorization_status' => 'not_authorized',
+                'is_enabled' => $enabledOutsideProduction,
+                'supported_consumer_types' => ['internal_admin', 'workspace'],
+                'approved_purposes' => $purposes,
+            ]);
+
+            return;
+        }
+
+        $wasPending = $existing->implementation_status !== UlipImplementationStatus::Implemented;
+        $existing->forceFill([
+            'name' => 'TG VAHAN',
+            'category' => 'TGVAHAN',
+            'description' => 'Telangana VAHAN vehicle lookup by vehicle number.',
+            'adapter_key' => 'tgvahan_01',
+            'upstream_path' => '/ulip/v1.0.0/TGVAHAN/01',
             'implementation_status' => UlipImplementationStatus::Implemented,
             'supported_consumer_types' => array_values(array_unique(array_merge(
                 is_array($existing->supported_consumer_types) ? $existing->supported_consumer_types : [],

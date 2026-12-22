@@ -137,6 +137,7 @@ use App\Http\Controllers\Owner\OwnerSubscriptionsController;
 use App\Http\Controllers\Owner\OwnerUsersController;
 use App\Http\Controllers\Owner\SupportTicketAttachmentController as OwnerSupportTicketAttachmentController;
 use App\Http\Controllers\Owner\SupportTicketController as OwnerSupportTicketController;
+use App\Http\Controllers\TgvahanLookupController;
 use App\Http\Controllers\VahanLookupController;
 use App\Http\Controllers\Webhooks\EnquiryWebhookController;
 use App\Http\Controllers\Webhooks\RazorpayWebhookController;
@@ -252,6 +253,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/vahan-lookup', VahanLookupController::class)
         ->middleware(['ulip.enabled:vahan_lookup', 'throttle:30,1'])
         ->name('vahan.lookup');
+    Route::post('/tgvahan-lookup', TgvahanLookupController::class)
+        ->middleware(['ulip.enabled:tgvahan_lookup', 'throttle:30,1'])
+        ->name('tgvahan.lookup');
     Route::get('/management/branches', OwnerGlobalBranchesController::class)->name('owner.branches.all');
     // Global Create Branch — explicit Company target via route/query (not WorkspaceSession).
     Route::get('/management/branches/create', [OwnerBranchesController::class, 'createGlobal'])

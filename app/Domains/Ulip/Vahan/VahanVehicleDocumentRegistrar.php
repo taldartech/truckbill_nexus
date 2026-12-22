@@ -13,6 +13,7 @@ use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Ulip\Access\UlipFeatureAvailability;
+use App\Domains\Ulip\Tgvahan\TgvahanLookupService;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\User;
@@ -33,10 +34,12 @@ final class VahanVehicleDocumentRegistrar
         'fitness_certificate',
         'puc',
         'road_tax',
+        'national_permit',
     ];
 
     public function __construct(
         private readonly VahanLookupService $lookup,
+        private readonly TgvahanLookupService $tgvahanLookup,
         private readonly VehicleDocumentService $documents,
         private readonly VehicleDocumentTypeService $types,
         private readonly CompanyAccessService $access,
@@ -55,6 +58,7 @@ final class VahanVehicleDocumentRegistrar
         Branch $branch,
         Vehicle $vehicle,
         array $selectedCodes,
+        string $source = 'vahan',
     ): array {
         $selected = array_values(array_intersect(self::SUPPORTED_CODES, $selectedCodes));
         if ($selected === []) {
@@ -72,14 +76,21 @@ final class VahanVehicleDocumentRegistrar
             ];
         }
 
-        if (! $this->features->featureAvailable(UlipFeatureAvailability::FEATURE_VAHAN_LOOKUP)) {
+        $fromTgvahan = $source === 'tgvahan';
+        $feature = $fromTgvahan
+            ? UlipFeatureAvailability::FEATURE_TGVAHAN_LOOKUP
+            : UlipFeatureAvailability::FEATURE_VAHAN_LOOKUP;
+        $sourceLabel = $fromTgvahan ? 'Telangana VAHAN' : 'VAHAN';
+
+        if (! $this->features->featureAvailable($feature)) {
             return [
                 'created' => 0,
-                'warning' => 'Vehicle documents were not created because VAHAN lookup is not available.',
+                'warning' => 'Vehicle documents were not created because '.$sourceLabel.' lookup is not available.',
             ];
         }
 
-        $result = $this->lookup->lookup(
+        $lookup = $fromTgvahan ? $this->tgvahanLookup : $this->lookup;
+        $result = $lookup->lookup(
             $actor,
             $vehicle->registration_number,
             $company->id,
@@ -95,7 +106,7 @@ final class VahanVehicleDocumentRegistrar
                 'created' => 0,
                 'warning' => $message !== ''
                     ? $message
-                    : 'Vehicle documents could not be fetched from VAHAN.',
+                    : 'Vehicle documents could not be fetched from '.$sourceLabel.'.',
             ];
         }
 
@@ -103,7 +114,7 @@ final class VahanVehicleDocumentRegistrar
         if (! is_array($documents)) {
             return [
                 'created' => 0,
-                'warning' => 'Vehicle documents could not be fetched from VAHAN.',
+                'warning' => 'Vehicle documents could not be fetched from '.$sourceLabel.'.',
             ];
         }
 
@@ -143,15 +154,15 @@ final class VahanVehicleDocumentRegistrar
             return [
                 'created' => 0,
                 'warning' => $failed > 0
-                    ? 'Vehicle documents from VAHAN could not be saved. Open Vehicle Documents to add them.'
-                    : 'VAHAN did not return enough details to create Vehicle Documents.',
+                    ? 'Vehicle documents from '.$sourceLabel.' could not be saved. Open Vehicle Documents to add them.'
+                    : $sourceLabel.' did not return enough details to create Vehicle Documents.',
             ];
         }
 
         if ($failed > 0) {
             return [
                 'created' => $created,
-                'warning' => 'Some Vehicle Documents from VAHAN could not be saved. Open Vehicle Documents to review them.',
+                'warning' => 'Some Vehicle Documents from '.$sourceLabel.' could not be saved. Open Vehicle Documents to review them.',
             ];
         }
 
@@ -187,7 +198,7 @@ final class VahanVehicleDocumentRegistrar
         return match ($code) {
             'registration_certificate' => $number !== null,
             'insurance' => $expiry !== null && ($number !== null || $authority !== null),
-            'fitness_certificate', 'puc', 'road_tax' => $expiry !== null,
+            'fitness_certificate', 'puc', 'road_tax', 'national_permit' => $expiry !== null,
             default => false,
         };
     }

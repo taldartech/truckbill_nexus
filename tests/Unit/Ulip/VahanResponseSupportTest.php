@@ -75,3 +75,23 @@ test('vahan support treats official no-data as missing vehicle details', functio
 
     expect(VahanResponseSupport::isNoDataEnvelope($raw))->toBeTrue();
 });
+
+test('vahan support treats live staging statusMessage not-found as missing vehicle details', function () {
+    $raw = [
+        'response' => [[
+            'response' => [
+                'statusMessage' => 'Vehicle Details not Found',
+            ],
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+    $body = VahanResponseSupport::unwrapBody($raw);
+
+    expect($body)->toBeArray()
+        ->and(VahanResponseSupport::looksLikeRcPayload($body ?? []))->toBeFalse()
+        ->and(VahanResponseSupport::isNoDataEnvelope($raw, $body))->toBeTrue();
+});

@@ -10,7 +10,7 @@ Read that file top to bottom: API definitions, public execution methods, authent
 
 ### Where the integration code resides
 
-`UlipService` is the only class that logs in to ULIP, caches the bearer token, and posts to MCA_03, MCA_04, MCA_05, GST_01, ECHALLAN_01, and VAHAN_04. Controllers and CRM/GST/E-Challan/VAHAN workflows call:
+`UlipService` is the only class that logs in to ULIP, caches the bearer token, and posts to MCA_03, MCA_04, MCA_05, GST_01, ECHALLAN_01, VAHAN_04, and TGVAHAN_01. Controllers and CRM/GST/E-Challan/VAHAN/TGVAHAN workflows call:
 
 ```php
 $ulip->mca03($context, $cin);
@@ -19,6 +19,7 @@ $ulip->mca05($context, $din);
 $ulip->gst01($context, $gstin);
 $ulip->echallan01($context, $vehicleNumber);
 $ulip->vahan04($context, $vehicleNumber);
+$ulip->tgvahan01($context, $vehicleNumber);
 ```
 
 or the common method `execute($context, $apiCode, $input)`.
@@ -45,7 +46,7 @@ Secrets come only from environment variables listed in `docs/ULIP_DEPLOYMENT_GUI
 
 ### How requests are authorized and logged
 
-`UlipAccessService` enforces Internal Team MCA permissions, workspace GST, E-Challan, and VAHAN permissions, catalogue `approved_purposes`, and production CRM/GST/E-Challan/VAHAN gates. After Truck Create Fetch Details, the user can select available VAHAN document types. `VahanVehicleDocumentRegistrar` re-looks up VAHAN/04 and registers only those selected types through `VehicleDocumentService`. Vehicle Documents still fetches VAHAN values for review before save. Changing Document Type after that fetch reapplies the mapped issue, effective, and expiry dates from the already fetched VAHAN suggestion. Every attempt is written to `ulip_api_requests`. Retention is at least one year (`ulip:archive-audit-logs`).
+`UlipAccessService` enforces Internal Team MCA permissions, workspace GST, E-Challan, VAHAN, and Telangana VAHAN permissions, catalogue `approved_purposes`, and production CRM/GST/E-Challan/VAHAN/TGVAHAN gates. After Truck Create Fetch Details, the user can select available document types. Truck Create Fetch Details calls TGVAHAN/01 when the truck number starts with `TG` and VAHAN/04 for every other state registration. `VahanVehicleDocumentRegistrar` re-looks up VAHAN/04 or TGVAHAN/01 and registers only the selected types through `VehicleDocumentService`. Vehicle Documents fetch uses TGVAHAN/01 for a `TG` truck and VAHAN/04 otherwise, then reviews the mapped document fields before save. Changing Document Type after that fetch reapplies the mapped issue, effective, and expiry dates from the already fetched VAHAN suggestion. Every attempt is written to `ulip_api_requests`. Retention is at least one year (`ulip:archive-audit-logs`).
 
 When `ULIP_ENABLED=false`, portal ULIP features are hidden and `UlipService` rejects execution before dispatch.
 

@@ -75,6 +75,25 @@ test('vahan04 classifies official no-data as no data', function () {
         ->and($result->data)->toBeNull();
 });
 
+test('vahan04 classifies the live staging statusMessage not-found envelope as no data', function () {
+    $result = app(UlipService::class)->vahan04(vahanExecutionContext(), 'RJ09AU9864');
+
+    expect($result->status)->toBe(UlipResultStatus::NoData)
+        ->and($result->wasDispatched)->toBeTrue()
+        ->and($result->message)->toBe('No VAHAN vehicle details were found for this vehicle number.')
+        ->and($result->data)->toBeNull();
+});
+
+test('vahan04 maps a telangana xml payload onto documented rc fields', function () {
+    $result = app(UlipService::class)->vahan04(vahanExecutionContext(), 'TG08T1024');
+
+    expect($result->status)->toBe(UlipResultStatus::Success)
+        ->and($result->data['rcRegnNo'] ?? null)->toBe('TG08T1024')
+        ->and($result->data['rcMakerDesc'] ?? null)->toBe('ASHOK LEYLAND LTD')
+        ->and($result->data['rcMakerModel'] ?? null)->toBe('EA 1920/66 H CO FES BSVI-PH2')
+        ->and($result->data['rcRegnDt'] ?? null)->toBe('2024-04-23');
+});
+
 test('vahan04 preserves the official invalid-format provider message', function () {
     $host = parse_url((string) config('ulip.base_url'), PHP_URL_HOST);
     replaceUlipHttpFake([

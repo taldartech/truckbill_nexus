@@ -69,6 +69,12 @@ return [
      */
     'vahan_lookup_purpose_enabled' => false,
 
+    /**
+     * Customer Telangana VAHAN lookup in production stays off until the ULIP use case is authorized.
+     * This is not an environment variable.
+     */
+    'tgvahan_lookup_purpose_enabled' => false,
+
     'purposes' => [
         'internal_lead_identification' => 'Internal lead identification and verification',
         'internal_staging_test' => 'Authorized Internal Team staging test',
@@ -76,6 +82,7 @@ return [
         'business_gstin_verification' => 'Verify a GSTIN while maintaining a company, branch, or party',
         'business_echallan_lookup' => 'Look up e-Challan records for a vehicle',
         'business_vahan_lookup' => 'Look up VAHAN vehicle details while maintaining a truck or vehicle document',
+        'business_tgvahan_lookup' => 'Look up Telangana VAHAN vehicle details while creating a truck',
     ],
 
     'default_purpose' => 'internal_lead_identification',
