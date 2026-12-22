@@ -199,6 +199,7 @@ class BrokerInvoiceController extends Controller
             'lines.lorryHire',
             'payments',
             'billingCustomer',
+            'branch',
         ]);
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
@@ -270,6 +271,7 @@ class BrokerInvoiceController extends Controller
                 ]),
                 'payments' => fn ($q) => $q->withTrashed(),
                 'billingCustomer' => fn ($q) => $q->withTrashed(),
+                'branch',
             ])
             ->firstOrFail();
 
@@ -422,6 +424,7 @@ class BrokerInvoiceController extends Controller
             'lines.lorryReceipt.goodsRows.goodsType',
             'payments',
             'billingCustomer',
+            'branch',
         ]);
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
@@ -753,6 +756,7 @@ class BrokerInvoiceController extends Controller
             'effective_due_date_iso' => $invoice->effectiveDueDate()?->toDateString(),
             'billing_customer_party_id' => $invoice->billing_customer_party_id,
             'billing_customer_name' => $invoice->billingCustomer?->name,
+            'branch_name' => $invoice->branch?->name,
             'billing_customer' => $invoice->billingCustomer ? [
                 'name' => $invoice->billingCustomer->name,
                 'gstin' => $invoice->billingCustomer->gstin,

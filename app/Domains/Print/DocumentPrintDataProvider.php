@@ -1087,6 +1087,7 @@ final class DocumentPrintDataProvider
                             $company->pin,
                         ),
                         'phone' => $phone !== '' ? $phone : '—',
+                        'branch_name' => (string) ($branch->name ?? ''),
                         'customer_name' => (string) ($customer->name ?? '—'),
                         'customer_address' => $customerAddress !== '' ? $customerAddress : '—',
                         'customer_gstin' => (string) ($customer->gstin ?? '—'),

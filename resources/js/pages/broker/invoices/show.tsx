@@ -60,6 +60,7 @@ type Props = {
         due_date?: string | null;
         effective_due_date?: string | null;
         billing_customer_name: string | null;
+        branch_name?: string | null;
         billing_customer?: {
             name: string | null;
             gstin: string | null;
@@ -299,19 +300,23 @@ export default function BrokerInvoiceShow({
                                         }
                                     />
                                     <FbInfoItem
-                                        label="Billing GSTIN"
-                                        value={
-                                            invoice.billing_customer?.gstin ??
-                                            null
-                                        }
+                                        label="Branch"
+                                        value={invoice.branch_name ?? null}
                                     />
-                                    <FbInfoItem
-                                        label="Billing PAN"
-                                        value={
-                                            invoice.billing_customer?.pan ??
-                                            null
-                                        }
-                                    />
+                                    {invoice.billing_customer?.gstin ? (
+                                        <FbInfoItem
+                                            label="Billing GSTIN"
+                                            value={
+                                                invoice.billing_customer.gstin
+                                            }
+                                        />
+                                    ) : null}
+                                    {invoice.billing_customer?.pan ? (
+                                        <FbInfoItem
+                                            label="Billing PAN"
+                                            value={invoice.billing_customer.pan}
+                                        />
+                                    ) : null}
                                     <FbInfoItem
                                         label="Manual invoice #"
                                         value={invoice.manual_invoice_number}

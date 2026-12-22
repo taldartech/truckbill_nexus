@@ -167,6 +167,31 @@ function customerAddressLine(
     );
 }
 
+function presentPartyIdentity(value: string | null | undefined): string | null {
+    const text = value?.trim() ?? '';
+
+    return text === '' || text === '—' ? null : text;
+}
+
+function billingIdentityLine(
+    customer: BillingCustomer | null | undefined,
+): string | null {
+    const gstin = presentPartyIdentity(customer?.gstin);
+    const pan = presentPartyIdentity(customer?.pan);
+    const parts = [
+        gstin ? `GSTIN: ${gstin}` : null,
+        pan ? `PAN: ${pan}` : null,
+    ].filter((part): part is string => part !== null);
+
+    return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+function branchPrintLabel(branchName: string | null | undefined): string {
+    const name = branchName?.trim() ?? '';
+
+    return `Branch: ${name !== '' ? name : 'Main Branch'}`;
+}
+
 function TaxBreakdownRows({ invoice }: { invoice: Props['invoice'] }) {
     const rows = invoice.tax_footing?.rows ?? [];
 
@@ -259,6 +284,10 @@ export default function BrokerInvoicePrint({
     const addr = companyAddressLine(company);
     const customer = invoice.billing_customer;
     const bank = company.bank_details;
+    const customerGstin = presentPartyIdentity(customer?.gstin);
+    const customerPan = presentPartyIdentity(customer?.pan);
+    const customerIdentityLine = billingIdentityLine(customer);
+    const branchLabel = branchPrintLabel(branch?.name);
 
     const toolbar = (
         <PrintToolbar
@@ -432,6 +461,14 @@ export default function BrokerInvoicePrint({
                                     <tr>
                                         <td
                                             colSpan={11}
+                                            className="border border-black px-2 py-0.5 text-center text-[10.5px]"
+                                        >
+                                            {branchLabel}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td
+                                            colSpan={11}
                                             className="border border-black px-2 py-1"
                                         >
                                             &nbsp;
@@ -517,7 +554,9 @@ export default function BrokerInvoicePrint({
                                             colSpan={5}
                                             className="border border-black px-2 py-0.5"
                                         >
-                                            GSTIN: {customer?.gstin ?? '—'}
+                                            {customerGstin
+                                                ? `GSTIN: ${customerGstin}`
+                                                : ''}
                                         </td>
                                         <td
                                             colSpan={2}
@@ -541,7 +580,9 @@ export default function BrokerInvoicePrint({
                                             colSpan={5}
                                             className="border border-black px-2 py-0.5"
                                         >
-                                            PAN No.: {customer?.pan ?? '—'}
+                                            {customerPan
+                                                ? `PAN No.: ${customerPan}`
+                                                : ''}
                                         </td>
                                         <td
                                             colSpan={2}
@@ -927,6 +968,9 @@ export default function BrokerInvoicePrint({
                                             </p>
                                         ) : null}
                                         <p className="text-[7.8pt] opacity-95">
+                                            {branchLabel}
+                                        </p>
+                                        <p className="text-[7.8pt] opacity-95">
                                             {showGstDetails
                                                 ? `GSTIN: ${company.gstin ?? '—'}`
                                                 : null}
@@ -966,9 +1010,11 @@ export default function BrokerInvoicePrint({
                                         <p className="text-[7.8pt] break-words whitespace-normal text-slate-700">
                                             {customerAddressLine(customer)}
                                         </p>
-                                        <p className="text-[7.8pt]">
-                                            {`GSTIN: ${customer?.gstin ?? '—'} · PAN: ${customer?.pan ?? '—'}`}
-                                        </p>
+                                        {customerIdentityLine ? (
+                                            <p className="text-[7.8pt]">
+                                                {customerIdentityLine}
+                                            </p>
+                                        ) : null}
                                     </div>
                                     <div className="space-y-0.5 text-right text-[8pt]">
                                         <p>
@@ -1105,6 +1151,9 @@ export default function BrokerInvoicePrint({
                                             {company.name}
                                         </p>
                                         <p className="text-[7.2pt] text-[#eaf8ff]">
+                                            {branchLabel}
+                                        </p>
+                                        <p className="text-[7.2pt] text-[#eaf8ff]">
                                             {showGstDetails
                                                 ? `GSTIN: ${company.gstin ?? '—'}`
                                                 : null}
@@ -1138,9 +1187,15 @@ export default function BrokerInvoicePrint({
                                     </span>
                                 </div>
                                 <div className="text-right">
-                                    <span>GSTIN: {customer?.gstin ?? '—'}</span>
-                                    <br />
-                                    <span>PAN: {customer?.pan ?? '—'}</span>
+                                    {customerGstin ? (
+                                        <>
+                                            <span>GSTIN: {customerGstin}</span>
+                                            <br />
+                                        </>
+                                    ) : null}
+                                    {customerPan ? (
+                                        <span>PAN: {customerPan}</span>
+                                    ) : null}
                                     {showGstDetails ? (
                                         <>
                                             <br />
@@ -1259,8 +1314,7 @@ export default function BrokerInvoicePrint({
                                             </p>
                                         ) : null}
                                         <p className="text-[7.8pt]">
-                                            Branch:{' '}
-                                            {branch?.name ?? 'Main Branch'}
+                                            {branchLabel}
                                             {company.mobile
                                                 ? ` · Mob: ${company.mobile}`
                                                 : ''}
@@ -1293,9 +1347,11 @@ export default function BrokerInvoicePrint({
                                     <p className="text-[7.8pt] break-words whitespace-normal">
                                         {customerAddressLine(customer)}
                                     </p>
-                                    <p className="text-[7.8pt]">
-                                        {`GSTIN: ${customer?.gstin ?? '—'} · PAN: ${customer?.pan ?? '—'}`}
-                                    </p>
+                                    {customerIdentityLine ? (
+                                        <p className="text-[7.8pt]">
+                                            {customerIdentityLine}
+                                        </p>
+                                    ) : null}
                                 </div>
                                 <table className="w-full border-collapse text-[7.8pt]">
                                     <tbody>

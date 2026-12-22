@@ -429,6 +429,10 @@ final class UnifiedPdfRenderer
         $this->drawClassicPartyBillGridRow([
             ['text' => 'Phone No: '.$phone, 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 9.0],
         ], $cols, $x, $contentWidth, 12.0);
+        $branchName = trim((string) ($bill['branch_name'] ?? ''));
+        $this->drawClassicPartyBillGridRow([
+            ['text' => 'Branch: '.($branchName !== '' ? $branchName : 'Main Branch'), 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 9.0],
+        ], $cols, $x, $contentWidth, 12.0);
         $this->drawClassicPartyBillGridRow([
             ['text' => '', 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 8.0],
         ], $cols, $x, $contentWidth, 10.0);
@@ -438,25 +442,27 @@ final class UnifiedPdfRenderer
 
         $customerName = (string) ($bill['customer_name'] ?? '—');
         $customerAddress = (string) ($bill['customer_address'] ?? '—');
-        $customerGstin = (string) ($bill['customer_gstin'] ?? '—');
-        $customerPan = (string) ($bill['customer_pan'] ?? '—');
+        $customerGstin = $this->presentPartyIdentity((string) ($bill['customer_gstin'] ?? ''));
+        $customerPan = $this->presentPartyIdentity((string) ($bill['customer_pan'] ?? ''));
         $customerState = (string) ($bill['customer_state'] ?? '—');
         $hideGstDetails = (bool) ($bill['hide_gst_details'] ?? false);
+        $customerGstinLine = $customerGstin !== null ? 'GSTIN: '.$customerGstin : '';
+        $customerPanLine = $customerPan !== null ? 'PAN No.: '.$customerPan : '';
         $metaPairs = $hideGstDetails
             ? [
                 ['To,', ''],
                 [$customerName, 'PAN No.: '.(string) ($bill['company_pan'] ?? '—')],
                 [$customerAddress, 'Bill No.: '.(string) ($bill['bill_no'] ?? '—')],
-                ['GSTIN: '.$customerGstin, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
-                ['PAN No.: '.$customerPan, ''],
+                [$customerGstinLine, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
+                [$customerPanLine, ''],
                 ['State: '.$customerState, ''],
             ]
             : [
                 ['To,', ''],
                 [$customerName, 'PAN No.: '.(string) ($bill['company_pan'] ?? '—')],
                 [$customerAddress, 'Bill No.: '.(string) ($bill['bill_no'] ?? '—')],
-                ['GSTIN: '.$customerGstin, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
-                ['PAN No.: '.$customerPan, 'GSTIN: '.(string) ($bill['company_gstin'] ?? '—')],
+                [$customerGstinLine, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
+                [$customerPanLine, 'GSTIN: '.(string) ($bill['company_gstin'] ?? '—')],
                 ['State: '.$customerState, 'Reverse Charge: '.(string) ($bill['reverse_charge'] ?? '—')],
                 ['', 'SAC Code: '.(string) ($bill['sac_code'] ?? '996511')],
             ];
@@ -596,13 +602,11 @@ final class UnifiedPdfRenderer
                 $companyLines[] = $addressLine;
             }
         }
-        $contactLine = $branchName !== '' ? $branchName : '';
+        $contactLine = 'Branch: '.($branchName !== '' ? $branchName : 'Main Branch');
         if ($phone !== '' && $phone !== '—') {
-            $contactLine = $contactLine !== '' ? $contactLine.' · Mob: '.$phone : 'Mob: '.$phone;
+            $contactLine .= ' · Mob: '.$phone;
         }
-        if ($contactLine !== '') {
-            $companyLines[] = $contactLine;
-        }
+        $companyLines[] = $contactLine;
         $headerH = max(34.0, (count($companyLines) * 11.0) + 8.0);
         $this->ensureSpace($headerH + 4.0);
         $this->drawStandardBillTextBlock($companyLines, $innerX, $this->cursorY, $innerHalf - 4.0, $headerH, 9.0, true, 'left');
@@ -621,18 +625,18 @@ final class UnifiedPdfRenderer
         // Party | Bill meta — equal boxes
         $customerName = (string) ($bill['customer_name'] ?? '—');
         $customerAddress = (string) ($bill['customer_address'] ?? '—');
-        $customerGstin = (string) ($bill['customer_gstin'] ?? '—');
-        $customerPan = (string) ($bill['customer_pan'] ?? '—');
+        $customerGstin = $this->presentPartyIdentity((string) ($bill['customer_gstin'] ?? ''));
+        $customerPan = $this->presentPartyIdentity((string) ($bill['customer_pan'] ?? ''));
         $partyLines = ['TO / BILLING PARTY', $customerName];
         if ($customerAddress !== '' && $customerAddress !== '—') {
             foreach ($this->wrapPdfText($customerAddress, 8.0, false, $innerHalf - 12.0) as $addressLine) {
                 $partyLines[] = $addressLine;
             }
         }
-        if ($customerGstin !== '') {
+        if ($customerGstin !== null) {
             $partyLines[] = 'GSTIN: '.$customerGstin;
         }
-        if ($customerPan !== '' && $customerPan !== '—') {
+        if ($customerPan !== null) {
             $partyLines[] = 'PAN: '.$customerPan;
         }
         $metaPairs = [
@@ -1992,5 +1996,12 @@ final class UnifiedPdfRenderer
                 'compact' => false,
             ],
         };
+    }
+
+    private function presentPartyIdentity(string $value): ?string
+    {
+        $value = trim($value);
+
+        return ($value === '' || $value === '—') ? null : $value;
     }
 }

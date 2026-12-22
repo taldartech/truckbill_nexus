@@ -25,6 +25,7 @@ use Illuminate\Support\Str;
  * @property array<string, mixed>|null $gst_rate_snapshot
  * @property string|null $lorry_hire_id
  * @property-read Party|null $billingCustomer
+ * @property-read Branch|null $branch
  * @property-read LorryHire|null $lorryHire
  * @property-read Collection<int, BrokerInvoiceLine> $lines
  * @property-read Collection<int, BrokerInvoicePayment> $payments
@@ -137,6 +138,12 @@ class BrokerInvoice extends Model
     public function billingCustomer(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'billing_customer_party_id');
+    }
+
+    /** @return BelongsTo<Branch, $this> */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     /** @return BelongsTo<LorryHire, $this> */

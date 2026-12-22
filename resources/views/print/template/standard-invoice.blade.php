@@ -26,7 +26,7 @@
         $partyName = (string) ($bill['customer_name'] ?? $partyName);
         $partyAddress = (string) ($bill['customer_address'] ?? $partyAddress);
         $customerGstin = trim((string) ($bill['customer_gstin'] ?? ''));
-        $partyGstin = 'GSTIN: '.($customerGstin !== '' ? $customerGstin : '—');
+        $partyGstin = ($customerGstin !== '' && $customerGstin !== '—') ? 'GSTIN: '.$customerGstin : '';
         $partyPan = trim((string) ($bill['customer_pan'] ?? ''));
     } else {
         $partyPan = $isReal ? '' : 'AAACA1234B';
@@ -56,6 +56,12 @@
     $sampleMoney = $showMoney ? '₹18,500.00' : '—';
     $sampleZero = $showMoney ? '₹0.00' : '—';
     $branchClean = ! empty($branch_line) ? preg_replace('/\s*·\s*.*$/', '', $branch_line) : '';
+    if ($branchClean === '' || $branchClean === null) {
+        $fallbackBranch = trim((string) ($bill['branch_name'] ?? ''));
+        $branchClean = 'Branch: '.($fallbackBranch !== '' ? $fallbackBranch : 'Main Branch');
+    } elseif (! str_starts_with($branchClean, 'Branch:')) {
+        $branchClean = 'Branch: '.$branchClean;
+    }
 @endphp
 <div class="sheet" style="padding:12px;">
     <div style="border:1px solid #334155; padding:4px;">
@@ -70,7 +76,7 @@
                 <div>
                     <div style="font-size:15px; font-weight:800; text-transform:uppercase;">{{ $company['name'] }}</div>
                     <div style="font-size:10.5px; color:#334155;">{{ $company['address'] }}</div>
-                    <div style="font-size:10.5px; color:#334155;">{{ $branchClean !== '' ? $branchClean.' · ' : '' }}Mob: {{ $company['mobile'] }}</div>
+                    <div style="font-size:10.5px; color:#334155;">{{ $branchClean }} · Mob: {{ $company['mobile'] }}</div>
                 </div>
             </div>
             <div style="text-align:right;">
@@ -88,7 +94,9 @@
                 @if ($partyAddress !== '')
                     <div style="font-size:10px; color:#334155; margin-top:2px;">{{ $partyAddress }}</div>
                 @endif
-                <div style="font-size:10px; margin-top:4px;">{{ $partyGstin }}</div>
+                @if ($partyGstin !== '')
+                    <div style="font-size:10px; margin-top:4px;">{{ $partyGstin }}</div>
+                @endif
                 @if ($partyPan !== '' && $partyPan !== '—')
                     <div style="font-size:10px; margin-top:2px;">PAN: {{ $partyPan }}</div>
                 @endif
