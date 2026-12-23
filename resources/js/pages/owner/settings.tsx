@@ -81,6 +81,7 @@ type OwnerSettingsProps = {
         update: string;
         signature?: string;
         logo?: string;
+        document_number_configuration?: string;
     };
 };
 
@@ -729,6 +730,16 @@ export default function OwnerSettings({
                             </div>
                         ))}
                     </section>
+                ) : null}
+
+                {links.document_number_configuration ? (
+                    <div>
+                        <Button asChild variant="secondary">
+                            <Link href={links.document_number_configuration}>
+                                Document Number Configuration
+                            </Link>
+                        </Button>
+                    </div>
                 ) : null}
 
                 <div>

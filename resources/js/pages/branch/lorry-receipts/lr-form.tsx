@@ -342,6 +342,7 @@ type Props = {
     workflowContext: string | null;
     contextLabel: string;
     lorryReceipt: LorryReceiptDetail | null;
+    suggestedLrNumber?: string | null;
     formOptions: {
         rateTypeOptions: Option[];
         consignors: PartyOption[];
@@ -616,6 +617,7 @@ export default function LrForm({
     workflowContext,
     contextLabel: _contextLabel,
     lorryReceipt,
+    suggestedLrNumber,
     formOptions,
     urls,
     permissions,
@@ -3451,7 +3453,11 @@ export default function LrForm({
                                                                 e.target.value,
                                                             )
                                                         }
-                                                        placeholder="Auto-generated if left blank"
+                                                        placeholder={
+                                                            suggestedLrNumber
+                                                                ? `Suggested ${suggestedLrNumber}`
+                                                                : 'Auto-generated if left blank'
+                                                        }
                                                     />
                                                     <InputError
                                                         message={

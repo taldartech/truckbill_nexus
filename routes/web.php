@@ -127,6 +127,7 @@ use App\Http\Controllers\Owner\OwnerAuditController;
 use App\Http\Controllers\Owner\OwnerBranchesController;
 use App\Http\Controllers\Owner\OwnerCommunicationSettingsController;
 use App\Http\Controllers\Owner\OwnerCompaniesController;
+use App\Http\Controllers\Owner\OwnerDocumentNumberConfigurationController;
 use App\Http\Controllers\Owner\OwnerGlobalAuditController;
 use App\Http\Controllers\Owner\OwnerGlobalBranchesController;
 use App\Http\Controllers\Owner\OwnerGlobalUsersController;
@@ -315,6 +316,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.companies.settings.signature');
     Route::get('/management/companies/{company}/settings/logo', [OwnerSettingsController::class, 'logo'])
         ->name('owner.companies.settings.logo');
+    Route::get('/management/companies/{company}/document-number-configuration', [OwnerDocumentNumberConfigurationController::class, 'show'])
+        ->name('owner.companies.document-number-configuration');
+    Route::post('/management/companies/{company}/document-number-configuration', [OwnerDocumentNumberConfigurationController::class, 'update'])
+        ->name('owner.companies.document-number-configuration.update');
     Route::get('/management/print-configuration', [OwnerPrintTemplatesController::class, 'index'])
         ->name('owner.print-configuration.index');
     Route::post('/management/print-configuration', [OwnerPrintTemplatesController::class, 'storeGlobal'])

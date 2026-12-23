@@ -46,6 +46,9 @@ use App\Domains\Master\Party\PartyService;
 use App\Domains\Master\Station\StationService;
 use App\Domains\Master\TyreLayout\TyreLayoutService;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\Numbering\DocumentNumberConfigurationService;
+use App\Domains\Numbering\Enums\DocumentNumberScopeType;
+use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\OwnFleet\GeneralExpense\GeneralExpenseService;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\OwnFleetRouteService;
@@ -97,6 +100,7 @@ use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\CompanySubscription;
 use App\Models\Crm\Lead;
+use App\Models\DocumentNumberConfiguration;
 use App\Models\Enquiry;
 use App\Models\EnquiryExternalReference;
 use App\Models\FleetStore;
@@ -321,6 +325,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $this->call(SupportCategorySeeder::class);
         $this->seedPlatformSupportDemo($alpha);
         $this->seedCertificationDynamicRouteFixtures($alpha);
+        $this->seedDocumentNumberConfiguration($alpha['company'], $alpha['owner']);
 
         Auth::logout();
 
@@ -4989,6 +4994,49 @@ class LocalDemoWorkspaceSeeder extends Seeder
 
         Auth::logout();
         TenantContextHolder::clear();
+    }
+
+    private function seedDocumentNumberConfiguration(Company $company, User $owner): void
+    {
+        $exists = DocumentNumberConfiguration::query()
+            ->where('company_id', $company->id)
+            ->where('document_type', DocumentNumberType::LorryReceipt->value)
+            ->whereNull('branch_id')
+            ->exists();
+        if ($exists) {
+            return;
+        }
+
+        $service = app(DocumentNumberConfigurationService::class);
+        $format = $service->resolvedFormat($company->id, DocumentNumberType::LorryReceipt, null);
+        $scope = $company->data_visibility === DataVisibility::SharedData
+            ? DocumentNumberScopeType::Company
+            : DocumentNumberScopeType::Branch;
+        $headOfficeId = Branch::query()
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->orderByDesc('is_head_office')
+            ->value('id');
+        $next = $service->currentNextValue(
+            $company,
+            DocumentNumberType::LorryReceipt,
+            $scope,
+            $scope === DocumentNumberScopeType::Branch ? $headOfficeId : null,
+            $format['reset_frequency'],
+        );
+
+        $service->save($company, $owner, DocumentNumberType::LorryReceipt, [
+            'numbering_scope' => $scope->value,
+            'prefix' => null,
+            'suffix' => null,
+            'starting_number' => 1,
+            'number_of_digits' => 0,
+            'next_number' => $next,
+            'reset_frequency' => 'never',
+            'include_financial_year' => false,
+            'include_branch_code' => false,
+            'remark' => 'Local demo: keep existing bilty numbering',
+        ]);
     }
 
     private function slugCompany(string $name): string

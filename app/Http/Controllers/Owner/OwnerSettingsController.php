@@ -106,18 +106,13 @@ class OwnerSettingsController extends Controller
             ],
             'ownerPanelScope' => $scope,
             'canEditProfile' => $scope === CompanyAccessService::OWNER_PANEL_FULL,
-            'deferredSections' => [
-                [
-                    'key' => 'numbering',
-                    'title' => 'Numbering',
-                    'message' => 'Document numbering is managed with each branch. A dedicated company numbering screen will be added later.',
-                ],
-            ],
+            'deferredSections' => [],
             'links' => [
                 'dashboard' => route('owner.home'),
                 'update' => route('owner.companies.settings.update', ['company' => $company]),
                 'signature' => route('owner.companies.settings.signature', ['company' => $company]),
                 'logo' => route('owner.companies.settings.logo', ['company' => $company]),
+                'document_number_configuration' => route('owner.companies.document-number-configuration', ['company' => $company]),
             ],
         ]);
     }

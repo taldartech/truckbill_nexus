@@ -7,6 +7,7 @@ use App\Domains\Broker\LinkedBilty\LinkedBiltyGroupService;
 use App\Domains\Broker\LorryHire\LorryHireService;
 use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Company\Enums\DataVisibility;
 use App\Domains\Consignment\Dependency\CompositeLrDependencyGuard;
 use App\Domains\Consignment\Enums\FreightRateSemantics;
 use App\Domains\Consignment\Enums\FreightRateType;
@@ -25,6 +26,9 @@ use App\Domains\Document\DocumentAttachmentService;
 use App\Domains\Document\DocumentParentTypes;
 use App\Domains\Document\DocumentTypeCatalog;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\Numbering\DocumentNumberAllocator;
+use App\Domains\Numbering\Enums\DocumentNumberScopeType;
+use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
@@ -271,6 +275,14 @@ class LorryReceiptController extends Controller
             'workflowContext' => null,
             'contextLabel' => 'Lorry Receipt',
             'lorryReceipt' => null,
+            'suggestedLrNumber' => (new DocumentNumberAllocator)->peekNext(
+                $company->id,
+                DocumentNumberType::LorryReceipt,
+                $company->data_visibility === DataVisibility::SharedData
+                    ? DocumentNumberScopeType::Company
+                    : DocumentNumberScopeType::Branch,
+                $branch->id,
+            ),
             'formOptions' => $this->formOptions($company, $branch, $actor, LrWorkflowContextResolver::FORM_TRUCK),
             'permissions' => $this->lrPermissions(
                 $actor,

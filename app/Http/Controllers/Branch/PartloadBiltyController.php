@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Branch;
 
 use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Company\Enums\DataVisibility;
 use App\Domains\Consignment\Dependency\CompositeLrDependencyGuard;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
@@ -14,6 +15,9 @@ use App\Domains\Consignment\LorryReceiptService;
 use App\Domains\Document\DocumentAttachmentService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
+use App\Domains\Numbering\DocumentNumberAllocator;
+use App\Domains\Numbering\Enums\DocumentNumberScopeType;
+use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadMainChallanStatus;
 use App\Domains\Partload\PartloadPrimaryOperationResolver;
@@ -174,6 +178,14 @@ class PartloadBiltyController extends Controller
         return Inertia::render('partload/bilties/create', [
             'mode' => 'create',
             'bilty' => null,
+            'suggestedLrNumber' => (new DocumentNumberAllocator)->peekNext(
+                $company->id,
+                DocumentNumberType::LorryReceipt,
+                $company->data_visibility === DataVisibility::SharedData
+                    ? DocumentNumberScopeType::Company
+                    : DocumentNumberScopeType::Branch,
+                $branch->id,
+            ),
             'formOptions' => $this->biltyFormOptions(
                 $company,
                 $branch,
