@@ -17,8 +17,8 @@ class UpdateDocumentNumberConfigurationRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if ($this->input('branch_id') === '') {
-            $this->merge(['branch_id' => null]);
+        if ($this->input('override_branch') === '') {
+            $this->merge(['override_branch' => null]);
         }
     }
 
@@ -29,16 +29,13 @@ class UpdateDocumentNumberConfigurationRequest extends FormRequest
     {
         return [
             'document_type' => ['required', 'string', Rule::enum(DocumentNumberType::class)],
-            'branch_id' => ['nullable', 'uuid'],
+            'override_branch' => ['nullable', 'uuid'],
             'numbering_scope' => ['required', 'string', Rule::enum(DocumentNumberScopeType::class)],
-            'prefix' => ['nullable', 'string', 'max:32'],
-            'suffix' => ['nullable', 'string', 'max:32'],
+            'numbering_pattern' => ['required', 'string', 'max:64'],
             'starting_number' => ['required', 'integer', 'min:1'],
             'number_of_digits' => ['required', 'integer', 'min:0', 'max:12'],
             'next_number' => ['required', 'integer', 'min:1'],
             'reset_frequency' => ['required', 'string', Rule::enum(DocumentNumberResetFrequency::class)],
-            'include_financial_year' => ['required', 'boolean'],
-            'include_branch_code' => ['required', 'boolean'],
             'remark' => ['required', 'string', 'max:500'],
         ];
     }
@@ -50,6 +47,7 @@ class UpdateDocumentNumberConfigurationRequest extends FormRequest
     {
         return [
             'remark.required' => 'Enter a remark for this numbering change.',
+            'numbering_pattern.required' => 'Enter a numbering pattern.',
         ];
     }
 }

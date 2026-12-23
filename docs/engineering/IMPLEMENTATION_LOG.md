@@ -188,3 +188,11 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - `DocumentNumberAllocator` formats and reserves numbers at create time. Preview and Create-form suggestions do not consume the sequence.
 - Customer invoice print templates and PDFs omit Status. Invoice registers, filters, reports, and payment tracking still show status.
 - Verification: `DocumentNumberConfigurationTest` 11/11; `InvoicePrintStatusRemovedTest` 1/1; `BiltyNumberSoftDeleteReuseTest` 5/5; `Phase4BatchAFoundationTest` 16/16; `FtlInvoiceTest` 18/18; `FinancialIntegrityAuditRegressionTest` 3/3. Browser QA of the configuration screen, Bilty suggested number, invoice print, and invoice PDF. Commits: `69902317`, `2bf0ad98`, `ebc6b0f0`. No push.
+
+## 2026-12-23 — Custom document numbering patterns
+
+- Document Number Configuration now uses one Numbering Pattern field with clickable placeholders instead of Prefix, Suffix, Include Financial Year, and Include Branch Code.
+- Patterns may combine literal text and `{NUMBER}` `{YEAR}` `{YY}` `{FY}` `{FY_FULL}` `{MONTH}` `{BRANCH}` in any order. Separators are not inserted automatically.
+- Reset Frequency supports Never, Calendar Year, and Financial Year, independent of the pattern. Year, month, and financial year come from the document date.
+- Existing saved prefix/suffix/FY/branch-code configurations convert to equivalent patterns. Existing document numbers and sequences stay unchanged.
+- Verification: `DocumentNumberConfigurationTest` 25/25; `DocumentNumberPatternTest` 3/3; `BiltyNumberSoftDeleteReuseTest` 5/5. No push.

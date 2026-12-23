@@ -5027,14 +5027,11 @@ class LocalDemoWorkspaceSeeder extends Seeder
 
         $service->save($company, $owner, DocumentNumberType::LorryReceipt, [
             'numbering_scope' => $scope->value,
-            'prefix' => null,
-            'suffix' => null,
+            'numbering_pattern' => '{NUMBER}',
             'starting_number' => 1,
             'number_of_digits' => 0,
             'next_number' => $next,
             'reset_frequency' => 'never',
-            'include_financial_year' => false,
-            'include_branch_code' => false,
             'remark' => 'Local demo: keep existing bilty numbering',
         ]);
     }

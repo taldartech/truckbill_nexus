@@ -23,6 +23,7 @@ class DocumentNumberConfigurationFactory extends Factory
             'branch_id' => null,
             'document_type' => DocumentNumberType::Enquiry,
             'numbering_scope' => DocumentNumberScopeType::Company,
+            'numbering_pattern' => '{NUMBER}',
             'prefix' => null,
             'suffix' => null,
             'starting_number' => 1,

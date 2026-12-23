@@ -3,6 +3,7 @@
 namespace App\Domains\Numbering;
 
 use App\Domains\Numbering\Enums\DocumentNumberAllocationMode;
+use App\Domains\Numbering\Enums\DocumentNumberResetFrequency;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\Numbering\Exceptions\DocumentNumberConflictException;
@@ -49,7 +50,7 @@ final class DocumentNumberAllocator
         $format = $this->configurations->resolvedFormat($companyId, $documentType, $issuingBranchId);
         $effectiveScope = $format['configured'] ? $format['numbering_scope'] : $scopeType;
         $sequenceBranchId = $this->normalizeBranchId($effectiveScope, $effectiveScope === DocumentNumberScopeType::Branch ? ($issuingBranchId ?? $branchId) : null);
-        $financialYear = $this->formatter->financialYearKey($format['reset_frequency'], $company, $documentDate);
+        $periodKey = $this->formatter->sequencePeriodKey($format['reset_frequency'], $company, $documentDate);
         $branch = $this->resolveBranch($companyId, $issuingBranchId);
 
         return DB::transaction(function () use (
@@ -62,7 +63,7 @@ final class DocumentNumberAllocator
             $allocatedToType,
             $documentDate,
             $format,
-            $financialYear,
+            $periodKey,
             $branch,
         ): array {
             $sequence = $this->lockSequence(
@@ -70,8 +71,9 @@ final class DocumentNumberAllocator
                 $documentType,
                 $effectiveScope,
                 $sequenceBranchId,
-                $financialYear,
+                $periodKey,
                 $format['starting_number'],
+                $format['reset_frequency'],
             );
             $this->bumpLegacyAccountingSequence($company, $documentType, $format, $sequence);
 
@@ -292,8 +294,9 @@ final class DocumentNumberAllocator
         ?string $branchId,
         string $financialYear,
         int $startingNumber,
+        ?DocumentNumberResetFrequency $resetFrequency = null,
     ): DocumentNumberSequence {
-        return $this->lockSequence($companyId, $documentType, $scopeType, $branchId, $financialYear, $startingNumber);
+        return $this->lockSequence($companyId, $documentType, $scopeType, $branchId, $financialYear, $startingNumber, $resetFrequency);
     }
 
     private function normalizeBranchId(DocumentNumberScopeType $scopeType, ?string $branchId): ?string
@@ -316,6 +319,7 @@ final class DocumentNumberAllocator
         ?string $branchId,
         string $financialYear = '',
         int $startingNumber = 1,
+        ?DocumentNumberResetFrequency $resetFrequency = null,
     ): DocumentNumberSequence {
         $query = DocumentNumberSequence::query()
             ->where('company_id', $companyId)
@@ -343,7 +347,7 @@ final class DocumentNumberAllocator
             'scope_type' => $scopeType,
             'branch_id' => $branchId,
             'financial_year' => $financialYear,
-            'next_value' => $this->initialNextValue($companyId, $documentType, $scopeType, $branchId, $financialYear, $startingNumber),
+            'next_value' => $this->initialNextValue($companyId, $documentType, $scopeType, $branchId, $financialYear, $startingNumber, $resetFrequency),
         ]);
 
         try {
@@ -410,22 +414,18 @@ final class DocumentNumberAllocator
         ?Branch $branch,
         ?string $documentDate,
     ): string {
-        $fy = $this->formatter->financialYear($company, $documentDate);
-
         return $this->formatter->format(
             $value,
             [
-                'prefix' => $format['prefix'] ?? null,
-                'suffix' => $format['suffix'] ?? null,
+                'numbering_pattern' => $format['numbering_pattern'] ?? null,
                 'number_of_digits' => (int) ($format['number_of_digits'] ?? 0),
-                'include_financial_year' => (bool) ($format['include_financial_year'] ?? false),
-                'include_branch_code' => (bool) ($format['include_branch_code'] ?? false),
                 'configured' => (bool) ($format['configured'] ?? false),
                 'default_prefix' => $format['default_prefix'] ?? DocumentNumberCatalog::definition($documentType)['default_prefix'],
                 'default_digits' => (int) ($format['default_digits'] ?? DocumentNumberCatalog::definition($documentType)['default_digits']),
             ],
+            $company,
+            $documentDate,
             $this->formatter->branchCode($branch),
-            $fy['short'],
         );
     }
 
@@ -475,6 +475,7 @@ final class DocumentNumberAllocator
         ?string $branchId,
         string $financialYear,
         int $startingNumber,
+        ?DocumentNumberResetFrequency $resetFrequency = null,
     ): int {
         if ($financialYear !== '') {
             $legacy = DocumentNumberSequence::query()
@@ -490,10 +491,11 @@ final class DocumentNumberAllocator
                 ->value('next_value');
 
             $company = Company::query()->find($companyId);
-            $currentYear = $company !== null
-                ? $this->formatter->financialYear($company)['label']
+            $reset = $resetFrequency ?? DocumentNumberResetFrequency::FinancialYear;
+            $currentPeriod = $company !== null
+                ? $this->formatter->sequencePeriodKey($reset, $company, null)
                 : '';
-            if ($legacy !== null && $financialYear === $currentYear) {
+            if ($legacy !== null && $financialYear === $currentPeriod) {
                 return max($startingNumber, (int) $legacy);
             }
 

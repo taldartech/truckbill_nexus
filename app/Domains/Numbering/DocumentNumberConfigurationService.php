@@ -20,12 +20,14 @@ final class DocumentNumberConfigurationService
 {
     public function __construct(
         private readonly DocumentNumberFormatter $formatter = new DocumentNumberFormatter,
+        private readonly DocumentNumberPattern $pattern = new DocumentNumberPattern,
     ) {}
 
     /**
      * @return array{
      *     configured: bool,
      *     numbering_scope: DocumentNumberScopeType,
+     *     numbering_pattern: string,
      *     prefix: string|null,
      *     suffix: string|null,
      *     starting_number: int,
@@ -54,6 +56,7 @@ final class DocumentNumberConfigurationService
                 'numbering_scope' => $company !== null
                     ? DocumentNumberCatalog::legacyScope($company, $type)
                     : $definition['default_scope'],
+                'numbering_pattern' => DocumentNumberPattern::defaultUnconfigured($definition['default_prefix']),
                 'prefix' => $definition['default_prefix'],
                 'suffix' => null,
                 'starting_number' => 1,
@@ -70,6 +73,7 @@ final class DocumentNumberConfigurationService
         return [
             'configured' => true,
             'numbering_scope' => $configuration->numbering_scope,
+            'numbering_pattern' => $this->patternFor($configuration),
             'prefix' => $configuration->prefix,
             'suffix' => $configuration->suffix,
             'starting_number' => (int) $configuration->starting_number,
@@ -109,14 +113,11 @@ final class DocumentNumberConfigurationService
     /**
      * @param  array{
      *     numbering_scope: string,
-     *     prefix?: string|null,
-     *     suffix?: string|null,
+     *     numbering_pattern: string,
      *     starting_number: int,
      *     number_of_digits: int,
      *     next_number: int,
      *     reset_frequency: string,
-     *     include_financial_year: bool,
-     *     include_branch_code: bool,
      *     remark: string,
      *     branch_id?: string|null
      * }  $payload
@@ -153,12 +154,31 @@ final class DocumentNumberConfigurationService
         $startingNumber = (int) $payload['starting_number'];
         $nextNumber = (int) $payload['next_number'];
         $digits = (int) $payload['number_of_digits'];
+        $numberingPattern = trim($payload['numbering_pattern']);
         if ($startingNumber < 1 || $nextNumber < 1) {
             throw new DocumentNumberValidationException('Starting number and next number must be at least 1.');
         }
         if ($digits < 0 || $digits > 12) {
             throw new DocumentNumberValidationException('Number of digits must be between 0 and 12.');
         }
+
+        $this->pattern->assertValid($numberingPattern);
+        $previewBranch = $branchId !== null
+            ? Branch::query()->where('company_id', $company->id)->whereKey($branchId)->first()
+            : Branch::query()->where('company_id', $company->id)->whereNull('deleted_at')->orderByDesc('is_head_office')->first();
+        $this->formatter->format(
+            $nextNumber,
+            [
+                'configured' => true,
+                'numbering_pattern' => $numberingPattern,
+                'number_of_digits' => $digits,
+                'default_prefix' => $definition['default_prefix'],
+                'default_digits' => $definition['default_digits'],
+            ],
+            $company,
+            null,
+            $this->formatter->branchCode($previewBranch),
+        );
 
         $allocator = new DocumentNumberAllocator;
 
@@ -173,6 +193,7 @@ final class DocumentNumberConfigurationService
             $startingNumber,
             $nextNumber,
             $digits,
+            $numberingPattern,
             $allocator,
         ): DocumentNumberConfiguration {
             $configuration = DocumentNumberConfiguration::query()
@@ -189,13 +210,14 @@ final class DocumentNumberConfigurationService
             $previous = $configuration === null ? null : $this->snapshot($configuration);
             $values = [
                 'numbering_scope' => $scope,
-                'prefix' => $this->nullableTrim($payload['prefix'] ?? null),
-                'suffix' => $this->nullableTrim($payload['suffix'] ?? null),
+                'numbering_pattern' => $numberingPattern,
+                'prefix' => null,
+                'suffix' => null,
                 'starting_number' => $startingNumber,
                 'number_of_digits' => $digits,
                 'reset_frequency' => DocumentNumberResetFrequency::from($payload['reset_frequency']),
-                'include_financial_year' => (bool) $payload['include_financial_year'],
-                'include_branch_code' => (bool) $payload['include_branch_code'],
+                'include_financial_year' => false,
+                'include_branch_code' => false,
             ];
 
             if ($configuration === null) {
@@ -215,7 +237,7 @@ final class DocumentNumberConfigurationService
             $sequenceBranchId = $scope === DocumentNumberScopeType::Branch ? $branchId : null;
             $previousNext = $this->currentNextValue($company, $type, $scope, $sequenceBranchId, $values['reset_frequency']);
             if ($scope === DocumentNumberScopeType::Company || $sequenceBranchId !== null) {
-                $financialYear = $this->formatter->financialYearKey(
+                $periodKey = $this->formatter->sequencePeriodKey(
                     $values['reset_frequency'],
                     $company,
                     null,
@@ -225,8 +247,9 @@ final class DocumentNumberConfigurationService
                     $type,
                     $scope,
                     $sequenceBranchId,
-                    $financialYear,
+                    $periodKey,
                     $startingNumber,
+                    $values['reset_frequency'],
                 );
                 $previousNext = (int) $sequence->next_value;
                 if ($nextNumber !== $previousNext) {
@@ -262,12 +285,12 @@ final class DocumentNumberConfigurationService
         ?string $branchId,
         DocumentNumberResetFrequency $resetFrequency,
     ): int {
-        $financialYear = $this->formatter->financialYearKey($resetFrequency, $company, null);
+        $periodKey = $this->formatter->sequencePeriodKey($resetFrequency, $company, null);
         $query = DocumentNumberSequence::query()
             ->where('company_id', $company->id)
             ->where('document_type', $type->value)
             ->where('scope_type', $scope->value)
-            ->where('financial_year', $financialYear);
+            ->where('financial_year', $periodKey);
 
         if ($scope === DocumentNumberScopeType::Branch && $branchId !== null) {
             $query->where('branch_id', $branchId);
@@ -328,14 +351,25 @@ final class DocumentNumberConfigurationService
     {
         return [
             'numbering_scope' => $configuration->numbering_scope->value,
-            'prefix' => $configuration->prefix,
-            'suffix' => $configuration->suffix,
+            'numbering_pattern' => $this->patternFor($configuration),
             'starting_number' => (int) $configuration->starting_number,
             'number_of_digits' => (int) $configuration->number_of_digits,
             'reset_frequency' => $configuration->reset_frequency->value,
-            'include_financial_year' => (bool) $configuration->include_financial_year,
-            'include_branch_code' => (bool) $configuration->include_branch_code,
         ];
+    }
+
+    private function patternFor(DocumentNumberConfiguration $configuration): string
+    {
+        if (filled($configuration->numbering_pattern)) {
+            return (string) $configuration->numbering_pattern;
+        }
+
+        return DocumentNumberPattern::fromLegacy(
+            $configuration->prefix,
+            $configuration->suffix,
+            (bool) $configuration->include_financial_year,
+            (bool) $configuration->include_branch_code,
+        );
     }
 
     private function inferredNextValue(
@@ -387,12 +421,5 @@ final class DocumentNumberConfigurationService
             });
 
         return $max + 1;
-    }
-
-    private function nullableTrim(mixed $value): ?string
-    {
-        $trimmed = trim((string) ($value ?? ''));
-
-        return $trimmed === '' ? null : $trimmed;
     }
 }

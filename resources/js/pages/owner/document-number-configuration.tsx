@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { OwnerPageHeader } from '@/components/owner/owner-page-header';
 import InputError from '@/components/input-error';
 import {
@@ -21,6 +21,8 @@ type HistoryRow = {
     branch_id: string | null;
 };
 
+type Placeholder = { token: string; label: string };
+
 type Props = {
     company: { id: string; name: string };
     documentTypes: Option[];
@@ -31,22 +33,31 @@ type Props = {
         configured: boolean;
         using_company_default: boolean;
         numbering_scope: string;
-        prefix: string;
-        suffix: string;
+        numbering_pattern: string;
         starting_number: number;
         number_of_digits: number;
         next_number: number;
         reset_frequency: string;
-        include_financial_year: boolean;
-        include_branch_code: boolean;
         supports_branch_scope: boolean;
+        preview_date: string;
         preview: string;
     };
+    placeholders: Placeholder[];
     history: HistoryRow[];
     canEdit: boolean;
     urls: { show: string; update: string; settings: string };
     resetFrequencies: Option[];
 };
+
+const PLACEHOLDER_TOKENS = [
+    'NUMBER',
+    'YEAR',
+    'YY',
+    'FY',
+    'FY_FULL',
+    'MONTH',
+    'BRANCH',
+] as const;
 
 function pad(value: number, digits: number): string {
     const raw = String(value);
@@ -56,39 +67,85 @@ function pad(value: number, digits: number): string {
     return raw.padStart(digits, '0');
 }
 
+function branchCode(name: string | null): string {
+    if (!name) {
+        return '';
+    }
+    const code = name.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    return code.slice(0, 6);
+}
+
+function dateParts(previewDate: string): {
+    year: string;
+    yy: string;
+    month: string;
+    fy: string;
+    fyFull: string;
+} {
+    const [yearText, monthText] = previewDate.split('-');
+    const year = Number(yearText);
+    const month = Number(monthText);
+    const start = month < 4 ? year - 1 : year;
+    return {
+        year: String(year),
+        yy: String(year).slice(-2),
+        month: String(month).padStart(2, '0'),
+        fy: `${String(start).slice(-2)}-${String(start + 1).slice(-2)}`,
+        fyFull: `${start}-${start + 1}`,
+    };
+}
+
 function previewNumber(input: {
-    prefix: string;
-    suffix: string;
+    pattern: string;
     nextNumber: number;
     digits: number;
-    includeFinancialYear: boolean;
-    includeBranchCode: boolean;
     branchName: string | null;
-}): string {
-    const prefix = input.prefix.trim();
-    const separator = prefix.includes('/') ? '/' : '-';
-    const segments: string[] = [];
-    if (input.includeBranchCode && input.branchName) {
-        const code = input.branchName
-            .replace(/[^A-Za-z0-9]/g, '')
-            .toUpperCase();
-        if (code !== '') {
-            segments.push(code.slice(0, 6));
-        }
+    previewDate: string;
+}): { number: string; error: string | null } {
+    const pattern = input.pattern.trim();
+    const tokens = [...pattern.matchAll(/\{([^}]*)\}/g)].map(
+        (match) => match[1],
+    );
+    if (
+        pattern === '' ||
+        tokens.filter((token) => token === 'NUMBER').length !== 1 ||
+        tokens.some(
+            (token) =>
+                !PLACEHOLDER_TOKENS.includes(
+                    token as (typeof PLACEHOLDER_TOKENS)[number],
+                ),
+        )
+    ) {
+        return {
+            number: '',
+            error: 'Enter a valid pattern with exactly one {NUMBER} placeholder.',
+        };
     }
-    if (prefix !== '') {
-        segments.push(prefix.replace(/[-/]+$/, ''));
+
+    const parts = dateParts(input.previewDate);
+    const replacements: Record<string, string> = {
+        NUMBER: pad(input.nextNumber, input.digits),
+        YEAR: parts.year,
+        YY: parts.yy,
+        FY: parts.fy,
+        FY_FULL: parts.fyFull,
+        MONTH: parts.month,
+        BRANCH: branchCode(input.branchName),
+    };
+    if (pattern.includes('{BRANCH}') && replacements.BRANCH === '') {
+        return {
+            number: '',
+            error: 'Select a branch to preview this pattern.',
+        };
     }
-    if (input.includeFinancialYear) {
-        const now = new Date();
-        const year = now.getFullYear();
-        const start = now.getMonth() < 3 ? year - 1 : year;
-        segments.push(
-            `${String(start).slice(-2)}-${String(start + 1).slice(-2)}`,
-        );
-    }
-    segments.push(pad(input.nextNumber, input.digits));
-    return segments.join(separator) + input.suffix;
+
+    return {
+        number: pattern.replace(
+            /\{([A-Z_]+)\}/g,
+            (_, token: string) => replacements[token] ?? '',
+        ),
+        error: null,
+    };
 }
 
 export default function DocumentNumberConfiguration({
@@ -96,6 +153,7 @@ export default function DocumentNumberConfiguration({
     documentTypes,
     branches,
     selected,
+    placeholders,
     history,
     canEdit,
     urls,
@@ -112,43 +170,41 @@ export default function DocumentNumberConfiguration({
 
     const form = useForm({
         document_type: selected.document_type,
-        branch_id: selected.branch_id ?? '',
+        override_branch: selected.branch_id ?? '',
         numbering_scope: selected.numbering_scope,
-        prefix: selected.prefix,
-        suffix: selected.suffix,
+        numbering_pattern: selected.numbering_pattern,
         starting_number: selected.starting_number,
         number_of_digits: selected.number_of_digits,
         next_number: selected.next_number,
         reset_frequency: selected.reset_frequency,
-        include_financial_year: selected.include_financial_year,
-        include_branch_code: selected.include_branch_code,
         remark: '',
     });
     const [confirming, setConfirming] = useState(false);
+    const [previewDate, setPreviewDate] = useState(selected.preview_date);
+    const patternRef = useRef<HTMLInputElement>(null);
 
     const selectedBranchName =
         branches.find(
             (branch) =>
-                branch.id === (form.data.branch_id || selected.branch_id),
+                branch.id === (form.data.override_branch || selected.branch_id),
         )?.name ??
         branches[0]?.name ??
         null;
     const branchWiseCompanyDefault =
-        form.data.numbering_scope === 'branch' && form.data.branch_id === '';
+        form.data.numbering_scope === 'branch' &&
+        form.data.override_branch === '';
     const canEditNextNumber = canEdit && !branchWiseCompanyDefault;
 
     const livePreview = useMemo(
         () =>
             previewNumber({
-                prefix: form.data.prefix,
-                suffix: form.data.suffix,
+                pattern: form.data.numbering_pattern,
                 nextNumber: Number(form.data.next_number) || 1,
                 digits: Number(form.data.number_of_digits) || 0,
-                includeFinancialYear: form.data.include_financial_year,
-                includeBranchCode: form.data.include_branch_code,
                 branchName: selectedBranchName,
+                previewDate,
             }),
-        [form.data, selectedBranchName],
+        [form.data, previewDate, selectedBranchName],
     );
 
     const reload = (documentType: string, branchId: string) => {
@@ -156,10 +212,24 @@ export default function DocumentNumberConfiguration({
             urls.show,
             {
                 document_type: documentType,
-                branch_id: branchId || undefined,
+                override_branch: branchId || undefined,
             },
             { preserveState: false },
         );
+    };
+
+    const insertPlaceholder = (token: string) => {
+        const input = patternRef.current;
+        const pattern = form.data.numbering_pattern;
+        const start = input?.selectionStart ?? pattern.length;
+        const end = input?.selectionEnd ?? start;
+        const next = `${pattern.slice(0, start)}${token}${pattern.slice(end)}`;
+        form.setData('numbering_pattern', next);
+        requestAnimationFrame(() => {
+            input?.focus();
+            const caret = start + token.length;
+            input?.setSelectionRange(caret, caret);
+        });
     };
 
     return (
@@ -167,7 +237,7 @@ export default function DocumentNumberConfiguration({
             <Head title={`Document Number Configuration · ${company.name}`} />
             <OwnerPageHeader
                 title="Document Number Configuration"
-                description="Configure automatic numbering for operational and accounting documents. Changes apply to future documents only."
+                description="Define a numbering pattern for future documents. Changes apply to future documents only."
                 breadcrumbs={[
                     { label: 'Company Settings', href: urls.settings },
                     { label: 'Document Number Configuration' },
@@ -182,40 +252,32 @@ export default function DocumentNumberConfiguration({
                         }}
                     >
                         <div className="grid gap-4 md:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label>Document Type</Label>
-                                <SearchableCombobox
-                                    id="document_type"
-                                    name="document_type"
-                                    label="Document Type"
-                                    options={typeOptions}
-                                    value={form.data.document_type}
-                                    onValueChange={(value) =>
-                                        reload(
-                                            value || selected.document_type,
-                                            form.data.branch_id,
-                                        )
-                                    }
-                                    placeholder="Select document type"
-                                    clearable={false}
-                                />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label>
-                                    Company default or branch override
-                                </Label>
-                                <SearchableCombobox
-                                    id="branch_id"
-                                    name="branch_id"
-                                    label="Company default or branch override"
-                                    options={branchOptions}
-                                    value={form.data.branch_id}
-                                    onValueChange={(value) =>
-                                        reload(form.data.document_type, value)
-                                    }
-                                    placeholder="Company default"
-                                />
-                            </div>
+                            <SearchableCombobox
+                                id="document_type"
+                                name="document_type"
+                                label="Document Type"
+                                options={typeOptions}
+                                value={form.data.document_type}
+                                onValueChange={(value) =>
+                                    reload(
+                                        value || selected.document_type,
+                                        form.data.override_branch,
+                                    )
+                                }
+                                placeholder="Select document type"
+                                clearable={false}
+                            />
+                            <SearchableCombobox
+                                id="override_branch"
+                                name="override_branch"
+                                label="Company default or branch override"
+                                options={branchOptions}
+                                value={form.data.override_branch}
+                                onValueChange={(value) =>
+                                    reload(form.data.document_type, value)
+                                }
+                                placeholder="Company default"
+                            />
                             <div className="space-y-1.5">
                                 <Label htmlFor="numbering_scope">
                                     Numbering Scope
@@ -271,33 +333,42 @@ export default function DocumentNumberConfiguration({
                                     ))}
                                 </select>
                             </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="prefix">Prefix</Label>
+                            <div className="space-y-1.5 md:col-span-2">
+                                <Label htmlFor="numbering_pattern">
+                                    Numbering Pattern
+                                </Label>
                                 <Input
-                                    id="prefix"
-                                    value={form.data.prefix}
+                                    id="numbering_pattern"
+                                    ref={patternRef}
+                                    value={form.data.numbering_pattern}
                                     disabled={!canEdit}
                                     onChange={(event) =>
                                         form.setData(
-                                            'prefix',
+                                            'numbering_pattern',
                                             event.target.value,
                                         )
                                     }
                                 />
-                                <InputError message={form.errors.prefix} />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="suffix">Suffix</Label>
-                                <Input
-                                    id="suffix"
-                                    value={form.data.suffix}
-                                    disabled={!canEdit}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'suffix',
-                                            event.target.value,
-                                        )
-                                    }
+                                <div className="flex flex-wrap gap-2">
+                                    {placeholders.map((placeholder) => (
+                                        <Button
+                                            key={placeholder.token}
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            disabled={!canEdit}
+                                            onClick={() =>
+                                                insertPlaceholder(
+                                                    placeholder.token,
+                                                )
+                                            }
+                                        >
+                                            {placeholder.token}
+                                        </Button>
+                                    ))}
+                                </div>
+                                <InputError
+                                    message={form.errors.numbering_pattern}
                                 />
                             </div>
                             <div className="space-y-1.5">
@@ -360,55 +431,20 @@ export default function DocumentNumberConfiguration({
                                 ) : null}
                             </div>
                             <div className="space-y-1.5">
-                                <Label htmlFor="include_financial_year">
-                                    Include Financial Year
+                                <Label htmlFor="preview_date">
+                                    Preview document date
                                 </Label>
-                                <select
-                                    id="include_financial_year"
-                                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                    value={
-                                        form.data.include_financial_year
-                                            ? '1'
-                                            : '0'
-                                    }
-                                    disabled={!canEdit}
+                                <Input
+                                    id="preview_date"
+                                    type="date"
+                                    value={previewDate}
                                     onChange={(event) =>
-                                        form.setData(
-                                            'include_financial_year',
-                                            event.target.value === '1',
-                                        )
+                                        setPreviewDate(event.target.value)
                                     }
-                                >
-                                    <option value="0">No</option>
-                                    <option value="1">Yes</option>
-                                </select>
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="include_branch_code">
-                                    Include Branch Code
-                                </Label>
-                                <select
-                                    id="include_branch_code"
-                                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                    value={
-                                        form.data.include_branch_code
-                                            ? '1'
-                                            : '0'
-                                    }
-                                    disabled={!canEdit}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'include_branch_code',
-                                            event.target.value === '1',
-                                        )
-                                    }
-                                >
-                                    <option value="0">No</option>
-                                    <option value="1">Yes</option>
-                                </select>
+                                />
                             </div>
                             <div className="space-y-1.5 md:col-span-2">
-                                <Label htmlFor="remark">Edit remark</Label>
+                                <Label htmlFor="remark">Edit Remark</Label>
                                 <Input
                                     id="remark"
                                     value={form.data.remark}
@@ -441,15 +477,21 @@ export default function DocumentNumberConfiguration({
 
                     <aside className="space-y-4">
                         <div className="rounded-xl border bg-card p-4">
-                            <h2 className="font-medium">Preview</h2>
-                            <p className="mt-2 font-mono text-lg">
-                                {livePreview}
+                            <h2 className="font-medium">Live preview</h2>
+                            <p className="mt-3 font-mono text-2xl break-all">
+                                {livePreview.error ? '—' : livePreview.number}
                             </p>
-                            <p className="mt-2 text-xs text-muted-foreground">
-                                Preview does not reserve a number. The final
-                                number is allocated when the document is
-                                created.
-                            </p>
+                            {livePreview.error ? (
+                                <p className="mt-2 text-sm text-destructive">
+                                    {livePreview.error}
+                                </p>
+                            ) : (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                    Preview does not reserve a number. The final
+                                    number is allocated when the document is
+                                    created.
+                                </p>
+                            )}
                         </div>
                         <div className="rounded-xl border bg-card p-4">
                             <h2 className="font-medium">Change history</h2>
@@ -482,8 +524,9 @@ export default function DocumentNumberConfiguration({
                                 Save numbering configuration?
                             </h2>
                             <p className="mt-2 text-sm text-muted-foreground">
-                                Future documents will use {livePreview}.
-                                Existing document numbers stay unchanged.
+                                Future documents will use{' '}
+                                {livePreview.number || 'the configured pattern'}
+                                . Existing document numbers stay unchanged.
                             </p>
                             <div className="mt-4 flex justify-end gap-2">
                                 <Button

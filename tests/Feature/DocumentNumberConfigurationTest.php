@@ -5,10 +5,12 @@ use App\Domains\Numbering\DocumentNumberConfigurationService;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\Numbering\Exceptions\DocumentNumberConflictException;
+use App\Domains\Numbering\Exceptions\DocumentNumberValidationException;
 use App\Http\Middleware\EnforceWebSessionPolicy;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\DocumentNumberAllocation;
+use App\Models\DocumentNumberConfiguration;
 use App\Models\DocumentNumberConfigurationChange;
 use App\Models\User;
 use App\Support\Tenant\TenantContextHolder;
@@ -62,21 +64,18 @@ test('default automatic numbering keeps the existing unpadded sequence', functio
         ->and($second['number'])->toBe('2');
 });
 
-test('saved prefix suffix and padding format future numbers only', function (): void {
+test('saved numbering pattern formats future numbers only', function (): void {
     $ctx = numberingOwnerWorkspace();
     $allocator = new DocumentNumberAllocator;
     $existing = $allocator->allocateNext($ctx['company']->id, DocumentNumberType::LorryReceipt, DocumentNumberScopeType::Company, $ctx['branch']->id);
 
     app(DocumentNumberConfigurationService::class)->save($ctx['company'], $ctx['owner'], DocumentNumberType::LorryReceipt, [
         'numbering_scope' => 'company',
-        'prefix' => 'LR-',
-        'suffix' => '-A',
+        'numbering_pattern' => 'LR-{NUMBER}-A',
         'starting_number' => 1,
         'number_of_digits' => 6,
         'next_number' => 2,
         'reset_frequency' => 'never',
-        'include_financial_year' => false,
-        'include_branch_code' => false,
         'remark' => 'Use LR prefix for future bilties',
     ]);
 
@@ -94,14 +93,11 @@ test('company-wise and branch-wise sequences stay independent', function (): voi
 
     $service->save($ctx['company'], $ctx['owner'], DocumentNumberType::PartloadChallan, [
         'numbering_scope' => 'company',
-        'prefix' => 'CH-',
-        'suffix' => null,
+        'numbering_pattern' => 'CH-{NUMBER}',
         'starting_number' => 1,
         'number_of_digits' => 4,
         'next_number' => 1,
         'reset_frequency' => 'never',
-        'include_financial_year' => false,
-        'include_branch_code' => false,
         'remark' => 'Company challan series',
     ]);
 
@@ -110,27 +106,21 @@ test('company-wise and branch-wise sequences stay independent', function (): voi
 
     $service->save($ctx['company'], $ctx['owner'], DocumentNumberType::LorryReceipt, [
         'numbering_scope' => 'branch',
-        'prefix' => 'LR-',
-        'suffix' => null,
+        'numbering_pattern' => '{BRANCH}-LR-{NUMBER}',
         'starting_number' => 1,
         'number_of_digits' => 6,
         'next_number' => 1,
         'reset_frequency' => 'never',
-        'include_financial_year' => false,
-        'include_branch_code' => true,
         'remark' => 'Branch bilty series',
         'branch_id' => $ctx['branch']->id,
     ]);
     $service->save($ctx['company'], $ctx['owner'], DocumentNumberType::LorryReceipt, [
         'numbering_scope' => 'branch',
-        'prefix' => 'LR-',
-        'suffix' => null,
+        'numbering_pattern' => '{BRANCH}-LR-{NUMBER}',
         'starting_number' => 1,
         'number_of_digits' => 6,
         'next_number' => 1,
         'reset_frequency' => 'never',
-        'include_financial_year' => false,
-        'include_branch_code' => true,
         'remark' => 'Second branch bilty series',
         'branch_id' => $ctx['otherBranch']->id,
     ]);
@@ -150,14 +140,11 @@ test('financial year reset starts a new sequence from the starting number', func
 
     app(DocumentNumberConfigurationService::class)->save($ctx['company'], $ctx['owner'], DocumentNumberType::BrokerInvoice, [
         'numbering_scope' => 'company',
-        'prefix' => 'INV/',
-        'suffix' => null,
+        'numbering_pattern' => 'INV/{FY}/{NUMBER}',
         'starting_number' => 1,
         'number_of_digits' => 4,
         'next_number' => 1,
         'reset_frequency' => 'financial_year',
-        'include_financial_year' => true,
-        'include_branch_code' => false,
         'remark' => 'Invoice FY numbering',
     ]);
 
@@ -292,24 +279,31 @@ test('owner can open and save document number configuration', function (): void 
     $ctx = numberingOwnerWorkspace();
     loginNumberingOwner($ctx['owner']);
 
-    $this->get(route('owner.companies.document-number-configuration', $ctx['company']))
+    $this->get(route('owner.companies.document-number-configuration', [
+        'company' => $ctx['company'],
+        'override_branch' => $ctx['branch']->id,
+    ]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/document-number-configuration')
-            ->where('selected.document_type', 'lorry_receipt'));
+            ->where('selected.document_type', 'lorry_receipt')
+            ->where('selected.branch_id', $ctx['branch']->id));
+
+    $this->get(route('owner.companies.document-number-configuration', [
+        'company' => $ctx['company'],
+        'branch_id' => $ctx['branch']->id,
+    ]))->assertForbidden();
 
     $this->post(route('owner.companies.document-number-configuration.update', $ctx['company']), [
         'document_type' => 'lorry_receipt',
         'numbering_scope' => 'company',
-        'prefix' => 'LR-',
-        'suffix' => '',
+        'numbering_pattern' => 'LR-{NUMBER}',
         'starting_number' => 1,
         'number_of_digits' => 6,
         'next_number' => 1,
         'reset_frequency' => 'never',
-        'include_financial_year' => false,
-        'include_branch_code' => false,
         'remark' => 'Owner configured bilty numbering',
+        'override_branch' => '',
     ])->assertRedirect();
 
     expect(DocumentNumberConfigurationChange::query()->where('company_id', $ctx['company']->id)->count())->toBe(1);
@@ -323,14 +317,182 @@ test('saving configuration without a remark is rejected', function (): void {
         ->post(route('owner.companies.document-number-configuration.update', $ctx['company']), [
             'document_type' => 'enquiry',
             'numbering_scope' => 'company',
+            'numbering_pattern' => '{NUMBER}',
             'starting_number' => 1,
             'number_of_digits' => 0,
             'next_number' => 1,
             'reset_frequency' => 'never',
-            'include_financial_year' => false,
-            'include_branch_code' => false,
             'remark' => '',
+            'override_branch' => '',
         ])
         ->assertRedirect(route('owner.companies.document-number-configuration', $ctx['company']))
         ->assertSessionHasErrors('remark');
+});
+
+test('custom numbering patterns render the configured placeholders without inserting separators', function (string $pattern, int $digits, string $date, string $expected): void {
+    $ctx = numberingOwnerWorkspace();
+
+    app(DocumentNumberConfigurationService::class)->save($ctx['company'], $ctx['owner'], DocumentNumberType::Enquiry, [
+        'numbering_scope' => 'company',
+        'numbering_pattern' => $pattern,
+        'starting_number' => 29,
+        'number_of_digits' => $digits,
+        'next_number' => 29,
+        'reset_frequency' => 'never',
+        'remark' => 'Custom pattern',
+    ]);
+
+    $allocated = (new DocumentNumberAllocator)->allocateNext(
+        $ctx['company']->id,
+        DocumentNumberType::Enquiry,
+        DocumentNumberScopeType::Company,
+        $ctx['branch']->id,
+        documentDate: $date,
+    );
+
+    expect($allocated['number'])->toBe($expected);
+})->with([
+    ['ABC-{YEAR}-{NUMBER}', 4, '2026-12-23', 'ABC-2026-0029'],
+    ['ABC-{FY}-{NUMBER}', 4, '2026-12-23', 'ABC-26-27-0029'],
+    ['{YEAR}-{NUMBER}', 4, '2026-12-23', '2026-0029'],
+    ['{FY}/{NUMBER}', 4, '2026-12-23', '26-27/0029'],
+    ['{NUMBER}/ABC/{FY}', 4, '2026-12-23', '0029/ABC/26-27'],
+    ['{BRANCH}/LR/{NUMBER}', 4, '2026-12-23', 'UDAIPU/LR/0029'],
+    ['INV/{YEAR}/{MONTH}/{NUMBER}', 4, '2026-12-23', 'INV/2026/12/0029'],
+    ['ABC{NUMBER}', 4, '2026-12-23', 'ABC0029'],
+    ['{NUMBER}', 4, '2026-12-23', '0029'],
+    ['FY-{FY_FULL}-{YY}-{NUMBER}', 0, '2026-12-23', 'FY-2026-2027-26-29'],
+]);
+
+test('legacy saved prefix configuration keeps the previous generated number', function (): void {
+    $ctx = numberingOwnerWorkspace();
+    DocumentNumberConfiguration::query()->create([
+        'company_id' => $ctx['company']->id,
+        'document_type' => DocumentNumberType::BrokerInvoice,
+        'numbering_scope' => 'company',
+        'numbering_pattern' => null,
+        'prefix' => 'INV/',
+        'suffix' => null,
+        'starting_number' => 1,
+        'number_of_digits' => 4,
+        'reset_frequency' => 'financial_year',
+        'include_financial_year' => true,
+        'include_branch_code' => false,
+    ]);
+
+    $allocated = (new DocumentNumberAllocator)->allocateNext(
+        $ctx['company']->id,
+        DocumentNumberType::BrokerInvoice,
+        DocumentNumberScopeType::Company,
+        $ctx['branch']->id,
+        documentDate: '2026-12-23',
+    );
+
+    expect($allocated['number'])->toBe('INV/26-27/0001');
+});
+
+test('calendar year reset starts a new sequence independently of the pattern', function (): void {
+    $ctx = numberingOwnerWorkspace();
+    $allocator = new DocumentNumberAllocator;
+
+    app(DocumentNumberConfigurationService::class)->save($ctx['company'], $ctx['owner'], DocumentNumberType::Enquiry, [
+        'numbering_scope' => 'company',
+        'numbering_pattern' => '{YEAR}-{NUMBER}',
+        'starting_number' => 1,
+        'number_of_digits' => 0,
+        'next_number' => 1,
+        'reset_frequency' => 'calendar_year',
+        'remark' => 'Reset sequence each calendar year',
+    ]);
+
+    $current = $allocator->allocateNext(
+        $ctx['company']->id,
+        DocumentNumberType::Enquiry,
+        DocumentNumberScopeType::Company,
+        documentDate: '2026-12-23',
+    );
+    $nextYear = $allocator->allocateNext(
+        $ctx['company']->id,
+        DocumentNumberType::Enquiry,
+        DocumentNumberScopeType::Company,
+        documentDate: '2027-01-01',
+    );
+    $sameYear = $allocator->allocateNext(
+        $ctx['company']->id,
+        DocumentNumberType::Enquiry,
+        DocumentNumberScopeType::Company,
+        documentDate: '2026-06-01',
+    );
+
+    expect($current['number'])->toBe('2026-1')
+        ->and($nextYear['number'])->toBe('2027-1')
+        ->and($sameYear['number'])->toBe('2026-2');
+});
+
+test('preview uses the document date and does not consume the sequence', function (): void {
+    $ctx = numberingOwnerWorkspace();
+    $allocator = new DocumentNumberAllocator;
+
+    app(DocumentNumberConfigurationService::class)->save($ctx['company'], $ctx['owner'], DocumentNumberType::BrokerInvoice, [
+        'numbering_scope' => 'company',
+        'numbering_pattern' => 'INV/{YEAR}/{MONTH}/{NUMBER}',
+        'starting_number' => 1,
+        'number_of_digits' => 4,
+        'next_number' => 1,
+        'reset_frequency' => 'never',
+        'remark' => 'Preview invoice pattern',
+    ]);
+
+    $preview = $allocator->peekNext(
+        $ctx['company']->id,
+        DocumentNumberType::BrokerInvoice,
+        DocumentNumberScopeType::Company,
+        $ctx['branch']->id,
+        '2027-01-15',
+    );
+    $allocated = $allocator->allocateNext(
+        $ctx['company']->id,
+        DocumentNumberType::BrokerInvoice,
+        DocumentNumberScopeType::Company,
+        $ctx['branch']->id,
+        documentDate: '2027-01-15',
+    );
+
+    expect($preview)->toBe('INV/2027/01/0001')
+        ->and($allocated['number'])->toBe('INV/2027/01/0001');
+});
+
+test('unsupported numbering placeholders are rejected', function (): void {
+    $ctx = numberingOwnerWorkspace();
+    loginNumberingOwner($ctx['owner']);
+
+    $this->from(route('owner.companies.document-number-configuration', $ctx['company']))
+        ->post(route('owner.companies.document-number-configuration.update', $ctx['company']), [
+            'document_type' => 'enquiry',
+            'numbering_scope' => 'company',
+            'numbering_pattern' => '{YEAR}-{SEQ}',
+            'starting_number' => 1,
+            'number_of_digits' => 0,
+            'next_number' => 1,
+            'reset_frequency' => 'never',
+            'remark' => 'Invalid placeholder',
+            'override_branch' => '',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasErrors('numbering_pattern');
+
+    expect(fn () => app(DocumentNumberConfigurationService::class)->save(
+        $ctx['company'],
+        $ctx['owner'],
+        DocumentNumberType::Enquiry,
+        [
+            'numbering_scope' => 'company',
+            'numbering_pattern' => '{NUMBER}-{NUMBER}',
+            'starting_number' => 1,
+            'number_of_digits' => 0,
+            'next_number' => 1,
+            'reset_frequency' => 'never',
+            'remark' => 'Duplicate number placeholder',
+        ],
+    ))->toThrow(DocumentNumberValidationException::class);
 });

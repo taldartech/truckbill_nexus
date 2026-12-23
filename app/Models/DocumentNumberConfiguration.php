@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
  * @property DocumentNumberType $document_type
  * @property DocumentNumberScopeType $numbering_scope
  * @property DocumentNumberResetFrequency $reset_frequency
+ * @property string|null $numbering_pattern
  * @property string|null $prefix
  * @property string|null $suffix
  * @property int $starting_number
@@ -38,6 +39,7 @@ class DocumentNumberConfiguration extends Model
         'branch_id',
         'document_type',
         'numbering_scope',
+        'numbering_pattern',
         'prefix',
         'suffix',
         'starting_number',

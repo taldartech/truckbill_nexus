@@ -12,13 +12,14 @@ use Carbon\CarbonInterface;
 
 final class DocumentNumberFormatter
 {
+    public function __construct(
+        private readonly DocumentNumberPattern $pattern = new DocumentNumberPattern,
+    ) {}
+
     /**
      * @param  array{
-     *     prefix: string|null,
-     *     suffix: string|null,
+     *     numbering_pattern?: string|null,
      *     number_of_digits: int,
-     *     include_financial_year: bool,
-     *     include_branch_code: bool,
      *     configured: bool,
      *     default_prefix: string|null,
      *     default_digits: int
@@ -27,8 +28,9 @@ final class DocumentNumberFormatter
     public function format(
         int $value,
         array $format,
+        Company $company,
+        ?string $documentDate,
         ?string $branchCode,
-        ?string $financialYearShort,
     ): string {
         if (! $format['configured']) {
             $prefix = $format['default_prefix'];
@@ -40,24 +42,20 @@ final class DocumentNumberFormatter
             return (string) $value;
         }
 
-        $padded = $this->pad($value, $format['number_of_digits']);
-        $prefix = trim((string) ($format['prefix'] ?? ''));
-        $suffix = (string) ($format['suffix'] ?? '');
-        $separator = $this->separator($prefix);
+        $parts = $this->dateParts($company, $documentDate);
 
-        $segments = [];
-        if ($format['include_branch_code'] && filled($branchCode)) {
-            $segments[] = $branchCode;
-        }
-        if ($prefix !== '') {
-            $segments[] = rtrim($prefix, '-/');
-        }
-        if ($format['include_financial_year'] && filled($financialYearShort)) {
-            $segments[] = $financialYearShort;
-        }
-        $segments[] = $padded;
-
-        return implode($separator, $segments).$suffix;
+        return $this->pattern->render(
+            (string) ($format['numbering_pattern'] ?? '{NUMBER}'),
+            [
+                'NUMBER' => $this->pad($value, $format['number_of_digits']),
+                'YEAR' => $parts['year'],
+                'YY' => $parts['yy'],
+                'FY' => $parts['fy'],
+                'FY_FULL' => $parts['fy_full'],
+                'MONTH' => $parts['month'],
+                'BRANCH' => (string) $branchCode,
+            ],
+        );
     }
 
     public function pad(int $value, int $digits): string
@@ -84,15 +82,11 @@ final class DocumentNumberFormatter
     }
 
     /**
-     * @return array{label: string, short: string}
+     * @return array{label: string, short: string, full: string}
      */
     public function financialYear(Company $company, ?string $documentDate = null): array
     {
-        $timezone = CompanyBusinessClock::timezone($company);
-        $asOf = $documentDate !== null && trim($documentDate) !== ''
-            ? CarbonImmutable::parse($documentDate, $timezone)
-            : CompanyBusinessClock::now($company);
-
+        $asOf = $this->asOf($company, $documentDate);
         $year = (int) $asOf->year;
         $startYear = ((int) $asOf->month) < 4 ? $year - 1 : $year;
         $endYear = $startYear + 1;
@@ -100,19 +94,37 @@ final class DocumentNumberFormatter
         return [
             'label' => sprintf('%d-%02d', $startYear, $endYear % 100),
             'short' => sprintf('%02d-%02d', $startYear % 100, $endYear % 100),
+            'full' => sprintf('%d-%d', $startYear, $endYear),
         ];
     }
 
-    public function financialYearKey(
+    /**
+     * @return array{year: string, yy: string, month: string, fy: string, fy_full: string}
+     */
+    public function dateParts(Company $company, ?string $documentDate = null): array
+    {
+        $asOf = $this->asOf($company, $documentDate);
+        $financialYear = $this->financialYear($company, $documentDate);
+
+        return [
+            'year' => $asOf->format('Y'),
+            'yy' => $asOf->format('y'),
+            'month' => $asOf->format('m'),
+            'fy' => $financialYear['short'],
+            'fy_full' => $financialYear['full'],
+        ];
+    }
+
+    public function sequencePeriodKey(
         DocumentNumberResetFrequency $resetFrequency,
         Company $company,
         ?string $documentDate,
     ): string {
-        if ($resetFrequency !== DocumentNumberResetFrequency::FinancialYear) {
-            return '';
-        }
-
-        return $this->financialYear($company, $documentDate)['label'];
+        return match ($resetFrequency) {
+            DocumentNumberResetFrequency::Never => '',
+            DocumentNumberResetFrequency::CalendarYear => $this->asOf($company, $documentDate)->format('Y'),
+            DocumentNumberResetFrequency::FinancialYear => $this->financialYear($company, $documentDate)['label'],
+        };
     }
 
     public function today(Company $company): string
@@ -131,15 +143,6 @@ final class DocumentNumberFormatter
             ->toDateString();
     }
 
-    private function separator(string $prefix): string
-    {
-        if (str_contains($prefix, '/')) {
-            return '/';
-        }
-
-        return '-';
-    }
-
     public function usesLegacyRawNumber(DocumentNumberType $type, bool $configured): bool
     {
         if ($configured) {
@@ -149,5 +152,14 @@ final class DocumentNumberFormatter
         $definition = DocumentNumberCatalog::definition($type);
 
         return $definition['default_prefix'] === null;
+    }
+
+    private function asOf(Company $company, ?string $documentDate): CarbonImmutable
+    {
+        $timezone = CompanyBusinessClock::timezone($company);
+
+        return $documentDate !== null && trim($documentDate) !== ''
+            ? CarbonImmutable::parse($documentDate, $timezone)
+            : CompanyBusinessClock::now($company);
     }
 }
