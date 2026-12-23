@@ -1948,9 +1948,7 @@ final class DocumentPrintDataProvider
             $description = implode("\n", array_filter([
                 (string) ($item['title'] ?? ''),
                 (string) ($item['subtitle'] ?? ''),
-                filled($item['sac'] ?? null) ? 'SAC '.$item['sac'] : null,
                 ($item['includes'] ?? []) !== [] ? 'Includes: '.implode(', ', $item['includes']) : null,
-                $item['validity'] ?? null,
             ]));
             $rows[] = [
                 $description !== '' ? $description : 'TruckBill Subscription',
@@ -1981,11 +1979,6 @@ final class DocumentPrintDataProvider
                 'bold' => false,
             ];
         }
-        $summaryRows[] = [
-            'label' => 'Amount Due (INR)',
-            'value' => (string) ($layout['amount_due'] ?? $this->inr('0.00')),
-            'bold' => true,
-        ];
 
         $logoBytes = $this->resolveSubscriptionSupplierLogoBytes($sup);
         $supAddress = implode(', ', array_filter([
@@ -1995,6 +1988,7 @@ final class DocumentPrintDataProvider
             $sup['pin_code'] ?? null,
         ]));
         $notes = array_values(array_filter([
+            $layout['validity'] ?? null,
             $layout['credit_note_reason'] ?? null,
             $layout['notes_terms'] ?? null,
             is_array($layout['bank'] ?? null) ? 'Bank Details :' : null,
@@ -2031,8 +2025,7 @@ final class DocumentPrintDataProvider
                 'meta_pairs' => [
                     ['label' => 'Invoice Number', 'value' => (string) ($layout['invoice_number'] ?? '—')],
                     ['label' => 'Invoice Date', 'value' => (string) ($layout['invoice_date'] ?? '—')],
-                    ['label' => 'Payment Due', 'value' => (string) ($layout['payment_due'] ?? '—')],
-                    ['label' => 'Amount Due (INR)', 'value' => (string) ($layout['amount_due'] ?? $this->inr('0.00'))],
+                    ['label' => 'SAC Code', 'value' => (string) ($layout['sac_code'] ?? '998315')],
                 ],
                 'party_boxes' => [[
                     'heading' => 'BILL TO',
@@ -2057,7 +2050,7 @@ final class DocumentPrintDataProvider
                 'summary_rows' => $summaryRows,
                 'amount_in_words' => IndianAmountInWords::format($totals['amount'] ?? '0.00'),
                 'notes' => $notes,
-                'footer_left' => 'Page 1 of 2 for '.(string) ($layout['footer_label'] ?? 'Tax Invoice'),
+                'footer_left' => (string) ($layout['footer_label'] ?? 'Tax Invoice'),
                 'footer_right' => (string) ($layoutSupplier['legal_name'] ?? $sup['legal_name'] ?? 'TruckBill Platform'),
             ]],
         ];

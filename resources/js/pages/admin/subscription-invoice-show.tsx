@@ -422,6 +422,15 @@ export default function AdminSubscriptionInvoiceShow({
                     </p>
                 ) : null}
 
+                {document.layout.sac_review ? (
+                    <p
+                        role="status"
+                        className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+                    >
+                        {document.layout.sac_review}
+                    </p>
+                ) : null}
+
                 <SubscriptionInvoiceDocument
                     layout={document.layout}
                     logoDataUri={document.supplier_logo_data_uri}

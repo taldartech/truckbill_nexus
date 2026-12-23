@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Company\CompanyWorkspaceService;
+use App\Domains\Print\Pdf\HeadlessChromePdfRenderer;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
@@ -100,12 +101,26 @@ function layoutInvoiceFixture(string $companyState = 'MH'): array
     return compact('admin', 'owner', 'company', 'profile');
 }
 
-function layoutApproveInvoice(array $fixture, string $number, bool $interState = false): SubscriptionInvoice
-{
+/**
+ * @param  list<array<string, mixed>>  $lineItems
+ * @param  array<string, mixed>  $quoteOverrides
+ */
+function layoutApproveInvoice(
+    array $fixture,
+    string $number,
+    bool $interState = false,
+    array $lineItems = [],
+    array $quoteOverrides = [],
+): SubscriptionInvoice {
+    $taxable = (string) ($quoteOverrides['taxable_amount'] ?? '1000.00');
+    $subtotal = (string) ($quoteOverrides['subtotal_amount'] ?? $taxable);
+    $discount = (string) ($quoteOverrides['discount_amount'] ?? '0.00');
+    $intentAmount = (string) ($quoteOverrides['intent_amount'] ?? '1180.00');
+
     $intent = (new PaymentIntentService(new HarnessPaymentGateway))->create(
         $fixture['company'],
         'renewal',
-        '1180.00',
+        $intentAmount,
         'layout-'.$number,
     );
     $intent->forceFill([
@@ -114,10 +129,10 @@ function layoutApproveInvoice(array $fixture, string $number, bool $interState =
         'gateway' => 'direct_payment',
         'gateway_payment_id' => 'pay_'.$number,
         'meta' => [
-            'quote' => [
-                'taxable_amount' => '1000.00',
-                'subtotal_amount' => '1000.00',
-                'discount_amount' => '0.00',
+            'quote' => array_merge([
+                'taxable_amount' => $taxable,
+                'subtotal_amount' => $subtotal,
+                'discount_amount' => $discount,
                 'tenure' => 'monthly',
                 'service_period_start' => '2026-08-07',
                 'service_period_end' => '2026-09-06',
@@ -139,18 +154,22 @@ function layoutApproveInvoice(array $fixture, string $number, bool $interState =
                     'igst_amount' => $interState ? '180.00' : '0.00',
                     'total_tax_amount' => '180.00',
                     'is_inter_state' => $interState,
+                    'sac_code' => '998314',
                 ],
-            ],
+            ], $quoteOverrides),
         ],
     ])->save();
 
-    $invoice = app(SubscriptionInvoiceService::class)->createPendingApprovalFromPayment($intent->fresh(), [[
-        'name' => 'TruckBill – Broker Module',
-        'description' => 'Monthly subscription charges for TruckBill – Broker',
-        'quantity' => 1,
-        'amount' => '1000.00',
-        'sac_code' => '998314',
-    ]]);
+    $invoice = app(SubscriptionInvoiceService::class)->createPendingApprovalFromPayment(
+        $intent->fresh(),
+        $lineItems !== [] ? $lineItems : [[
+            'name' => 'TruckBill – Broker Module',
+            'description' => 'Monthly subscription charges for TruckBill – Broker',
+            'quantity' => 1,
+            'amount' => $taxable,
+            'sac_code' => '998314',
+        ]],
+    );
 
     return app(SubscriptionInvoiceService::class)->approveInvoice(
         $fixture['admin'],
@@ -176,9 +195,8 @@ test('approved subscription invoice html follows the sample tax invoice layout',
         ->toContain('LAY-52254')
         ->toContain('Invoice Date:')
         ->toContain('August 7, 2026')
-        ->toContain('Payment Due:')
-        ->toContain('Amount Due (INR):')
-        ->toContain('₹0.00')
+        ->toContain('SAC Code:')
+        ->toContain('998315')
         ->toContain('Items')
         ->toContain('Quantity')
         ->toContain('Price')
@@ -195,11 +213,15 @@ test('approved subscription invoice html follows the sample tax invoice layout',
         ->toContain('Layout terms remain snapshot locked.')
         ->toContain('Bank Details :')
         ->toContain('A/C No. : 1234567890 || IFSC : HDFC0001234')
-        ->toContain('Page 1 of 2 for Tax Invoice #LAY-52254')
-        ->toContain('Page 2 of 2 for Tax Invoice #LAY-52254')
+        ->not->toContain('Payment Due:')
+        ->not->toContain('Amount Due (INR)')
+        ->not->toContain('998314')
+        ->not->toContain('SAC 998315')
         ->not->toContain('Powered by Wave')
         ->not->toContain('Letter of Undertaking')
-        ->not->toContain('Grand Total');
+        ->not->toContain('Grand Total')
+        ->not->toContain('Page 1 of 2')
+        ->not->toContain('Page 2 of 2');
 });
 
 test('approved subscription credit note html uses the sample document layout', function () {
@@ -219,8 +241,11 @@ test('approved subscription credit note html uses the sample document layout', f
         ->toContain('Credit Note Reason:')
         ->toContain('Partial billing correction')
         ->toContain('BILL TO')
-        ->toContain('Page 1 of 2 for Tax Credit Note #'.$creditNote->invoice_number)
-        ->not->toContain('Payment on ');
+        ->toContain('SAC Code:')
+        ->toContain('998315')
+        ->not->toContain('Payment on ')
+        ->not->toContain('Payment Due:')
+        ->not->toContain('Amount Due (INR)');
 });
 
 test('intra-state subscription invoice html prints cgst and sgst instead of igst', function () {
@@ -329,5 +354,165 @@ test('owner preview and html download expose the sample invoice layout', functio
     $download->assertOk()
         ->assertSee('BILL TO', false)
         ->assertSee('LAY-OWNER-1', false)
-        ->assertSee('Amount Due (INR):', false);
+        ->assertSee('SAC Code:', false)
+        ->assertSee('998315', false)
+        ->assertDontSee('Amount Due (INR)', false)
+        ->assertDontSee('Payment Due:', false);
 });
+
+test('subscription invoice item names are printed once with a subscription period subtitle', function () {
+    $fixture = layoutInvoiceFixture();
+    $invoice = layoutApproveInvoice($fixture, 'LAY-ITEMS-1', lineItems: [
+        [
+            'name' => 'Broker Growth',
+            'description' => 'Broker Growth (Yearly (12 months))',
+            'quantity' => 1,
+            'amount' => '400.00',
+            'sac_code' => '998314',
+        ],
+        [
+            'name' => 'Lorry Hire/Voucher',
+            'description' => 'Lorry Hire/Voucher (Yearly (12 months))',
+            'quantity' => 1,
+            'amount' => '300.00',
+        ],
+        [
+            'name' => 'Invoice',
+            'description' => 'Invoice x 2 (Yearly (12 months))',
+            'quantity' => 2,
+            'amount' => '300.00',
+        ],
+    ]);
+
+    $html = app(SubscriptionInvoiceDocumentService::class)->renderHtml($invoice);
+    $presentation = app(SubscriptionInvoiceDocumentService::class)->presentation($invoice);
+
+    expect($invoice->sac_code)->toBe('998315')
+        ->and($presentation['layout']['items'][0]['title'])->toBe('Broker Growth')
+        ->and($presentation['layout']['items'][0]['subtitle'])->toBe('Yearly Subscription (12 months)')
+        ->and($presentation['layout']['items'][1]['title'])->toBe('Lorry Hire/Voucher')
+        ->and($presentation['layout']['items'][1]['subtitle'])->toBe('Yearly Subscription (12 months)')
+        ->and($presentation['layout']['items'][2]['title'])->toBe('Invoice')
+        ->and($presentation['layout']['items'][2]['subtitle'])->toBe('Yearly Subscription (12 months)')
+        ->and($html)
+        ->toContain('Broker Growth')
+        ->toContain('Lorry Hire/Voucher')
+        ->toContain('Yearly Subscription (12 months)')
+        ->not->toContain('Broker Growth (Yearly (12 months))')
+        ->not->toContain('Lorry Hire/Voucher (Yearly (12 months))')
+        ->not->toContain('Invoice x 2 (Yearly (12 months))');
+});
+
+test('discounted subscription invoice html keeps discount gst and payment lines without amount due', function () {
+    $fixture = layoutInvoiceFixture('MH');
+    $invoice = layoutApproveInvoice(
+        $fixture,
+        'LAY-DISC-1',
+        quoteOverrides: [
+            'subtotal_amount' => '1200.00',
+            'discount_amount' => '200.00',
+            'taxable_amount' => '1000.00',
+            'intent_amount' => '1180.00',
+        ],
+    );
+
+    $html = app(SubscriptionInvoiceDocumentService::class)->renderHtml($invoice);
+
+    expect($html)
+        ->toContain('Subtotal:')
+        ->toContain('Discount:')
+        ->toContain('CGST 9% (GSTIN 27AABCT1111A1Z5):')
+        ->toContain('SGST 9% (GSTIN 27AABCT1111A1Z5):')
+        ->toContain('Total:')
+        ->toContain('Payment on ')
+        ->not->toContain('Payment Due:')
+        ->not->toContain('Amount Due (INR)');
+});
+
+test('issued historical invoices keep stored sac and flag a review without rewriting the snapshot', function () {
+    $fixture = layoutInvoiceFixture();
+    $invoice = layoutApproveInvoice($fixture, 'LAY-SAC-HIST');
+    $invoice->forceFill(['sac_code' => '998314'])->save();
+
+    $presentation = app(SubscriptionInvoiceDocumentService::class)->presentation($invoice->fresh());
+    $html = app(SubscriptionInvoiceDocumentService::class)->renderHtml($invoice->fresh());
+
+    expect($invoice->fresh()->sac_code)->toBe('998314')
+        ->and($presentation['layout']['sac_code'])->toBe('998315')
+        ->and($presentation['layout']['stored_sac_code'])->toBe('998314')
+        ->and($presentation['layout']['sac_review'])->toContain('Historical SAC 998314')
+        ->and($html)
+        ->toContain('SAC Code:')
+        ->toContain('998315')
+        ->not->toContain('Historical SAC 998314')
+        ->not->toContain('998314');
+
+    $this->actingAs($fixture['admin'])
+        ->get(route('admin.subscription-invoices.show', $invoice))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/subscription-invoice-show')
+            ->where('document.layout.sac_review', 'Historical SAC 998314 differs from current subscription SAC 998315. Issued invoice data was not rewritten.')
+        );
+});
+
+test('subscription invoice pdf pagination stays on one page for a three item invoice and continues when items overflow', function () {
+    $chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    if (! is_executable($chrome) && ! is_executable('/usr/bin/google-chrome')) {
+        $this->markTestSkipped('Headless Chrome is required to verify subscription invoice PDF pagination.');
+    }
+
+    putenv('PRINT_CHROME_IN_TESTS=1');
+    $_ENV['PRINT_CHROME_IN_TESTS'] = '1';
+    $_SERVER['PRINT_CHROME_IN_TESTS'] = '1';
+
+    $fixture = layoutInvoiceFixture();
+    $threeItem = layoutApproveInvoice($fixture, 'LAY-PDF-3', lineItems: [
+        ['name' => 'Broker Growth', 'description' => 'Broker Growth (Yearly (12 months))', 'quantity' => 1, 'amount' => '400.00'],
+        ['name' => 'Lorry Hire/Voucher', 'description' => 'Lorry Hire/Voucher (Yearly (12 months))', 'quantity' => 1, 'amount' => '300.00'],
+        ['name' => 'Invoice', 'description' => 'Invoice (Yearly (12 months))', 'quantity' => 1, 'amount' => '300.00'],
+    ]);
+    $overflowItems = [];
+    for ($i = 1; $i <= 18; $i++) {
+        $overflowItems[] = [
+            'name' => 'Additional Feature '.$i,
+            'description' => 'Additional Feature '.$i.' (Yearly (12 months))',
+            'quantity' => 1,
+            'amount' => '50.00',
+        ];
+    }
+    $overflow = layoutApproveInvoice($fixture, 'LAY-PDF-MULTI', lineItems: $overflowItems, quoteOverrides: [
+        'taxable_amount' => '900.00',
+        'subtotal_amount' => '900.00',
+        'intent_amount' => '1062.00',
+        'gst' => [
+            'gst_rate_percent' => '18.00',
+            'cgst_amount' => '81.00',
+            'sgst_amount' => '81.00',
+            'igst_amount' => '0.00',
+            'total_tax_amount' => '162.00',
+            'is_inter_state' => false,
+        ],
+    ]);
+
+    $renderer = new HeadlessChromePdfRenderer;
+    $threePdf = $renderer->renderHtml(app(SubscriptionInvoiceDocumentService::class)->renderHtml($threeItem));
+    $overflowPdf = $renderer->renderHtml(app(SubscriptionInvoiceDocumentService::class)->renderHtml($overflow));
+
+    expect($threePdf)->toBeString()->toStartWith('%PDF')
+        ->and($overflowPdf)->toBeString()->toStartWith('%PDF');
+
+    $threePages = subscriptionInvoicePdfPageCount((string) $threePdf);
+    $overflowPages = subscriptionInvoicePdfPageCount((string) $overflowPdf);
+
+    expect($threePages)->toBe(1)
+        ->and($overflowPages)->toBeGreaterThan(1)
+        ->and($overflowPages)->toBeLessThan(5);
+});
+
+function subscriptionInvoicePdfPageCount(string $pdfBytes): int
+{
+    preg_match_all('/\/Type\s*\/Page(?!s)/', $pdfBytes, $matches);
+
+    return count($matches[0]);
+}

@@ -92,7 +92,7 @@ final class SubscriptionInvoiceDocumentService
                     ?? ($pricing['invoice_date'] ?? null)
                     ?? ($isApproved ? ($invoice->issued_at ?? $invoice->approved_at)?->setTimezone('Asia/Kolkata')->toDateString() : null),
                 'purchase_type' => $invoice->purchase_type,
-                'sac_code' => $invoice->sac_code ?? config('subscription.billing.default_sac_code', '998314'),
+                'sac_code' => $invoice->sac_code ?? config('subscription.billing.default_sac_code', '998315'),
                 'service_period_start' => $invoice->service_period_start?->toDateString(),
                 'service_period_end' => $invoice->service_period_end?->toDateString(),
                 'place_of_supply_state' => $invoice->place_of_supply_state,

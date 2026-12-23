@@ -203,3 +203,12 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Layout is built from immutable approval snapshots. Intra-state invoices print CGST and SGST; inter-state invoices print IGST.
 - Amount Due is ₹0.00 because invoices are issued after verified payment. Includes lines come from stored capacity when present. Issued historical invoices are not rewritten.
 - Verification: `SubscriptionInvoiceLayoutTest` 6/6; Phase 3 invoice HTML test; billing snapshot immutability; unified 15-document PDF test. Browser QA of owner preview/download and admin show/download. Commit: `7a4d9efb`. No push.
+
+## 2026-12-23 — Subscription invoice format corrections
+
+- Item titles print once. Descriptions that repeated the item name now print as period subtitles, for example `Yearly Subscription (12 months)`.
+- Subscription SAC is `998315` in configuration, invoice mapping, and the printed header. Per-item SAC lines are removed.
+- Payment Due and Amount Due are removed from the printed invoice. Payment, discount, GST, and total lines remain.
+- Compact A4 layout keeps typical one-item and three-item invoices on a single page. Overflow invoices paginate with repeated table headings and consistent page numbers.
+- Newly issued invoices snapshot SAC `998315`. Previously issued invoices keep their stored SAC. Internal Admin is flagged when a historical SAC differs. Issued rows are not rewritten.
+- Verification: `SubscriptionInvoiceLayoutTest` 10/10, including Chrome PDF page-count checks. PDF previews for a single item, the three-item discounted GST invoice, and a multi-page overflow invoice. Owner preview/download and admin historical SAC review QA. No push.

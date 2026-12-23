@@ -2611,7 +2611,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'description' => 'TruckBill Annual Subscription (Broker, OwnFleet, Partload & Accounting)',
                 'quantity' => 1,
                 'amount' => '10000.00',
-                'sac_code' => '998314',
+                'sac_code' => '998315',
                 'currency' => 'INR',
             ]]);
 

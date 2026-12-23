@@ -36,7 +36,6 @@ final class SubscriptionInvoiceLayout
             : 'Pending Approval';
         $invoiceDate = $this->printDate($invoiceMeta['invoice_date'] ?? $invoiceMeta['payment_date'] ?? null);
         $paymentDate = $this->printDate($invoiceMeta['payment_date'] ?? $invoiceMeta['invoice_date'] ?? null);
-        $amountDue = DisplayNumberFormatter::amount('0.00');
         $includes = $this->includesFromCapacity(
             is_array($pricing['included_capacity'] ?? null) ? $pricing['included_capacity'] : null,
         );
@@ -45,6 +44,13 @@ final class SubscriptionInvoiceLayout
             $invoiceMeta['service_period_end'] ?? null,
         );
         $tenureLabel = $this->tenureChargeLabel($pricing['tenure'] ?? $invoice->purchase_type);
+        $currentSac = (string) config('subscription.billing.default_sac_code', '998315');
+        $storedSac = filled($invoiceMeta['sac_code'] ?? null)
+            ? (string) $invoiceMeta['sac_code']
+            : (filled($invoice->sac_code) ? (string) $invoice->sac_code : $currentSac);
+        $sacReview = $invoice->isApprovedForCustomer() && $storedSac !== '' && $storedSac !== $currentSac
+            ? 'Historical SAC '.$storedSac.' differs from current subscription SAC '.$currentSac.'. Issued invoice data was not rewritten.'
+            : null;
 
         $items = [];
         foreach ($lineItems as $index => $item) {
@@ -57,18 +63,13 @@ final class SubscriptionInvoiceLayout
             }
             $amount = DecimalMath::of((string) ($item['amount'] ?? '0.00'), 2);
             $price = DecimalMath::div($amount, $quantity, 2);
-            $title = trim((string) ($item['name'] ?? $item['description'] ?? 'Subscription Item'));
-            $description = trim((string) ($item['description'] ?? ''));
-            $subtitle = $description !== '' && $description !== $title
-                ? $description
-                : $tenureLabel;
+            $title = $this->itemTitle($item);
+            $subtitle = $this->itemSubtitle($item, $title, $tenureLabel);
 
             $items[] = [
-                'title' => $title !== '' ? $title : 'Subscription Item',
+                'title' => $title,
                 'subtitle' => $subtitle,
-                'sac' => (string) ($item['sac_code'] ?? $invoiceMeta['sac_code'] ?? '998314'),
                 'includes' => $index === 0 ? $includes : [],
-                'validity' => $validity,
                 'quantity' => DisplayNumberFormatter::quantity($quantity),
                 'price' => DisplayNumberFormatter::amount($price),
                 'amount' => DisplayNumberFormatter::amount($amount),
@@ -132,12 +133,14 @@ final class SubscriptionInvoiceLayout
             'document_kind' => $kind,
             'invoice_number' => $invoiceNumber,
             'invoice_date' => $invoiceDate,
-            'payment_due' => $invoiceDate,
-            'amount_due' => $amountDue,
+            'sac_code' => $currentSac,
+            'stored_sac_code' => $storedSac,
+            'sac_review' => $sacReview,
             'footer_label' => $kind.' #'.$invoiceNumber,
             'supplier' => $this->supplierBlock($supplier),
             'customer' => $this->customerBlock($customer),
             'items' => $items,
+            'validity' => $validity,
             'totals' => $summary,
             'payments' => $payments,
             'notes_terms' => filled($supplier['notes_terms'] ?? null) ? (string) $supplier['notes_terms'] : null,
@@ -155,6 +158,93 @@ final class SubscriptionInvoiceLayout
         }
 
         return strtoupper($documentTitle !== '' ? $documentTitle : 'Subscription Invoice');
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     */
+    private function itemTitle(array $item): string
+    {
+        $name = trim((string) ($item['name'] ?? ''));
+        if ($name !== '') {
+            return $name;
+        }
+
+        $description = trim((string) ($item['description'] ?? ''));
+
+        return $description !== '' ? $description : 'Subscription Item';
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     */
+    private function itemSubtitle(array $item, string $title, ?string $tenureLabel): ?string
+    {
+        $description = trim((string) ($item['description'] ?? ''));
+        if ($description === '') {
+            return $tenureLabel;
+        }
+        if ($description === $title) {
+            return null;
+        }
+
+        $remainder = $description;
+        if (str_starts_with($description, $title)) {
+            $remainder = trim(substr($description, strlen($title)));
+            $remainder = trim($remainder, " \t:-");
+            $remainder = $this->unwrapParentheses($remainder);
+        }
+
+        if (preg_match('/^x\s*\d+(?:\s+(.+))?$/i', $remainder, $matches) === 1) {
+            $remainder = $this->unwrapParentheses(trim((string) ($matches[1] ?? '')));
+        }
+
+        $normalized = $this->subscriptionPeriodLabel($remainder);
+        if ($normalized !== null) {
+            return $normalized;
+        }
+
+        if ($remainder === '') {
+            return $tenureLabel;
+        }
+
+        return $remainder;
+    }
+
+    private function unwrapParentheses(string $value): string
+    {
+        $value = trim($value);
+        if (str_starts_with($value, '(') && str_ends_with($value, ')')) {
+            return trim(substr($value, 1, -1));
+        }
+
+        return $value;
+    }
+
+    private function subscriptionPeriodLabel(string $value): ?string
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+
+        if (preg_match('/^(Renewal|Prorated|Mid-term add|Upgrade delta(?: prorated)?)\s*·\s*(.+)$/i', $value, $matches) === 1) {
+            $inner = $this->subscriptionPeriodLabel(trim($matches[2])) ?? trim($matches[2]);
+
+            return $matches[1].' · '.$inner;
+        }
+
+        if (preg_match('/^(Yearly|Annual|Monthly)\s*\((.+)\)$/i', $value, $matches) === 1) {
+            $period = strcasecmp($matches[1], 'Monthly') === 0 ? 'Monthly' : 'Yearly';
+
+            return $period.' Subscription ('.$matches[2].')';
+        }
+
+        if (preg_match('/^(Yearly|Annual|Monthly)$/i', $value) === 1) {
+            return (strcasecmp($value, 'Monthly') === 0 ? 'Monthly' : 'Yearly').' Subscription';
+        }
+
+        return null;
     }
 
     /**
@@ -303,13 +393,15 @@ final class SubscriptionInvoiceLayout
             return null;
         }
 
-        $label = match (true) {
-            str_contains($value, 'month') => 'Monthly',
-            str_contains($value, 'year') || str_contains($value, 'annual') => 'Annual',
-            default => ucfirst(str_replace('_', ' ', $value)),
-        };
+        if (str_contains($value, 'month') && ! str_contains($value, '12')) {
+            return 'Monthly Subscription (1 month)';
+        }
 
-        return $label.' subscription charges';
+        if (str_contains($value, 'year') || str_contains($value, 'annual')) {
+            return 'Yearly Subscription (12 months)';
+        }
+
+        return ucfirst(str_replace('_', ' ', $value));
     }
 
     private function taxLabel(string $tax, string $percent, ?string $gstin): string

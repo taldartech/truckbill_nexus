@@ -305,7 +305,7 @@ final class PlatformBillingProfileService
     ): array {
         $taxable = DecimalMath::of($taxableAmount, 2);
         $activeProfile = $profile ?? $this->current();
-        $defaultSac = (string) config('subscription.billing.default_sac_code', '998314');
+        $defaultSac = (string) config('subscription.billing.default_sac_code', '998315');
 
         [$customerState, $customerCode] = $this->resolveCompanyState($company);
 

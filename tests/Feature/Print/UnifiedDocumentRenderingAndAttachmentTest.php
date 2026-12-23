@@ -652,7 +652,7 @@ test('all 15 operational and subscription document types render valid PDFs with 
         'gateway_payment_id' => 'pay_sub_print_001',
     ]);
     $subInv = app(SubscriptionInvoiceService::class)->createPendingApprovalFromPayment($intent, [
-        ['description' => 'Broker Annual Subscription', 'quantity' => 1, 'amount' => '1000.00', 'sac_code' => '998314'],
+        ['description' => 'Broker Annual Subscription', 'quantity' => 1, 'amount' => '1000.00', 'sac_code' => '998315'],
     ]);
     $subInv->update([
         'subtotal_amount' => '1000.00',

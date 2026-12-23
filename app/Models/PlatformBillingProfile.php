@@ -164,7 +164,7 @@ class PlatformBillingProfile extends Model
             'bank_ifsc' => $this->bank_ifsc,
             'website' => $this->website,
             'notes_terms' => $this->notes_terms,
-            'sac_code' => (string) config('subscription.billing.default_sac_code', '998314'),
+            'sac_code' => (string) config('subscription.billing.default_sac_code', '998315'),
         ];
     }
 }
