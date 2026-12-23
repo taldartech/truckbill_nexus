@@ -257,8 +257,7 @@ final class SubscriptionInvoiceLayout
                 : null,
             'address_lines' => array_values(array_filter([
                 ...$this->splitAddress((string) ($supplier['registered_address'] ?? '')),
-                $cityLine !== '' ? $cityLine : null,
-                'India',
+                ($cityLine !== '' ? $cityLine : null).', India',
             ])),
             'phone' => filled($supplier['contact_number'] ?? null) ? (string) $supplier['contact_number'] : null,
             'website' => self::WEBSITE,

@@ -57,13 +57,16 @@ export function SubscriptionInvoiceDocument({ layout, logoDataUri }: Props) {
         >
             <article className="mx-auto w-full max-w-[210mm] bg-white px-8 py-7 text-[12px] leading-5 text-zinc-800 shadow-sm ring-1 ring-zinc-200">
                 <div className="flex items-start justify-between gap-6">
-                    <div className="shrink-0">
+                    <div className="shrink-0 text-center">
                         {logoDataUri ? (
+                            <div>
                             <img
                                 src={logoDataUri}
                                 alt="Supplier Logo"
-                                className="h-auto max-h-[90px] w-auto max-w-[258px] object-contain"
+                                className="h-auto max-h-[120px] w-auto max-w-[290px] object-contain"
                             />
+                            <p>www.truckbill.in</p>
+                            </div>
                         ) : null}
                     </div>
                     <div className="min-w-0 text-right">
@@ -83,9 +86,6 @@ export function SubscriptionInvoiceDocument({ layout, logoDataUri }: Props) {
                         ))}
                         {layout.supplier.phone ? (
                             <p className="mt-1.5">{layout.supplier.phone}</p>
-                        ) : null}
-                        {layout.supplier.website ? (
-                            <p>{layout.supplier.website}</p>
                         ) : null}
                     </div>
                 </div>
