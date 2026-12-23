@@ -212,3 +212,13 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Compact A4 layout keeps typical one-item and three-item invoices on a single page. Overflow invoices paginate with repeated table headings and consistent page numbers.
 - Newly issued invoices snapshot SAC `998315`. Previously issued invoices keep their stored SAC. Internal Admin is flagged when a historical SAC differs. Issued rows are not rewritten.
 - Verification: `SubscriptionInvoiceLayoutTest` 10/10, including Chrome PDF page-count checks. PDF previews for a single item, the three-item discounted GST invoice, and a multi-page overflow invoice. Owner preview/download and admin historical SAC review QA. Commit: `2b69620a`. No push.
+
+## 2026-12-23 — Subscription invoice print corrections
+
+- Printed subscription invoices omit payment transaction rows for every payment mode. Payment history, payment records, and accounting are unchanged.
+- GST calculation labels print as `CGST 9%`, `SGST 9%`, and `IGST 18%`. The company GSTIN remains in the invoice header. Tax rates, calculations, and amounts are unchanged.
+- The invoice header website is `www.truckbill.in` without an `https://` prefix.
+- Notes/Terms print the approved compact paragraph. Bank Details remain. Terms use a small readable font with compact line spacing.
+- Typical one-item and three-item invoices remain on one A4 page. Overflow invoices continue with repeated table headings and matching page numbers. Previously implemented item, SAC, and Amount Due corrections are preserved.
+- Issued supplier snapshots keep stored website and terms. Reprints use the current print format. Customer transport invoices are unchanged.
+- Verification: `SubscriptionInvoiceLayoutTest` 10/10, including Chrome PDF page-count checks. Billing snapshot immutability HTML check. PDF previews for a single item, the three-item discounted GST invoice, and a multi-page overflow invoice. Owner preview/download, admin show/download, and payment history QA. Commit: `8b723596`. No push.
