@@ -222,3 +222,10 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Typical one-item and three-item invoices remain on one A4 page. Overflow invoices continue with repeated table headings and matching page numbers. Previously implemented item, SAC, and Amount Due corrections are preserved.
 - Issued supplier snapshots keep stored website and terms. Reprints use the current print format. Customer transport invoices are unchanged.
 - Verification: `SubscriptionInvoiceLayoutTest` 10/10, including Chrome PDF page-count checks. Billing snapshot immutability HTML check. PDF previews for a single item, the three-item discounted GST invoice, and a multi-page overflow invoice. Owner preview/download, admin show/download, and payment history QA. Commit: `8b723596`. No push.
+
+## 2026-12-23 — Subscription invoice logo size
+
+- The TruckBill subscription tax invoice logo is about 30% larger: maximum bounds moved from 52×150px to 68×195px.
+- Aspect ratio and original image quality are preserved with `object-fit: contain`. Header alignment and spacing keep the logo clear of company and invoice details.
+- Typical invoices remain on one A4 page. Previously implemented print corrections are unchanged. Customer transport invoices are unchanged.
+- Verification: `SubscriptionInvoiceLayoutTest` 10/10, including Chrome PDF page-count checks. PDF preview of `TB/2026-2027/000001`. Owner preview and print QA. Commit: `8f1a2b9e`. No push.
