@@ -1028,6 +1028,19 @@ final class OwnFleetTripReportService
         $totalExpenses = '0.00';
         $totalKm = 0.0;
 
+        $vehicleIds = $vehicles->pluck('id')->all();
+        // Live InProgress status across the entire company so trucks on trips started before
+        // `fromDate` (or shared trucks running in another branch) always reconcile with cards.
+        $liveOnTripIds = $vehicleIds === []
+            ? collect()
+            : Trip::query()
+                ->where('company_id', $company->id)
+                ->whereNull('deleted_at')
+                ->where('status', TripStatus::InProgress->value)
+                ->whereIn('vehicle_id', $vehicleIds)
+                ->pluck('vehicle_id')
+                ->flip();
+
         foreach ($vehicles as $v) {
             $serial++;
             $vTrips = $tripsByVehicle->get($v->id, collect());
@@ -1044,7 +1057,7 @@ final class OwnFleetTripReportService
                 $km += (float) ($t->trip_distance ?? $t->expected_distance ?? 0);
             }
 
-            $status = ! $v->is_active ? 'Inactive' : ($vTrips->contains(fn (Trip $t) => $t->status === TripStatus::InProgress) ? 'In Transit' : ($idleDays > 3 ? 'Idle' : 'Available'));
+            $status = ! $v->is_active ? 'Inactive' : ($liveOnTripIds->has($v->id) ? 'In Transit' : ($idleDays > 3 ? 'Idle' : 'Available'));
 
             if ($status === 'In Transit') {
                 $onTripCount++;

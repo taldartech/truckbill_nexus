@@ -130,6 +130,7 @@ use App\Http\Controllers\Owner\OwnerCompaniesController;
 use App\Http\Controllers\Owner\OwnerGlobalAuditController;
 use App\Http\Controllers\Owner\OwnerGlobalBranchesController;
 use App\Http\Controllers\Owner\OwnerGlobalUsersController;
+use App\Http\Controllers\Owner\OwnerCompanyDashboardController;
 use App\Http\Controllers\Owner\OwnerHomeController;
 use App\Http\Controllers\Owner\OwnerPrintTemplatesController;
 use App\Http\Controllers\Owner\OwnerSettingsController;
@@ -307,6 +308,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     | Owner Panel — explicit company context (no WorkspaceSession company)
     |--------------------------------------------------------------------------
     */
+    Route::get('/management/companies/{company}/dashboard', OwnerCompanyDashboardController::class)
+        ->name('owner.companies.dashboard');
     Route::get('/management/companies/{company}/settings', [OwnerSettingsController::class, 'show'])
         ->name('owner.companies.settings');
     Route::post('/management/companies/{company}/settings', [OwnerSettingsController::class, 'update'])

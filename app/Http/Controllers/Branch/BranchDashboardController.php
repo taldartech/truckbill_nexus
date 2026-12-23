@@ -125,7 +125,7 @@ class BranchDashboardController extends Controller
             'broker' => $broker,
             'partload' => $partload,
             'dashboard' => $dashboard,
-            'analytics' => Inertia::defer(fn (): array => $dashboardService->buildAnalytics($company, $branch, $user)),
+            'analytics' => Inertia::defer(fn (): array => $dashboardService->buildAnalytics($company, $branch, $user, $period)),
             'siblingBranches' => $siblingBranches,
             'links' => [
                 'dashboard' => route('branch.dashboard', absolute: false),

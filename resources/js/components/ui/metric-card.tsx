@@ -67,7 +67,7 @@ export function MetricCard({
     href,
 }: MetricCardProps) {
     const cardClass = cn(
-        'rounded-lg border px-3.5 py-2.5 shadow-none',
+        'flex h-full flex-col justify-between rounded-lg border px-3.5 py-2.5 shadow-none',
         cardToneClass[tone],
         href &&
             'cursor-pointer outline-none transition-colors hover:brightness-[0.98] focus-visible:ring-2 focus-visible:ring-ring',
@@ -75,9 +75,9 @@ export function MetricCard({
     );
     const body = (
         <div className="flex items-start justify-between gap-2.5">
-            <div className="min-w-0 space-y-0.5">
-                <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                    <span>{label}</span>
+            <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="flex items-center gap-1 whitespace-nowrap text-xs font-medium text-muted-foreground">
+                    <span className="truncate">{label}</span>
                     {tooltip ? (
                         <Tooltip>
                             <TooltipTrigger asChild>
@@ -85,7 +85,7 @@ export function MetricCard({
                                     tabIndex={0}
                                     aria-label={tooltip}
                                     onClick={(e) => e.preventDefault()}
-                                    className="inline-flex cursor-help items-center text-muted-foreground/80 hover:text-foreground focus:outline-none"
+                                    className="inline-flex shrink-0 cursor-help items-center text-muted-foreground/80 hover:text-foreground focus:outline-none"
                                 >
                                     <AlertCircle className="size-3.5" />
                                 </span>
@@ -98,7 +98,7 @@ export function MetricCard({
                 </p>
                 <p
                     className={cn(
-                        'text-lg font-semibold tracking-tight tabular-nums',
+                        'whitespace-nowrap text-lg leading-7 font-semibold tracking-tight tabular-nums',
                         valueToneClass[tone],
                     )}
                 >

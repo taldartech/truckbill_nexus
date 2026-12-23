@@ -352,7 +352,30 @@ final class UnifiedCustomerInvoiceReadFacade
         }
 
         if (filled($filters['payment_status'] ?? null)) {
-            $builder->where('payment_status', (string) $filters['payment_status']);
+            $paymentStatus = (string) $filters['payment_status'];
+            if ($paymentStatus === 'open') {
+                $builder
+                    ->whereIn('status', \App\Domains\Company\UnifiedDashboardService::finalizedInvoiceStatuses())
+                    ->where('payment_status', '!=', \App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus::Paid->value)
+                    ->where('balance_due', '>', 0);
+            } elseif ($paymentStatus === 'overdue') {
+                $openCandidates = (clone $builder)
+                    ->whereIn('status', \App\Domains\Company\UnifiedDashboardService::finalizedInvoiceStatuses())
+                    ->where('payment_status', '!=', \App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus::Paid->value)
+                    ->where('balance_due', '>', 0)
+                    ->get(['id', 'company_id', 'invoice_date', 'due_date', 'created_at']);
+
+                $firstCompanyId = $openCandidates->first()?->getAttribute('company_id');
+                $today = \App\Support\Time\CompanyBusinessClock::now($firstCompanyId ? \App\Models\Company::find($firstCompanyId) : null)->startOfDay();
+                $overdueIds = $openCandidates
+                    ->filter(static fn (BrokerInvoice $inv): bool => ($due = $inv->effectiveDueDate()) !== null && $due->lt($today))
+                    ->pluck('id')
+                    ->all();
+
+                $builder->whereIn('id', $overdueIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $overdueIds);
+            } else {
+                $builder->where('payment_status', $paymentStatus);
+            }
         }
 
         if (filled($filters['invoice_status'] ?? null)) {

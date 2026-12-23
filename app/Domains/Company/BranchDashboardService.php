@@ -11,6 +11,7 @@ use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
 use App\Domains\Broker\LorryHire\LorryHireCalculationService;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
+use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Domains\OwnFleet\Reporting\OwnFleetTripReportService;
 use App\Domains\OwnFleetAssets\Enums\DocumentCompliancePolicy;
@@ -28,7 +29,7 @@ use App\Models\Company;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\LrEwayBill;
-use App\Models\PartloadChallan;
+use App\Models\PartloadInwardRegister;
 use App\Models\Trip;
 use App\Models\TripExpense;
 use App\Models\Tyre;
@@ -55,7 +56,13 @@ final class BranchDashboardService
         private readonly ?SubscriptionEntitlementGate $entitlementGate = null,
         private readonly ?AccountingWorkspaceService $accounting = null,
         private readonly ?OwnFleetTripReportService $ownFleetReports = null,
+        private readonly ?UnifiedDashboardService $unified = null,
     ) {}
+
+    private function unified(): UnifiedDashboardService
+    {
+        return $this->unified ?? app(UnifiedDashboardService::class);
+    }
 
     private function ownFleetReports(): OwnFleetTripReportService
     {
@@ -222,9 +229,10 @@ final class BranchDashboardService
     /**
      * Build deferred secondary analytics (6-month trends, status mixes, fleet/tyre stats, accounting GL).
      *
+     * @param  array{key: string, label: string, from: string, to: string}|null  $period
      * @return array<string, mixed>
      */
-    public function buildAnalytics(Company $company, Branch $branch, User $actor): array
+    public function buildAnalytics(Company $company, Branch $branch, User $actor, ?array $period = null): array
     {
         $capabilities = $this->capabilities();
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
@@ -260,7 +268,13 @@ final class BranchDashboardService
                 ? $this->receivableAnalytics($company, $branch, $actor, $monthBuckets, $trendStart, $trendEnd)
                 : null,
             'fleet_utilization' => $canOwnFleet
-                ? $this->fleetUtilizationAnalytics($company, $branch, $now->startOfMonth()->toDateString(), $now->toDateString(), $maySeeFreight)
+                ? $this->fleetUtilizationAnalytics(
+                    $company,
+                    $branch,
+                    $period['from'] ?? $now->startOfMonth()->toDateString(),
+                    $period['to'] ?? $now->toDateString(),
+                    $maySeeFreight,
+                )
                 : null,
             'tyres' => $canTyres ? $this->tyreSummary($company, $branch) : null,
             'accounting' => $canAccounting ? $this->accounting()->dashboardMetrics($company, $branch) : null,
@@ -282,83 +296,7 @@ final class BranchDashboardService
      */
     private function ownFleetPeriodFinancials(Company $company, Branch $branch, string $fromDate, string $toDate): array
     {
-        $fromBound = CarbonImmutable::parse($fromDate)->startOfDay();
-        $toBound = CarbonImmutable::parse($toDate)->endOfDay();
-
-        $tripAgg = Trip::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereNull('deleted_at')
-            ->where('status', '!=', TripStatus::Cancelled->value)
-            ->whereBetween('start_at', [$fromBound, $toBound])
-            ->selectRaw('COUNT(*) as trip_count, COALESCE(SUM(COALESCE(trip_distance, expected_distance, 0)), 0) as total_km')
-            ->first();
-
-        $tripCount = (int) ($tripAgg->trip_count ?? 0);
-        if ($tripCount === 0) {
-            return [
-                'trip_count' => 0,
-                'freight' => '0.00',
-                'expenses' => '0.00',
-                'profit' => '0.00',
-                'diesel_litres' => '0.00',
-                'total_distance_km' => '0.0',
-                'avg_mileage' => '0.00',
-            ];
-        }
-
-        // Deduplicated freight across LRs linked via trips.lorry_receipt_id OR lorry_receipts.trip_id
-        $matchingTripsSub = Trip::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereNull('deleted_at')
-            ->where('status', '!=', TripStatus::Cancelled->value)
-            ->whereBetween('start_at', [$fromBound, $toBound])
-            ->select('id');
-
-        $matchingPrimaryLrsSub = Trip::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereNull('deleted_at')
-            ->where('status', '!=', TripStatus::Cancelled->value)
-            ->whereBetween('start_at', [$fromBound, $toBound])
-            ->whereNotNull('lorry_receipt_id')
-            ->select('lorry_receipt_id');
-
-        $freightRow = LorryReceipt::query()
-            ->where('company_id', $company->id)
-            ->whereNull('deleted_at')
-            ->where('status', '!=', LrStatus::Cancelled->value)
-            ->where(function ($query) use ($matchingTripsSub, $matchingPrimaryLrsSub): void {
-                $query->whereIn('trip_id', $matchingTripsSub)
-                    ->orWhereIn('id', $matchingPrimaryLrsSub);
-            })
-            ->selectRaw('COALESCE(SUM(freight_total + COALESCE(additional_charges_total, 0)), 0) as total_freight')
-            ->first();
-
-        $expenseRow = TripExpense::query()
-            ->where('company_id', $company->id)
-            ->whereNull('deleted_at')
-            ->whereIn('trip_id', $matchingTripsSub)
-            ->selectRaw('COALESCE(SUM(amount), 0) as total_expenses, COALESCE(SUM(CASE WHEN is_diesel = true THEN COALESCE(diesel_litres, 0) ELSE 0 END), 0) as diesel_litres')
-            ->first();
-
-        $freight = number_format((float) ($freightRow->total_freight ?? 0), 2, '.', '');
-        $expenses = number_format((float) ($expenseRow->total_expenses ?? 0), 2, '.', '');
-        $profit = bcsub($freight, $expenses, 2);
-        $dieselLitresFloat = (float) ($expenseRow->diesel_litres ?? 0);
-        $totalKmFloat = (float) ($tripAgg->total_km ?? 0);
-        $avgMileage = $dieselLitresFloat > 0 ? number_format($totalKmFloat / $dieselLitresFloat, 2, '.', '') : '0.00';
-
-        return [
-            'trip_count' => $tripCount,
-            'freight' => $freight,
-            'expenses' => $expenses,
-            'profit' => $profit,
-            'diesel_litres' => number_format($dieselLitresFloat, 2, '.', ''),
-            'total_distance_km' => number_format($totalKmFloat, 1, '.', ''),
-            'avg_mileage' => $avgMileage,
-        ];
+        return $this->unified()->ownFleetPeriodFinancials($company, $branch, $fromDate, $toDate);
     }
 
     /**
@@ -377,80 +315,7 @@ final class BranchDashboardService
      */
     private function brokerPeriodFinancials(Company $company, Branch $branch, string $fromDate, string $toDate): array
     {
-        $lrRow = LorryReceipt::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->where('workflow_context', LrWorkflowContext::Broker->value)
-            ->where('status', '!=', LrStatus::Cancelled->value)
-            ->whereNull('deleted_at')
-            ->whereDate('lr_date', '>=', $fromDate)
-            ->whereDate('lr_date', '<=', $toDate)
-            ->selectRaw('COUNT(*) as lr_count, COALESCE(SUM(freight_total), 0) as total_freight')
-            ->first();
-
-        // Hired LRs in period: load only the minimal hires with adjustments/customAmounts to compute exact grossPayableBeforeTds
-        $hiresInPeriod = LorryHire::query()
-            ->join('lorry_receipts', 'lorry_receipts.id', '=', 'lorry_hires.lorry_receipt_id')
-            ->where('lorry_hires.company_id', $company->id)
-            ->where('lorry_hires.branch_id', $branch->id)
-            ->where('lorry_hires.status', '!=', LorryHireStatus::Cancelled->value)
-            ->whereNull('lorry_hires.deleted_at')
-            ->where('lorry_receipts.company_id', $company->id)
-            ->where('lorry_receipts.branch_id', $branch->id)
-            ->where('lorry_receipts.workflow_context', LrWorkflowContext::Broker->value)
-            ->where('lorry_receipts.status', '!=', LrStatus::Cancelled->value)
-            ->whereNull('lorry_receipts.deleted_at')
-            ->whereDate('lorry_receipts.lr_date', '>=', $fromDate)
-            ->whereDate('lorry_receipts.lr_date', '<=', $toDate)
-            ->select([
-                'lorry_hires.id',
-                'lorry_hires.freight_total',
-                'lorry_hires.tds_amount',
-                'lorry_receipts.freight_total as lr_freight_total',
-            ])
-            ->with(['adjustments', 'customAmounts'])
-            ->get();
-
-        $hiredCustomerFreight = '0.00';
-        $totalLorryHireCost = '0.00';
-
-        foreach ($hiresInPeriod as $hire) {
-            $freightTotal = number_format((float) $hire->freight_total, 2, '.', '');
-            $tdsAmount = number_format((float) $hire->tds_amount, 2, '.', '');
-            $customTotal = $this->brokerCalculations->customAmountsTotal($hire->customAmounts);
-            $netPayable = $this->brokerCalculations->netPayable($freightTotal, $tdsAmount, $customTotal, $hire->adjustments);
-            $grossBeforeTds = bcadd($netPayable, $tdsAmount, 2);
-
-            $hiredCustomerFreight = bcadd($hiredCustomerFreight, number_format((float) $hire->getAttribute('lr_freight_total'), 2, '.', ''), 2);
-            $totalLorryHireCost = bcadd($totalLorryHireCost, $grossBeforeTds, 2);
-        }
-
-        // Live Transporter Outstanding (open hires, independent of period filter)
-        $openHires = LorryHire::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->where('status', '!=', LorryHireStatus::Cancelled->value)
-            ->whereNull('deleted_at')
-            ->select(['id', 'freight_total', 'tds_amount'])
-            ->with(['adjustments', 'customAmounts', 'vouchers', 'bookBalanceEntries'])
-            ->get();
-
-        $transporterOutstanding = '0.00';
-        foreach ($openHires as $openHire) {
-            $summary = $this->brokerCalculations->summarize($openHire);
-            if (bccomp($summary['outstanding_amount'], '0.00', 2) > 0) {
-                $transporterOutstanding = bcadd($transporterOutstanding, $summary['outstanding_amount'], 2);
-            }
-        }
-
-        return [
-            'lr_count' => (int) ($lrRow->lr_count ?? 0),
-            'hired_lr_count' => $hiresInPeriod->count(),
-            'customer_freight' => number_format((float) ($lrRow->total_freight ?? 0), 2, '.', ''),
-            'lorry_hire_cost' => $totalLorryHireCost,
-            'profit' => bcsub($hiredCustomerFreight, $totalLorryHireCost, 2),
-            'transporter_outstanding' => $transporterOutstanding,
-        ];
+        return $this->unified()->brokerPeriodFinancials($company, $branch, $fromDate, $toDate);
     }
 
     /**
@@ -460,65 +325,18 @@ final class BranchDashboardService
      */
     private function customerReceivables(Company $company, Branch $branch, User $actor): ?array
     {
-        $capabilities = $this->capabilities();
-        $canOwnFleet = $capabilities->allowsRead($company, CompanyCapabilities::OWNFLEET_INVOICES)
-            && $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_VIEW, $company, $branch);
-        $canBroker = $capabilities->allowsRead($company, CompanyCapabilities::BROKER_INVOICES)
-            && $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_VIEW, $company, $branch);
-        $canPartload = $capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_INVOICES)
-            && $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_VIEW, $company, $branch);
-
-        if (! $canOwnFleet && ! $canBroker && ! $canPartload) {
+        $summary = $this->unified()->receivablesSummary($company, $branch, $actor);
+        if ($summary === null) {
             return null;
         }
 
-        $contexts = [];
-        if ($canOwnFleet) {
-            $contexts[] = LrWorkflowContext::OwnFleet->value;
-        }
-        if ($canBroker) {
-            $contexts[] = LrWorkflowContext::Broker->value;
-        }
-        if ($canPartload) {
-            $contexts[] = LrWorkflowContext::Partload->value;
-        }
-
-        $today = CompanyBusinessClock::now($company)->toDateString();
-
-        $agg = BrokerInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereNull('deleted_at')
-            ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value)
-            ->where('payment_status', '!=', BrokerInvoicePaymentStatus::Paid->value)
-            ->where('balance_due', '>', 0)
-            ->where(function ($query) use ($company, $contexts, $canBroker): void {
-                if ($contexts !== []) {
-                    $lrIdsSub = LorryReceipt::query()
-                        ->where('company_id', $company->id)
-                        ->whereIn('workflow_context', $contexts)
-                        ->select('id');
-
-                    $query->whereIn('lorry_receipt_id', $lrIdsSub)
-                        ->orWhereHas('lines.lorryReceipt', fn ($lr) => $lr->whereIn('workflow_context', $contexts));
-                }
-                if ($canBroker) {
-                    $query->orWhereNotNull('custom_invoice_type');
-                }
-            })
-            ->selectRaw(
-                'COUNT(*) as open_count, COALESCE(SUM(balance_due), 0) as total_outstanding, '
-                .'COALESCE(SUM(CASE WHEN due_date IS NOT NULL AND due_date < ? THEN 1 ELSE 0 END), 0) as overdue_count, '
-                .'COALESCE(SUM(CASE WHEN due_date IS NOT NULL AND due_date < ? THEN balance_due ELSE 0 END), 0) as overdue_amount',
-                [$today, $today],
-            )
-            ->first();
-
         return [
-            'total_outstanding' => number_format((float) ($agg->total_outstanding ?? 0), 2, '.', ''),
-            'open_count' => (int) ($agg->open_count ?? 0),
-            'overdue_count' => (int) ($agg->overdue_count ?? 0),
-            'overdue_amount' => number_format((float) ($agg->overdue_amount ?? 0), 2, '.', ''),
+            'total_outstanding' => $summary['total_outstanding'],
+            'open_count' => $summary['open_count'],
+            'overdue_count' => $summary['overdue_count'],
+            'overdue_amount' => $summary['overdue_amount'],
+            'due_today_count' => $summary['due_today_count'],
+            'due_today_amount' => $summary['due_today_amount'],
         ];
     }
 
@@ -561,7 +379,7 @@ final class BranchDashboardService
             if ($pendingLoading > 0 && filled($partloadOverview['links']['pending_loading'] ?? null)) {
                 $items[] = [
                     'key' => 'partload_pending_loading',
-                    'title' => 'Partload Bilties Pending Loading',
+                    'title' => 'Bilties Pending Loading',
                     'detail' => "{$pendingLoading} bilty(s) awaiting challan consolidation.",
                     'count' => $pendingLoading,
                     'severity' => 'info',
@@ -573,7 +391,7 @@ final class BranchDashboardService
             if ($pendingDelivery > 0 && filled($partloadOverview['links']['pending_delivery'] ?? null)) {
                 $items[] = [
                     'key' => 'partload_pending_delivery',
-                    'title' => 'Partload Pending Deliveries',
+                    'title' => 'Pending Deliveries',
                     'detail' => "{$pendingDelivery} inward line(s) awaiting delivery receipt.",
                     'count' => $pendingDelivery,
                     'severity' => 'warning',
@@ -583,13 +401,14 @@ final class BranchDashboardService
         }
 
         if ($receivables !== null && $receivables['overdue_count'] > 0) {
+            $formattedOverdue = $this->formatInrIndian((string) $receivables['overdue_amount']);
             $items[] = [
                 'key' => 'overdue_invoices',
                 'title' => 'Overdue Customer Invoices',
-                'detail' => "{$receivables['overdue_count']} invoice(s) past due date (₹{$receivables['overdue_amount']}).",
+                'detail' => "{$receivables['overdue_count']} invoice(s) past due date (₹{$formattedOverdue}).",
                 'count' => $receivables['overdue_count'],
                 'severity' => 'critical',
-                'href' => route('branch.invoices.index', ['payment_status' => 'unpaid'], absolute: false),
+                'href' => route('branch.invoices.index', ['payment_status' => 'overdue'], absolute: false),
             ];
         }
 
@@ -819,27 +638,7 @@ final class BranchDashboardService
                 $expenseByYm[$ym] = round((float) $row->getAttribute('total_exp'), 2);
             }
 
-            $lrRows = LorryReceipt::query()
-                ->join('trips', function ($join): void {
-                    $join->on('trips.lorry_receipt_id', '=', 'lorry_receipts.id')
-                        ->orOn('lorry_receipts.trip_id', '=', 'trips.id');
-                })
-                ->where('lorry_receipts.company_id', $company->id)
-                ->whereNull('lorry_receipts.deleted_at')
-                ->where('lorry_receipts.status', '!=', LrStatus::Cancelled->value)
-                ->where('trips.company_id', $company->id)
-                ->where('trips.branch_id', $branch->id)
-                ->whereNull('trips.deleted_at')
-                ->where('trips.status', '!=', TripStatus::Cancelled->value)
-                ->whereBetween('trips.start_at', [$fromBound, $toBound])
-                ->selectRaw('EXTRACT(YEAR FROM trips.start_at) as yr, EXTRACT(MONTH FROM trips.start_at) as mo, lorry_receipts.id as lr_id, (lorry_receipts.freight_total + COALESCE(lorry_receipts.additional_charges_total, 0)) as lr_amt')
-                ->distinct()
-                ->get();
-
-            foreach ($lrRows as $row) {
-                $ym = sprintf('%04d-%02d', (int) $row->getAttribute('yr'), (int) $row->getAttribute('mo'));
-                $freightByYm[$ym] = ($freightByYm[$ym] ?? 0.0) + (float) $row->getAttribute('lr_amt');
-            }
+            $freightByYm = $this->unified()->ownFleetDeduplicatedFreightByMonth($company, $branch, $fromBound, $toBound);
         }
 
         $trend = array_map(static function (array $bucket) use ($tripsByYm, $freightByYm, $expenseByYm, $maySeeFreight): array {
@@ -1002,30 +801,29 @@ final class BranchDashboardService
             ->groupByRaw('EXTRACT(YEAR FROM lr_date), EXTRACT(MONTH FROM lr_date)')
             ->get();
 
-        $challanRows = PartloadChallan::query()
+        $inwardRows = PartloadInwardRegister::query()
             ->where('company_id', $company->id)
             ->where('branch_id', $branch->id)
-            ->where('status', '!=', 'cancelled')
             ->whereNull('deleted_at')
-            ->whereDate('challan_date', '>=', $trendStart)
-            ->whereDate('challan_date', '<=', $trendEnd)
-            ->selectRaw('EXTRACT(YEAR FROM challan_date) as yr, EXTRACT(MONTH FROM challan_date) as mo, COUNT(*) as challans')
-            ->groupByRaw('EXTRACT(YEAR FROM challan_date), EXTRACT(MONTH FROM challan_date)')
+            ->whereDate('inward_date', '>=', $trendStart)
+            ->whereDate('inward_date', '<=', $trendEnd)
+            ->selectRaw('EXTRACT(YEAR FROM inward_date) as yr, EXTRACT(MONTH FROM inward_date) as mo, COUNT(*) as inwards')
+            ->groupByRaw('EXTRACT(YEAR FROM inward_date), EXTRACT(MONTH FROM inward_date)')
             ->get();
 
         $biltiesByYm = [];
         foreach ($lrRows as $row) {
             $biltiesByYm[sprintf('%04d-%02d', (int) $row->getAttribute('yr'), (int) $row->getAttribute('mo'))] = (int) $row->getAttribute('bilties');
         }
-        $challansByYm = [];
-        foreach ($challanRows as $row) {
-            $challansByYm[sprintf('%04d-%02d', (int) $row->getAttribute('yr'), (int) $row->getAttribute('mo'))] = (int) $row->getAttribute('challans');
+        $inwardsByYm = [];
+        foreach ($inwardRows as $row) {
+            $inwardsByYm[sprintf('%04d-%02d', (int) $row->getAttribute('yr'), (int) $row->getAttribute('mo'))] = (int) $row->getAttribute('inwards');
         }
 
         $trend = array_map(static fn (array $b): array => [
             'month' => $b['label'],
             'bilties' => $biltiesByYm[$b['ym']] ?? 0,
-            'challans' => $challansByYm[$b['ym']] ?? 0,
+            'inwards' => $inwardsByYm[$b['ym']] ?? 0,
         ], $monthBuckets);
 
         $paymentMixRows = LorryReceipt::query()
@@ -1115,132 +913,29 @@ final class BranchDashboardService
         string $trendStart,
         string $trendEnd,
     ): ?array {
-        $capabilities = $this->capabilities();
-        $canOwnFleet = $capabilities->allowsRead($company, CompanyCapabilities::OWNFLEET_INVOICES)
-            && $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_VIEW, $company, $branch);
-        $canBroker = $capabilities->allowsRead($company, CompanyCapabilities::BROKER_INVOICES)
-            && $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_INVOICE_VIEW, $company, $branch);
-        $canPartload = $capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_INVOICES)
-            && $this->authorizer->allowsCustomer($actor, PermissionCodes::INVOICE_VIEW, $company, $branch);
-
-        if (! $canOwnFleet && ! $canBroker && ! $canPartload) {
+        $unified = $this->unified();
+        $scope = $unified->entitledInvoiceContexts($company, $branch, $actor);
+        if (! $scope['has_any']) {
             return null;
         }
 
-        $today = CompanyBusinessClock::now($company)->startOfDay();
-        $todayStr = $today->toDateString();
-        $next7Str = $today->addDays(7)->toDateString();
-
-        $openInvoices = BrokerInvoice::query()
-            ->with('billingCustomer:id,name')
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereNull('deleted_at')
-            ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value)
-            ->where('payment_status', '!=', BrokerInvoicePaymentStatus::Paid->value)
-            ->where('balance_due', '>', 0)
-            ->get(['id', 'billing_customer_party_id', 'invoice_date', 'due_date', 'created_at', 'balance_due']);
-
-        $buckets = [
-            'not_due' => 0.0,
-            'd1_30' => 0.0,
-            'd31_60' => 0.0,
-            'd61_90' => 0.0,
-            'd90_plus' => 0.0,
-        ];
-        $upcomingCount = 0;
-        $upcomingAmount = 0.0;
-        $overdueByCustomer = [];
-
-        foreach ($openInvoices as $inv) {
-            $due = $inv->effectiveDueDate();
-            $bal = (float) $inv->balance_due;
-            if ($due === null || $due->gte($today)) {
-                $buckets['not_due'] += $bal;
-                if ($due !== null && $due->toDateString() >= $todayStr && $due->toDateString() <= $next7Str) {
-                    $upcomingCount++;
-                    $upcomingAmount += $bal;
-                }
-            } else {
-                $daysOverdue = (int) $due->diffInDays($today);
-                if ($daysOverdue <= 30) {
-                    $buckets['d1_30'] += $bal;
-                } elseif ($daysOverdue <= 60) {
-                    $buckets['d31_60'] += $bal;
-                } elseif ($daysOverdue <= 90) {
-                    $buckets['d61_90'] += $bal;
-                } else {
-                    $buckets['d90_plus'] += $bal;
-                }
-
-                $custId = (string) $inv->billing_customer_party_id;
-                $overdueByCustomer[$custId] ??= [
-                    'name' => $inv->billingCustomer->name ?? 'Customer',
-                    'amount' => 0.0,
-                    'count' => 0,
-                    'oldest_days' => 0,
-                ];
-                $overdueByCustomer[$custId]['amount'] += $bal;
-                $overdueByCustomer[$custId]['count']++;
-                if ($daysOverdue > $overdueByCustomer[$custId]['oldest_days']) {
-                    $overdueByCustomer[$custId]['oldest_days'] = $daysOverdue;
-                }
-            }
+        $summary = $unified->receivablesSummary($company, $branch, $actor, false, $scope);
+        if ($summary === null) {
+            return null;
         }
 
-        usort($overdueByCustomer, static fn (array $a, array $b): int => $b['amount'] <=> $a['amount']);
-        $topOverdue = array_map(static fn (array $c): array => [
-            'name' => $c['name'],
-            'amount' => round($c['amount'], 2),
-            'count' => $c['count'],
-            'oldest_days' => $c['oldest_days'],
-        ], array_slice($overdueByCustomer, 0, 5));
-
-        $invRows = BrokerInvoice::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereNull('deleted_at')
-            ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value)
-            ->whereDate('invoice_date', '>=', $trendStart)
-            ->whereDate('invoice_date', '<=', $trendEnd)
-            ->selectRaw('EXTRACT(YEAR FROM invoice_date) as yr, EXTRACT(MONTH FROM invoice_date) as mo, COALESCE(SUM(invoice_total), 0) as invoiced, COALESCE(SUM(amount_received), 0) as collected')
-            ->groupByRaw('EXTRACT(YEAR FROM invoice_date), EXTRACT(MONTH FROM invoice_date)')
-            ->get();
-
-        $byYm = [];
-        foreach ($invRows as $row) {
-            $ym = sprintf('%04d-%02d', (int) $row->getAttribute('yr'), (int) $row->getAttribute('mo'));
-            $byYm[$ym] = [
-                'invoiced' => round((float) $row->getAttribute('invoiced'), 2),
-                'collected' => round((float) $row->getAttribute('collected'), 2),
-            ];
-        }
-
-        $invVsCollection = array_map(static fn (array $b): array => [
-            'month' => $b['label'],
-            'invoiced' => $byYm[$b['ym']]['invoiced'] ?? 0.0,
-            'collected' => $byYm[$b['ym']]['collected'] ?? 0.0,
-        ], $monthBuckets);
+        $invVsCollection = $unified->invoiceVsCollectionTrend($company, $branch, $actor, $monthBuckets, $trendStart, $trendEnd, $scope);
 
         return [
-            'ageing' => [
-                ['bucket' => 'Not Due', 'amount' => round($buckets['not_due'], 2)],
-                ['bucket' => '1–30 d', 'amount' => round($buckets['d1_30'], 2)],
-                ['bucket' => '31–60 d', 'amount' => round($buckets['d31_60'], 2)],
-                ['bucket' => '61–90 d', 'amount' => round($buckets['d61_90'], 2)],
-                ['bucket' => '90+ d', 'amount' => round($buckets['d90_plus'], 2)],
-            ],
-            'top_overdue_customers' => $topOverdue,
-            'upcoming_collections' => [
-                'count' => $upcomingCount,
-                'amount' => round($upcomingAmount, 2),
-            ],
-            'invoice_vs_collection' => $invVsCollection,
+            'ageing' => $summary['ageing'],
+            'top_overdue_customers' => $summary['top_overdue_customers'],
+            'upcoming_collections' => $summary['upcoming_collections'],
+            'invoice_vs_collection' => $invVsCollection ?? [],
         ];
     }
 
     /**
-     * Reuse OwnFleetTripReportService::vehicleUtilization() for eligible vehicle-days & idle vehicles.
+     * Reuse OwnFleetTripReportService::vehicleUtilization() for eligible vehicle-days.
      *
      * @return array<string, mixed>
      */
@@ -1257,13 +952,179 @@ final class BranchDashboardService
             'vehicle_utilization',
             ['from_date' => $fromDate, 'to_date' => $toDate],
             $maySeeFreight,
-            perPage: 10,
+            perPage: 500,
             page: 1,
         );
 
+        $rows = $report['rows'];
+        $totalFleet = (int) ($report['pagination']['total'] ?? count($rows));
+        $periodDays = max(1, (int) CarbonImmutable::parse($fromDate)->diffInDays(CarbonImmutable::parse($toDate)) + 1);
+        $runningDays = 0;
+        $idleDays = 0;
+        foreach ($rows as $row) {
+            $runningDays += (int) ($row['running_days'] ?? 0);
+            $idleDays += (int) ($row['idle_days'] ?? 0);
+        }
+        $sampledFleet = count($rows);
+        $availableDays = $sampledFleet * $periodDays;
+        $rate = $availableDays > 0 ? round(($runningDays / $availableDays) * 100, 1) : 0.0;
+
+        $idleTrucks = $this->idleTruckSnapshot($company, $branch);
+        $normalMaxDays = 3;
+
+        $activeVehiclesCount = Vehicle::query()
+            ->where('company_id', $company->id)
+            ->where('ownership', VehicleOwnership::Own->value)
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->where(function ($query) use ($branch): void {
+                $query->whereNull('branch_id')->orWhere('branch_id', $branch->id);
+            })
+            ->count();
+
+        $unavailableCount = Vehicle::query()
+            ->where('company_id', $company->id)
+            ->where('ownership', VehicleOwnership::Own->value)
+            ->where('is_active', false)
+            ->whereNull('deleted_at')
+            ->where(function ($query) use ($branch): void {
+                $query->whereNull('branch_id')->orWhere('branch_id', $branch->id);
+            })
+            ->count();
+
+        $idleCount = 0;
+        foreach ($idleTrucks as $idleTruck) {
+            if (($idleTruck['idle_days'] ?? 0) > $normalMaxDays) {
+                $idleCount++;
+            }
+        }
+        $notOnTripCount = count($idleTrucks);
+        $onTripCount = max(0, $activeVehiclesCount - $notOnTripCount);
+        $availableCount = max(0, $notOnTripCount - $idleCount);
+        $totalWithInactive = $activeVehiclesCount + $unavailableCount;
+        $unavailableDays = $unavailableCount * $periodDays;
+
         return [
             'cards' => $report['summary']['cards'] ?? [],
-            'rows' => array_slice($report['rows'], 0, 5),
+            'fleet_status' => [
+                'total_trucks' => $totalWithInactive,
+                'on_trip' => $onTripCount,
+                'available' => $availableCount,
+                'idle' => $idleCount,
+                'unavailable' => $unavailableCount,
+            ],
+            'utilization' => [
+                'rate' => $rate,
+                'total_fleet' => $totalFleet,
+                'period_days' => $periodDays,
+                'available_days' => $availableDays,
+                'running_days' => $runningDays,
+                'idle_days' => $idleDays,
+                'unavailable_days' => $unavailableDays,
+                'period_idle_label' => 'Idle days in selected period',
+                'from' => $fromDate,
+                'to' => $toDate,
+            ],
+            'rows' => $rows,
+            'idle_trucks' => $idleTrucks,
+            'idle_since_label' => 'Days since last trip',
+            'idle_thresholds' => [
+                'normal_max' => $normalMaxDays,
+                'attention_max' => 7,
+                'prolonged_max' => 15,
+                'default_filter_days' => 7,
+            ],
         ];
+    }
+
+    private function formatInrIndian(string $amount): string
+    {
+        $numeric = (float) $amount;
+        $negative = $numeric < 0;
+        $abs = abs($numeric);
+        $formatted = number_format($abs, 2, '.', '');
+        [$intPart, $decPart] = explode('.', $formatted);
+        if (strlen($intPart) > 3) {
+            $lastThree = substr($intPart, -3);
+            $rest = substr($intPart, 0, -3);
+            $rest = (string) preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $rest);
+            $intPart = $rest.','.$lastThree;
+        }
+
+        return ($negative ? '-' : '').$intPart.'.'.$decPart;
+    }
+
+    /**
+     * Active own trucks not currently on trip, with idle days since last completed trip.
+     *
+     * @return list<array{id: string, registration_number: string, last_trip_end: string|null, idle_days: int}>
+     */
+    private function idleTruckSnapshot(Company $company, Branch $branch): array
+    {
+        $today = CompanyBusinessClock::now($company)->startOfDay();
+        $vehicles = Vehicle::query()
+            ->where('company_id', $company->id)
+            ->where('ownership', VehicleOwnership::Own->value)
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->where(function ($query) use ($branch): void {
+                $query->whereNull('branch_id')->orWhere('branch_id', $branch->id);
+            })
+            ->orderBy('registration_number')
+            ->get(['id', 'registration_number', 'created_at']);
+
+        if ($vehicles->isEmpty()) {
+            return [];
+        }
+
+        $vehicleIds = $vehicles->pluck('id')->all();
+        // Check active trips and last completed trips across ALL branches of the company
+        // so shared (`branch_id IS NULL`) vehicles running in Branch B are NOT reported idle in Branch A.
+        $onTripIds = Trip::query()
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->where('status', TripStatus::InProgress->value)
+            ->whereIn('vehicle_id', $vehicleIds)
+            ->pluck('vehicle_id')
+            ->flip();
+
+        $lastEnds = Trip::query()
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->where('status', TripStatus::Completed->value)
+            ->whereIn('vehicle_id', $vehicleIds)
+            ->groupBy('vehicle_id')
+            ->selectRaw('vehicle_id, MAX(COALESCE(actual_arrival_at, start_at)) as last_trip_end')
+            ->pluck('last_trip_end', 'vehicle_id');
+
+        $items = [];
+        foreach ($vehicles as $vehicle) {
+            $vehicleId = (string) $vehicle->id;
+            if ($onTripIds->has($vehicleId)) {
+                continue;
+            }
+
+            $lastEndRaw = $lastEnds->get($vehicleId);
+            $idleSince = $lastEndRaw !== null
+                ? CarbonImmutable::parse((string) $lastEndRaw)->startOfDay()
+                : CarbonImmutable::parse((string) $vehicle->created_at)->startOfDay();
+            $idleDays = max(0, (int) $idleSince->diffInDays($today));
+            if ($idleDays < 1) {
+                continue;
+            }
+
+            $items[] = [
+                'id' => $vehicleId,
+                'registration_number' => (string) $vehicle->registration_number,
+                'last_trip_end' => $lastEndRaw !== null
+                    ? CarbonImmutable::parse((string) $lastEndRaw)->toDateString()
+                    : null,
+                'idle_days' => $idleDays,
+            ];
+        }
+
+        usort($items, static fn (array $a, array $b): int => $b['idle_days'] <=> $a['idle_days']);
+
+        return $items;
     }
 }

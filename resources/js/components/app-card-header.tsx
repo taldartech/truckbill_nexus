@@ -39,11 +39,11 @@ export function AppCardHeader({
     return (
         <div
             className={cn(
-                'app-card-header flex flex-wrap items-start justify-between gap-x-3 gap-y-2',
+                'app-card-header flex flex-col gap-y-2 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-x-3',
                 className,
             )}
         >
-            <div className="app-card-header__main min-w-0 flex-1 space-y-1">
+            <div className="app-card-header__main w-full min-w-0 space-y-1 sm:w-auto sm:flex-1">
                 {leading}
                 {title || badges ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-2">

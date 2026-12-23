@@ -51,12 +51,13 @@ final class OwnFleetOperationalOverview
             })
             ->count();
 
+        // Live "on trip" = currently InProgress across ALL branches of the company
+        // (so shared branch_id IS NULL vehicles running in Branch B are NOT shown available in Branch A).
         $vehiclesOnTrip = (int) Trip::query()
             ->join('vehicles', 'vehicles.id', '=', 'trips.vehicle_id')
             ->where('trips.company_id', $company->id)
-            ->where('trips.branch_id', $branch->id)
             ->whereNull('trips.deleted_at')
-            ->whereIn('trips.status', [TripStatus::Pending->value, TripStatus::InProgress->value])
+            ->where('trips.status', TripStatus::InProgress->value)
             ->where('vehicles.company_id', $company->id)
             ->where('vehicles.ownership', VehicleOwnership::Own->value)
             ->whereNull('vehicles.deleted_at')

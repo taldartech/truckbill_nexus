@@ -50,7 +50,13 @@ final class OwnerGlobalPanelService
         private readonly SubscriptionStatusEvaluator $subscriptions = new SubscriptionStatusEvaluator,
         private readonly ?CompanyCapacityService $capacity = null,
         private readonly ?CoreModuleEntitlementResolver $entitlements = null,
+        private readonly ?UnifiedDashboardService $unified = null,
     ) {}
+
+    private function unified(): UnifiedDashboardService
+    {
+        return $this->unified ?? app(UnifiedDashboardService::class);
+    }
 
     private function capacity(): CompanyCapacityService
     {
@@ -185,6 +191,7 @@ final class OwnerGlobalPanelService
             'can_manage' => $canAccess && $company->isActive(),
             'urls' => [
                 'context' => route('workspace.context.company', ['company' => $company]),
+                'dashboard' => route('owner.companies.dashboard', ['company' => $company]),
                 'settings' => SafeInternalRedirect::route('owner.companies.settings', ['company' => $company]),
                 'print_templates' => SafeInternalRedirect::route('owner.companies.print-templates', ['company' => $company]),
                 'branches' => SafeInternalRedirect::route('owner.branches.all', ['company' => $company->id]),
@@ -212,7 +219,11 @@ final class OwnerGlobalPanelService
      *     attention: list<array{tone: string, title: string, detail: string, href: string|null}>
      * }
      */
-    public function dashboardPayload(User $user): array
+    /**
+     * @param  array{key: string, label: string, from: string|null, to: string|null}|null  $periodInput
+     * @return array<string, mixed>
+     */
+    public function dashboardPayload(User $user, ?array $periodInput = null): array
     {
         $this->assertCustomerOwnerActor($user);
 
@@ -235,128 +246,9 @@ final class OwnerGlobalPanelService
         $companyRows = $this->presentCompanyRows($companies, $user);
         $companiesById = $companies->keyBy('id');
 
-        $companyIds = $companies->pluck('id')->all();
         $capacityBatch = $this->capacity()->evaluateBatch($companies);
-
-        $now = CompanyBusinessClock::now($companies->first());
-        $monthStart = $now->startOfMonth()->toDateString();
-        $today = $now->toDateString();
-
-        $lrByCompany = [];
-        $lrByBranch = [];
-        $tripsByCompany = [];
-        $hiresByCompany = [];
-        $challansByCompany = [];
-        $outstandingByCompany = [];
-        $overdueByCompany = [];
-        $outstandingByBranch = [];
-        $branchesByCompany = [];
-
-        if ($companyIds !== []) {
-            foreach (
-                LorryReceipt::query()
-                    ->whereIn('company_id', $companyIds)
-                    ->where('status', '!=', LrStatus::Cancelled->value)
-                    ->whereNull('deleted_at')
-                    ->whereDate('lr_date', '>=', $monthStart)
-                    ->whereDate('lr_date', '<=', $today)
-                    ->selectRaw('company_id, branch_id, COUNT(*) as cnt')
-                    ->groupBy('company_id', 'branch_id')
-                    ->get() as $row
-            ) {
-                $cid = (string) $row->getAttribute('company_id');
-                $bid = (string) $row->getAttribute('branch_id');
-                $cnt = (int) $row->getAttribute('cnt');
-                $lrByCompany[$cid] = ($lrByCompany[$cid] ?? 0) + $cnt;
-                $lrByBranch[$bid] = ($lrByBranch[$bid] ?? 0) + $cnt;
-            }
-
-            foreach (
-                Trip::query()
-                    ->whereIn('company_id', $companyIds)
-                    ->where('status', '!=', TripStatus::Cancelled->value)
-                    ->whereNull('deleted_at')
-                    ->whereDate('start_at', '>=', $monthStart)
-                    ->whereDate('start_at', '<=', $today)
-                    ->selectRaw('company_id, COUNT(*) as cnt')
-                    ->groupBy('company_id')
-                    ->get() as $row
-            ) {
-                $tripsByCompany[(string) $row->getAttribute('company_id')] = (int) $row->getAttribute('cnt');
-            }
-
-            foreach (
-                LorryHire::query()
-                    ->whereIn('company_id', $companyIds)
-                    ->where('status', '!=', LorryHireStatus::Cancelled->value)
-                    ->whereNull('deleted_at')
-                    ->whereDate('created_at', '>=', $monthStart)
-                    ->whereDate('created_at', '<=', $today)
-                    ->selectRaw('company_id, COUNT(*) as cnt')
-                    ->groupBy('company_id')
-                    ->get() as $row
-            ) {
-                $hiresByCompany[(string) $row->getAttribute('company_id')] = (int) $row->getAttribute('cnt');
-            }
-
-            foreach (
-                PartloadChallan::query()
-                    ->whereIn('company_id', $companyIds)
-                    ->where('status', '!=', PartloadChallanStatus::Cancelled->value)
-                    ->whereNull('deleted_at')
-                    ->whereDate('challan_date', '>=', $monthStart)
-                    ->whereDate('challan_date', '<=', $today)
-                    ->selectRaw('company_id, COUNT(*) as cnt')
-                    ->groupBy('company_id')
-                    ->get() as $row
-            ) {
-                $challansByCompany[(string) $row->getAttribute('company_id')] = (int) $row->getAttribute('cnt');
-            }
-
-            foreach (
-                BrokerInvoice::query()
-                    ->whereIn('company_id', $companyIds)
-                    ->whereNull('deleted_at')
-                    ->where('status', '!=', BrokerInvoiceStatus::Cancelled->value)
-                    ->where('payment_status', '!=', BrokerInvoicePaymentStatus::Paid->value)
-                    ->where('balance_due', '>', 0)
-                    ->selectRaw(
-                        'company_id, branch_id, COALESCE(SUM(balance_due), 0) as total_due, '
-                        .'COALESCE(SUM(CASE WHEN due_date IS NOT NULL AND due_date < ? THEN 1 ELSE 0 END), 0) as overdue_cnt',
-                        [$today],
-                    )
-                    ->groupBy('company_id', 'branch_id')
-                    ->get() as $row
-            ) {
-                $cid = (string) $row->getAttribute('company_id');
-                $bid = (string) $row->getAttribute('branch_id');
-                $due = (float) $row->getAttribute('total_due');
-                $outstandingByCompany[$cid] = ($outstandingByCompany[$cid] ?? 0.0) + $due;
-                $overdueByCompany[$cid] = ($overdueByCompany[$cid] ?? 0) + (int) $row->getAttribute('overdue_cnt');
-                $outstandingByBranch[$bid] = ($outstandingByBranch[$bid] ?? 0.0) + $due;
-            }
-
-            foreach (
-                Branch::query()
-                    ->whereIn('company_id', $companyIds)
-                    ->whereNull('deleted_at')
-                    ->orderBy('name')
-                    ->get(['id', 'company_id', 'name', 'deactivated_at']) as $br
-            ) {
-                $cid = (string) $br->company_id;
-                $bid = (string) $br->id;
-                $branchesByCompany[$cid][] = [
-                    'id' => $bid,
-                    'name' => $br->name,
-                    'is_active' => $br->deactivated_at === null,
-                    'lrs_in_period' => $lrByBranch[$bid] ?? 0,
-                    'customer_outstanding' => number_format($outstandingByBranch[$bid] ?? 0.0, 2, '.', ''),
-                    'enter_url' => $br->deactivated_at === null
-                        ? route('workspace.context.branch', ['company' => $cid, 'branch' => $bid], absolute: false)
-                        : null,
-                ];
-            }
-        }
+        $consolidated = $this->unified()->forAllCompanies($companies, $user, $periodInput);
+        $perCompany = $consolidated['per_company'];
 
         $portfolio = [];
         foreach ($companyRows as $row) {
@@ -381,20 +273,18 @@ final class OwnerGlobalPanelService
                 ];
             }
 
-            $overdueCnt = $overdueByCompany[$cid] ?? 0;
+            $cData = $perCompany[$cid] ?? null;
+            $overdueCnt = (int) ($cData['overdue_count'] ?? 0);
             if ($overdueCnt > 0) {
                 $attention[] = [
                     'tone' => 'warning',
                     'title' => $company->name,
                     'detail' => "{$overdueCnt} overdue customer invoice(s).",
-                    'href' => $row['urls']['branches'],
+                    'href' => $cData['dashboard_url'] ?? $row['urls']['branches'],
                 ];
             }
 
-            $modules = array_map(
-                static fn (SubscriptionModule $m): string => $m->value,
-                $this->entitlements()->historicalModules($company),
-            );
+            $modules = $cData['modules'] ?? [];
             $cap = $capacityBatch[$cid] ?? null;
             $portfolio[] = [
                 'id' => $cid,
@@ -402,6 +292,10 @@ final class OwnerGlobalPanelService
                 'status' => $row['status'],
                 'subscription_status' => $status,
                 'modules' => $modules,
+                'has_invoices' => (bool) ($cData['has_invoices'] ?? false),
+                'has_lorry_hire' => (bool) ($cData['has_lorry_hire'] ?? false),
+                'has_partload_challans' => (bool) ($cData['has_partload_challans'] ?? false),
+                'dashboard_url' => $cData['dashboard_url'] ?? route('owner.companies.dashboard', ['company' => $cid], absolute: false),
                 'capacity' => $cap !== null ? [
                     'branches_used' => (int) $cap['used_branches'],
                     'branches_limit' => $cap['branches_unlimited'] ? null : $cap['branch_limit'],
@@ -409,19 +303,30 @@ final class OwnerGlobalPanelService
                     'seats_limit' => $cap['seats_unlimited'] ? null : $cap['seat_limit'],
                 ] : null,
                 'metrics' => [
-                    'lrs_in_period' => $lrByCompany[$cid] ?? 0,
-                    'ownfleet_trips' => in_array('ownfleet', $modules, true) ? ($tripsByCompany[$cid] ?? 0) : null,
-                    'broker_hires' => in_array('broker', $modules, true) ? ($hiresByCompany[$cid] ?? 0) : null,
-                    'partload_challans' => in_array('partload', $modules, true) ? ($challansByCompany[$cid] ?? 0) : null,
-                    'customer_outstanding' => number_format($outstandingByCompany[$cid] ?? 0.0, 2, '.', ''),
+                    'lrs_in_period' => (int) ($cData['lrs_in_period'] ?? 0),
+                    'ownfleet_trips' => $cData['ownfleet_trips'] ?? null,
+                    'broker_hires' => $cData['broker_hires'] ?? null,
+                    'partload_bilties' => $cData['partload_bilties'] ?? null,
+                    'partload_challans' => $cData['partload_challans'] ?? null,
+                    'invoiced' => $cData['invoiced'] ?? null,
+                    'collected' => $cData['collected'] ?? null,
+                    'customer_outstanding' => $cData['customer_outstanding'] ?? null,
+                    'overdue_count' => $overdueCnt,
+                    'overdue_amount' => $cData['overdue_amount'] ?? '0.00',
+                    'ownfleet_trip_margin' => $cData['ownfleet_trip_margin'] ?? null,
+                    'broker_hired_margin' => $cData['broker_hired_margin'] ?? null,
+                    'partload_profit' => null,
                 ],
-                'branches' => $branchesByCompany[$cid] ?? [],
+                'branches' => $cData['branches'] ?? [],
+                'unallocated' => $cData['unallocated'] ?? null,
             ];
         }
 
         return [
+            'scope' => UnifiedDashboardService::SCOPE_ALL_COMPANIES,
             'owner_name' => $user->name,
-            'period_label' => 'This Month',
+            'period_label' => $consolidated['period']['label'],
+            'period' => $consolidated['period'],
             'totals' => [
                 'companies' => $companies->count(),
                 'active_companies' => $activeCompanies,
@@ -429,6 +334,10 @@ final class OwnerGlobalPanelService
                 'active_subscriptions' => $activeSubscriptions,
                 'trial_or_attention' => $trialOrAttention,
             ],
+            'kpis' => $consolidated['kpis'],
+            'module_breakdown' => $consolidated['module_breakdown'],
+            'receivables' => $consolidated['receivables'],
+            'analytics' => $consolidated['analytics'] ?? null,
             'companies' => $companyRows,
             'portfolio' => $portfolio,
             'attention' => array_slice($attention, 0, 8),

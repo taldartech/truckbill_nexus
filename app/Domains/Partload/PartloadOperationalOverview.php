@@ -38,12 +38,15 @@ final class PartloadOperationalOverview
      *     can_view_bilties: bool,
      *     can_view_challans: bool,
      *     can_view_deliveries: bool,
+     *     can_view_inwards: bool,
      *     metrics: array{
      *         bilties_pending_loading: int|null,
      *         open_challans: int|null,
      *         standalone_challans: int|null,
      *         open_main_challans: int|null,
-     *         pending_deliveries: int|null
+     *         pending_deliveries: int|null,
+     *         pending_forward: int|null,
+     *         inward_pending: int|null
      *     },
      *     links: array<string, string|null>
      * }|null
@@ -60,12 +63,15 @@ final class PartloadOperationalOverview
             && $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_CHALLAN_VIEW, $company, $branch);
         $canViewDeliveries = $capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_DELIVERY_RECEIPTS)
             && $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_DR_VIEW, $company, $branch);
+        $canViewInwards = $capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_INWARDS)
+            && $this->authorizer->allowsCustomer($actor, PermissionCodes::PARTLOAD_INWARD_VIEW, $company, $branch);
 
         $biltiesPendingLoading = null;
         $openChallans = null;
         $standaloneChallans = null;
         $openMainChallans = null;
         $pendingDeliveries = null;
+        $pendingForward = null;
 
         if ($canViewChallans) {
             $biltiesPendingLoading = LorryReceipt::query()
@@ -119,22 +125,43 @@ final class PartloadOperationalOverview
                 ->count();
         }
 
+        if ($canViewInwards) {
+            $pendingForward = PartloadInwardLine::query()
+                ->join('partload_inward_registers', 'partload_inward_registers.id', '=', 'partload_inward_lines.partload_inward_register_id')
+                ->where('partload_inward_lines.company_id', $company->id)
+                ->whereNull('partload_inward_lines.deleted_at')
+                ->where('partload_inward_lines.disposition', PartloadInwardDisposition::Forward->value)
+                ->where('partload_inward_lines.status', PartloadInwardLineStatus::Pending->value)
+                ->where('partload_inward_registers.company_id', $company->id)
+                ->where('partload_inward_registers.branch_id', $branch->id)
+                ->whereNull('partload_inward_registers.deleted_at')
+                ->count();
+        }
+
+        $inwardPending = ($canViewInwards && $canViewDeliveries && $pendingForward !== null && $pendingDeliveries !== null)
+            ? $pendingForward + $pendingDeliveries
+            : null;
+
         return [
             'entitled' => true,
             'can_view_bilties' => $canViewBilties,
             'can_view_challans' => $canViewChallans,
             'can_view_deliveries' => $canViewDeliveries,
+            'can_view_inwards' => $canViewInwards,
             'metrics' => [
                 'bilties_pending_loading' => $biltiesPendingLoading,
                 'open_challans' => $openChallans,
                 'standalone_challans' => $standaloneChallans,
                 'open_main_challans' => $openMainChallans,
                 'pending_deliveries' => $pendingDeliveries,
+                'pending_forward' => $pendingForward,
+                'inward_pending' => $inwardPending,
             ],
             'links' => [
                 'bilties' => $canViewBilties ? route('branch.partload.bilties.index', absolute: false) : null,
                 'pending_loading' => $canViewChallans ? route('branch.partload.pending-loading.index', absolute: false) : null,
                 'challans' => $canViewChallans ? route('branch.partload.challans.index', absolute: false) : null,
+                'inwards' => $canViewInwards ? route('branch.partload.inwards.index', absolute: false) : null,
                 'pending_delivery' => $canViewDeliveries ? route('branch.partload.pending-delivery.index', absolute: false) : null,
                 'reports' => $canViewBilties ? route('branch.partload.reports.index', absolute: false) : null,
             ],
