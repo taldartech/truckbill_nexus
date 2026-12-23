@@ -56,13 +56,13 @@ export function SubscriptionInvoiceDocument({ layout, logoDataUri }: Props) {
             data-testid="subscription-invoice-document"
         >
             <article className="mx-auto w-full max-w-[210mm] bg-white px-8 py-7 text-[12px] leading-5 text-zinc-800 shadow-sm ring-1 ring-zinc-200">
-                <div className="flex items-start justify-between gap-5">
+                <div className="flex items-start justify-between gap-6">
                     <div className="shrink-0">
                         {logoDataUri ? (
                             <img
                                 src={logoDataUri}
                                 alt="Supplier Logo"
-                                className="h-auto max-h-[68px] w-auto max-w-[195px] object-contain"
+                                className="h-auto max-h-[90px] w-auto max-w-[258px] object-contain"
                             />
                         ) : null}
                     </div>

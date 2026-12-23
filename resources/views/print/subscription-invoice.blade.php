@@ -37,8 +37,8 @@
             padding: 10mm 12mm 8mm;
             background: #fff;
         }
-        .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
-        .logo { display: block; max-height: 68px; max-width: 195px; width: auto; height: auto; object-fit: contain; flex-shrink: 0; }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+        .logo { display: block; max-height: 90px; max-width: 258px; width: auto; height: auto; object-fit: contain; flex-shrink: 0; }
         .heading {
             margin: 0 0 8px;
             text-align: right;
