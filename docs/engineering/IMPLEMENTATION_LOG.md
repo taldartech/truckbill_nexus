@@ -180,3 +180,11 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Standard and Broker Classic invoice PDFs wrap the company and billing-party address onto extra lines instead of truncating with an ellipsis.
 - Browser invoice print address lines use wrapping so the full registered address stays visible.
 - Verification: `InvoiceAddressWrapPdfTest` plus `PrintConfigurationUnitTest` 5/5; Pint and Larastan on `UnifiedPdfRenderer` passed. No push.
+
+## 2026-12-23 — Document Number Configuration and invoice print Status removal
+
+- Owner Panel → Company Settings now includes Document Number Configuration for company-wise and branch-wise numbering, prefix/suffix, padding, next number, financial-year reset, and live preview.
+- Existing companies keep current numbering until a configuration is saved. Changes apply to future documents only and require a remark.
+- `DocumentNumberAllocator` formats and reserves numbers at create time. Preview and Create-form suggestions do not consume the sequence.
+- Customer invoice print templates and PDFs omit Status. Invoice registers, filters, reports, and payment tracking still show status.
+- Verification: `DocumentNumberConfigurationTest` 11/11; `InvoicePrintStatusRemovedTest` 1/1; `BiltyNumberSoftDeleteReuseTest` 5/5; `Phase4BatchAFoundationTest` 16/16; `FtlInvoiceTest` 18/18; `FinancialIntegrityAuditRegressionTest` 3/3. Browser QA of the configuration screen, Bilty suggested number, invoice print, and invoice PDF. Commits: `69902317`, `2bf0ad98`, `ebc6b0f0`. No push.
