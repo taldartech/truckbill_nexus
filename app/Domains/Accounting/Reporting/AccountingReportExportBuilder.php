@@ -7,7 +7,6 @@ namespace App\Domains\Accounting\Reporting;
 use App\Domains\Accounting\AccountingWorkspaceService;
 use App\Domains\Accounting\CostCentreService;
 use App\Domains\Accounting\Enums\AccountingVoucherType;
-use App\Domains\Accounting\SystemLedgerResolver;
 use App\Models\AccountingPeriod;
 use App\Models\Branch;
 use App\Models\Company;
@@ -42,7 +41,6 @@ final class AccountingReportExportBuilder
     public function __construct(
         private readonly AccountingWorkspaceService $workspace,
         private readonly CostCentreService $costCentres,
-        private readonly SystemLedgerResolver $ledgers,
     ) {}
 
     /**
@@ -791,7 +789,7 @@ final class AccountingReportExportBuilder
     }
 
     /**
-     * @param  array{book?: string|null, from_date?: string|null, to_date?: string|null}  $filters
+     * @param  array{book?: string|null, ledger_id?: string|null, from_date?: string|null, to_date?: string|null}  $filters
      * @return array{
      *     title: string,
      *     company: string,
@@ -803,18 +801,18 @@ final class AccountingReportExportBuilder
      */
     private function cashBankBook(Company $company, ?Branch $branch, array $filters): array
     {
-        $book = ($filters['book'] ?? 'cash') === 'bank' ? 'Bank' : 'Cash';
-        $ledger = $this->ledgers->requireByName($company, $book);
-        $statement = $this->workspace->ledgerStatement(
+        $book = ($filters['book'] ?? 'cash') === 'bank' ? 'bank' : 'cash';
+        $statement = $this->workspace->cashBankBookStatement(
             $company,
-            $ledger,
+            $book,
+            $filters['ledger_id'] ?? null,
             $filters['from_date'] ?? null,
             $filters['to_date'] ?? null,
             $branch,
         );
 
         return $this->statementPayload(
-            $book.' Book',
+            ($book === 'bank' ? 'Bank' : 'Cash').' Book',
             $company,
             $branch,
             $this->requestedRange($filters['from_date'] ?? null, $filters['to_date'] ?? null, 'Current financial year to date'),

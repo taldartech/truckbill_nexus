@@ -15,6 +15,7 @@ use App\Domains\Accounting\OperationalAccountingPoster;
 use App\Domains\Accounting\SystemLedgerResolver;
 use App\Domains\Accounting\VoucherPostingService;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\OwnFleetAssets\Enums\PurchaseReturnSettlementType;
 use App\Domains\OwnFleetAssets\Enums\StockTransactionType;
 use App\Domains\OwnFleetAssets\Support\FleetDecimal;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
@@ -237,7 +238,8 @@ final class FleetAssetAccountingPoster
             return;
         }
 
-        $branch = Branch::query()->findOrFail($return->branch_id ?? $purchase->branch_id);
+        $branchId = $return->branch_id ?? $purchase->branch_id;
+        $branch = $branchId !== null ? Branch::query()->find($branchId) : null;
         $this->prepare($company);
 
         $total = $this->money($return->total_amount);
@@ -251,9 +253,6 @@ final class FleetAssetAccountingPoster
         $cgst = $itcEligible ? $this->money($return->cgst_amount) : $this->zeroAmount();
         $sgst = $itcEligible ? $this->money($return->sgst_amount) : $this->zeroAmount();
         $igst = $itcEligible ? $this->money($return->igst_amount) : $this->zeroAmount();
-        if (! $itcEligible) {
-            $inventoryValue = $this->money(bcadd($inventoryValue, FleetDecimal::scale((string) $return->gst_amount, 2), 2));
-        }
 
         $zero = $this->zeroAmount();
         $inventory = $this->ledgers->requireByName($company, 'Spare Parts Inventory');
@@ -291,12 +290,65 @@ final class FleetAssetAccountingPoster
                 'voucher_type' => AccountingVoucherType::DebitNote,
                 'voucher_date' => $return->return_date->toDateString(),
                 'narration' => 'Inventory purchase return '.$return->return_number,
-                'branch_id' => $branch->id,
+                'branch_id' => $branch?->id,
                 'source_type' => InventoryPurchaseReturn::class,
                 'source_id' => $return->id,
                 'posting_purpose' => 'inventory_purchase_return',
             ],
             lines: $lines,
+            branch: $branch,
+            allowControlledCorrection: $allowBypass,
+        );
+
+        $this->postInventoryPurchaseReturnRefund($return, $actor, $branch, $allowBypass);
+    }
+
+    /**
+     * Cash or bank refund after a purchase return: Debit Cash/Bank, Credit Vendor Payables.
+     */
+    private function postInventoryPurchaseReturnRefund(
+        InventoryPurchaseReturn $return,
+        User $actor,
+        ?Branch $branch,
+        bool $allowBypass,
+    ): void {
+        if (! in_array($return->settlement_type, [
+            PurchaseReturnSettlementType::CashRefund,
+            PurchaseReturnSettlementType::BankRefund,
+        ], true)) {
+            return;
+        }
+
+        $company = Company::query()->findOrFail($return->company_id);
+        $amount = $this->money($return->total_amount);
+        if (bccomp($amount, '0', 2) !== 1) {
+            return;
+        }
+
+        $zero = $this->zeroAmount();
+        $payable = $this->ledgers->requireByName($company, 'Vendor Payables');
+        $cashOrBank = $this->resolveCashOrBank(
+            $company,
+            $return->bank_cash_account_id,
+            $return->settlement_type === PurchaseReturnSettlementType::CashRefund ? 'cash' : 'bank',
+        );
+
+        $this->postOperational(
+            company: $company,
+            actor: $actor,
+            header: [
+                'voucher_type' => AccountingVoucherType::Receipt,
+                'voucher_date' => $return->return_date->toDateString(),
+                'narration' => 'Purchase return refund '.$return->return_number,
+                'branch_id' => $branch?->id,
+                'source_type' => InventoryPurchaseReturn::class,
+                'source_id' => $return->id,
+                'posting_purpose' => 'inventory_purchase_return_refund',
+            ],
+            lines: [
+                ['gl_ledger_id' => $cashOrBank->id, 'debit_amount' => $amount, 'credit_amount' => $zero, 'narration' => 'Supplier refund received'],
+                ['gl_ledger_id' => $payable->id, 'debit_amount' => $zero, 'credit_amount' => $amount, 'narration' => 'Clear vendor debit after refund'],
+            ],
             branch: $branch,
             allowControlledCorrection: $allowBypass,
         );
@@ -435,6 +487,74 @@ final class FleetAssetAccountingPoster
             vehicleId: $vehicleId,
             journey: $trip,
         );
+    }
+
+    /**
+     * Opening stock and standalone tyre/battery store receipts capitalize inventory
+     * against Capital. Purchase Register receipts already post through the purchase voucher.
+     */
+    public function postOpeningOrStandaloneInventoryReceipt(
+        StockMovement $movement,
+        User $actor,
+        bool $allowBypass = false,
+    ): void {
+        $company = Company::query()->findOrFail($movement->company_id);
+        if (! $allowBypass && ! $this->shouldAutoPost($company)) {
+            return;
+        }
+
+        $purpose = $this->inventoryReceiptPostingPurpose($movement);
+        if ($purpose === null) {
+            return;
+        }
+
+        $amount = $this->money($movement->total_value);
+        if (bccomp($amount, '0', 2) !== 1) {
+            return;
+        }
+
+        $branch = $movement->branch_id !== null
+            ? Branch::query()->find($movement->branch_id)
+            : null;
+        $this->prepare($company);
+
+        $zero = $this->zeroAmount();
+        $inventory = $this->ledgers->requireByName($company, 'Spare Parts Inventory');
+        $capital = $this->ledgers->requireByName($company, 'Capital');
+
+        $this->postOperational(
+            company: $company,
+            actor: $actor,
+            header: [
+                'voucher_type' => AccountingVoucherType::Journal,
+                'voucher_date' => $movement->transaction_date->toDateString(),
+                'narration' => 'Inventory receipt '.$movement->transaction_type->value.' '.$movement->id,
+                'branch_id' => $branch?->id,
+                'source_type' => StockMovement::class,
+                'source_id' => $movement->id,
+                'posting_purpose' => $purpose,
+            ],
+            lines: [
+                ['gl_ledger_id' => $inventory->id, 'debit_amount' => $amount, 'credit_amount' => $zero, 'narration' => 'Capitalize stock on hand'],
+                ['gl_ledger_id' => $capital->id, 'debit_amount' => $zero, 'credit_amount' => $amount, 'narration' => 'Opening or standalone asset intake'],
+            ],
+            branch: $branch,
+            allowControlledCorrection: $allowBypass,
+        );
+    }
+
+    public function inventoryReceiptPostingPurpose(StockMovement $movement): ?string
+    {
+        if ($movement->transaction_type === StockTransactionType::OpeningStock) {
+            return 'opening_stock';
+        }
+
+        if ($movement->transaction_type === StockTransactionType::PurchaseReceipt
+            && in_array($movement->source_type, [Tyre::class, Battery::class], true)) {
+            return 'serialized_store_receipt';
+        }
+
+        return null;
     }
 
     public function postStockAdjustmentIncrease(StockMovement $movement, User $actor, bool $allowBypass = false): void

@@ -14,6 +14,10 @@ use App\Domains\Broker\Enums\VoucherStatus;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\OwnFleetAssets\Accounting\FleetAssetAccountingPoster;
+use App\Domains\OwnFleetAssets\Enums\JobCardStatus;
+use App\Domains\OwnFleetAssets\Enums\MaintenanceStatus;
+use App\Domains\OwnFleetAssets\Enums\StockTransactionType;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
@@ -24,6 +28,7 @@ use App\Models\AccountingActivationState;
 use App\Models\AccountingPostingLink;
 use App\Models\AccountingVoucher;
 use App\Models\BankCashAccount;
+use App\Models\Battery;
 use App\Models\Branch;
 use App\Models\BrokerAdjustment;
 use App\Models\BrokerInvoice;
@@ -32,16 +37,24 @@ use App\Models\Company;
 use App\Models\DriverAdvanceEntry;
 use App\Models\GeneralExpense;
 use App\Models\GlLedger;
+use App\Models\InventoryPurchase;
+use App\Models\InventoryPurchaseReturn;
+use App\Models\JobCard;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadDeliveryReceipt;
 use App\Models\PartloadMainChallan;
+use App\Models\StockMovement;
 use App\Models\SubscriptionInvoice;
 use App\Models\TransporterBookBalanceEntry;
 use App\Models\TransporterVoucher;
 use App\Models\TripExpense;
+use App\Models\Tyre;
+use App\Models\TyreRepair;
+use App\Models\TyreRetread;
 use App\Models\User;
+use App\Models\VehicleMaintenanceRecord;
 use App\Models\VendorExpensePayment;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
@@ -285,6 +298,7 @@ final class AccountingActivationLifecycleService
         if (bccomp($vendorPayable, '0.00', 2) === -1) {
             $vendorPayable = '0.00';
         }
+        $vendorPayable = bcadd($vendorPayable, $this->inventoryPurchaseOutstanding($company), 2);
 
         $driverRows = DriverAdvanceEntry::query()
             ->where('company_id', $company->id)
@@ -472,6 +486,13 @@ final class AccountingActivationLifecycleService
             'trip_payments' => 0,
             'trip_expenses' => 0,
             'general_expenses' => 0,
+            'inventory_purchases' => 0,
+            'inventory_purchase_returns' => 0,
+            'stock_movements' => 0,
+            'vehicle_maintenance' => 0,
+            'job_cards' => 0,
+            'tyre_repairs' => 0,
+            'tyre_retreads' => 0,
             'vendor_payments' => 0,
             'driver_advances' => 0,
             'partload_paid_bookings' => 0,
@@ -591,6 +612,109 @@ final class AccountingActivationLifecycleService
                 }
             });
 
+        InventoryPurchase::query()
+            ->where('company_id', $company->id)
+            ->where('status', 'received')
+            ->whereDate('receipt_date', '>=', $from)
+            ->whereDate('receipt_date', '<=', $to)
+            ->whereNull('deleted_at')
+            ->pluck('id')
+            ->each(function (string $id) use ($postedKeys, &$counts): void {
+                if (! isset($postedKeys[InventoryPurchase::class.":{$id}:inventory_purchase_received"])) {
+                    $counts['inventory_purchases']++;
+                }
+            });
+
+        InventoryPurchaseReturn::query()
+            ->where('company_id', $company->id)
+            ->where('status', 'posted')
+            ->whereDate('return_date', '>=', $from)
+            ->whereDate('return_date', '<=', $to)
+            ->whereNull('deleted_at')
+            ->get(['id', 'settlement_type'])
+            ->each(function (InventoryPurchaseReturn $return) use ($postedKeys, &$counts): void {
+                if (! isset($postedKeys[InventoryPurchaseReturn::class.":{$return->id}:inventory_purchase_return"])) {
+                    $counts['inventory_purchase_returns']++;
+                }
+                if (in_array($return->settlement_type->value, ['cash_refund', 'bank_refund'], true)
+                    && ! isset($postedKeys[InventoryPurchaseReturn::class.":{$return->id}:inventory_purchase_return_refund"])) {
+                    $counts['inventory_purchase_returns']++;
+                }
+            });
+
+        StockMovement::query()
+            ->where('company_id', $company->id)
+            ->whereDate('transaction_date', '>=', $from)
+            ->whereDate('transaction_date', '<=', $to)
+            ->where(function ($query): void {
+                $query->whereIn('transaction_type', $this->accountableStockMovementTypes())
+                    ->orWhere('transaction_type', StockTransactionType::OpeningStock->value)
+                    ->orWhere(function ($receipt): void {
+                        $receipt->where('transaction_type', StockTransactionType::PurchaseReceipt->value)
+                            ->whereIn('source_type', [Tyre::class, Battery::class]);
+                    });
+            })
+            ->get(['id', 'transaction_type', 'source_type'])
+            ->each(function (StockMovement $movement) use ($postedKeys, &$counts): void {
+                $purpose = $this->stockMovementPostingPurpose($movement);
+                if ($purpose !== null && ! isset($postedKeys[StockMovement::class.":{$movement->id}:{$purpose}"])) {
+                    $counts['stock_movements']++;
+                }
+            });
+
+        VehicleMaintenanceRecord::query()
+            ->where('company_id', $company->id)
+            ->where('status', MaintenanceStatus::Completed->value)
+            ->whereRaw('COALESCE(completed_date, maintenance_date, reported_date) >= ?', [$from])
+            ->whereRaw('COALESCE(completed_date, maintenance_date, reported_date) <= ?', [$to])
+            ->whereNull('deleted_at')
+            ->pluck('id')
+            ->each(function (string $id) use ($postedKeys, &$counts): void {
+                if (! isset($postedKeys[VehicleMaintenanceRecord::class.":{$id}:vehicle_maintenance_finalized"])) {
+                    $counts['vehicle_maintenance']++;
+                }
+            });
+
+        JobCard::query()
+            ->where('company_id', $company->id)
+            ->where('status', JobCardStatus::Completed->value)
+            ->whereDate('completed_date', '>=', $from)
+            ->whereDate('completed_date', '<=', $to)
+            ->whereNull('deleted_at')
+            ->pluck('id')
+            ->each(function (string $id) use ($postedKeys, &$counts): void {
+                if (! isset($postedKeys[JobCard::class.":{$id}:job_card_external_charges"])) {
+                    $counts['job_cards']++;
+                }
+            });
+
+        TyreRepair::query()
+            ->where('company_id', $company->id)
+            ->whereDate('repair_date', '>=', $from)
+            ->whereDate('repair_date', '<=', $to)
+            ->where('cost', '>', 0)
+            ->whereNull('deleted_at')
+            ->pluck('id')
+            ->each(function (string $id) use ($postedKeys, &$counts): void {
+                if (! isset($postedKeys[TyreRepair::class.":{$id}:tyre_repair"])) {
+                    $counts['tyre_repairs']++;
+                }
+            });
+
+        TyreRetread::query()
+            ->where('company_id', $company->id)
+            ->whereNotNull('received_date')
+            ->whereDate('received_date', '>=', $from)
+            ->whereDate('received_date', '<=', $to)
+            ->where('retread_cost', '>', 0)
+            ->whereNull('deleted_at')
+            ->pluck('id')
+            ->each(function (string $id) use ($postedKeys, &$counts): void {
+                if (! isset($postedKeys[TyreRetread::class.":{$id}:tyre_retread"])) {
+                    $counts['tyre_retreads']++;
+                }
+            });
+
         VendorExpensePayment::query()
             ->where('company_id', $company->id)
             ->whereDate('payment_date', '>=', $from)
@@ -674,7 +798,11 @@ final class AccountingActivationLifecycleService
         SubscriptionInvoice::query()
             ->where('company_id', $company->id)
             ->where('document_type', 'tax_invoice')
-            ->where('status', 'issued')
+            ->whereIn('status', [
+                SubscriptionInvoice::STATUS_APPROVED,
+                SubscriptionInvoice::STATUS_ISSUED,
+                SubscriptionInvoice::STATUS_EMAILED,
+            ])
             ->whereDate('issued_at', '>=', $from)
             ->whereDate('issued_at', '<=', $to)
             ->pluck('id')
@@ -809,6 +937,96 @@ final class AccountingActivationLifecycleService
                 ->with(['paymentMode'])
                 ->orderBy('expense_date')
                 ->each(fn (GeneralExpense $e) => $this->poster->postGeneralExpense($e, $actor));
+
+            $fleetPoster = app(FleetAssetAccountingPoster::class);
+
+            StockMovement::query()
+                ->where('company_id', $company->id)
+                ->whereDate('transaction_date', '>=', $from)
+                ->whereDate('transaction_date', '<=', $to)
+                ->where(function ($query): void {
+                    $query->where('transaction_type', StockTransactionType::OpeningStock->value)
+                        ->orWhere(function ($receipt): void {
+                            $receipt->where('transaction_type', StockTransactionType::PurchaseReceipt->value)
+                                ->whereIn('source_type', [Tyre::class, Battery::class]);
+                        });
+                })
+                ->orderBy('transaction_date')
+                ->each(fn (StockMovement $movement) => $fleetPoster->postOpeningOrStandaloneInventoryReceipt($movement, $actor, true));
+
+            InventoryPurchase::query()
+                ->where('company_id', $company->id)
+                ->where('status', 'received')
+                ->whereDate('receipt_date', '>=', $from)
+                ->whereDate('receipt_date', '<=', $to)
+                ->whereNull('deleted_at')
+                ->orderBy('receipt_date')
+                ->each(fn (InventoryPurchase $purchase) => $fleetPoster->postInventoryPurchaseReceived($purchase, $actor, true));
+
+            InventoryPurchaseReturn::query()
+                ->where('company_id', $company->id)
+                ->where('status', 'posted')
+                ->whereDate('return_date', '>=', $from)
+                ->whereDate('return_date', '<=', $to)
+                ->whereNull('deleted_at')
+                ->with('purchase')
+                ->orderBy('return_date')
+                ->each(function (InventoryPurchaseReturn $return) use ($fleetPoster, $actor): void {
+                    if ($return->purchase !== null) {
+                        $fleetPoster->postInventoryPurchaseReturn($return, $return->purchase, $actor, true);
+                    }
+                });
+
+            StockMovement::query()
+                ->where('company_id', $company->id)
+                ->whereDate('transaction_date', '>=', $from)
+                ->whereDate('transaction_date', '<=', $to)
+                ->whereIn('transaction_type', $this->accountableStockMovementTypes())
+                ->orderBy('transaction_date')
+                ->each(function (StockMovement $movement) use ($fleetPoster, $actor): void {
+                    match ($movement->transaction_type) {
+                        StockTransactionType::JobCardReturn => $fleetPoster->postStockReturn($movement, $actor, allowBypass: true),
+                        StockTransactionType::StockAdjustmentIncrease => $fleetPoster->postStockAdjustmentIncrease($movement, $actor, true),
+                        default => $fleetPoster->postStockConsumption($movement, $actor, allowBypass: true),
+                    };
+                });
+
+            VehicleMaintenanceRecord::query()
+                ->where('company_id', $company->id)
+                ->where('status', MaintenanceStatus::Completed->value)
+                ->whereRaw('COALESCE(completed_date, maintenance_date, reported_date) >= ?', [$from])
+                ->whereRaw('COALESCE(completed_date, maintenance_date, reported_date) <= ?', [$to])
+                ->whereNull('deleted_at')
+                ->orderByRaw('COALESCE(completed_date, maintenance_date, reported_date)')
+                ->each(fn (VehicleMaintenanceRecord $record) => $fleetPoster->postVehicleMaintenanceFinalized($record, $actor, true));
+
+            JobCard::query()
+                ->where('company_id', $company->id)
+                ->where('status', JobCardStatus::Completed->value)
+                ->whereDate('completed_date', '>=', $from)
+                ->whereDate('completed_date', '<=', $to)
+                ->whereNull('deleted_at')
+                ->orderBy('completed_date')
+                ->each(fn (JobCard $jobCard) => $fleetPoster->postJobCardExternalCharges($jobCard, $actor, true));
+
+            TyreRepair::query()
+                ->where('company_id', $company->id)
+                ->whereDate('repair_date', '>=', $from)
+                ->whereDate('repair_date', '<=', $to)
+                ->where('cost', '>', 0)
+                ->whereNull('deleted_at')
+                ->orderBy('repair_date')
+                ->each(fn (TyreRepair $repair) => $fleetPoster->postTyreRepairExpense($repair, $actor, true));
+
+            TyreRetread::query()
+                ->where('company_id', $company->id)
+                ->whereNotNull('received_date')
+                ->whereDate('received_date', '>=', $from)
+                ->whereDate('received_date', '<=', $to)
+                ->where('retread_cost', '>', 0)
+                ->whereNull('deleted_at')
+                ->orderBy('received_date')
+                ->each(fn (TyreRetread $retread) => $fleetPoster->postTyreRetreadExpense($retread, $actor, true));
 
             VendorExpensePayment::query()
                 ->where('company_id', $company->id)
@@ -992,6 +1210,69 @@ final class AccountingActivationLifecycleService
         }
 
         return $keys;
+    }
+
+    /**
+     * @return numeric-string
+     */
+    private function inventoryPurchaseOutstanding(Company $company): string
+    {
+        $outstanding = '0.00';
+
+        InventoryPurchase::query()
+            ->where('company_id', $company->id)
+            ->where('status', 'received')
+            ->whereNull('deleted_at')
+            ->get(['total_amount', 'returned_amount', 'paid_amount'])
+            ->each(function (InventoryPurchase $purchase) use (&$outstanding): void {
+                $remaining = bcsub(
+                    bcsub($this->money($purchase->total_amount), $this->money($purchase->returned_amount), 2),
+                    $this->money($purchase->paid_amount),
+                    2,
+                );
+                if (bccomp($remaining, '0.00', 2) === 1) {
+                    $outstanding = bcadd($outstanding, $remaining, 2);
+                }
+            });
+
+        return $outstanding;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function accountableStockMovementTypes(): array
+    {
+        return [
+            StockTransactionType::JobCardIssue->value,
+            StockTransactionType::JobCardReturn->value,
+            StockTransactionType::DirectMaintenanceIssue->value,
+            StockTransactionType::StockAdjustmentIncrease->value,
+            StockTransactionType::StockAdjustmentDecrease->value,
+            StockTransactionType::AssetInstallation->value,
+            StockTransactionType::Scrap->value,
+            StockTransactionType::Disposal->value,
+        ];
+    }
+
+    private function stockMovementPostingPurpose(StockMovement $movement): ?string
+    {
+        $receiptPurpose = app(FleetAssetAccountingPoster::class)->inventoryReceiptPostingPurpose($movement);
+        if ($receiptPurpose !== null) {
+            return $receiptPurpose;
+        }
+
+        return match ($movement->transaction_type) {
+            StockTransactionType::JobCardReturn => 'stock_return',
+            StockTransactionType::StockAdjustmentIncrease => 'stock_adjustment',
+            StockTransactionType::JobCardIssue,
+            StockTransactionType::DirectMaintenanceIssue,
+            StockTransactionType::StockAdjustmentDecrease,
+            StockTransactionType::AssetInstallation,
+            StockTransactionType::Scrap,
+            StockTransactionType::Disposal => 'stock_issue',
+            default => null,
+        };
     }
 
     private function isActive(Company $company): bool

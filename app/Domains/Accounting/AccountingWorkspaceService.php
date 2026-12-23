@@ -111,10 +111,10 @@ final class AccountingWorkspaceService
         );
 
         return [
-            ['key' => 'cash', 'label' => 'Cash Balance', 'amount' => $balance('Cash'), 'href' => route('branch.accounting.reports.cash-book', absolute: false)],
-            ['key' => 'bank', 'label' => 'Bank Balance', 'amount' => $balance('Bank'), 'href' => route('branch.accounting.reports.bank-book', absolute: false)],
+            ['key' => 'cash', 'label' => 'Cash Balance', 'amount' => $this->cashOrBankBookBalance($company, 'cash', $fyStart, $asOf, $branch, $branchIds), 'href' => route('branch.accounting.reports.cash-book', absolute: false)],
+            ['key' => 'bank', 'label' => 'Bank Balance', 'amount' => $this->cashOrBankBookBalance($company, 'bank', $fyStart, $asOf, $branch, $branchIds), 'href' => route('branch.accounting.reports.bank-book', absolute: false)],
             ['key' => 'receivable', 'label' => 'Accounts Receivable', 'amount' => $balance('Customer Receivables'), 'href' => route('branch.accounting.reports.outstanding', absolute: false)],
-            ['key' => 'payable', 'label' => 'Accounts Payable', 'amount' => $balance('Transporter Payables'), 'href' => route('branch.accounting.reports.outstanding', absolute: false)],
+            ['key' => 'payable', 'label' => 'Accounts Payable', 'amount' => bcadd(bcadd($balance('Transporter Payables'), $balance('Vendor Payables'), 2), $balance('Driver Payables'), 2), 'href' => route('branch.accounting.reports.outstanding', absolute: false)],
             ['key' => 'revenue', 'label' => 'Revenue', 'amount' => $pnl['total_income'], 'href' => route('branch.accounting.reports.profit-and-loss', absolute: false)],
             ['key' => 'direct_expenses', 'label' => 'Direct Expenses', 'amount' => $directExpenses, 'href' => route('branch.accounting.reports.profit-and-loss', absolute: false)],
             ['key' => 'indirect_expenses', 'label' => 'Indirect Expenses', 'amount' => $indirectExpenses, 'href' => route('branch.accounting.reports.profit-and-loss', absolute: false)],
@@ -1488,13 +1488,150 @@ final class AccountingWorkspaceService
      */
     public function activeBankLedgers(Company $company): Collection
     {
+        return $this->cashOrBankBookLedgers($company, 'bank');
+    }
+
+    /**
+     * Cash-in-Hand or Bank Accounts ledgers, including per-account cash/bank books.
+     *
+     * @return Collection<int, GlLedger>
+     */
+    public function cashOrBankBookLedgers(Company $company, string $book): Collection
+    {
+        $groupName = $book === 'bank' ? 'Bank Accounts' : 'Cash-in-Hand';
+        $systemName = $book === 'bank' ? 'Bank' : 'Cash';
+
         return GlLedger::query()
             ->where('company_id', $company->id)
             ->whereNull('deleted_at')
             ->where('is_active', true)
-            ->whereHas('accountGroup', static fn ($q) => $q->where('name', 'Bank Accounts'))
+            ->where(function ($query) use ($groupName, $systemName): void {
+                $query->where('name', $systemName)
+                    ->orWhereHas('accountGroup', static fn ($group) => $group->where('name', $groupName));
+            })
             ->orderBy('name')
             ->get();
+    }
+
+    /**
+     * Combined or single-ledger cash/bank book statement.
+     *
+     * @param  list<string>|null  $branchIds
+     * @return array{
+     *     ledger: GlLedger,
+     *     ledger_name: string,
+     *     opening_debit: numeric-string,
+     *     opening_credit: numeric-string,
+     *     period_debit: numeric-string,
+     *     period_credit: numeric-string,
+     *     rows: list<array<string, mixed>>,
+     *     closing_debit: numeric-string,
+     *     closing_credit: numeric-string,
+     *     is_negative_cash: bool
+     * }
+     */
+    public function cashBankBookStatement(
+        Company $company,
+        string $book,
+        ?string $ledgerId = null,
+        ?string $fromDate = null,
+        ?string $toDate = null,
+        ?Branch $branch = null,
+        ?array $branchIds = null,
+    ): array {
+        $ledgers = $this->cashOrBankBookLedgers($company, $book);
+        $selected = filled($ledgerId) ? $ledgers->firstWhere('id', $ledgerId) : null;
+        if ($selected instanceof GlLedger) {
+            $statement = $this->ledgerStatement($company, $selected, $fromDate, $toDate, $branch, null, $branchIds);
+
+            return [
+                ...$statement,
+                'ledger_name' => $selected->name,
+            ];
+        }
+
+        if ($ledgers->count() === 1) {
+            /** @var GlLedger $only */
+            $only = $ledgers->first();
+            $statement = $this->ledgerStatement($company, $only, $fromDate, $toDate, $branch, null, $branchIds);
+
+            return [
+                ...$statement,
+                'ledger_name' => $only->name,
+            ];
+        }
+
+        $openingDebit = '0.00';
+        $openingCredit = '0.00';
+        $periodDebit = '0.00';
+        $periodCredit = '0.00';
+        $rows = [];
+        /** @var GlLedger $anchor */
+        $anchor = $ledgers->first() ?? app(SystemLedgerResolver::class)->requireByName($company, $book === 'bank' ? 'Bank' : 'Cash');
+
+        foreach ($ledgers as $ledger) {
+            $statement = $this->ledgerStatement($company, $ledger, $fromDate, $toDate, $branch, null, $branchIds);
+            $openingDebit = bcadd($openingDebit, $statement['opening_debit'], 2);
+            $openingCredit = bcadd($openingCredit, $statement['opening_credit'], 2);
+            $periodDebit = bcadd($periodDebit, $statement['period_debit'], 2);
+            $periodCredit = bcadd($periodCredit, $statement['period_credit'], 2);
+            foreach ($statement['rows'] as $row) {
+                $row['particulars'] = $ledger->name.' · '.$row['particulars'];
+                $rows[] = $row;
+            }
+        }
+
+        usort($rows, static function (array $left, array $right): int {
+            return [$left['date'], $left['voucher_number']] <=> [$right['date'], $right['voucher_number']];
+        });
+
+        $running = bcsub($openingDebit, $openingCredit, 2);
+        foreach ($rows as $index => $row) {
+            $running = bcadd($running, bcsub((string) $row['debit'], (string) $row['credit'], 2), 2);
+            $rows[$index]['balance'] = number_format(abs((float) $running), 2, '.', '');
+            $rows[$index]['balance_side'] = bccomp($running, '0', 2) >= 0 ? 'Dr' : 'Cr';
+        }
+
+        $closing = bcadd(bcsub($openingDebit, $openingCredit, 2), bcsub($periodDebit, $periodCredit, 2), 2);
+        $closingDebit = bccomp($closing, '0', 2) >= 0 ? $closing : '0.00';
+        $closingCredit = bccomp($closing, '0', 2) < 0 ? number_format(abs((float) $closing), 2, '.', '') : '0.00';
+
+        return [
+            'ledger' => $anchor,
+            'ledger_name' => $book === 'bank' ? 'All Bank Accounts' : 'All Cash Accounts',
+            'opening_debit' => $openingDebit,
+            'opening_credit' => $openingCredit,
+            'period_debit' => $periodDebit,
+            'period_credit' => $periodCredit,
+            'rows' => $rows,
+            'closing_debit' => $closingDebit,
+            'closing_credit' => $closingCredit,
+            'is_negative_cash' => $book !== 'bank' && bccomp($closingCredit, '0', 2) === 1,
+        ];
+    }
+
+    /**
+     * @param  list<string>|null  $branchIds
+     * @return numeric-string
+     */
+    private function cashOrBankBookBalance(
+        Company $company,
+        string $book,
+        string $fromDate,
+        string $asOf,
+        ?Branch $branch,
+        ?array $branchIds,
+    ): string {
+        $signed = '0.00';
+        foreach ($this->cashOrBankBookLedgers($company, $book) as $ledger) {
+            $statement = $this->ledgerStatement($company, $ledger, $fromDate, $asOf, $branch, null, $branchIds);
+            $signed = bcadd($signed, bcsub($statement['closing_debit'], $statement['closing_credit'], 2), 2);
+        }
+
+        return $this->absoluteNet(
+            bccomp($signed, '0', 2) >= 0 ? $signed : '0.00',
+            bccomp($signed, '0', 2) < 0 ? number_format(abs((float) $signed), 2, '.', '') : '0.00',
+        );
     }
 
     /**

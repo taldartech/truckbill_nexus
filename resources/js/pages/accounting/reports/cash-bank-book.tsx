@@ -28,7 +28,12 @@ type Row = {
 type Props = {
     title: string;
     ledgerName: string;
-    filters: { from_date: string | null; to_date: string | null };
+    ledgers: Array<{ id: string; name: string }>;
+    filters: {
+        from_date: string | null;
+        to_date: string | null;
+        ledger_id: string | null;
+    };
     opening_debit: string;
     opening_credit: string;
     closing_debit: string;
@@ -41,6 +46,7 @@ type Props = {
 export default function AccountingCashBankBook({
     title,
     ledgerName,
+    ledgers,
     filters,
     opening_debit,
     opening_credit,
@@ -72,6 +78,12 @@ export default function AccountingCashBankBook({
                             router.get(
                                 urls.index,
                                 {
+                                    ledger_id:
+                                        (
+                                            form.elements.namedItem(
+                                                'ledger_id',
+                                            ) as HTMLSelectElement
+                                        ).value || undefined,
                                     from_date:
                                         (
                                             form.elements.namedItem(
@@ -89,6 +101,22 @@ export default function AccountingCashBankBook({
                             );
                         }}
                     >
+                        <div className="space-y-1">
+                            <Label htmlFor="ledger_id">Account</Label>
+                            <select
+                                id="ledger_id"
+                                name="ledger_id"
+                                defaultValue={filters.ledger_id ?? ''}
+                                className="flex h-9 min-w-48 rounded-md border border-input bg-background px-3 text-sm"
+                            >
+                                <option value="">All accounts</option>
+                                {ledgers.map((ledger) => (
+                                    <option key={ledger.id} value={ledger.id}>
+                                        {ledger.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                         <div className="space-y-1">
                             <Label htmlFor="from_date">From</Label>
                             <Input

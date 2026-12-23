@@ -1,6 +1,10 @@
 <?php
 
+use App\Domains\Accounting\AccountingActivationLifecycleService;
+use App\Domains\Accounting\AccountingReconciliationService;
 use App\Domains\Accounting\AccountingWorkspaceService;
+use App\Domains\Accounting\Enums\AccountingPostingStatus;
+use App\Domains\Company\Enums\GstRegistrationType;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\Master\TyreLayout\TyreLayoutService;
@@ -10,22 +14,33 @@ use App\Domains\OwnFleetAssets\Enums\TyreStatus;
 use App\Domains\OwnFleetAssets\Inventory\FleetStoreService;
 use App\Domains\OwnFleetAssets\Inventory\InventoryPurchaseService;
 use App\Domains\OwnFleetAssets\Inventory\SparePartService;
+use App\Domains\OwnFleetAssets\Inventory\StockLedgerService;
 use App\Domains\OwnFleetAssets\Reporting\FleetAssetReportService;
 use App\Domains\OwnFleetAssets\Tyres\TyreService;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\AccountingPostingLink;
 use App\Models\AccountingVoucher;
+use App\Models\AccountingVoucherLine;
 use App\Models\BankCashAccount;
 use App\Models\Battery;
 use App\Models\Company;
+use App\Models\CompanySubscription;
+use App\Models\CompanySubscriptionItem;
+use App\Models\GlLedger;
 use App\Models\InventoryPurchase;
+use App\Models\StockMovement;
 use App\Models\StoreStockBalance;
+use App\Models\SubscriptionAddon;
+use App\Models\SubscriptionCatalogueVersion;
 use App\Models\Tyre;
 use App\Models\Vehicle;
+use App\Models\VendorExpensePayment;
 use App\Support\Tenant\TenantContextHolder;
 use App\Support\Time\CompanyBusinessClock;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 require_once __DIR__.'/../../Support/AccountingHttpHelpers.php';
@@ -393,12 +408,15 @@ test('cancelling an unused purchase reverses stock and accounting postings', fun
         ]],
     ]);
 
+    $paymentId = VendorExpensePayment::query()->where('inventory_purchase_id', $purchase->id)->value('id');
+
     app(InventoryPurchaseService::class)->cancelPurchase($ctx['owner'], $ctx['company'], $ctx['branch'], $purchase, 'Wrong supplier selected');
 
     expect($purchase->fresh()->status)->toBe('cancelled')
         ->and(Tyre::withTrashed()->where('serial_normalized', 'TYR-CAN-1')->first()?->trashed())->toBeTrue()
         ->and((string) StoreStockBalance::query()->where('store_id', $ctx['store']->id)->where('spare_part_id', $ctx['tyrePart']->id)->value('physical_qty'))->toBe('0.000')
-        ->and(AccountingPostingLink::query()->where('source_id', $purchase->id)->where('posting_purpose', 'inventory_purchase_received')->where('status', 'posted')->count())->toBe(0);
+        ->and(AccountingPostingLink::query()->where('source_id', $purchase->id)->where('posting_purpose', 'inventory_purchase_received')->where('status', 'posted')->count())->toBe(0)
+        ->and(AccountingPostingLink::query()->where('source_id', $paymentId)->where('posting_purpose', 'vendor_expense_payment')->where('status', AccountingPostingStatus::Reversed->value)->exists())->toBeTrue();
 });
 
 test('purchase pages reports and tenant isolation follow company scope', function (): void {
@@ -455,4 +473,192 @@ test('purchase pages reports and tenant isolation follow company scope', functio
     $other = tripWorkspace([SubscriptionModule::OwnFleet->value], ['spare_parts_store']);
     accountingActAs($other, $other['owner']);
     $this->get("/fleet/purchases/{$purchase->id}")->assertNotFound();
+});
+
+test('composition buyer capitalizes GST and cash refund returns settle supplier outstanding', function (): void {
+    $ctx = assetPurchaseWorkspace(['spare_parts_store', 'accounting']);
+    $ctx['company']->forceFill(['gst_registration_type' => GstRegistrationType::Composition])->save();
+    $account = BankCashAccount::factory()->create([
+        'company_id' => $ctx['company']->id,
+        'branch_id' => $ctx['branch']->id,
+        'account_kind' => 'bank',
+    ]);
+
+    $purchase = app(InventoryPurchaseService::class)->createPurchase($ctx['owner'], $ctx['company'], $ctx['branch'], [
+        'store_id' => $ctx['store']->id,
+        'supplier_party_id' => $ctx['vendor']->id,
+        'receipt_date' => $ctx['today'],
+        'gst_type' => 'intra_state',
+        'payment_status' => 'paid',
+        'bank_cash_account_id' => $account->id,
+        'items' => [[
+            'spare_part_id' => $ctx['sparePart']->id,
+            'quantity' => '2',
+            'unit_rate' => '100.00',
+            'gst_rate_percent' => '18',
+        ]],
+    ]);
+
+    $inventoryLedgerId = GlLedger::query()->where('company_id', $ctx['company']->id)->where('name', 'Spare Parts Inventory')->value('id');
+    $purchaseVoucherId = AccountingPostingLink::query()
+        ->where('source_id', $purchase->id)
+        ->where('posting_purpose', 'inventory_purchase_received')
+        ->value('accounting_voucher_id');
+
+    expect($purchase->itc_eligible)->toBeFalse()
+        ->and((string) $purchase->gst_amount)->toBe('36.00')
+        ->and((string) AccountingVoucherLine::query()->where('accounting_voucher_id', $purchaseVoucherId)->where('gl_ledger_id', $inventoryLedgerId)->value('debit_amount'))->toBe('236.00');
+
+    $return = app(InventoryPurchaseService::class)->createPurchaseReturn($ctx['owner'], $ctx['company'], $ctx['branch'], $purchase->fresh(), [
+        'return_date' => $ctx['today'],
+        'settlement_type' => 'bank_refund',
+        'bank_cash_account_id' => $account->id,
+        'reason' => 'Damaged spare returned for refund',
+        'items' => [['inventory_purchase_item_id' => $purchase->items->first()->id, 'quantity' => '1']],
+    ]);
+
+    expect((string) $return->total_amount)->toBe('118.00')
+        ->and(app(InventoryPurchaseService::class)->remainingPayableForPurchase($purchase->fresh()))->toBe('0.00')
+        ->and(AccountingPostingLink::query()->where('source_id', $return->id)->where('posting_purpose', 'inventory_purchase_return')->where('status', 'posted')->exists())->toBeTrue()
+        ->and(AccountingPostingLink::query()->where('source_id', $return->id)->where('posting_purpose', 'inventory_purchase_return_refund')->where('status', 'posted')->exists())->toBeTrue();
+});
+
+test('accounting catch-up posts inventory purchases created before the add-on and bank book includes the payment ledger', function (): void {
+    $ctx = assetPurchaseWorkspace(['spare_parts_store']);
+    $account = BankCashAccount::factory()->create([
+        'company_id' => $ctx['company']->id,
+        'branch_id' => $ctx['branch']->id,
+        'account_kind' => 'bank',
+    ]);
+    $purchase = app(InventoryPurchaseService::class)->createPurchase($ctx['owner'], $ctx['company'], $ctx['branch'], [
+        'store_id' => $ctx['store']->id,
+        'supplier_party_id' => $ctx['vendor']->id,
+        'receipt_date' => $ctx['today'],
+        'gst_type' => 'intra_state',
+        'payment_status' => 'paid',
+        'bank_cash_account_id' => $account->id,
+        'items' => [[
+            'spare_part_id' => $ctx['sparePart']->id,
+            'quantity' => '2',
+            'unit_rate' => '100.00',
+            'gst_rate_percent' => '18',
+        ]],
+    ]);
+
+    expect(AccountingPostingLink::query()->where('source_id', $purchase->id)->exists())->toBeFalse();
+
+    $subscription = CompanySubscription::query()->where('company_id', $ctx['company']->id)->where('status', 'active')->firstOrFail();
+    $catalogue = SubscriptionCatalogueVersion::query()->where('code', 'v2026-initial')->firstOrFail();
+    $accountingAddon = SubscriptionAddon::query()->where('catalogue_version_id', $catalogue->id)->where('code', 'accounting')->firstOrFail();
+    CompanySubscriptionItem::query()->create([
+        'id' => (string) Str::uuid(),
+        'company_id' => $ctx['company']->id,
+        'company_subscription_id' => $subscription->id,
+        'item_type' => 'addon',
+        'addon_id' => $accountingAddon->id,
+        'code' => 'accounting',
+        'name' => $accountingAddon->name,
+        'annual_price_snapshot' => $accountingAddon->annual_price,
+        'quantity' => 1,
+    ]);
+    CompanyCapabilityResolver::invalidate($ctx['company']);
+
+    $lifecycle = app(AccountingActivationLifecycleService::class);
+    $lifecycle->activateCutover($ctx['company']->fresh(), $ctx['owner'], null, $ctx['branch'], $ctx['today']);
+    $preview = $lifecycle->catchUpPreview($ctx['company']->fresh(), $ctx['today'], $ctx['today']);
+    $catchUp = $lifecycle->runCatchUp($ctx['company']->fresh(), $ctx['owner'], $ctx['today'], $ctx['today']);
+
+    expect($preview['breakdown']['inventory_purchases'])->toBe(1)
+        ->and($catchUp['posted_count'])->toBeGreaterThanOrEqual(2)
+        ->and(AccountingPostingLink::query()->where('source_id', $purchase->id)->where('posting_purpose', 'inventory_purchase_received')->where('status', 'posted')->exists())->toBeTrue()
+        ->and($lifecycle->runCatchUp($ctx['company']->fresh(), $ctx['owner'], $ctx['today'], $ctx['today'])['posted_count'])->toBe(0);
+
+    $due = app(InventoryPurchaseService::class)->createPurchase($ctx['owner'], $ctx['company']->fresh(), $ctx['branch'], [
+        'store_id' => $ctx['store']->id,
+        'supplier_party_id' => $ctx['vendor']->id,
+        'receipt_date' => $ctx['today'],
+        'gst_type' => 'intra_state',
+        'items' => [[
+            'spare_part_id' => $ctx['sparePart']->id,
+            'quantity' => '1',
+            'unit_rate' => '100.00',
+            'gst_rate_percent' => '18',
+        ]],
+    ]);
+    $recon = app(AccountingReconciliationService::class)->reconcile($ctx['company']->fresh());
+    $vendor = collect($recon['balances'])->firstWhere('key', 'vendor_payables');
+
+    expect($due->payment_status->value)->toBe('credit')
+        ->and($vendor['operational_amount'])->toBe('118.00')
+        ->and($vendor['reconciled'])->toBeTrue();
+
+    accountingActAs($ctx, $ctx['owner']);
+    $this->get('/accounting/reports/bank-book')->assertOk()->assertInertia(
+        fn ($page) => $page->component('accounting/reports/cash-bank-book')
+            ->where('ledgerName', 'All Bank Accounts')
+            ->has('rows'),
+    );
+});
+
+test('opening stock and standalone tyre receipts keep inventory valuation aligned with the general ledger', function (): void {
+    $ctx = assetPurchaseWorkspace(['spare_parts_store', 'tyre', 'accounting']);
+
+    app(StockLedgerService::class)->recordOpeningStock(
+        $ctx['owner'],
+        $ctx['company'],
+        $ctx['branch'],
+        $ctx['store'],
+        $ctx['sparePart'],
+        '10',
+        '100.00',
+        $ctx['today'],
+        'OPEN-INV-01',
+    );
+
+    app(TyreService::class)->registerTyre($ctx['owner'], $ctx['company'], $ctx['branch'], [
+        'serial_number' => 'MRF-OPEN-9001',
+        'spare_part_id' => $ctx['tyrePart']->id,
+        'store_id' => $ctx['store']->id,
+        'record_store_receipt' => true,
+        'brand' => 'MRF',
+        'size' => '10.00R20',
+        'purchase_date' => $ctx['today'],
+        'purchase_cost' => '2000.00',
+        'supplier_party_id' => $ctx['vendor']->id,
+    ]);
+
+    $purchase = app(InventoryPurchaseService::class)->createPurchase($ctx['owner'], $ctx['company'], $ctx['branch'], [
+        'store_id' => $ctx['store']->id,
+        'supplier_party_id' => $ctx['vendor']->id,
+        'receipt_date' => $ctx['today'],
+        'gst_type' => 'intra_state',
+        'items' => [[
+            'spare_part_id' => $ctx['sparePart']->id,
+            'quantity' => '2',
+            'unit_rate' => '100.00',
+            'gst_rate_percent' => '18',
+        ]],
+    ]);
+
+    $stockValue = number_format((float) StoreStockBalance::query()->where('company_id', $ctx['company']->id)->sum('total_value'), 2, '.', '');
+    $inventoryLedgerId = GlLedger::query()->where('company_id', $ctx['company']->id)->where('name', 'Spare Parts Inventory')->value('id');
+    $inventoryGl = number_format((float) AccountingVoucherLine::query()
+        ->where('gl_ledger_id', $inventoryLedgerId)
+        ->whereHas('voucher', fn ($query) => $query->where('company_id', $ctx['company']->id)->where('status', 'posted'))
+        ->selectRaw('coalesce(sum(debit_amount),0) - coalesce(sum(credit_amount),0) as balance')
+        ->value('balance'), 2, '.', '');
+    $recon = collect(app(AccountingReconciliationService::class)->reconcile($ctx['company']->fresh())['balances'])->firstWhere('key', 'spare_parts_inventory');
+    $purchaseReceiptIds = StockMovement::query()
+        ->where('company_id', $ctx['company']->id)
+        ->where('source_type', InventoryPurchase::class)
+        ->pluck('id');
+
+    expect($purchase->status)->toBe('received')
+        ->and($stockValue)->toBe('3200.00')
+        ->and($inventoryGl)->toBe('3200.00')
+        ->and($recon['operational_amount'])->toBe('3200.00')
+        ->and($recon['reconciled'])->toBeTrue()
+        ->and(AccountingPostingLink::query()->where('company_id', $ctx['company']->id)->where('posting_purpose', 'opening_stock')->where('status', 'posted')->count())->toBe(1)
+        ->and(AccountingPostingLink::query()->where('company_id', $ctx['company']->id)->where('posting_purpose', 'serialized_store_receipt')->where('status', 'posted')->count())->toBe(1)
+        ->and(AccountingPostingLink::query()->whereIn('source_id', $purchaseReceiptIds)->where('posting_purpose', 'serialized_store_receipt')->exists())->toBeFalse();
 });

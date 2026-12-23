@@ -8,6 +8,9 @@ use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Broker\Enums\LorryHireStatus;
 use App\Domains\CustomerInvoice\CustomerInvoiceDeletionEligibility;
 use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
+use App\Domains\OwnFleetAssets\Enums\JobCardStatus;
+use App\Domains\OwnFleetAssets\Enums\MaintenanceStatus;
+use App\Domains\OwnFleetAssets\Enums\StockTransactionType;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Enums\PartloadMainChallanStatus;
@@ -20,17 +23,25 @@ use App\Models\BrokerInvoice;
 use App\Models\BrokerInvoicePayment;
 use App\Models\Company;
 use App\Models\DriverAdvanceEntry;
+use App\Models\GeneralExpense;
 use App\Models\GlLedger;
+use App\Models\JobCard;
+use App\Models\JobCardLabourCharge;
 use App\Models\LorryHire;
 use App\Models\LorryHireCustomAmount;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadDeliveryReceipt;
 use App\Models\PartloadMainChallan;
+use App\Models\StockMovement;
+use App\Models\StoreStockBalance;
 use App\Models\SubscriptionInvoice;
 use App\Models\TransporterBookBalanceEntry;
 use App\Models\TransporterVoucher;
 use App\Models\TripExpense;
+use App\Models\TyreRepair;
+use App\Models\TyreRetread;
+use App\Models\VehicleMaintenanceRecord;
 use App\Models\VendorExpensePayment;
 
 /**
@@ -86,6 +97,10 @@ final class AccountingReconciliationService
         $glTransporterPayables = $this->glCreditBalance($company, 'Transporter Payables');
         $glVendorPayables = $this->glCreditBalance($company, 'Vendor Payables');
         $glDriverAdvances = $this->glSignedBalance($company, 'Driver Advances');
+        $glInventory = $this->glSignedBalance($company, 'Spare Parts Inventory');
+        $operationalInventory = $this->money(StoreStockBalance::query()
+            ->where('company_id', $company->id)
+            ->sum('total_value'));
 
         $rows = [
             $this->buildBalanceRow(
@@ -117,6 +132,14 @@ final class AccountingReconciliationService
                 'Driver Advances',
                 $opSummary['driver_advances'],
                 $glDriverAdvances,
+                $unposted,
+                $state,
+            ),
+            $this->buildBalanceRow(
+                'spare_parts_inventory',
+                'Spare Parts Inventory',
+                $operationalInventory,
+                $glInventory,
                 $unposted,
                 $state,
             ),
@@ -418,6 +441,28 @@ final class AccountingReconciliationService
             ->whereNull('deleted_at')
             ->sum('amount'));
 
+        $generalCost = $this->money(GeneralExpense::query()
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->sum('amount'));
+
+        $subscriptionCost = '0.00';
+        SubscriptionInvoice::query()
+            ->where('company_id', $company->id)
+            ->where('document_type', 'tax_invoice')
+            ->whereIn('status', [
+                SubscriptionInvoice::STATUS_APPROVED,
+                SubscriptionInvoice::STATUS_ISSUED,
+                SubscriptionInvoice::STATUS_EMAILED,
+            ])
+            ->get(['taxable_amount', 'amount'])
+            ->each(function (SubscriptionInvoice $invoice) use (&$subscriptionCost): void {
+                $taxable = $this->money($invoice->taxable_amount ?: $invoice->amount);
+                $subscriptionCost = bcadd($subscriptionCost, $taxable, 2);
+            });
+
+        $fleetCost = $this->computeFleetOperationalExpenses($company);
+
         $challanCost = '0.00';
         PartloadChallan::query()
             ->where('company_id', $company->id)
@@ -486,8 +531,98 @@ final class AccountingReconciliationService
             });
 
         return bcadd(
-            bcadd(bcadd($hireCost, $hireCustomCost, 2), $adjustmentCost, 2),
-            bcadd($tripCost, bcadd($challanCost, $mainChallanCost, 2), 2),
+            bcadd(
+                bcadd(bcadd($hireCost, $hireCustomCost, 2), $adjustmentCost, 2),
+                bcadd($tripCost, bcadd($challanCost, $mainChallanCost, 2), 2),
+                2,
+            ),
+            bcadd(bcadd($generalCost, $subscriptionCost, 2), $fleetCost, 2),
+            2,
+        );
+    }
+
+    /**
+     * @return numeric-string
+     */
+    private function computeFleetOperationalExpenses(Company $company): string
+    {
+        $consumption = '0.00';
+        StockMovement::query()
+            ->where('company_id', $company->id)
+            ->whereIn('transaction_type', [
+                StockTransactionType::JobCardIssue->value,
+                StockTransactionType::DirectMaintenanceIssue->value,
+                StockTransactionType::AssetInstallation->value,
+                StockTransactionType::StockAdjustmentDecrease->value,
+                StockTransactionType::Scrap->value,
+                StockTransactionType::Disposal->value,
+                StockTransactionType::JobCardReturn->value,
+            ])
+            ->get(['transaction_type', 'total_value'])
+            ->each(function (StockMovement $movement) use (&$consumption): void {
+                $amount = $this->money($movement->total_value);
+                $consumption = $movement->transaction_type === StockTransactionType::JobCardReturn
+                    ? bcsub($consumption, $amount, 2)
+                    : bcadd($consumption, $amount, 2);
+            });
+
+        $maintenance = '0.00';
+        VehicleMaintenanceRecord::query()
+            ->where('company_id', $company->id)
+            ->where('status', MaintenanceStatus::Completed->value)
+            ->whereNull('deleted_at')
+            ->get(['labour_charges', 'external_service_charges', 'other_charges'])
+            ->each(function (VehicleMaintenanceRecord $record) use (&$maintenance): void {
+                $maintenance = bcadd(
+                    $maintenance,
+                    bcadd(
+                        bcadd($this->money($record->labour_charges), $this->money($record->external_service_charges), 2),
+                        $this->money($record->other_charges),
+                        2,
+                    ),
+                    2,
+                );
+            });
+
+        $jobCards = '0.00';
+        JobCard::query()
+            ->where('company_id', $company->id)
+            ->where('status', JobCardStatus::Completed->value)
+            ->whereNull('deleted_at')
+            ->get(['id', 'actual_external_service_cost', 'actual_other_cost'])
+            ->each(function (JobCard $jobCard) use (&$jobCards): void {
+                $externalLabour = $this->money((string) JobCardLabourCharge::query()
+                    ->where('job_card_id', $jobCard->id)
+                    ->whereNull('deleted_at')
+                    ->where('charge_type', 'external_labour')
+                    ->where('is_estimated_only', false)
+                    ->sum('actual_amount'));
+                $jobCards = bcadd(
+                    $jobCards,
+                    bcadd(
+                        bcadd($this->money($jobCard->actual_external_service_cost), $this->money($jobCard->actual_other_cost), 2),
+                        $externalLabour,
+                        2,
+                    ),
+                    2,
+                );
+            });
+
+        $repairs = $this->money(TyreRepair::query()
+            ->where('company_id', $company->id)
+            ->where('cost', '>', 0)
+            ->whereNull('deleted_at')
+            ->sum('cost'));
+        $retreads = $this->money(TyreRetread::query()
+            ->where('company_id', $company->id)
+            ->whereNotNull('received_date')
+            ->where('retread_cost', '>', 0)
+            ->whereNull('deleted_at')
+            ->sum('retread_cost'));
+
+        return bcadd(
+            bcadd($consumption, $maintenance, 2),
+            bcadd($jobCards, bcadd($repairs, $retreads, 2), 2),
             2,
         );
     }

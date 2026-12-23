@@ -200,15 +200,22 @@ class AccountingCashBankBookController extends Controller
 
         $from = $request->string('from_date')->toString() ?: null;
         $to = $request->string('to_date')->toString() ?: null;
-        $ledger = $this->ledgers->requireByName($company, $ledgerName);
-        $statement = $this->workspace->ledgerStatement($company, $ledger, $from, $to, $branch);
+        $ledgerId = $request->string('ledger_id')->toString() ?: null;
+        $book = $ledgerName === 'Bank' ? 'bank' : 'cash';
+        $statement = $this->workspace->cashBankBookStatement($company, $book, $ledgerId, $from, $to, $branch);
+        $ledgers = $this->workspace->cashOrBankBookLedgers($company, $book);
 
         return Inertia::render('accounting/reports/cash-bank-book', [
             'title' => $title,
-            'ledgerName' => $ledgerName,
+            'ledgerName' => $statement['ledger_name'],
+            'ledgers' => $ledgers->map(fn (GlLedger $ledger): array => [
+                'id' => $ledger->id,
+                'name' => $ledger->name,
+            ])->values()->all(),
             'filters' => [
                 'from_date' => $from,
                 'to_date' => $to,
+                'ledger_id' => $ledgerId,
             ],
             'opening_debit' => $statement['opening_debit'],
             'opening_credit' => $statement['opening_credit'],
@@ -221,7 +228,8 @@ class AccountingCashBankBookController extends Controller
                     : route('branch.accounting.reports.bank-book', absolute: false),
             ],
             'export_urls' => $this->accountingReportExportUrls('cash_bank_book', [
-                'book' => $ledgerName === 'Bank' ? 'bank' : 'cash',
+                'book' => $book,
+                'ledger_id' => $ledgerId,
                 'from_date' => $from,
                 'to_date' => $to,
             ]),
