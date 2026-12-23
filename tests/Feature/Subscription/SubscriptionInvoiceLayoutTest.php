@@ -1,0 +1,333 @@
+<?php
+
+use App\Domains\Company\CompanyWorkspaceService;
+use App\Domains\Subscription\Billing\PlatformBillingProfileService;
+use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
+use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
+use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
+use App\Domains\Subscription\Payments\PaymentIntentService;
+use App\Models\City;
+use App\Models\Company;
+use App\Models\GstRate;
+use App\Models\PlatformBillingProfile;
+use App\Models\State;
+use App\Models\SubscriptionInvoice;
+use App\Models\User;
+use App\Support\Tenant\TenantContextHolder;
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
+use Database\Seeders\RbacSeeder;
+use Database\Seeders\SubscriptionCatalogueSeeder;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Tests\Support\Payments\HarnessPaymentGateway;
+
+beforeEach(function () {
+    TenantContextHolder::clear();
+    (new RbacSeeder)->run();
+    (new SubscriptionCatalogueSeeder)->run();
+});
+
+afterEach(function () {
+    CarbonImmutable::setTestNow();
+    Carbon::setTestNow();
+    TenantContextHolder::clear();
+});
+
+/**
+ * @return array{admin: User, owner: User, company: Company, profile: PlatformBillingProfile}
+ */
+function layoutInvoiceFixture(string $companyState = 'MH'): array
+{
+    $mh = State::query()->firstOrCreate(
+        ['code' => 'MH'],
+        ['id' => (string) Str::uuid(), 'name' => 'Maharashtra', 'gst_code' => '27', 'is_active' => true, 'country_code' => 'IN'],
+    );
+    $gj = State::query()->firstOrCreate(
+        ['code' => 'GJ'],
+        ['id' => (string) Str::uuid(), 'name' => 'Gujarat', 'gst_code' => '24', 'is_active' => true, 'country_code' => 'IN'],
+    );
+    $pune = City::query()->firstOrCreate(
+        ['state_id' => $mh->id, 'name_normalized' => 'pune'],
+        ['id' => (string) Str::uuid(), 'name' => 'Pune', 'is_active' => true],
+    );
+    City::query()->firstOrCreate(
+        ['state_id' => $gj->id, 'name_normalized' => 'ahmedabad'],
+        ['id' => (string) Str::uuid(), 'name' => 'Ahmedabad', 'is_active' => true],
+    );
+    $gst18 = GstRate::query()->firstOrCreate(
+        ['rate_percent' => '18.000', 'version' => 1],
+        ['id' => (string) Str::uuid(), 'effective_from' => '2025-04-01', 'is_active' => true],
+    );
+
+    $admin = User::factory()->internal()->superAdmin()->create(['password' => Hash::make('secret123')]);
+    $profiles = app(PlatformBillingProfileService::class);
+    $profiles->updateSubscriptionGstRate($admin, $gst18->id);
+    $profile = $profiles->create($admin, [
+        'legal_name' => 'TruckBill Layout Supplier Pvt Ltd',
+        'pan' => 'AABCT1111A',
+        'contact_number' => '9876543210',
+        'email' => 'layout@truckbill.test',
+        'registered_address' => '12 Layout Road',
+        'state_id' => $mh->id,
+        'city_id' => $pune->id,
+        'pin_code' => '411001',
+        'gstin' => '27AABCT1111A1Z5',
+        'bank_name' => 'HDFC Bank',
+        'bank_account_name' => 'TruckBill Layout Supplier Pvt Ltd',
+        'bank_account_number' => '1234567890',
+        'bank_ifsc' => 'HDFC0001234',
+        'website' => 'https://layout.truckbill.test',
+        'notes_terms' => 'Layout terms remain snapshot locked.',
+    ]);
+
+    $owner = User::factory()->customer()->create(['password' => Hash::make('secret123')]);
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Layout Logistics Pvt Ltd');
+    $state = $companyState === 'GJ' ? $gj : $mh;
+    $company->forceFill([
+        'registered_address' => '44 Customer Street',
+        'state_id' => $state->id,
+        'state' => $state->name,
+        'city' => $companyState === 'GJ' ? 'Ahmedabad' : 'Pune',
+        'pin' => $companyState === 'GJ' ? '380001' : '411001',
+        'gstin' => $companyState === 'GJ' ? '24AAACL1111A1Z5' : '27AAACL1111A1Z5',
+        'pan' => 'AAACL1111A',
+        'contact_person' => 'Asha Patil',
+        'mobile' => '9000010001',
+        'email' => 'owner.layout@truckbill.test',
+    ])->save();
+
+    return compact('admin', 'owner', 'company', 'profile');
+}
+
+function layoutApproveInvoice(array $fixture, string $number, bool $interState = false): SubscriptionInvoice
+{
+    $intent = (new PaymentIntentService(new HarnessPaymentGateway))->create(
+        $fixture['company'],
+        'renewal',
+        '1180.00',
+        'layout-'.$number,
+    );
+    $intent->forceFill([
+        'status' => 'paid',
+        'verification_status' => 'verified',
+        'gateway' => 'direct_payment',
+        'gateway_payment_id' => 'pay_'.$number,
+        'meta' => [
+            'quote' => [
+                'taxable_amount' => '1000.00',
+                'subtotal_amount' => '1000.00',
+                'discount_amount' => '0.00',
+                'tenure' => 'monthly',
+                'service_period_start' => '2026-08-07',
+                'service_period_end' => '2026-09-06',
+                'included_capacity' => [
+                    'included_branches' => 2,
+                    'branches_unlimited' => false,
+                    'included_seats' => 6,
+                    'seats_unlimited' => false,
+                    'seats_per_included_branch' => 3,
+                    'lr_credits_broker' => 300,
+                    'broker_credits_unlimited' => false,
+                    'lr_credits_partload' => 0,
+                    'partload_credits_unlimited' => false,
+                ],
+                'gst' => [
+                    'gst_rate_percent' => '18.00',
+                    'cgst_amount' => $interState ? '0.00' : '90.00',
+                    'sgst_amount' => $interState ? '0.00' : '90.00',
+                    'igst_amount' => $interState ? '180.00' : '0.00',
+                    'total_tax_amount' => '180.00',
+                    'is_inter_state' => $interState,
+                ],
+            ],
+        ],
+    ])->save();
+
+    $invoice = app(SubscriptionInvoiceService::class)->createPendingApprovalFromPayment($intent->fresh(), [[
+        'name' => 'TruckBill – Broker Module',
+        'description' => 'Monthly subscription charges for TruckBill – Broker',
+        'quantity' => 1,
+        'amount' => '1000.00',
+        'sac_code' => '998314',
+    ]]);
+
+    return app(SubscriptionInvoiceService::class)->approveInvoice(
+        $fixture['admin'],
+        $invoice,
+        $fixture['profile']->id,
+        $number,
+        CarbonImmutable::now('Asia/Kolkata')->toDateString(),
+    );
+}
+
+test('approved subscription invoice html follows the sample tax invoice layout', function () {
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-08-07 10:00:00', 'Asia/Kolkata'));
+    Carbon::setTestNow(CarbonImmutable::parse('2026-08-07 10:00:00', 'Asia/Kolkata'));
+    $fixture = layoutInvoiceFixture('GJ');
+    $invoice = layoutApproveInvoice($fixture, 'LAY-52254', interState: true);
+
+    $html = app(SubscriptionInvoiceDocumentService::class)->renderHtml($invoice);
+
+    expect($html)
+        ->toContain('TAX INVOICE')
+        ->toContain('BILL TO')
+        ->toContain('Invoice Number:')
+        ->toContain('LAY-52254')
+        ->toContain('Invoice Date:')
+        ->toContain('August 7, 2026')
+        ->toContain('Payment Due:')
+        ->toContain('Amount Due (INR):')
+        ->toContain('₹0.00')
+        ->toContain('Items')
+        ->toContain('Quantity')
+        ->toContain('Price')
+        ->toContain('TruckBill – Broker Module')
+        ->toContain('Includes:')
+        ->toContain('300 LRs')
+        ->toContain('2 branches')
+        ->toContain('3 users per branch')
+        ->toContain('Valid from 7 August 2026 to 6 September 2026.')
+        ->toContain('IGST 18% (GSTIN 27AABCT1111A1Z5):')
+        ->toContain('₹1,180.00')
+        ->toContain('Payment on August 7, 2026 using a bank payment:')
+        ->toContain('Notes / Terms')
+        ->toContain('Layout terms remain snapshot locked.')
+        ->toContain('Bank Details :')
+        ->toContain('A/C No. : 1234567890 || IFSC : HDFC0001234')
+        ->toContain('Page 1 of 2 for Tax Invoice #LAY-52254')
+        ->toContain('Page 2 of 2 for Tax Invoice #LAY-52254')
+        ->not->toContain('Powered by Wave')
+        ->not->toContain('Letter of Undertaking')
+        ->not->toContain('Grand Total');
+});
+
+test('approved subscription credit note html uses the sample document layout', function () {
+    $fixture = layoutInvoiceFixture();
+    $invoice = layoutApproveInvoice($fixture, 'LAY-CN-INV');
+    $creditNote = app(SubscriptionInvoiceService::class)->issueCreditNote(
+        $fixture['admin'],
+        $invoice,
+        'Partial billing correction',
+        '118.00',
+    );
+
+    $html = app(SubscriptionInvoiceDocumentService::class)->renderHtml($creditNote);
+
+    expect($html)
+        ->toContain('TAX CREDIT NOTE')
+        ->toContain('Credit Note Reason:')
+        ->toContain('Partial billing correction')
+        ->toContain('BILL TO')
+        ->toContain('Page 1 of 2 for Tax Credit Note #'.$creditNote->invoice_number)
+        ->not->toContain('Payment on ');
+});
+
+test('intra-state subscription invoice html prints cgst and sgst instead of igst', function () {
+    $fixture = layoutInvoiceFixture('MH');
+    $invoice = layoutApproveInvoice($fixture, 'LAY-INTRA-1');
+
+    $html = app(SubscriptionInvoiceDocumentService::class)->renderHtml($invoice);
+
+    expect($html)
+        ->toContain('CGST 9% (GSTIN 27AABCT1111A1Z5):')
+        ->toContain('SGST 9% (GSTIN 27AABCT1111A1Z5):')
+        ->not->toContain('IGST 18%');
+});
+
+test('unapproved subscription invoices cannot be rendered as html', function () {
+    $fixture = layoutInvoiceFixture();
+    $intent = (new PaymentIntentService(new HarnessPaymentGateway))->create(
+        $fixture['company'],
+        'renewal',
+        '1180.00',
+        'layout-pending',
+    );
+    $intent->forceFill([
+        'status' => 'paid',
+        'verification_status' => 'verified',
+        'gateway_payment_id' => 'pay_layout_pending',
+    ])->save();
+    $invoice = app(SubscriptionInvoiceService::class)->createPendingApprovalFromPayment($intent->fresh());
+
+    expect(fn () => app(SubscriptionInvoiceDocumentService::class)->renderHtml($invoice))
+        ->toThrow(SubscriptionDomainException::class);
+});
+
+test('subscription invoice html escapes customer snapshot names', function () {
+    $fixture = layoutInvoiceFixture();
+    $intent = (new PaymentIntentService(new HarnessPaymentGateway))->create(
+        $fixture['company'],
+        'renewal',
+        '1180.00',
+        'layout-xss',
+    );
+    $intent->forceFill([
+        'status' => 'paid',
+        'verification_status' => 'verified',
+        'gateway_payment_id' => 'pay_layout_xss',
+        'meta' => [
+            'quote' => [
+                'taxable_amount' => '1000.00',
+                'subtotal_amount' => '1000.00',
+                'discount_amount' => '0.00',
+                'gst' => [
+                    'gst_rate_percent' => '18.00',
+                    'cgst_amount' => '90.00',
+                    'sgst_amount' => '90.00',
+                    'igst_amount' => '0.00',
+                    'total_tax_amount' => '180.00',
+                    'is_inter_state' => false,
+                ],
+            ],
+        ],
+    ])->save();
+    $invoice = app(SubscriptionInvoiceService::class)->createPendingApprovalFromPayment($intent->fresh());
+    $snapshot = is_array($invoice->customer_snapshot) ? $invoice->customer_snapshot : [];
+    $snapshot['legal_name'] = '<script>alert("xss")</script>';
+    $invoice->forceFill(['customer_snapshot' => $snapshot])->save();
+
+    $approved = app(SubscriptionInvoiceService::class)->approveInvoice(
+        $fixture['admin'],
+        $invoice->fresh(),
+        $fixture['profile']->id,
+        'LAY-XSS-1',
+        CarbonImmutable::now('Asia/Kolkata')->toDateString(),
+    );
+
+    $html = app(SubscriptionInvoiceDocumentService::class)->renderHtml($approved);
+
+    expect($html)
+        ->toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;')
+        ->not->toContain('<script>alert("xss")</script>');
+});
+
+test('owner preview and html download expose the sample invoice layout', function () {
+    $fixture = layoutInvoiceFixture('GJ');
+    $invoice = layoutApproveInvoice($fixture, 'LAY-OWNER-1', interState: true);
+
+    $login = $this->post(route('login.store'), [
+        'email' => $fixture['owner']->email,
+        'password' => 'secret123',
+    ]);
+    $login->assertRedirect();
+    foreach ($login->headers->getCookies() as $cookie) {
+        $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
+    }
+    enterManagementCompany($fixture['company'])->assertRedirect();
+
+    $this->get(route('owner.subscription.invoices.show', ['invoice' => $invoice]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('owner/subscription/invoice-preview')
+            ->where('document.layout.heading', 'TAX INVOICE')
+            ->where('document.layout.invoice_number', 'LAY-OWNER-1')
+            ->has('document.layout.items', 1)
+        );
+
+    $download = $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice]));
+    $download->assertOk()
+        ->assertSee('BILL TO', false)
+        ->assertSee('LAY-OWNER-1', false)
+        ->assertSee('Amount Due (INR):', false);
+});

@@ -10,6 +10,7 @@ use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\Print\Pdf\HeadlessChromePdfRenderer;
 use App\Domains\Print\Pdf\UnifiedPdfRenderer;
+use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Tax\CustomerInvoiceGstPrintPolicy;
 use App\Models\BankCashAccount;
@@ -20,6 +21,7 @@ use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadDeliveryReceipt;
 use App\Models\PartloadMainChallan;
+use App\Models\SubscriptionInvoice;
 use App\Models\TransporterVoucher;
 use App\Models\User;
 use App\Support\Formatting\DisplayNumberFormatter;
@@ -42,6 +44,7 @@ final class DocumentPrintAttachmentService
         ?PrintTemplateResolver $resolver = null,
         ?DocumentPrintDataProvider $dataProvider = null,
         ?UnifiedPdfRenderer $renderer = null,
+        private readonly SubscriptionInvoiceDocumentService $subscriptionInvoices = new SubscriptionInvoiceDocumentService,
     ) {
         $this->resolver = $resolver ?? new PrintTemplateResolver(
             new PrintTemplateRegistry,
@@ -248,6 +251,17 @@ final class DocumentPrintAttachmentService
     {
         $type = (string) ($document['document_type'] ?? '');
         $templateKey = (string) ($document['template_key'] ?? '');
+
+        if ($type === 'subscription_invoice' && $subjectId !== '') {
+            $invoice = SubscriptionInvoice::query()
+                ->where('company_id', $companyId)
+                ->find($subjectId);
+            if ($invoice !== null && $invoice->isApprovedForCustomer()) {
+                return $this->subscriptionInvoices->renderHtml($invoice);
+            }
+
+            return null;
+        }
 
         $viewName = match ([$type, $templateKey]) {
             [PrintDocumentType::OwnfleetBilty->value, 'ownfleet_bilty'] => 'print.template.ownfleet-bilty',

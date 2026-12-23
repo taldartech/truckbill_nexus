@@ -10,7 +10,6 @@ use App\Models\SubscriptionInvoice;
 use App\Models\User;
 use App\Support\Files\PrivateFileService;
 use App\Support\Files\StoredFile;
-use App\Support\Formatting\DisplayNumberFormatter;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
@@ -24,6 +23,7 @@ final class SubscriptionInvoiceDocumentService
         private readonly SubscriptionInvoiceService $invoices = new SubscriptionInvoiceService,
         private readonly PlatformBillingProfileService $billingProfiles = new PlatformBillingProfileService,
         private readonly PrivateFileService $files = new PrivateFileService,
+        private readonly SubscriptionInvoiceLayout $layout = new SubscriptionInvoiceLayout,
     ) {}
 
     /**
@@ -62,7 +62,7 @@ final class SubscriptionInvoiceDocumentService
                 : ''
         ));
 
-        return [
+        $payload = [
             'configured' => $hasSupplierProfile,
             'is_approved' => $isApproved,
             'document_title' => $invoice->document_type === 'credit_note'
@@ -126,6 +126,10 @@ final class SubscriptionInvoiceDocumentService
                 'currency' => $invoice->currency,
             ],
         ];
+
+        $payload['layout'] = $this->layout->fromPresentation($invoice, $payload);
+
+        return $payload;
     }
 
     public function renderHtml(SubscriptionInvoice $invoice): string
@@ -135,152 +139,11 @@ final class SubscriptionInvoiceDocumentService
         }
 
         $data = $this->presentation($invoice);
-        $inv = $data['invoice'];
-        $sup = $data['supplier'];
-        $cus = $data['customer'];
-        $totals = $data['totals'];
-        $money = static fn (mixed $value): string => e(DisplayNumberFormatter::amount($value));
-        $gstPercent = e(DisplayNumberFormatter::percent($totals['gst_rate_percent']));
-        $halfGstPercent = e(DisplayNumberFormatter::percent((float) $totals['gst_rate_percent'] / 2));
-        $subtotal = $money($totals['subtotal_amount']);
-        $discount = $money($totals['discount_amount']);
-        $taxable = $money($totals['taxable_amount']);
-        $grandTotal = $money($totals['amount']);
 
-        $lines = '';
-        foreach ($data['line_items'] as $idx => $item) {
-            $sr = $idx + 1;
-            $desc = e((string) ($item['description'] ?? $item['name'] ?? 'Subscription Item'));
-            $qty = e(DisplayNumberFormatter::quantity($item['quantity'] ?? 1));
-            $sac = e((string) ($item['sac_code'] ?? $inv['sac_code'] ?? '998314'));
-            $amt = $money($item['amount'] ?? '0.00');
-            $lines .= "<tr><td>{$sr}</td><td>{$desc}</td><td>{$sac}</td><td class=\"r\">{$qty}</td><td class=\"r\">{$amt}</td></tr>";
-        }
-
-        $logoHtml = $data['supplier_logo_data_uri']
-            ? '<img src="'.e((string) $data['supplier_logo_data_uri']).'" alt="Supplier Logo" style="max-height:56px;max-width:180px;object-fit:contain;margin-bottom:8px;">'
-            : '';
-
-        $supplierBlock = $sup !== null
-            ? '<strong>'.e((string) ($sup['legal_name'] ?? '')).'</strong>'
-              .'<br>'.nl2br(e((string) ($sup['registered_address'] ?? '')))
-              .'<br>'.e(trim(($sup['city'] ?? '').', '.($sup['state_name'] ?? '').' - '.($sup['pin_code'] ?? '')))
-              .(filled($sup['gstin'] ?? null) ? '<br>GSTIN: <strong>'.e((string) $sup['gstin']).'</strong>' : '')
-              .(filled($sup['pan'] ?? null) ? ' · PAN: '.e((string) $sup['pan']) : '')
-              .'<br>Contact: '.e((string) ($sup['contact_number'] ?? '')).' · '.e((string) ($sup['email'] ?? ''))
-              .(filled($sup['website'] ?? null) ? '<br>Website: '.e((string) $sup['website']) : '')
-            : '<em>Supplier billing snapshot unavailable</em>';
-
-        $customerAddress = implode(', ', array_filter([
-            $cus['registered_address'] ?? null,
-            $cus['city'] ?? null,
-            $cus['state'] ?? null,
-            $cus['pin_code'] ?? null,
-        ]));
-
-        $customerBlock = '<strong>'.e((string) ($cus['legal_name'] ?? '')).'</strong>'
-            .($customerAddress !== '' ? '<br>'.e($customerAddress) : '')
-            .(filled($cus['gstin'] ?? null) ? '<br>GSTIN: <strong>'.e((string) $cus['gstin']).'</strong>' : '<br>GSTIN: Unregistered')
-            .(filled($cus['pan'] ?? null) ? ' · PAN: '.e((string) $cus['pan']) : '')
-            .(filled($cus['contact_number'] ?? null) || filled($cus['email'] ?? null)
-                ? '<br>Contact: '.e(trim(($cus['contact_number'] ?? '').' '.($cus['email'] ?? '')))
-                : '');
-
-        $taxRows = '';
-        if ((float) $totals['igst_amount'] > 0) {
-            $taxRows .= "<tr><td colspan=\"4\" class=\"r\">IGST ({$gstPercent})</td><td class=\"r\">{$money($totals['igst_amount'])}</td></tr>";
-        } elseif ((float) $totals['cgst_amount'] > 0 || (float) $totals['sgst_amount'] > 0) {
-            $taxRows .= "<tr><td colspan=\"4\" class=\"r\">CGST ({$halfGstPercent})</td><td class=\"r\">{$money($totals['cgst_amount'])}</td></tr>";
-            $taxRows .= "<tr><td colspan=\"4\" class=\"r\">SGST ({$halfGstPercent})</td><td class=\"r\">{$money($totals['sgst_amount'])}</td></tr>";
-        }
-
-        $bankHtml = '';
-        if ($sup !== null && (filled($sup['bank_name'] ?? null) || filled($sup['bank_account_number'] ?? null))) {
-            $bankHtml = '<div class="box" style="margin-top:16px;"><strong>Bank Details</strong><br>'
-                .'Bank: '.e((string) ($sup['bank_name'] ?? '—'))
-                .' · Account Holder: '.e((string) ($sup['bank_account_name'] ?? '—'))
-                .' · Account No: '.e((string) ($sup['bank_account_number'] ?? '—'))
-                .' · IFSC: '.e((string) ($sup['bank_ifsc'] ?? '—'))
-                .'</div>';
-        }
-
-        $notesHtml = '';
-        if ($sup !== null && filled($sup['notes_terms'] ?? null)) {
-            $notesHtml = '<div class="box" style="margin-top:12px;"><strong>Notes / Terms</strong><br>'
-                .nl2br(e((string) $sup['notes_terms']))
-                .'</div>';
-        }
-
-        $title = e((string) $data['document_title']);
-        $number = e((string) $inv['invoice_number']);
-        $issuedDate = e((string) ($inv['invoice_date'] ?? $inv['issued_at'] ?? '—'));
-        $period = ($inv['service_period_start'] && $inv['service_period_end'])
-            ? e((string) $inv['service_period_start'].' to '.(string) $inv['service_period_end'])
-            : e((string) ($inv['financial_year'] ?? '—'));
-        $pos = e(trim(($inv['place_of_supply_state'] ?? '—').($inv['place_of_supply_code'] ? ' ('.$inv['place_of_supply_code'].')' : '')));
-        $payRef = e((string) ($data['payment_reference'] ?? '—'));
-        $reasonBlock = filled($inv['credit_note_reason'] ?? null)
-            ? '<p><strong>Credit Note Reason:</strong> '.e((string) $inv['credit_note_reason']).'</p>'
-            : '';
-
-        return <<<HTML
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>{$title} {$number}</title>
-  <style>
-    body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 2rem; color: #111; line-height: 1.45; font-size: 13px; }
-    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111; padding-bottom: 12px; margin-bottom: 16px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-    .box { border: 1px solid #d4d4d8; border-radius: 6px; padding: 12px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-    th, td { padding: 8px; border-bottom: 1px solid #e4e4e7; text-align: left; }
-    th { background: #f4f4f5; font-weight: 600; }
-    .r { text-align: right; }
-    tfoot td { font-weight: 600; }
-    .grand td { font-size: 15px; font-weight: 700; border-top: 2px solid #111; }
-    @media print { .no-print { display: none; } body { margin: 0.75rem; } }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div>
-      {$logoHtml}
-      <h1 style="margin:0;font-size:20px;">{$title}</h1>
-      <p style="margin:4px 0 0;color:#52525b;">Invoice No: <strong>{$number}</strong> · Date: {$issuedDate}</p>
-    </div>
-    <div style="text-align:right;">
-      <p class="no-print" style="margin:0 0 8px;"><button onclick="window.print()">Print / Save as PDF</button></p>
-      <p style="margin:0;">Financial Year: <strong>{$inv['financial_year']}</strong></p>
-      <p style="margin:2px 0 0;">Service Period: {$period}</p>
-      <p style="margin:2px 0 0;">Place of Supply: {$pos}</p>
-      <p style="margin:2px 0 0;">Payment Ref: {$payRef}</p>
-    </div>
-  </div>
-  {$reasonBlock}
-  <div class="grid">
-    <div class="box"><div style="font-size:11px;text-transform:uppercase;color:#71717a;margin-bottom:4px;">Supplier</div>{$supplierBlock}</div>
-    <div class="box"><div style="font-size:11px;text-transform:uppercase;color:#71717a;margin-bottom:4px;">Billed To (Customer Company)</div>{$customerBlock}</div>
-  </div>
-  <table>
-    <thead>
-      <tr><th>#</th><th>Description</th><th>SAC</th><th class="r">Qty</th><th class="r">Amount</th></tr>
-    </thead>
-    <tbody>{$lines}</tbody>
-    <tfoot>
-      <tr><td colspan="4" class="r">Subtotal</td><td class="r">{$subtotal}</td></tr>
-      <tr><td colspan="4" class="r">Discounts</td><td class="r">- {$discount}</td></tr>
-      <tr><td colspan="4" class="r">Taxable Value</td><td class="r">{$taxable}</td></tr>
-      {$taxRows}
-      <tr class="grand"><td colspan="4" class="r">Grand Total</td><td class="r">{$grandTotal}</td></tr>
-    </tfoot>
-  </table>
-  {$bankHtml}
-  {$notesHtml}
-</body>
-</html>
-HTML;
+        return view('print.subscription-invoice', [
+            'layout' => $data['layout'],
+            'logoDataUri' => $data['supplier_logo_data_uri'],
+        ])->render();
     }
 
     public function dispatchEmail(SubscriptionInvoice $invoice, ?User $recipient = null): SubscriptionInvoice

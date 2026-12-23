@@ -1934,46 +1934,72 @@ final class DocumentPrintDataProvider
 
         $presentation = app(SubscriptionInvoiceDocumentService::class)->presentation($invoice);
         $sup = is_array($presentation['supplier'] ?? null) ? $presentation['supplier'] : [];
-        $cus = is_array($presentation['customer'] ?? null) ? $presentation['customer'] : [];
         $inv = is_array($presentation['invoice'] ?? null) ? $presentation['invoice'] : [];
         $totals = is_array($presentation['totals'] ?? null) ? $presentation['totals'] : [];
+        $layout = is_array($presentation['layout'] ?? null) ? $presentation['layout'] : [];
+        $layoutSupplier = is_array($layout['supplier'] ?? null) ? $layout['supplier'] : [];
+        $layoutCustomer = is_array($layout['customer'] ?? null) ? $layout['customer'] : [];
 
         $rows = [];
-        foreach ($presentation['line_items'] ?? [] as $idx => $item) {
+        foreach ($layout['items'] ?? [] as $item) {
             if (! is_array($item)) {
                 continue;
             }
+            $description = implode("\n", array_filter([
+                (string) ($item['title'] ?? ''),
+                (string) ($item['subtitle'] ?? ''),
+                filled($item['sac'] ?? null) ? 'SAC '.$item['sac'] : null,
+                ($item['includes'] ?? []) !== [] ? 'Includes: '.implode(', ', $item['includes']) : null,
+                $item['validity'] ?? null,
+            ]));
             $rows[] = [
-                (string) ($idx + 1),
-                (string) ($item['description'] ?? $item['name'] ?? 'TruckBill Subscription'),
-                (string) ($item['sac_code'] ?? $inv['sac_code'] ?? '998314'),
-                DisplayNumberFormatter::quantity($item['quantity'] ?? 1),
-                $this->inr($item['amount'] ?? '0.00'),
+                $description !== '' ? $description : 'TruckBill Subscription',
+                (string) ($item['quantity'] ?? '1'),
+                (string) ($item['price'] ?? $this->inr('0.00')),
+                (string) ($item['amount'] ?? $this->inr('0.00')),
             ];
         }
 
-        $summaryRows = [
-            ['label' => 'Subtotal', 'value' => $this->inr($totals['subtotal_amount'] ?? '0.00'), 'bold' => false],
+        $summaryRows = [];
+        foreach ($layout['totals'] ?? [] as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $summaryRows[] = [
+                'label' => rtrim((string) ($row['label'] ?? ''), ':'),
+                'value' => (string) ($row['amount'] ?? ''),
+                'bold' => (bool) ($row['emphasis'] ?? false),
+            ];
+        }
+        foreach ($layout['payments'] ?? [] as $payment) {
+            if (! is_array($payment)) {
+                continue;
+            }
+            $summaryRows[] = [
+                'label' => (string) ($payment['label'] ?? 'Payment'),
+                'value' => (string) ($payment['amount'] ?? ''),
+                'bold' => false,
+            ];
+        }
+        $summaryRows[] = [
+            'label' => 'Amount Due (INR)',
+            'value' => (string) ($layout['amount_due'] ?? $this->inr('0.00')),
+            'bold' => true,
         ];
-        if (DecimalMath::compare($this->moneyStr($totals['discount_amount'] ?? '0.00'), '0.00', 2) > 0) {
-            $summaryRows[] = ['label' => 'Discount', 'value' => '- '.$this->inr($totals['discount_amount'] ?? '0.00'), 'bold' => false];
-        }
-        $summaryRows[] = ['label' => 'Taxable Value', 'value' => $this->inr($totals['taxable_amount'] ?? '0.00'), 'bold' => false];
-        if ((bool) ($inv['is_inter_state'] ?? false)) {
-            $summaryRows[] = ['label' => 'IGST ('.DisplayNumberFormatter::percent($totals['gst_rate_percent'] ?? 0).'%)', 'value' => $this->inr($totals['igst_amount'] ?? '0.00'), 'bold' => false];
-        } else {
-            $halfRate = (float) ($totals['gst_rate_percent'] ?? 0) / 2;
-            $summaryRows[] = ['label' => 'CGST ('.DisplayNumberFormatter::percent($halfRate).'%)', 'value' => $this->inr($totals['cgst_amount'] ?? '0.00'), 'bold' => false];
-            $summaryRows[] = ['label' => 'SGST ('.DisplayNumberFormatter::percent($halfRate).'%)', 'value' => $this->inr($totals['sgst_amount'] ?? '0.00'), 'bold' => false];
-        }
-        $summaryRows[] = ['label' => 'Grand Total', 'value' => $this->inr($totals['amount'] ?? '0.00'), 'bold' => true];
 
         $logoBytes = $this->resolveSubscriptionSupplierLogoBytes($sup);
         $supAddress = implode(', ', array_filter([
-            $sup['address'] ?? null,
+            $sup['registered_address'] ?? null,
             $sup['city'] ?? null,
-            $sup['state'] ?? null,
-            $sup['pincode'] ?? null,
+            $sup['state_name'] ?? null,
+            $sup['pin_code'] ?? null,
+        ]));
+        $notes = array_values(array_filter([
+            $layout['credit_note_reason'] ?? null,
+            $layout['notes_terms'] ?? null,
+            is_array($layout['bank'] ?? null) ? 'Bank Details :' : null,
+            is_array($layout['bank'] ?? null) ? ($layout['bank']['legal_name_pan'] ?? null) : null,
+            is_array($layout['bank'] ?? null) ? ($layout['bank']['account_line'] ?? null) : null,
         ]));
 
         return [
@@ -1984,54 +2010,55 @@ final class DocumentPrintDataProvider
             'paper_size' => 'A4',
             'orientation' => 'portrait',
             'resolution' => 'approved_snapshot',
-            'title' => strtoupper((string) ($presentation['document_title'] ?? 'TAX INVOICE')),
-            'document_number' => (string) ($inv['invoice_number'] ?? $inv['proposed_number'] ?? $invoice->id),
+            'title' => (string) ($layout['heading'] ?? 'TAX INVOICE'),
+            'document_number' => (string) ($layout['invoice_number'] ?? $inv['invoice_number'] ?? $invoice->id),
             'document_date' => (string) ($inv['invoice_date'] ?? ''),
             'status_badge' => strtoupper((string) ($inv['status'] ?? 'issued')),
             'watermark' => ! ($presentation['is_approved'] ?? false)
                 ? 'PENDING APPROVAL'
                 : ($invoice->document_type === 'credit_note' ? 'CREDIT NOTE' : null),
             'company' => [
-                'name' => (string) ($sup['legal_name'] ?? 'TruckBill Platform'),
+                'name' => (string) ($layoutSupplier['legal_name'] ?? $sup['legal_name'] ?? 'TruckBill Platform'),
                 'address' => $supAddress,
                 'gstin' => (string) ($sup['gstin'] ?? ''),
                 'pan' => (string) ($sup['pan'] ?? ''),
-                'contact' => (string) ($sup['email'] ?? $sup['phone'] ?? ''),
+                'contact' => (string) ($layoutSupplier['phone'] ?? $sup['contact_number'] ?? ''),
                 'logo_bytes' => $logoBytes,
                 'signature_bytes' => null,
             ],
             'pages' => [[
                 'header_banner' => $presentation['banner'] ?? null,
                 'meta_pairs' => [
-                    ['label' => 'Place of Supply', 'value' => (string) ($inv['place_of_supply_state'] ?? '—')],
-                    ['label' => 'SAC Code', 'value' => (string) ($inv['sac_code'] ?? '998314')],
-                    ['label' => 'Period', 'value' => trim((string) ($inv['service_period_start'] ?? '').' to '.(string) ($inv['service_period_end'] ?? '')) ?: '—'],
-                    ['label' => 'Payment Ref', 'value' => (string) ($presentation['payment_reference'] ?? '—')],
+                    ['label' => 'Invoice Number', 'value' => (string) ($layout['invoice_number'] ?? '—')],
+                    ['label' => 'Invoice Date', 'value' => (string) ($layout['invoice_date'] ?? '—')],
+                    ['label' => 'Payment Due', 'value' => (string) ($layout['payment_due'] ?? '—')],
+                    ['label' => 'Amount Due (INR)', 'value' => (string) ($layout['amount_due'] ?? $this->inr('0.00'))],
                 ],
                 'party_boxes' => [[
-                    'heading' => 'Billed To (Subscriber Company)',
-                    'lines' => [
-                        (string) ($cus['legal_name'] ?? $company->name),
-                        (string) ($cus['address'] ?? ''),
-                        ! empty($cus['gstin']) ? 'GSTIN: '.$cus['gstin'] : '',
-                    ],
+                    'heading' => 'BILL TO',
+                    'lines' => array_values(array_filter([
+                        (string) ($layoutCustomer['name_line'] ?? $company->name),
+                        $layoutCustomer['contact_person'] ?? null,
+                        ...((array) ($layoutCustomer['address_lines'] ?? [])),
+                        $layoutCustomer['phone'] ?? null,
+                        $layoutCustomer['email'] ?? null,
+                    ])),
                 ]],
                 'tables' => [[
-                    'heading' => 'Subscription Particulars',
+                    'heading' => 'Items',
                     'columns' => [
-                        ['label' => '#', 'width' => 6, 'align' => 'left'],
-                        ['label' => 'Description', 'width' => 44, 'align' => 'left'],
-                        ['label' => 'SAC', 'width' => 14, 'align' => 'left'],
-                        ['label' => 'Qty', 'width' => 12, 'align' => 'right'],
-                        ['label' => 'Amount', 'width' => 24, 'align' => 'right'],
+                        ['label' => 'Items', 'width' => 52, 'align' => 'left'],
+                        ['label' => 'Quantity', 'width' => 14, 'align' => 'right'],
+                        ['label' => 'Price', 'width' => 17, 'align' => 'right'],
+                        ['label' => 'Amount', 'width' => 17, 'align' => 'right'],
                     ],
                     'rows' => $rows,
                 ]],
                 'summary_rows' => $summaryRows,
                 'amount_in_words' => IndianAmountInWords::format($totals['amount'] ?? '0.00'),
-                'notes' => array_values(array_filter([$inv['credit_note_reason'] ?? null, 'Computer-generated Tax Invoice from immutable billing snapshot.'])),
-                'footer_left' => 'Approved By: '.(string) ($inv['approved_by_name'] ?? 'TruckBill Billing'),
-                'footer_right' => 'For '.(string) ($sup['legal_name'] ?? 'TruckBill Platform'),
+                'notes' => $notes,
+                'footer_left' => 'Page 1 of 2 for '.(string) ($layout['footer_label'] ?? 'Tax Invoice'),
+                'footer_right' => (string) ($layoutSupplier['legal_name'] ?? $sup['legal_name'] ?? 'TruckBill Platform'),
             ]],
         ];
     }

@@ -16,8 +16,11 @@ import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
+import {
+    SubscriptionInvoiceDocument,
+    type SubscriptionInvoiceLayout,
+} from '@/components/subscription/subscription-invoice-document';
 import { formatDisplayDateSmart } from '@/lib/dates';
-import { formatAmount, formatPercent } from '@/lib/display-format';
 
 type ActiveProfileOption = {
     id: string;
@@ -67,24 +70,14 @@ type Props = {
             statutory_deadline: string | null;
             credit_note_reason: string | null;
         };
-        line_items: {
-            description?: string;
-            name?: string;
-            quantity?: number;
-            amount?: string;
-        }[];
-        payment_reference: string | null;
+        layout: SubscriptionInvoiceLayout;
         totals: {
-            subtotal_amount: string;
-            discount_amount: string;
+            amount: string;
             taxable_amount: string;
             gst_rate_percent: string;
             cgst_amount: string;
             sgst_amount: string;
             igst_amount: string;
-            total_tax_amount: string;
-            amount: string;
-            currency: string;
         };
     };
     canManage: boolean;
@@ -420,170 +413,19 @@ export default function AdminSubscriptionInvoiceShow({
                     </form>
                 ) : null}
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="rounded-xl border border-border bg-card p-4 text-xs">
-                        <p className="mb-1 font-semibold text-muted-foreground uppercase">
-                            Supplier Snapshot
-                        </p>
-                        {document.supplier ? (
-                            <>
-                                {document.supplier_logo_data_uri ? (
-                                    <img
-                                        src={document.supplier_logo_data_uri}
-                                        alt="Supplier Logo"
-                                        className="mb-2 max-h-12 max-w-[160px] object-contain"
-                                    />
-                                ) : null}
-                                <p className="text-sm font-semibold">
-                                    {document.supplier.legal_name}
-                                </p>
-                                <p>{document.supplier.registered_address}</p>
-                                <p>
-                                    {[
-                                        document.supplier.city,
-                                        document.supplier.state_name,
-                                        document.supplier.pin_code,
-                                    ]
-                                        .filter(Boolean)
-                                        .join(', ')}
-                                </p>
-                                <p className="font-mono">
-                                    GSTIN:{' '}
-                                    {document.supplier.gstin || 'Unregistered'}{' '}
-                                    · PAN: {document.supplier.pan || '—'}
-                                </p>
-                                {document.supplier.bank_name ? (
-                                    <p className="mt-1 text-muted-foreground">
-                                        Bank: {document.supplier.bank_name} ·
-                                        A/c:{' '}
-                                        {document.supplier.bank_account_number}{' '}
-                                        · IFSC: {document.supplier.bank_ifsc}
-                                    </p>
-                                ) : null}
-                            </>
-                        ) : (
-                            <p className="text-muted-foreground">
-                                Supplier Billing Profile will lock upon invoice
-                                approval.
-                            </p>
-                        )}
-                    </div>
-                    <div className="rounded-xl border border-border bg-card p-4 text-xs">
-                        <p className="mb-1 font-semibold text-muted-foreground uppercase">
-                            Customer Company Billing Information
-                        </p>
-                        <p className="text-sm font-semibold">
-                            {document.customer.legal_name}
-                        </p>
-                        <p>
-                            {[
-                                document.customer.registered_address,
-                                document.customer.city,
-                                document.customer.state,
-                                document.customer.pin_code,
-                            ]
-                                .filter(Boolean)
-                                .join(', ')}
-                        </p>
-                        <p className="font-mono">
-                            GSTIN: {document.customer.gstin || 'Unregistered'}
-                        </p>
-                        <p className="text-muted-foreground">
-                            Service Period:{' '}
-                            {inv.service_period_start && inv.service_period_end
-                                ? `${formatDisplayDateSmart(inv.service_period_start)} to ${formatDisplayDateSmart(inv.service_period_end)}`
-                                : '—'}
-                        </p>
-                        <p className="text-muted-foreground">
-                            Payment Ref: {document.payment_reference || '—'} ·
-                            Payment Date:{' '}
-                            {formatDisplayDateSmart(inv.payment_date)}
-                        </p>
-                    </div>
-                </div>
+                {document.banner ? (
+                    <p
+                        role="status"
+                        className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+                    >
+                        {document.banner}
+                    </p>
+                ) : null}
 
-                <div className="overflow-x-auto rounded-xl border border-border bg-card">
-                    <table className="min-w-full text-left text-sm">
-                        <thead className="border-b border-border bg-muted/30">
-                            <tr>
-                                <th className="px-3 py-2">Description</th>
-                                <th className="px-3 py-2">SAC</th>
-                                <th className="px-3 py-2 text-right">Qty</th>
-                                <th className="px-3 py-2 text-right">Amount</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {document.line_items.map((item, idx) => (
-                                <tr
-                                    key={idx}
-                                    className="border-b border-border last:border-0"
-                                >
-                                    <td className="px-3 py-2">
-                                        {item.description || item.name}
-                                    </td>
-                                    <td className="px-3 py-2 font-mono text-xs">
-                                        {inv.sac_code || '998314'}
-                                    </td>
-                                    <td className="px-3 py-2 text-right">
-                                        {item.quantity ?? 1}
-                                    </td>
-                                    <td className="px-3 py-2 text-right">
-                                        {formatAmount(item.amount)}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                        <tfoot className="bg-muted/15 text-xs">
-                            <tr>
-                                <td
-                                    colSpan={3}
-                                    className="px-3 py-1.5 text-right"
-                                >
-                                    Discounts
-                                </td>
-                                <td className="px-3 py-1.5 text-right">
-                                    - {formatAmount(totals.discount_amount)}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td
-                                    colSpan={3}
-                                    className="px-3 py-1.5 text-right"
-                                >
-                                    Taxable Amount
-                                </td>
-                                <td className="px-3 py-1.5 text-right">
-                                    {formatAmount(totals.taxable_amount)}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td
-                                    colSpan={3}
-                                    className="px-3 py-1.5 text-right"
-                                >
-                                    GST (
-                                    {formatPercent(totals.gst_rate_percent)})
-                                </td>
-                                <td className="px-3 py-1.5 text-right">
-                                    {Number(totals.igst_amount) > 0
-                                        ? `IGST ${formatAmount(totals.igst_amount)}`
-                                        : `CGST ${formatAmount(totals.cgst_amount)} + SGST ${formatAmount(totals.sgst_amount)}`}
-                                </td>
-                            </tr>
-                            <tr className="border-t border-border text-sm font-bold">
-                                <td
-                                    colSpan={3}
-                                    className="px-3 py-2 text-right"
-                                >
-                                    Grand Total
-                                </td>
-                                <td className="px-3 py-2 text-right">
-                                    {formatAmount(totals.amount)}
-                                </td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
+                <SubscriptionInvoiceDocument
+                    layout={document.layout}
+                    logoDataUri={document.supplier_logo_data_uri}
+                />
 
                 {canManage && links.credit_note ? (
                     <section className="space-y-3 rounded-xl border border-border bg-card p-4">

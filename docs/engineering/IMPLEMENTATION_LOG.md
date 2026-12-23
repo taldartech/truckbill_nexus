@@ -196,3 +196,10 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Reset Frequency supports Never, Calendar Year, and Financial Year, independent of the pattern. Year, month, and financial year come from the document date.
 - Existing saved prefix/suffix/FY/branch-code configurations convert to equivalent patterns. Existing document numbers and sequences stay unchanged.
 - Verification: `DocumentNumberConfigurationTest` 25/25; `DocumentNumberPatternTest` 3/3; `BiltyNumberSoftDeleteReuseTest` 5/5. Commit: `5d139274`. No push.
+
+## 2026-12-23 — Subscription invoice sample layout
+
+- Owner preview, Internal Admin invoice show, HTML download, and Chrome PDF now follow the attached two-page tax invoice format.
+- Layout is built from immutable approval snapshots. Intra-state invoices print CGST and SGST; inter-state invoices print IGST.
+- Amount Due is ₹0.00 because invoices are issued after verified payment. Includes lines come from stored capacity when present. Issued historical invoices are not rewritten.
+- Verification: `SubscriptionInvoiceLayoutTest` 6/6; Phase 3 invoice HTML test; billing snapshot immutability; unified 15-document PDF test. Browser QA of owner preview/download and admin show/download. No push.
