@@ -525,7 +525,9 @@ test('subscription approval separation, visibility restriction, gst conflict blo
 
     $html = app(SubscriptionInvoiceDocumentService::class)->renderHtml($snapCheck);
     expect($html)->toContain('TruckBill MH 18% Profile')
-        ->and($html)->toContain('Original Terms V1')
+        ->and($html)->toContain('Fees are payable in advance and non-refundable once activated.')
+        ->and($html)->not->toContain('Original Terms V1')
+        ->and($html)->not->toContain('Mutated Terms V2')
         ->and($html)->not->toContain('TruckBill Mutated Legal Name')
         ->and($html)->toContain('data:image/png;base64,');
 

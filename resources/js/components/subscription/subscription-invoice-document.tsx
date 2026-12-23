@@ -35,10 +35,6 @@ export type SubscriptionInvoiceLayout = {
         amount: string;
         emphasis: boolean;
     }[];
-    payments: {
-        label: string;
-        amount: string;
-    }[];
     notes_terms: string | null;
     bank: {
         legal_name_pan: string;
@@ -231,28 +227,18 @@ export function SubscriptionInvoiceDocument({ layout, logoDataUri }: Props) {
                                     </td>
                                 </tr>
                             ))}
-                            {layout.payments.map((payment) => (
-                                <tr key={payment.label}>
-                                    <td className="pt-1.5 pr-4 text-right">
-                                        {payment.label}
-                                    </td>
-                                    <td className="pt-1.5 text-right whitespace-nowrap">
-                                        {payment.amount}
-                                    </td>
-                                </tr>
-                            ))}
                         </tbody>
                     </table>
                 </div>
 
                 {layout.notes_terms || layout.bank ? (
-                    <div className="mt-4">
+                    <div className="mt-3">
                         {layout.notes_terms ? (
                             <div>
-                                <h3 className="mb-1 text-sm font-semibold">
+                                <h3 className="mb-1 text-xs font-semibold">
                                     Notes / Terms
                                 </h3>
-                                <p className="whitespace-pre-wrap">
+                                <p className="text-[10px] leading-4">
                                     {layout.notes_terms}
                                 </p>
                             </div>

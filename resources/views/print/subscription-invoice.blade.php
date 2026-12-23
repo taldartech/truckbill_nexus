@@ -81,9 +81,9 @@
         .totals td:first-child { text-align: right; padding-right: 14px; }
         .totals td:last-child { text-align: right; white-space: nowrap; }
         .totals tr.total td { font-weight: 700; border-top: 1px solid #d1d5db; padding-top: 6px; }
-        .totals tr.pay td { padding-top: 6px; }
-        .closing { margin-top: 12px; break-inside: avoid; page-break-inside: avoid; }
-        .closing h2 { font-size: 13px; margin: 0 0 4px; }
+        .closing { margin-top: 10px; break-inside: avoid; page-break-inside: avoid; }
+        .closing h2 { font-size: 12px; margin: 0 0 3px; }
+        .terms { margin: 0; font-size: 10px; line-height: 1.4; }
         .bank { margin-top: 8px; }
         .screen-footer {
             margin-top: 14px;
@@ -210,12 +210,6 @@
                         <td>{{ $row['amount'] }}</td>
                     </tr>
                 @endforeach
-                @foreach ($layout['payments'] as $payment)
-                    <tr class="pay">
-                        <td>{{ $payment['label'] }}</td>
-                        <td>{{ $payment['amount'] }}</td>
-                    </tr>
-                @endforeach
             </table>
         </div>
 
@@ -223,7 +217,7 @@
             <div class="closing">
                 @if (! empty($layout['notes_terms']))
                     <h2>Notes / Terms</h2>
-                    <div>{!! nl2br(e($layout['notes_terms'])) !!}</div>
+                    <p class="terms">{{ $layout['notes_terms'] }}</p>
                 @endif
                 @if (! empty($layout['bank']))
                     <div class="bank">

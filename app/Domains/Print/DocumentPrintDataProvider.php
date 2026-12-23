@@ -1969,17 +1969,6 @@ final class DocumentPrintDataProvider
                 'bold' => (bool) ($row['emphasis'] ?? false),
             ];
         }
-        foreach ($layout['payments'] ?? [] as $payment) {
-            if (! is_array($payment)) {
-                continue;
-            }
-            $summaryRows[] = [
-                'label' => (string) ($payment['label'] ?? 'Payment'),
-                'value' => (string) ($payment['amount'] ?? ''),
-                'bold' => false,
-            ];
-        }
-
         $logoBytes = $this->resolveSubscriptionSupplierLogoBytes($sup);
         $supAddress = implode(', ', array_filter([
             $sup['registered_address'] ?? null,

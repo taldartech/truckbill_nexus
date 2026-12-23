@@ -14,14 +14,16 @@ use Carbon\CarbonImmutable;
  */
 final class SubscriptionInvoiceLayout
 {
+    public const WEBSITE = 'www.truckbill.in';
+
+    public const TERMS = 'Fees are payable in advance and non-refundable once activated. Customer is responsible for data accuracy and statutory compliance. Service availability is subject to third-party dependencies. Data retrieval is available for 30 days after expiry. Liability is limited to the preceding 3 months\' subscription fees, subject to applicable law. Governed by Indian law; jurisdiction: Udaipur, Rajasthan.';
+
     /**
      * @param  array<string, mixed>  $presentation
      * @return array<string, mixed>
      */
     public function fromPresentation(SubscriptionInvoice $invoice, array $presentation): array
     {
-        $invoice->loadMissing('paymentIntent');
-
         $supplier = is_array($presentation['supplier'] ?? null) ? $presentation['supplier'] : [];
         $customer = is_array($presentation['customer'] ?? null) ? $presentation['customer'] : [];
         $invoiceMeta = is_array($presentation['invoice'] ?? null) ? $presentation['invoice'] : [];
@@ -35,7 +37,6 @@ final class SubscriptionInvoiceLayout
             ? (string) $invoiceMeta['invoice_number']
             : 'Pending Approval';
         $invoiceDate = $this->printDate($invoiceMeta['invoice_date'] ?? $invoiceMeta['payment_date'] ?? null);
-        $paymentDate = $this->printDate($invoiceMeta['payment_date'] ?? $invoiceMeta['invoice_date'] ?? null);
         $includes = $this->includesFromCapacity(
             is_array($pricing['included_capacity'] ?? null) ? $pricing['included_capacity'] : null,
         );
@@ -87,12 +88,11 @@ final class SubscriptionInvoiceLayout
             ];
         }
 
-        $gstin = filled($supplier['gstin'] ?? null) ? (string) $supplier['gstin'] : null;
         $gstPercent = DisplayNumberFormatter::percent($totals['gst_rate_percent'] ?? 0);
         $halfPercent = DisplayNumberFormatter::percent(((float) ($totals['gst_rate_percent'] ?? 0)) / 2);
         if ((bool) ($invoiceMeta['is_inter_state'] ?? false) || DecimalMath::compare(DecimalMath::of((string) ($totals['igst_amount'] ?? '0.00'), 2), '0.00', 2) > 0) {
             $summary[] = [
-                'label' => $this->taxLabel('IGST', $gstPercent, $gstin),
+                'label' => $this->taxLabel('IGST', $gstPercent),
                 'amount' => DisplayNumberFormatter::amount($totals['igst_amount'] ?? '0.00'),
                 'emphasis' => false,
             ];
@@ -101,12 +101,12 @@ final class SubscriptionInvoiceLayout
             || DecimalMath::compare(DecimalMath::of((string) ($totals['sgst_amount'] ?? '0.00'), 2), '0.00', 2) > 0
         ) {
             $summary[] = [
-                'label' => $this->taxLabel('CGST', $halfPercent, $gstin),
+                'label' => $this->taxLabel('CGST', $halfPercent),
                 'amount' => DisplayNumberFormatter::amount($totals['cgst_amount'] ?? '0.00'),
                 'emphasis' => false,
             ];
             $summary[] = [
-                'label' => $this->taxLabel('SGST', $halfPercent, $gstin),
+                'label' => $this->taxLabel('SGST', $halfPercent),
                 'amount' => DisplayNumberFormatter::amount($totals['sgst_amount'] ?? '0.00'),
                 'emphasis' => false,
             ];
@@ -117,14 +117,6 @@ final class SubscriptionInvoiceLayout
             'amount' => DisplayNumberFormatter::amount($totals['amount'] ?? '0.00'),
             'emphasis' => true,
         ];
-
-        $payments = [];
-        if (! $isCreditNote && (bool) ($presentation['is_approved'] ?? false)) {
-            $payments[] = [
-                'label' => 'Payment on '.$paymentDate.' using '.$this->paymentMethodLabel($invoice).':',
-                'amount' => DisplayNumberFormatter::amount($totals['amount'] ?? '0.00'),
-            ];
-        }
 
         $kind = $isCreditNote ? 'Tax Credit Note' : ($heading === 'TAX INVOICE' ? 'Tax Invoice' : 'Subscription Invoice');
 
@@ -142,8 +134,7 @@ final class SubscriptionInvoiceLayout
             'items' => $items,
             'validity' => $validity,
             'totals' => $summary,
-            'payments' => $payments,
-            'notes_terms' => filled($supplier['notes_terms'] ?? null) ? (string) $supplier['notes_terms'] : null,
+            'notes_terms' => self::TERMS,
             'bank' => $this->bankBlock($supplier),
             'credit_note_reason' => filled($invoiceMeta['credit_note_reason'] ?? null)
                 ? (string) $invoiceMeta['credit_note_reason']
@@ -270,7 +261,7 @@ final class SubscriptionInvoiceLayout
                 'India',
             ])),
             'phone' => filled($supplier['contact_number'] ?? null) ? (string) $supplier['contact_number'] : null,
-            'website' => filled($supplier['website'] ?? null) ? (string) $supplier['website'] : null,
+            'website' => self::WEBSITE,
         ];
     }
 
@@ -404,23 +395,9 @@ final class SubscriptionInvoiceLayout
         return ucfirst(str_replace('_', ' ', $value));
     }
 
-    private function taxLabel(string $tax, string $percent, ?string $gstin): string
+    private function taxLabel(string $tax, string $percent): string
     {
-        return $gstin !== null
-            ? $tax.' '.$percent.' (GSTIN '.$gstin.'):'
-            : $tax.' '.$percent.':';
-    }
-
-    private function paymentMethodLabel(SubscriptionInvoice $invoice): string
-    {
-        $intent = $invoice->paymentIntent;
-        $gateway = strtolower((string) ($intent !== null ? $intent->gateway : ''));
-
-        return match ($gateway) {
-            'direct_payment', 'bank', 'offline', 'manual' => 'a bank payment',
-            'razorpay' => 'Razorpay',
-            default => 'a recorded payment',
-        };
+        return $tax.' '.$percent.':';
     }
 
     private function printDate(mixed $value): string

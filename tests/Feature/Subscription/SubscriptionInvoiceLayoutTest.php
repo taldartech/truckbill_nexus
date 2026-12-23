@@ -206,13 +206,21 @@ test('approved subscription invoice html follows the sample tax invoice layout',
         ->toContain('2 branches')
         ->toContain('3 users per branch')
         ->toContain('Valid from 7 August 2026 to 6 September 2026.')
-        ->toContain('IGST 18% (GSTIN 27AABCT1111A1Z5):')
+        ->toContain('( GSTIN 27AABCT1111A1Z5 )')
+        ->toContain('IGST 18%:')
         ->toContain('₹1,180.00')
-        ->toContain('Payment on August 7, 2026 using a bank payment:')
+        ->toContain('www.truckbill.in')
         ->toContain('Notes / Terms')
-        ->toContain('Layout terms remain snapshot locked.')
+        ->toContain('Fees are payable in advance and non-refundable once activated.')
+        ->toContain('Governed by Indian law; jurisdiction: Udaipur, Rajasthan.')
         ->toContain('Bank Details :')
         ->toContain('A/C No. : 1234567890 || IFSC : HDFC0001234')
+        ->not->toContain('IGST 18% (GSTIN')
+        ->not->toContain('Payment on')
+        ->not->toContain('using a bank payment')
+        ->not->toContain('https://layout.truckbill.test')
+        ->not->toContain('https://www.truckbill.in')
+        ->not->toContain('Layout terms remain snapshot locked.')
         ->not->toContain('Payment Due:')
         ->not->toContain('Amount Due (INR)')
         ->not->toContain('998314')
@@ -222,6 +230,11 @@ test('approved subscription invoice html follows the sample tax invoice layout',
         ->not->toContain('Grand Total')
         ->not->toContain('Page 1 of 2')
         ->not->toContain('Page 2 of 2');
+
+    expect($invoice->fresh()->supplier_snapshot['website'])->toBe('https://layout.truckbill.test')
+        ->and($invoice->fresh()->supplier_snapshot['notes_terms'])->toBe('Layout terms remain snapshot locked.')
+        ->and($invoice->fresh()->paymentIntent?->status)->toBe('paid')
+        ->and($invoice->fresh()->paymentIntent?->amount)->toBe('1180.00');
 });
 
 test('approved subscription credit note html uses the sample document layout', function () {
@@ -255,8 +268,11 @@ test('intra-state subscription invoice html prints cgst and sgst instead of igst
     $html = app(SubscriptionInvoiceDocumentService::class)->renderHtml($invoice);
 
     expect($html)
-        ->toContain('CGST 9% (GSTIN 27AABCT1111A1Z5):')
-        ->toContain('SGST 9% (GSTIN 27AABCT1111A1Z5):')
+        ->toContain('( GSTIN 27AABCT1111A1Z5 )')
+        ->toContain('CGST 9%:')
+        ->toContain('SGST 9%:')
+        ->not->toContain('CGST 9% (GSTIN')
+        ->not->toContain('SGST 9% (GSTIN')
         ->not->toContain('IGST 18%');
 });
 
@@ -356,8 +372,13 @@ test('owner preview and html download expose the sample invoice layout', functio
         ->assertSee('LAY-OWNER-1', false)
         ->assertSee('SAC Code:', false)
         ->assertSee('998315', false)
+        ->assertSee('www.truckbill.in', false)
+        ->assertSee('IGST 18%:', false)
+        ->assertSee('Fees are payable in advance and non-refundable once activated.', false)
         ->assertDontSee('Amount Due (INR)', false)
-        ->assertDontSee('Payment Due:', false);
+        ->assertDontSee('Payment Due:', false)
+        ->assertDontSee('Payment on', false)
+        ->assertDontSee('https://layout.truckbill.test', false);
 });
 
 test('subscription invoice item names are printed once with a subscription period subtitle', function () {
@@ -403,7 +424,7 @@ test('subscription invoice item names are printed once with a subscription perio
         ->not->toContain('Invoice x 2 (Yearly (12 months))');
 });
 
-test('discounted subscription invoice html keeps discount gst and payment lines without amount due', function () {
+test('discounted subscription invoice html keeps discount and gst without payment or amount due lines', function () {
     $fixture = layoutInvoiceFixture('MH');
     $invoice = layoutApproveInvoice(
         $fixture,
@@ -421,10 +442,10 @@ test('discounted subscription invoice html keeps discount gst and payment lines 
     expect($html)
         ->toContain('Subtotal:')
         ->toContain('Discount:')
-        ->toContain('CGST 9% (GSTIN 27AABCT1111A1Z5):')
-        ->toContain('SGST 9% (GSTIN 27AABCT1111A1Z5):')
+        ->toContain('CGST 9%:')
+        ->toContain('SGST 9%:')
         ->toContain('Total:')
-        ->toContain('Payment on ')
+        ->not->toContain('Payment on')
         ->not->toContain('Payment Due:')
         ->not->toContain('Amount Due (INR)');
 });
