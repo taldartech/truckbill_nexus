@@ -211,4 +211,4 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Payment Due and Amount Due are removed from the printed invoice. Payment, discount, GST, and total lines remain.
 - Compact A4 layout keeps typical one-item and three-item invoices on a single page. Overflow invoices paginate with repeated table headings and consistent page numbers.
 - Newly issued invoices snapshot SAC `998315`. Previously issued invoices keep their stored SAC. Internal Admin is flagged when a historical SAC differs. Issued rows are not rewritten.
-- Verification: `SubscriptionInvoiceLayoutTest` 10/10, including Chrome PDF page-count checks. PDF previews for a single item, the three-item discounted GST invoice, and a multi-page overflow invoice. Owner preview/download and admin historical SAC review QA. No push.
+- Verification: `SubscriptionInvoiceLayoutTest` 10/10, including Chrome PDF page-count checks. PDF previews for a single item, the three-item discounted GST invoice, and a multi-page overflow invoice. Owner preview/download and admin historical SAC review QA. Commit: `2b69620a`. No push.
