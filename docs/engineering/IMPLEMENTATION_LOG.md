@@ -195,4 +195,4 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Patterns may combine literal text and `{NUMBER}` `{YEAR}` `{YY}` `{FY}` `{FY_FULL}` `{MONTH}` `{BRANCH}` in any order. Separators are not inserted automatically.
 - Reset Frequency supports Never, Calendar Year, and Financial Year, independent of the pattern. Year, month, and financial year come from the document date.
 - Existing saved prefix/suffix/FY/branch-code configurations convert to equivalent patterns. Existing document numbers and sequences stay unchanged.
-- Verification: `DocumentNumberConfigurationTest` 25/25; `DocumentNumberPatternTest` 3/3; `BiltyNumberSoftDeleteReuseTest` 5/5. No push.
+- Verification: `DocumentNumberConfigurationTest` 25/25; `DocumentNumberPatternTest` 3/3; `BiltyNumberSoftDeleteReuseTest` 5/5. Commit: `5d139274`. No push.
