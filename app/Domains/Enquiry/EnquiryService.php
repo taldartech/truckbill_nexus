@@ -570,7 +570,8 @@ final class EnquiryService
                     companyId: $company->id,
                     documentType: DocumentNumberType::Enquiry,
                     scopeType: DocumentNumberScopeType::Company,
-                    branchId: null,
+                    branchId: $branch?->id,
+                    documentDate: isset($normalized['enquiry_date']) ? (string) $normalized['enquiry_date'] : null,
                 );
 
                 $enquiry = new Enquiry;

@@ -406,7 +406,12 @@ final class InventoryPurchaseService
                 $payload,
                 $invoiceFile,
             ): InventoryPurchase {
-                $purchaseNumber = $this->numbers->next($company->id, DocumentNumberType::InventoryPurchase, $store->branch_id);
+                $purchaseNumber = $this->numbers->next(
+                    $company->id,
+                    DocumentNumberType::InventoryPurchase,
+                    $store->branch_id,
+                    documentDate: $receiptDate,
+                );
                 $purchaseId = (string) Str::uuid();
                 $paymentBranchId = $store->branch_id ?? $resolvedBranch->id;
 
@@ -762,7 +767,12 @@ final class InventoryPurchaseService
                     ->lockForUpdate()
                     ->findOrFail($purchase->id);
 
-                $returnNumber = $this->numbers->next($company->id, DocumentNumberType::PurchaseReturn, $store->branch_id);
+                $returnNumber = $this->numbers->next(
+                    $company->id,
+                    DocumentNumberType::PurchaseReturn,
+                    $store->branch_id,
+                    documentDate: $returnDate,
+                );
                 $returnId = (string) Str::uuid();
 
                 $subtotal = '0.00';

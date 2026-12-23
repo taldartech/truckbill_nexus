@@ -24,6 +24,7 @@ final class FleetDocumentNumberGenerator
         ?string $branchId = null,
         ?string $allocatedToId = null,
         ?string $allocatedToType = null,
+        ?string $documentDate = null,
     ): string {
         $scope = $branchId !== null ? DocumentNumberScopeType::Branch : DocumentNumberScopeType::Company;
         $result = $this->allocator->allocateNext(
@@ -33,21 +34,9 @@ final class FleetDocumentNumberGenerator
             branchId: $branchId,
             allocatedToId: $allocatedToId,
             allocatedToType: $allocatedToType,
+            documentDate: $documentDate,
         );
 
-        $prefix = match ($type) {
-            DocumentNumberType::TyreAsset => 'TYR',
-            DocumentNumberType::BatteryAsset => 'BAT',
-            DocumentNumberType::JobCard => 'JC',
-            DocumentNumberType::InventoryPurchase => 'PUR',
-            DocumentNumberType::PurchaseReturn => 'PR',
-            DocumentNumberType::StockTransfer => 'ST',
-            DocumentNumberType::StockAdjustment => 'ADJ',
-            DocumentNumberType::VehicleMaintenance => 'MNT',
-            DocumentNumberType::VehicleBreakdown => 'BDN',
-            default => strtoupper(substr($type->value, 0, 3)),
-        };
-
-        return sprintf('%s-%05d', $prefix, (int) $result['number']);
+        return $result['number'];
     }
 }

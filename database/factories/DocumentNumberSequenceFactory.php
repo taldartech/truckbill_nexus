@@ -22,6 +22,7 @@ class DocumentNumberSequenceFactory extends Factory
             'document_type' => DocumentNumberType::Enquiry,
             'scope_type' => DocumentNumberScopeType::Company,
             'branch_id' => null,
+            'financial_year' => '',
             'next_value' => 1,
         ];
     }

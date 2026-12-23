@@ -321,7 +321,11 @@ final class BatteryService
             ): Battery {
                 $internalNumber = filled($payload['internal_number'] ?? null)
                     ? strtoupper(trim((string) $payload['internal_number']))
-                    : $this->numbers->next($company->id, DocumentNumberType::BatteryAsset);
+                    : $this->numbers->next(
+                        $company->id,
+                        DocumentNumberType::BatteryAsset,
+                        documentDate: $purchaseDate,
+                    );
 
                 if (Battery::query()->where('company_id', $company->id)->where('internal_number', $internalNumber)->whereNull('deleted_at')->exists()) {
                     throw ValidationException::withMessages(['internal_number' => "Internal battery number [{$internalNumber}] already exists."]);

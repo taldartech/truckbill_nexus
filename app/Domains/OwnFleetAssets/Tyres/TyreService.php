@@ -241,7 +241,11 @@ final class TyreService
             ): Tyre {
                 $internalNumber = filled($payload['internal_number'] ?? null)
                     ? strtoupper(trim((string) $payload['internal_number']))
-                    : $this->numbers->next($company->id, DocumentNumberType::TyreAsset);
+                    : $this->numbers->next(
+                        $company->id,
+                        DocumentNumberType::TyreAsset,
+                        documentDate: $purchaseDate,
+                    );
 
                 if (Tyre::query()->where('company_id', $company->id)->where('internal_number', $internalNumber)->whereNull('deleted_at')->exists()) {
                     throw ValidationException::withMessages(['internal_number' => "Internal tyre number [{$internalNumber}] already exists."]);

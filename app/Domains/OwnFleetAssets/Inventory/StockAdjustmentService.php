@@ -125,7 +125,11 @@ final class StockAdjustmentService
 
         return $this->masterAccess->withTenant($actor, $company, $resolvedBranch, function () use ($actor, $company, $resolvedBranch, $store, $countDate, $reason, $rawLines, $payload): StockAdjustment {
             return $this->auditedTransaction->run(function () use ($actor, $company, $resolvedBranch, $store, $countDate, $reason, $rawLines, $payload): StockAdjustment {
-                $adjNumber = $this->numbers->next($company->id, DocumentNumberType::StockAdjustment);
+                $adjNumber = $this->numbers->next(
+                    $company->id,
+                    DocumentNumberType::StockAdjustment,
+                    documentDate: $countDate,
+                );
                 $adjustment = StockAdjustment::query()->create([
                     'id' => (string) Str::uuid(),
                     'company_id' => $company->id,

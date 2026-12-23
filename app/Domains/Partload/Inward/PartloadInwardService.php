@@ -271,7 +271,8 @@ final class PartloadInwardService
                     companyId: $company->id,
                     documentType: DocumentNumberType::PartloadInward,
                     scopeType: DocumentNumberScopeType::Company,
-                    branchId: null,
+                    branchId: $branch->id,
+                    documentDate: filled($payload['inward_date'] ?? null) ? (string) $payload['inward_date'] : null,
                 );
 
                 $inward = PartloadInwardRegister::query()->create([

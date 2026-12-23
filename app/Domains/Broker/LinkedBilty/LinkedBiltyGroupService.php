@@ -457,7 +457,8 @@ final class LinkedBiltyGroupService
             companyId: $company->id,
             documentType: DocumentNumberType::LinkedBiltyGroup,
             scopeType: DocumentNumberScopeType::Company,
-            branchId: null,
+            branchId: $branch->id,
+            documentDate: $header['group_date'] ?? null,
         );
 
         $group = LinkedBiltyGroup::query()->create([

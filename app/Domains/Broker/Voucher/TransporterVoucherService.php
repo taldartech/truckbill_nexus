@@ -325,7 +325,8 @@ final class TransporterVoucherService
                         companyId: $company->id,
                         documentType: DocumentNumberType::BrokerVoucher,
                         scopeType: DocumentNumberScopeType::Company,
-                        branchId: null,
+                        branchId: $branch->id,
+                        documentDate: $voucherDate->toDateString(),
                     );
 
                     $voucherId = (string) Str::uuid();

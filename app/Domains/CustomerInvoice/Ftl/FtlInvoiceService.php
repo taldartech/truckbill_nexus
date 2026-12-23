@@ -193,9 +193,9 @@ final class FtlInvoiceService
         ];
     }
 
-    public function suggestedInvoiceNumber(Company $company): string
+    public function suggestedInvoiceNumber(Company $company, ?string $branchId = null, ?string $invoiceDate = null): string
     {
-        return $this->numbering->suggestedNumber($company);
+        return $this->numbering->suggestedNumber($company, $branchId, $invoiceDate);
     }
 
     /**
@@ -249,7 +249,14 @@ final class FtlInvoiceService
                     $customer,
                 );
                 $invoiceId = (string) Str::uuid();
-                $number = $this->numbering->reserve($company, $requestedNumber, $payload['suggested_invoice_number'], $invoiceId);
+                $number = $this->numbering->reserve(
+                    $company,
+                    $requestedNumber,
+                    $payload['suggested_invoice_number'],
+                    $invoiceId,
+                    $branch->id,
+                    $invoiceDate,
+                );
                 $single = ($receipts->count() === 1 && $legs->isEmpty()) ? $receipts->first() : null;
 
                 $invoice = BrokerInvoice::query()->create([

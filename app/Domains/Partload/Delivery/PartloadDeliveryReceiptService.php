@@ -505,7 +505,8 @@ final class PartloadDeliveryReceiptService
                         companyId: $company->id,
                         documentType: DocumentNumberType::PartloadDeliveryReceipt,
                         scopeType: DocumentNumberScopeType::Company,
-                        branchId: null,
+                        branchId: $branch->id,
+                        documentDate: filled($payload['dr_date'] ?? null) ? (string) $payload['dr_date'] : null,
                     );
 
                     $dr = PartloadDeliveryReceipt::query()->create([

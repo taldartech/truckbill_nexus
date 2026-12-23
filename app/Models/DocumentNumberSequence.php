@@ -20,7 +20,7 @@ class DocumentNumberSequence extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id', 'company_id', 'document_type', 'scope_type', 'branch_id', 'next_value',
+        'id', 'company_id', 'document_type', 'scope_type', 'branch_id', 'financial_year', 'next_value',
     ];
 
     protected function casts(): array

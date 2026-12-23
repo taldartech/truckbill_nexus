@@ -8,6 +8,10 @@ use App\Domains\Accounting\Enums\AccountingVoucherType;
 use App\Domains\Accounting\Exceptions\AccountingDomainException;
 use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
+use App\Domains\Numbering\DocumentNumberAllocator;
+use App\Domains\Numbering\DocumentNumberCatalog;
+use App\Domains\Numbering\Enums\DocumentNumberScopeType;
+use App\Domains\Numbering\Exceptions\DocumentNumberConflictException;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Models\AccountingPostingLink;
@@ -39,6 +43,7 @@ final class VoucherPostingService
         private readonly AuditWriter $audit = new AuditWriter,
         private readonly AccountingPeriodService $periods = new AccountingPeriodService,
         private readonly SystemLedgerResolver $ledgers = new SystemLedgerResolver,
+        private readonly DocumentNumberAllocator $numbers = new DocumentNumberAllocator,
     ) {}
 
     /**
@@ -182,8 +187,21 @@ final class VoucherPostingService
                     $branchId,
                 ): AccountingVoucher {
                     $number = trim((string) ($header['voucher_number'] ?? ''));
+                    $documentType = DocumentNumberCatalog::accountingType($type);
                     if ($number === '') {
-                        $number = $this->nextNumber($company, $type);
+                        try {
+                            $number = $this->numbers->allocateNext(
+                                companyId: $company->id,
+                                documentType: $documentType,
+                                scopeType: DocumentNumberScopeType::Company,
+                                branchId: $branchId,
+                                documentDate: $date->toDateString(),
+                            )['number'];
+                        } catch (DocumentNumberConflictException $e) {
+                            throw ValidationException::withMessages([
+                                'voucher_number' => $e->getMessage(),
+                            ]);
+                        }
                     } elseif (AccountingVoucher::query()
                         ->where('company_id', $company->id)
                         ->where('voucher_number', $number)
@@ -192,6 +210,20 @@ final class VoucherPostingService
                         throw ValidationException::withMessages([
                             'voucher_number' => "Voucher number {$number} already exists.",
                         ]);
+                    } else {
+                        try {
+                            $this->numbers->allocateManual(
+                                companyId: $company->id,
+                                documentType: $documentType,
+                                scopeType: DocumentNumberScopeType::Company,
+                                number: $number,
+                                branchId: $branchId,
+                            );
+                        } catch (DocumentNumberConflictException) {
+                            throw ValidationException::withMessages([
+                                'voucher_number' => "Voucher number {$number} already exists.",
+                            ]);
+                        }
                     }
 
                     $voucher = AccountingVoucher::query()->create([
@@ -732,39 +764,6 @@ final class VoucherPostingService
         }
 
         return [$debit, $credit];
-    }
-
-    private function nextNumber(Company $company, AccountingVoucherType $type): string
-    {
-        $prefix = strtoupper(substr($type->value, 0, 3));
-        $existing = AccountingVoucher::query()
-            ->where('company_id', $company->id)
-            ->where('voucher_type', $type->value)
-            ->whereNull('deleted_at')
-            ->lockForUpdate()
-            ->pluck('voucher_number');
-
-        $maxSequence = 0;
-        $used = [];
-        $pattern = '/^'.preg_quote($prefix, '/').'-(\d+)$/';
-        foreach ($existing as $voucherNumber) {
-            $number = (string) $voucherNumber;
-            $used[$number] = true;
-            if (preg_match($pattern, $number, $matches) === 1) {
-                $seq = (int) $matches[1];
-                if ($seq > $maxSequence) {
-                    $maxSequence = $seq;
-                }
-            }
-        }
-
-        $next = $maxSequence + 1;
-        do {
-            $candidate = sprintf('%s-%06d', $prefix, $next);
-            $next++;
-        } while (isset($used[$candidate]));
-
-        return $candidate;
     }
 
     /**

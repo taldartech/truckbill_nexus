@@ -1455,7 +1455,8 @@ final class LorryReceiptService
         $scopeType = $this->visibility->isShared($company)
             ? DocumentNumberScopeType::Company
             : DocumentNumberScopeType::Branch;
-        $scopeBranchId = $scopeType === DocumentNumberScopeType::Branch ? $branch->id : null;
+        $scopeBranchId = $branch->id;
+        $documentDate = isset($normalized['lr_date']) ? (string) $normalized['lr_date'] : null;
 
         try {
             if ($normalized['number_mode'] === 'manual') {
@@ -1475,6 +1476,7 @@ final class LorryReceiptService
                 documentType: DocumentNumberType::LorryReceipt,
                 scopeType: $scopeType,
                 branchId: $scopeBranchId,
+                documentDate: $documentDate,
             );
 
             return [$result['number'], $result['allocation']];

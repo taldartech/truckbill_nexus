@@ -308,7 +308,8 @@ final class BrokerInvoiceService
                             companyId: $company->id,
                             documentType: DocumentNumberType::BrokerInvoice,
                             scopeType: DocumentNumberScopeType::Company,
-                            branchId: null,
+                            branchId: $branch->id,
+                            documentDate: is_string($invoiceDate) ? $invoiceDate : null,
                         );
                     } catch (DocumentNumberConflictException $e) {
                         throw new BrokerConflictException($e->getMessage(), previous: $e);
@@ -596,7 +597,8 @@ final class BrokerInvoiceService
                             companyId: $company->id,
                             documentType: DocumentNumberType::BrokerInvoice,
                             scopeType: DocumentNumberScopeType::Company,
-                            branchId: null,
+                            branchId: $branch->id,
+                            documentDate: is_string($invoiceDate) ? $invoiceDate : null,
                         );
                     } catch (DocumentNumberConflictException $e) {
                         throw new BrokerConflictException($e->getMessage(), previous: $e);
@@ -961,9 +963,10 @@ final class BrokerInvoiceService
                     companyId: $company->id,
                     documentType: DocumentNumberType::BrokerCustomerReceipt,
                     scopeType: DocumentNumberScopeType::Company,
-                    branchId: null,
+                    branchId: $branch->id,
                     allocatedToId: $paymentId,
                     allocatedToType: BrokerInvoicePayment::class,
+                    documentDate: $paymentDate,
                 );
 
                 $payment = BrokerInvoicePayment::query()->create([

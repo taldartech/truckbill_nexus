@@ -12,6 +12,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
+/**
+ * @property DocumentNumberType $document_type
+ * @property DocumentNumberScopeType $scope_type
+ * @property DocumentNumberAllocationMode $allocation_mode
+ */
 class DocumentNumberAllocation extends Model
 {
     /** @use HasFactory<DocumentNumberAllocationFactory> */
