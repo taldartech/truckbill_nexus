@@ -229,3 +229,10 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Aspect ratio and original image quality are preserved with `object-fit: contain`. Header alignment and spacing keep the logo clear of company and invoice details.
 - Typical invoices remain on one A4 page. Previously implemented print corrections are unchanged. Customer transport invoices are unchanged.
 - Verification: `SubscriptionInvoiceLayoutTest` 10/10, including Chrome PDF page-count checks. PDF preview of `TB/2026-2027/000001`. Owner preview and print QA. Commit: `8f1a2b9e`. No push.
+
+## 2026-12-23 — Subscription invoice 90px logo
+
+- The TruckBill subscription tax invoice logo is 90px. Maximum bounds are 90×258px so the original aspect ratio is preserved.
+- Header alignment and spacing keep the logo clear of company and invoice details. Typical invoices remain on one A4 page.
+- Previously implemented print corrections are unchanged. Customer transport invoices are unchanged.
+- Verification: `SubscriptionInvoiceLayoutTest` 10/10, including Chrome PDF page-count checks. PDF preview of `TB/2026-2027/000001`. Owner preview and print QA. Commit: `af02d227`. No push.
