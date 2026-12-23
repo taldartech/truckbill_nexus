@@ -523,7 +523,7 @@ export default function InventoryPurchasesIndex() {
 
                 {purchases.data.length === 0 ? (
                     <div className="py-10 text-center text-sm text-muted-foreground">
-                        No spare part purchases recorded yet.
+                        No asset purchases recorded yet.
                     </div>
                 ) : (
                     <>

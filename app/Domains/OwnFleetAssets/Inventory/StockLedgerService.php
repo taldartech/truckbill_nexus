@@ -7,6 +7,7 @@ namespace App\Domains\OwnFleetAssets\Inventory;
 use App\Domains\Accounting\AccountingPeriodService;
 use App\Domains\Accounting\Exceptions\AccountingDomainException;
 use App\Domains\Master\Support\MasterAccess;
+use App\Domains\OwnFleetAssets\Accounting\FleetAssetAccountingPoster;
 use App\Domains\OwnFleetAssets\Enums\StockTransactionType;
 use App\Domains\OwnFleetAssets\Support\FleetAssetAccess;
 use App\Domains\OwnFleetAssets\Support\FleetDecimal;
@@ -50,6 +51,7 @@ final class StockLedgerService
         private readonly AccountingPeriodService $accountingPeriods = new AccountingPeriodService,
         private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
+        private readonly FleetAssetAccountingPoster $accounting = new FleetAssetAccountingPoster,
     ) {}
 
     /**
@@ -103,6 +105,8 @@ final class StockLedgerService
                     before: null,
                     after: $movement->toArray(),
                 );
+
+                $this->accounting->postOpeningOrStandaloneInventoryReceipt($movement, $actor);
 
                 return $movement;
             });

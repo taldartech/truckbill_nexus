@@ -307,7 +307,7 @@ final class TyreService
                 }
 
                 if (($payload['record_store_receipt'] ?? false) === true && $part !== null && $store !== null) {
-                    $this->stockLedger->postInbound(
+                    $movement = $this->stockLedger->postInbound(
                         actor: $actor,
                         company: $company,
                         branch: $resolvedBranch,
@@ -322,6 +322,7 @@ final class TyreService
                         sourceDocumentNumber: $tyre->internal_number,
                         remarks: "Serialized tyre received: {$tyre->serial_number}",
                     );
+                    $this->accounting->postOpeningOrStandaloneInventoryReceipt($movement, $actor);
                 }
 
                 $this->logEvent(

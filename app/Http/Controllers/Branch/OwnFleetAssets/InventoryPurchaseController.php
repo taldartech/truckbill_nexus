@@ -754,12 +754,14 @@ final class InventoryPurchaseController extends Controller
                         'internal_number' => $tyre->internal_number,
                         'serial_number' => $tyre->serial_number,
                         'status' => $tyre->status->value,
+                        'register_url' => route('branch.fleet.tyres.index', ['search' => $tyre->serial_number], absolute: false),
                     ])->values()->all(),
                     'batteries' => $purchase->batteries->map(static fn ($battery): array => [
                         'id' => $battery->id,
                         'internal_number' => $battery->internal_number,
                         'serial_number' => $battery->serial_number,
                         'status' => $battery->status->value,
+                        'register_url' => route('branch.fleet.batteries.index', ['search' => $battery->serial_number], absolute: false),
                     ])->values()->all(),
                 ],
                 'links' => [

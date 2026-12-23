@@ -1111,8 +1111,7 @@ final class InventoryPurchaseService
 
                 $newReturnedAmount = bcadd(FleetDecimal::scale((string) $lockedPurchase->returned_amount, 2), $grandTotal, 2);
                 $lockedPurchase->returned_amount = $newReturnedAmount;
-                if ($settlement === PurchaseReturnSettlementType::VendorCredit
-                    && bccomp($this->remainingPayableForLockedPurchase($lockedPurchase), '0.00', 2) === 0
+                if (bccomp($this->remainingPayableForLockedPurchase($lockedPurchase), '0.00', 2) === 0
                     && $lockedPurchase->payment_status !== PurchasePaymentStatus::Paid) {
                     $lockedPurchase->payment_status = PurchasePaymentStatus::Paid;
                 }
@@ -1292,7 +1291,7 @@ final class InventoryPurchaseService
             ->when($accessibleBranchIds !== null, function ($q) use ($accessibleBranchIds): void {
                 $q->whereHas('store', fn ($sq) => $sq->whereNull('branch_id')->orWhereIn('branch_id', $accessibleBranchIds));
             })
-            ->with(['supplier', 'returns' => fn ($q) => $q->whereNull('deleted_at'), 'payments' => fn ($q) => $q->whereNull('deleted_at')])
+            ->with(['supplier', 'payments' => fn ($q) => $q->whereNull('deleted_at')])
             ->get();
 
         $byVendor = [];
@@ -1309,11 +1308,7 @@ final class InventoryPurchaseService
             }
 
             $byVendor[$vid]['purchased'] = bcadd($byVendor[$vid]['purchased'], FleetDecimal::scale((string) $p->total_amount, 2), 2);
-            foreach ($p->returns as $ret) {
-                if ($ret->settlement_type === PurchaseReturnSettlementType::VendorCredit) {
-                    $byVendor[$vid]['credits'] = bcadd($byVendor[$vid]['credits'], FleetDecimal::scale((string) $ret->total_amount, 2), 2);
-                }
-            }
+            $byVendor[$vid]['credits'] = bcadd($byVendor[$vid]['credits'], FleetDecimal::scale((string) $p->returned_amount, 2), 2);
             foreach ($p->payments as $pay) {
                 $byVendor[$vid]['paid'] = bcadd($byVendor[$vid]['paid'], FleetDecimal::scale((string) $pay->amount, 2), 2);
             }
@@ -1356,15 +1351,13 @@ final class InventoryPurchaseService
      */
     private function remainingPayableForLockedPurchase(InventoryPurchase $purchase): string
     {
-        $creditReturns = (string) InventoryPurchaseReturn::query()
-            ->where('inventory_purchase_id', $purchase->id)
-            ->where('settlement_type', PurchaseReturnSettlementType::VendorCredit->value)
-            ->whereNull('deleted_at')
-            ->sum('total_amount');
-
         $net = bcsub(
             FleetDecimal::scale((string) $purchase->total_amount, 2),
-            bcadd(FleetDecimal::scale($creditReturns, 2), FleetDecimal::scale((string) $purchase->paid_amount, 2), 2),
+            bcadd(
+                FleetDecimal::scale((string) $purchase->returned_amount, 2),
+                FleetDecimal::scale((string) $purchase->paid_amount, 2),
+                2,
+            ),
             2,
         );
 

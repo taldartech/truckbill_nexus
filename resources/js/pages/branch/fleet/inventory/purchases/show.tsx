@@ -56,12 +56,14 @@ type Purchase = {
             internal_number: string;
             serial_number: string;
             status: string;
+            register_url: string;
         }>;
         batteries: Array<{
             id: string;
             internal_number: string;
             serial_number: string;
             status: string;
+            register_url: string;
         }>;
     };
     links: {
@@ -266,12 +268,36 @@ export default function ShowInventoryPurchase({
                         <div key={tyre.id}>
                             Tyre {tyre.internal_number} · {tyre.serial_number} ·{' '}
                             {tyre.status}
+                            {tyre.status === 'in_stock' ? (
+                                <>
+                                    {' '}
+                                    ·{' '}
+                                    <Link
+                                        href={tyre.register_url}
+                                        className="text-primary hover:underline"
+                                    >
+                                        Install from Tyre Register
+                                    </Link>
+                                </>
+                            ) : null}
                         </div>
                     ))}
                     {purchase.assets.batteries.map((battery) => (
                         <div key={battery.id}>
                             Battery {battery.internal_number} ·{' '}
                             {battery.serial_number} · {battery.status}
+                            {battery.status === 'in_stock' ? (
+                                <>
+                                    {' '}
+                                    ·{' '}
+                                    <Link
+                                        href={battery.register_url}
+                                        className="text-primary hover:underline"
+                                    >
+                                        Install from Battery Register
+                                    </Link>
+                                </>
+                            ) : null}
                         </div>
                     ))}
                 </div>

@@ -388,7 +388,7 @@ final class BatteryService
                 }
 
                 if (($payload['record_store_receipt'] ?? false) === true && $part !== null && $store !== null) {
-                    $this->stockLedger->postInbound(
+                    $movement = $this->stockLedger->postInbound(
                         actor: $actor,
                         company: $company,
                         branch: $resolvedBranch,
@@ -403,6 +403,7 @@ final class BatteryService
                         sourceDocumentNumber: $battery->internal_number,
                         remarks: "Serialized battery received: {$battery->serial_number}",
                     );
+                    $this->accounting->postOpeningOrStandaloneInventoryReceipt($movement, $actor);
                 }
 
                 $this->logEvent(
