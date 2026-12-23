@@ -37,8 +37,8 @@
             padding: 10mm 12mm 8mm;
             background: #fff;
         }
-        .header { display: flex; justify-content: space-between; gap: 16px; }
-        .logo { max-height: 52px; max-width: 150px; object-fit: contain; }
+        .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+        .logo { display: block; max-height: 68px; max-width: 195px; width: auto; height: auto; object-fit: contain; flex-shrink: 0; }
         .heading {
             margin: 0 0 8px;
             text-align: right;
@@ -47,7 +47,7 @@
             letter-spacing: 0.4px;
             color: #222;
         }
-        .supplier { text-align: right; }
+        .supplier { text-align: right; min-width: 0; }
         .supplier .name { font-weight: 700; }
         .rule { border: 0; border-top: 1px solid #d1d5db; margin: 10px 0; }
         .parties { display: flex; justify-content: space-between; gap: 16px; }
