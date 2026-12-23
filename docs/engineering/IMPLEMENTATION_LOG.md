@@ -202,4 +202,4 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Owner preview, Internal Admin invoice show, HTML download, and Chrome PDF now follow the attached two-page tax invoice format.
 - Layout is built from immutable approval snapshots. Intra-state invoices print CGST and SGST; inter-state invoices print IGST.
 - Amount Due is ₹0.00 because invoices are issued after verified payment. Includes lines come from stored capacity when present. Issued historical invoices are not rewritten.
-- Verification: `SubscriptionInvoiceLayoutTest` 6/6; Phase 3 invoice HTML test; billing snapshot immutability; unified 15-document PDF test. Browser QA of owner preview/download and admin show/download. No push.
+- Verification: `SubscriptionInvoiceLayoutTest` 6/6; Phase 3 invoice HTML test; billing snapshot immutability; unified 15-document PDF test. Browser QA of owner preview/download and admin show/download. Commit: `7a4d9efb`. No push.
