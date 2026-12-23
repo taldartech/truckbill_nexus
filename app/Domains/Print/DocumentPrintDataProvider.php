@@ -1072,7 +1072,7 @@ final class DocumentPrintDataProvider
                 title: 'TRANSPORTATION BILL',
                 documentNumber: (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
                 documentDate: $invoice->invoice_date?->format('d-m-Y') ?: '',
-                statusBadge: strtoupper((string) $invoice->payment_status->value),
+                statusBadge: null,
                 watermark: $invoice->status->value === 'cancelled' ? 'CANCELLED' : ($banner !== null ? 'SAMPLE' : null),
                 gstinOverride: $printGstinOverride,
                 pages: [[
@@ -1180,7 +1180,7 @@ final class DocumentPrintDataProvider
             title: 'TRANSPORTATION BILL',
             documentNumber: (string) ($invoice->manual_invoice_number ?: $invoice->invoice_number),
             documentDate: $invoice->invoice_date?->format('d-m-Y') ?: '',
-            statusBadge: strtoupper((string) $invoice->payment_status->value),
+            statusBadge: null,
             watermark: $invoice->status->value === 'cancelled' ? 'CANCELLED' : ($banner !== null ? 'SAMPLE' : null),
             gstinOverride: $printGstinOverride,
             pages: [[
@@ -1205,7 +1205,6 @@ final class DocumentPrintDataProvider
                     'bill_date' => $invoice->invoice_date?->format('d-m-Y') ?: '—',
                     'reverse_charge' => $hideGstDetails ? '' : ($isRcm ? 'Yes' : 'No'),
                     'sac_code' => (string) ($snapshot['sac_code'] ?? '996511'),
-                    'payment_status' => strtoupper((string) $invoice->payment_status->value),
                     'hide_gst_details' => $hideGstDetails,
                     'document_heading' => $this->gstPrintPolicy->documentHeading($hideGstDetails),
                     'detail_rows' => $detailRows,

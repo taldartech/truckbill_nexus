@@ -15,7 +15,6 @@
 
     $billNo = $isReal ? ($document['document_number'] ?? '') : 'INV-2026-0105';
     $billDate = $isReal ? ($document['document_date'] ?? '') : '09-12-2026';
-    $statusBadge = $isReal ? ($document['status_badge'] ?? '') : 'UNPAID';
     $partyName = $isReal ? ($partyLines[0] ?? '') : 'Apex Manufacturing Pvt Ltd';
     $partyAddress = $isReal ? ($partyLines[1] ?? '') : 'MIDC Chakan, Pune, Maharashtra';
     $partyGstin = $isReal ? (! empty($partyLines[2]) ? $partyLines[2] : 'GSTIN: —') : 'GSTIN: 27AAACA1234B1Z2';
@@ -81,9 +80,6 @@
             </div>
             <div style="text-align:right;">
                 <div style="font-size:12px; font-weight:800;">{{ $documentHeading }}</div>
-                @if ($statusBadge !== '')
-                    <div style="font-size:10.5px; color:#334155;">Status: {{ $statusBadge }}</div>
-                @endif
             </div>
         </div>
 

@@ -576,8 +576,6 @@ final class UnifiedPdfRenderer
         $companyAddress = (string) ($bill['company_address'] ?? '');
         $phone = (string) ($bill['phone'] ?? '—');
         $branchName = trim((string) ($bill['branch_name'] ?? ''));
-        $status = (string) ($bill['payment_status'] ?? ($document['status_badge'] ?? ''));
-
         // Outer frame start marker — closed after content.
         $frameTop = $this->cursorY;
         $innerPad = 8.0;
@@ -612,9 +610,6 @@ final class UnifiedPdfRenderer
         $this->drawStandardBillTextBlock($companyLines, $innerX, $this->cursorY, $innerHalf - 4.0, $headerH, 9.0, true, 'left');
         $hideGstDetails = (bool) ($bill['hide_gst_details'] ?? false);
         $taxLines = [(string) ($bill['document_heading'] ?? ($hideGstDetails ? 'INVOICE' : 'TAX INVOICE'))];
-        if ($status !== '') {
-            $taxLines[] = 'Status: '.$status;
-        }
         $this->drawStandardBillTextBlock($taxLines, $innerX + $innerHalf + 4.0, $this->cursorY, $innerHalf - 4.0, $headerH, 9.5, true, 'right');
         $this->cursorY -= $headerH;
         $this->setStrokeColor(0.06, 0.09, 0.16);

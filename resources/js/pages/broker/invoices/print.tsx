@@ -1325,12 +1325,6 @@ export default function BrokerInvoicePrint({
                                     <p className="font-bold">
                                         {invoiceHeading}
                                     </p>
-                                    <p>
-                                        Status:{' '}
-                                        <span className="uppercase">
-                                            {invoice.payment_status}
-                                        </span>
-                                    </p>
                                 </div>
                             </header>
 
