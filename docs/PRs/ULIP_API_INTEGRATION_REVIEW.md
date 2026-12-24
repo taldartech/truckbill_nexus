@@ -358,7 +358,7 @@ The E-Way Bill control already had an Applied state. Status, expiry, and cancell
 - ULIP-18 is accepted as the existing GST controller pattern.
 - Live ULIP sandbox verification with real credentials and the whitelisted AWS path is still pending.
 - Production customer purposes remain off until authorized.
-- Remaining catalogue APIs stay non-executable: ECHALLAN_01, FASTAG_01, FASTAG_02, TGVAHAN_01, TOLL_01, VAHAN_04, VAHAN_05.
+- Remaining catalogue APIs stay non-executable: FASTAG_01, FASTAG_02, TOLL_01. ECHALLAN_01, VAHAN_04, VAHAN_05, and TGVAHAN_01 were implemented later; see [24.md](./24.md).
 - SARATHI_02 mismatch can be proven only when the provider returns a licence number.
 - GitHub Actions timing for the optimized workflow is pending publication of `development`.
 - Pre-existing GST UI `company_id` posting is unchanged.

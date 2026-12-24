@@ -2,19 +2,19 @@
 
 ## Retained SOP controls
 
-| Control                                         | Mechanism                                                                |
-| ----------------------------------------------- | ------------------------------------------------------------------------ |
-| Login-based access                              | Environment-isolated cache token + distributed login lock                |
-| Approved purposes                               | Catalogue `approved_purposes` + fail-closed `UlipAccessService`          |
-| Secure credentials                              | Env secrets only; never logged                                           |
-| ≥1 year transaction logs                        | `ulip_api_requests` + `ulip:archive-audit-logs` (floor 365 days)         |
-| Staging / production isolation                  | `APP_ENV` → `UlipEnvironment`; separate deployment credentials           |
-| Production authorization                        | `ULIP_PRODUCTION_ENABLED`                                                |
-| Production CRM MCA                              | `ULIP_MCA_CRM_PURPOSE_ENABLED`                                           |
-| Customer GST / E-Way / SARATHI / Udyam          | Config flags in `config/ulip.php`; default false until authorized        |
-| Production E-Challan / VAHAN / TGVAHAN lookup   | Config flags in `config/ulip.php`; default false until authorized        |
-| Internal-only MCA                               | RBAC `INTERNAL_ULIP_*`                                                   |
-| No silent mock in production                    | Production `UlipService` always calls the live provider; tests fake HTTP |
+| Control                                       | Mechanism                                                                |
+| --------------------------------------------- | ------------------------------------------------------------------------ |
+| Login-based access                            | Environment-isolated cache token + distributed login lock                |
+| Approved purposes                             | Catalogue `approved_purposes` + fail-closed `UlipAccessService`          |
+| Secure credentials                            | Env secrets only; never logged                                           |
+| ≥1 year transaction logs                      | `ulip_api_requests` + `ulip:archive-audit-logs` (floor 365 days)         |
+| Staging / production isolation                | `APP_ENV` → `UlipEnvironment`; separate deployment credentials           |
+| Production authorization                      | `ULIP_PRODUCTION_ENABLED`                                                |
+| Production CRM MCA                            | `ULIP_MCA_CRM_PURPOSE_ENABLED`                                           |
+| Customer GST / E-Way / SARATHI / Udyam        | Config flags in `config/ulip.php`; default false until authorized        |
+| Production E-Challan / VAHAN / TGVAHAN lookup | Config flags in `config/ulip.php`; default false until authorized        |
+| Internal-only MCA                             | RBAC `INTERNAL_ULIP_*`                                                   |
+| No silent mock in production                  | Production `UlipService` always calls the live provider; tests fake HTTP |
 
 ## Must not log
 
