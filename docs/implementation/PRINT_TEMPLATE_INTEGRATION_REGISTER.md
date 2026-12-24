@@ -1,6 +1,6 @@
 # Print Template Integration Register
 
-**Verified update:** 2026-12-24 — customer invoices print optional company Terms & Conditions below totals. Issued invoices use the snapshot captured at issue time. Subscription invoices use Platform Billing Profile terms.
+**Verified update:** 2026-12-24 — customer invoices print optional company Terms & Conditions below totals. Issued invoices use the snapshot captured at issue time. Subscription invoices use Platform Billing Profile terms. Commit: `87d1f4c1`.
 
 **Verified update:** 2026-12-24 — subscription invoice PDF download and email attachments use the approved HTML layout rendered by Headless Chrome. Chrome failure returns HTTP 503 and does not fall back to the Unified PDF layout.
 
