@@ -19,7 +19,10 @@ use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
     Cache::flush();
-    config(['ulip.enabled' => true]);
+    config([
+        'ulip.enabled' => true,
+        'inertia.ssr.enabled' => false,
+    ]);
     fakeUlipHttp();
     (new RbacSeeder)->run();
     (new UlipApiCatalogueSeeder)->run();
@@ -214,4 +217,44 @@ test('a branch viewer cannot look up e-challan details', function () {
         'vehicle_number' => 'KL150000',
     ])
         ->assertForbidden();
+});
+
+test('e-challan lookup rejects a vehicle number that does not belong to the truck', function () {
+    [$owner, $company, $branch, $vehicle] = echallanCustomer();
+
+    actAsEchallanCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('echallan.lookup'), [
+        'vehicle_id' => $vehicle->id,
+        'vehicle_number' => 'KL07AB1234',
+    ])
+        ->assertUnprocessable()
+        ->assertJsonPath('status', 'invalid');
+
+    expect(UlipApiRequest::query()->where('api_code', 'ECHALLAN_01')->where('was_dispatched', true)->count())->toBe(0);
+});
+
+test('e-challan lookup cannot read another company truck', function () {
+    [$owner, $company, $branch] = echallanCustomer();
+    $otherOwner = User::factory()->customer()->create();
+    $otherCompany = app(CompanyWorkspaceService::class)->createCompany($otherOwner, 'Other Echallan Co');
+    $otherBranch = $otherCompany->branches()->firstOrFail();
+    $foreignVehicle = Vehicle::factory()->own()->create([
+        'company_id' => $otherCompany->id,
+        'branch_id' => $otherBranch->id,
+        'registration_number' => 'KL07AB1234',
+    ]);
+
+    actAsEchallanCustomer($owner);
+    seedBranchSession($company, $branch);
+
+    $this->postJson(route('echallan.lookup'), [
+        'vehicle_id' => $foreignVehicle->id,
+        'vehicle_number' => 'KL07AB1234',
+    ])
+        ->assertNotFound();
+
+    expect(UlipApiRequest::query()->where('api_code', 'ECHALLAN_01')->where('was_dispatched', true)->count())->toBe(0)
+        ->and(VehicleEchallan::query()->where('vehicle_id', $foreignVehicle->id)->count())->toBe(0);
 });

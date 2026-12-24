@@ -69,12 +69,6 @@ class UlipApiCatalogueSeeder extends Seeder
 
         return [
             array_merge($pending, [
-                'code' => 'ECHALLAN_01',
-                'name' => 'E-Challan lookup',
-                'category' => 'E-Challan',
-                'description' => 'E-Challan lookup (Pending Implementation).',
-            ]),
-            array_merge($pending, [
                 'code' => 'FASTAG_01',
                 'name' => 'FASTag API 01',
                 'category' => 'FASTag',
@@ -108,28 +102,10 @@ class UlipApiCatalogueSeeder extends Seeder
                 'description' => 'MCA director profile lookup.',
             ]),
             array_merge($pending, [
-                'code' => 'TGVAHAN_01',
-                'name' => 'TG VAHAN',
-                'category' => 'TGVAHAN',
-                'description' => 'TG VAHAN (Pending Implementation).',
-            ]),
-            array_merge($pending, [
                 'code' => 'TOLL_01',
                 'name' => 'Toll charges',
                 'category' => 'Toll',
                 'description' => 'Toll charges (Pending Implementation).',
-            ]),
-            array_merge($pending, [
-                'code' => 'VAHAN_04',
-                'name' => 'VAHAN API 04',
-                'category' => 'VAHAN',
-                'description' => 'VAHAN API 04 (Pending Implementation).',
-            ]),
-            array_merge($pending, [
-                'code' => 'VAHAN_05',
-                'name' => 'VAHAN API 05',
-                'category' => 'VAHAN',
-                'description' => 'VAHAN API 05 (Pending Implementation).',
             ]),
         ];
     }
