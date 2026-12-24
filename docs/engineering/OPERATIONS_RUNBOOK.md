@@ -73,6 +73,59 @@ Retry with `PrivateFileService::cleanupReplaced()` for rows where `pending_clean
 2. Search logs for `correlation_id`.
 3. Follow the same id on outbox messages and `ProcessOutboxMessageJob` context.
 
+## Subscription invoice PDF rendering
+
+Subscription invoice preview, browser print, PDF download, and email attachments use the approved HTML layout rendered by Headless Chrome. If Chrome cannot render, the application logs `Headless Chrome PDF rendering failed` / `Subscription invoice PDF rendering failed` and returns HTTP 503. It does not emit the older Unified PDF layout.
+
+Production must keep debug off:
+
+```bash
+# In the server .env
+APP_ENV=production
+APP_DEBUG=false
+```
+
+Install Chrome or Chromium and the libraries PHP-FPM needs to launch it:
+
+```bash
+# Debian/Ubuntu example. Prefer the distro package that installs a real binary under /usr/bin or /opt.
+sudo apt-get update
+sudo apt-get install -y google-chrome-stable fonts-liberation fonts-noto-core \
+  libnss3 libatk-bridge2.0-0 libgtk-3-0 libx11-xcb1 libxcomposite1 libxdamage1 \
+  libxrandr2 libgbm1 libasound2t64 libxshmfence1
+# If Google Chrome is unavailable:
+# sudo apt-get install -y chromium-browser
+```
+
+Configure the binary if auto-detection is not enough, then refresh Laravel:
+
+```bash
+sudo -u www-data test -x /usr/bin/google-chrome || sudo -u www-data test -x /usr/bin/chromium
+# Optional in .env:
+# PRINT_CHROME_BINARY=/usr/bin/google-chrome
+# PRINT_CHROME_TIMEOUT=45
+# PRINT_CHROME_NO_SANDBOX=true
+
+php artisan config:clear
+php artisan config:cache
+php artisan queue:restart
+sudo systemctl reload php8.5-fpm || sudo systemctl reload php-fpm
+```
+
+Verify rendering as the web-server user and the queue-worker user, not only from an interactive shell:
+
+```bash
+# Replace www-data / nginx with the actual PHP-FPM and worker accounts.
+sudo -u www-data HOME=/tmp /usr/bin/google-chrome --headless=new --disable-gpu --no-sandbox \
+  --print-to-pdf=/tmp/truckbill-chrome-smoke.pdf --no-pdf-header-footer about:blank
+sudo -u www-data php artisan tinker --execute 'echo app()->environment(), " debug=", (int) config("app.debug"), PHP_EOL;'
+
+# Confirm a downloaded invoice PDF contains "Invoice Number:" and "www.truckbill.in",
+# and does not contain "EMAILED" or "AMOUNT IN WORDS".
+```
+
+After each deploy, repeat `php artisan config:cache`, `php artisan queue:restart`, and the web-user Chrome smoke test. Search `storage/logs/laravel.log` for the Chrome failure reason if invoice PDF download returns 503.
+
 ## Safe diagnostics
 
 Never log or share: passwords, access tokens, session secrets, API keys, encryption keys, full `Authorization` headers, uploaded document contents, or unnecessary personal data.

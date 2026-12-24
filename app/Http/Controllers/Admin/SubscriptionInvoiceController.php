@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Domains\Print\DocumentPrintAttachmentService;
+use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
@@ -313,13 +314,19 @@ class SubscriptionInvoiceController extends Controller
 
         if ($request->query('format') === 'pdf' || $request->boolean('pdf')) {
             $company = Company::query()->whereKey($invoice->company_id)->firstOrFail();
-            $rendered = app(DocumentPrintAttachmentService::class)->renderForDownload(
-                company: $company,
-                branch: null,
-                subjectType: 'subscription_invoice',
-                subjectId: $invoice->id,
-                actor: $actor,
-            );
+            try {
+                $rendered = app(DocumentPrintAttachmentService::class)->renderForDownload(
+                    company: $company,
+                    branch: null,
+                    subjectType: 'subscription_invoice',
+                    subjectId: $invoice->id,
+                    actor: $actor,
+                );
+            } catch (DocumentPrintException $exception) {
+                return response($exception->getMessage(), $exception->reasonCode === 'pdf_renderer_unavailable' ? 503 : 422, [
+                    'Content-Type' => 'text/plain; charset=UTF-8',
+                ]);
+            }
 
             return response($rendered['bytes'], 200, [
                 'Content-Type' => 'application/pdf',

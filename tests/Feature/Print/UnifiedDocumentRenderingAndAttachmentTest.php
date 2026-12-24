@@ -681,24 +681,59 @@ test('all 15 operational and subscription document types render valid PDFs with 
     );
 
     unifiedPrintAuth($ctx, $ctx['owner']);
+    $chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    $chromeAvailable = is_executable($chrome) || is_executable('/usr/bin/google-chrome') || is_executable('/usr/bin/chromium');
+    if ($chromeAvailable) {
+        config(['print.chrome_in_tests' => true]);
+    }
+
     $subPdfResp = $this->get(route('owner.companies.subscription.invoices.download', [
         'company' => $ctx['company']->id,
         'invoice' => $approvedSubInv->id,
         'format' => 'pdf',
-    ]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    ]));
 
-    $subParsed = inspectPdfBytes((string) $subPdfResp->getContent());
-    expect($subParsed['text'])->toContain('TBINV-2627-001')
-        ->and($subParsed['text'])->toContain('TruckBill Billing India Pvt Ltd')
-        ->and($subParsed['text'])->toContain('₹1,180.00');
+    if (! $chromeAvailable) {
+        $subPdfResp->assertStatus(503)
+            ->assertSee('The subscription invoice PDF could not be generated.', false);
+
+        return;
+    }
+
+    $subPdfResp->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect((string) $subPdfResp->getContent())->toStartWith('%PDF')
+        ->and(subscriptionInvoiceUnifiedPdfText((string) $subPdfResp->getContent()))
+        ->toContain('TBINV-2627-001')
+        ->toContain('TruckBill Billing India Pvt Ltd')
+        ->not->toContain('EMAILED');
 
     Mail::fake();
     app(SubscriptionInvoiceDocumentService::class)->dispatchEmail($approvedSubInv->fresh(), $ctx['owner']);
-    Mail::assertQueued(SubscriptionInvoiceMail::class, function (SubscriptionInvoiceMail $mail) use ($subPdfResp): bool {
+    Mail::assertQueued(SubscriptionInvoiceMail::class, function (SubscriptionInvoiceMail $mail): bool {
+        $bytes = $mail->resolvedAttachmentPdfBytes();
+
         return json_encode(['serialized' => serialize($mail)]) !== false
-            && $mail->resolvedAttachmentPdfBytes() === (string) $subPdfResp->getContent();
+            && is_string($bytes)
+            && str_starts_with($bytes, '%PDF')
+            && str_contains(subscriptionInvoiceUnifiedPdfText($bytes), 'TBINV-2627-001')
+            && ! str_contains(subscriptionInvoiceUnifiedPdfText($bytes), 'EMAILED');
     });
 });
+
+function subscriptionInvoiceUnifiedPdfText(string $pdfBytes): string
+{
+    $path = tempnam(sys_get_temp_dir(), 'tb-invoice-pdf-');
+    if ($path === false) {
+        return '';
+    }
+
+    file_put_contents($path, $pdfBytes);
+    $script = 'from pypdf import PdfReader; import sys; reader = PdfReader(sys.argv[1]); print("\\n".join((page.extract_text() or "") for page in reader.pages))';
+    $output = shell_exec('python3 -c '.escapeshellarg($script).' '.escapeshellarg($path).' 2>/dev/null');
+    @unlink($path);
+
+    return is_string($output) ? $output : '';
+}
 
 test('document attachments enforce tenant isolation, unassigned memo rejection, no-freight masking, and confidential document sharing restrictions', function (): void {
     $this->seed(CommunicationFoundationSeeder::class);

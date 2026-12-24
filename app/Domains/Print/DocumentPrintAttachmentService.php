@@ -27,6 +27,7 @@ use App\Models\User;
 use App\Support\Formatting\DisplayNumberFormatter;
 use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\PostalAddressFormatter;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Unified authoritative document attachment & PDF generation facade shared across
@@ -173,12 +174,7 @@ final class DocumentPrintAttachmentService
         );
 
         $html = $this->renderTemplateHtml($document, $company->id, (string) ($company->city ?? ''), (string) ($company->mobile ?? ''), $hideFreight ? false : null, $subjectType, $subjectId, $branch);
-        $bytes = $html !== null
-            ? (new HeadlessChromePdfRenderer)->renderHtml($html)
-            : null;
-        if ($bytes === null) {
-            $bytes = $this->renderer->render($document);
-        }
+        $bytes = $this->pdfBytesForDocument($document, $html, $subjectType);
         $fallbackSlug = preg_replace('/[^a-zA-Z0-9_-]+/', '-', strtolower((string) ($payload['subject'] ?? $subjectType.'-'.$subjectId)));
         $fallbackSlug = trim((string) $fallbackSlug, '-') ?: 'document';
         $defaultFilename = $subjectType === 'subscription_invoice'
@@ -222,12 +218,7 @@ final class DocumentPrintAttachmentService
         );
 
         $html = $this->renderTemplateHtml($document, $company->id, (string) ($company->city ?? ''), (string) ($company->mobile ?? ''), $withFreight, $subjectType, $subjectId, $branch);
-        $bytes = $html !== null
-            ? (new HeadlessChromePdfRenderer)->renderHtml($html)
-            : null;
-        if ($bytes === null) {
-            $bytes = $this->renderer->render($document);
-        }
+        $bytes = $this->pdfBytesForDocument($document, $html, $subjectType);
         $rawNumber = (string) ($document['document_number'] ?: $subjectId);
         if ($subjectType === 'subscription_invoice') {
             $filename = $this->subscriptionInvoicePdfFilename($rawNumber);
@@ -969,6 +960,41 @@ final class DocumentPrintAttachmentService
         $grouped = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $whole) ?? $whole;
 
         return ($negative ? '-' : '').$grouped.'.'.$fraction;
+    }
+
+    /**
+     * @param  array<string, mixed>  $document
+     */
+    private function pdfBytesForDocument(array $document, ?string $html, string $subjectType): string
+    {
+        $chrome = new HeadlessChromePdfRenderer;
+        $bytes = $html !== null ? $chrome->renderHtml($html) : null;
+
+        if ($subjectType === 'subscription_invoice') {
+            if (is_string($bytes) && str_starts_with($bytes, '%PDF')) {
+                return $bytes;
+            }
+
+            $reason = $chrome->lastFailureReason()
+                ?? ($html === null
+                    ? 'Approved subscription invoice HTML was not available for PDF rendering.'
+                    : 'Headless Chrome returned no PDF.');
+
+            Log::error('Subscription invoice PDF rendering failed.', [
+                'reason' => $reason,
+            ]);
+
+            throw new DocumentPrintException(
+                'pdf_renderer_unavailable',
+                'The subscription invoice PDF could not be generated. Please try again later or contact support.',
+            );
+        }
+
+        if ($bytes === null) {
+            return $this->renderer->render($document);
+        }
+
+        return $bytes;
     }
 
     private function subscriptionInvoicePdfFilename(string $invoiceNumber): string

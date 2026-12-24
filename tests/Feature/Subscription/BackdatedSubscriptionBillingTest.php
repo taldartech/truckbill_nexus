@@ -318,6 +318,11 @@ test('backdated invoice uses the selected invoice date for numbering print and p
     $html = app(SubscriptionInvoiceDocumentService::class)->renderHtml($approved);
     $printHtml = app(SubscriptionInvoiceDocumentService::class)->renderHtml($approved, true);
     $presentation = app(SubscriptionInvoiceDocumentService::class)->presentation($approved);
+    $chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    $chromeAvailable = is_executable($chrome) || is_executable('/usr/bin/google-chrome') || is_executable('/usr/bin/chromium');
+    if ($chromeAvailable) {
+        config(['print.chrome_in_tests' => true]);
+    }
     $pdf = $this->get(route('admin.subscription-invoices.download', [
         'invoice' => $approved,
         'format' => 'pdf',
@@ -353,7 +358,12 @@ test('backdated invoice uses the selected invoice date for numbering print and p
     expect($audit)->not->toBeNull()
         ->and($audit?->actor_id)->toBe((string) $setup['admin']->id);
 
-    $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    if ($chromeAvailable) {
+        $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    } else {
+        $pdf->assertStatus(503)
+            ->assertSee('The subscription invoice PDF could not be generated.', false);
+    }
 });
 
 test('closed accounting period blocks backdated invoice approval', function () {

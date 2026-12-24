@@ -261,6 +261,13 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Historical catalogue pricing is resolved as of the selected start date. Previously issued invoices and existing contracts are not recalculated.
 - Verification: targeted parallel Pest for current-date and backdated creation, expiry/status, overlap, historical financial-year numbering, print/PDF dates, payment accounting, closed periods, pricing, and existing direct-payment/invoice regressions. Admin browser QA of date fields, backdate warning, remark, preview date, and suggested number. No migration. Commit: `330c7efd`. No push. Customer transport invoicing is unchanged.
 
+## 2026-12-24 — Subscription invoice PDF layout parity
+
+- Production subscription invoice PDF downloads were using the Unified PDF fallback whenever Headless Chrome failed or was skipped. That fallback produced a different green-header layout, duplicated invoice number/date, and printed status labels such as EMAILED.
+- Download PDF and email attachments now render the same approved HTML invoice used by Internal Admin preview, Owner Portal preview, and browser print. Chrome failure is logged with the real reason and returns HTTP 503 instead of a visually different PDF.
+- Renderer configuration now reads `config/print.php`, supports common Linux Chrome/Chromium paths, sets a writable HOME for the PHP process, and can run with `--no-sandbox` on servers. Deployment steps are in `docs/engineering/OPERATIONS_RUNBOOK.md`. Production must keep `APP_ENV=production` and `APP_DEBUG=false`.
+- Verification: targeted Pest for approved Chrome PDF text, email attachment parity, overflow pagination, and Chrome-unavailable 503. Historical invoice numbers, tax amounts, snapshots, payments, and subscriptions are unchanged.
+
 ## 2026-12-24 — Dynamic print and PDF weight formatting
 
 - Print preview, browser print, and downloaded PDFs now format weights below 1 MT as KG and weights of 1 MT or above as MT. Examples: 250 KG stays `250 KG`; 1,000 KG prints `1 MT`; 1,250 KG prints `1.25 MT`. Zero prints `0 KG`. Missing weights stay `—`.

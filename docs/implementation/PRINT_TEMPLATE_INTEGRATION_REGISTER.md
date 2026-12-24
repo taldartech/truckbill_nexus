@@ -1,5 +1,7 @@
 # Print Template Integration Register
 
+**Verified update:** 2026-12-24 — subscription invoice PDF download and email attachments use the approved HTML layout rendered by Headless Chrome. Chrome failure returns HTTP 503 and does not fall back to the Unified PDF layout.
+
 **Verified update:** 2026-12-24 — print and PDF weights use dynamic KG/MT formatting (`a4b76066`). Values below 1 MT print in KG; 1 MT and above print in MT. Storage units, freight, and interactive screens are unchanged.
 
 **Verified update:** 2026-12-04  

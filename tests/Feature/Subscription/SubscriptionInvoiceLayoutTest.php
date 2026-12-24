@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Company\CompanyWorkspaceService;
+use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Print\Pdf\HeadlessChromePdfRenderer;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
@@ -394,11 +395,26 @@ test('owner preview and html download expose the sample invoice layout', functio
     $print = $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice, 'print' => 1]));
     $print->assertOk()->assertSee('window.print()', false);
 
+    if (! enableSubscriptionInvoiceChromeInTests()) {
+        $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice, 'format' => 'pdf']))
+            ->assertStatus(503)
+            ->assertSee('The subscription invoice PDF could not be generated.', false);
+
+        return;
+    }
+
     $pdf = $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice, 'format' => 'pdf']));
     $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect((string) $pdf->headers->get('content-disposition'))
         ->toContain('attachment')
         ->toContain('LAY-OWNER-1.pdf');
+    expect(subscriptionInvoiceChromePdfText((string) $pdf->getContent()))
+        ->toContain('LAY-OWNER-1')
+        ->toContain('TAX INVOICE')
+        ->toContain('SAC Code:')
+        ->toContain('www.truckbill.in')
+        ->not->toContain('EMAILED')
+        ->not->toContain('AMOUNT IN WORDS');
 });
 
 test('subscription invoice item names are printed once with a subscription period subtitle', function () {
@@ -503,9 +519,7 @@ test('subscription invoice pdf pagination stays on one page for a three item inv
         $this->markTestSkipped('Headless Chrome is required to verify subscription invoice PDF pagination.');
     }
 
-    putenv('PRINT_CHROME_IN_TESTS=1');
-    $_ENV['PRINT_CHROME_IN_TESTS'] = '1';
-    $_SERVER['PRINT_CHROME_IN_TESTS'] = '1';
+    config(['print.chrome_in_tests' => true]);
 
     $fixture = layoutInvoiceFixture();
     $threeItem = layoutApproveInvoice($fixture, 'LAY-PDF-3', lineItems: [
@@ -551,9 +565,104 @@ test('subscription invoice pdf pagination stays on one page for a three item inv
         ->and($overflowPages)->toBeLessThan(5);
 });
 
+test('subscription invoice pdf download and email attachment use the approved html layout', function () {
+    if (! enableSubscriptionInvoiceChromeInTests()) {
+        $this->markTestSkipped('Headless Chrome is required to verify subscription invoice PDF layout.');
+    }
+
+    $fixture = layoutInvoiceFixture('GJ');
+    $invoice = layoutApproveInvoice($fixture, 'LAY-PDF-LAYOUT', interState: true);
+    $this->actingAs($fixture['admin']);
+
+    $download = $this->get(route('admin.subscription-invoices.download', [
+        'invoice' => $invoice,
+        'format' => 'pdf',
+    ]));
+    $download->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+    $pdfText = subscriptionInvoiceChromePdfText((string) $download->getContent());
+    expect($pdfText)
+        ->toContain('LAY-PDF-LAYOUT')
+        ->toContain('TAX INVOICE')
+        ->toContain('Invoice Number:')
+        ->toContain('Invoice Date:')
+        ->toContain('SAC Code:')
+        ->toContain('998315')
+        ->toContain('www.truckbill.in')
+        ->toContain('IGST 18%')
+        ->toContain('Notes / Terms')
+        ->not->toContain('EMAILED')
+        ->not->toContain('APPROVED')
+        ->not->toContain('AMOUNT IN WORDS')
+        ->not->toContain('Payment Due')
+        ->not->toContain('Amount Due');
+
+    $emailPdf = app(DocumentPrintAttachmentService::class)->buildPdfForDelivery($fixture['company']->id, [
+        'attachment_subject_type' => 'subscription_invoice',
+        'attachment_subject_id' => $invoice->id,
+        'subject' => 'LAY-PDF-LAYOUT',
+    ]);
+
+    expect($emailPdf)->not->toBeNull()
+        ->and($emailPdf['bytes'] ?? '')->toStartWith('%PDF')
+        ->and(subscriptionInvoiceChromePdfText((string) ($emailPdf['bytes'] ?? '')))
+        ->toContain('LAY-PDF-LAYOUT')
+        ->toContain('www.truckbill.in')
+        ->not->toContain('EMAILED');
+});
+
+test('subscription invoice pdf download fails closed when chrome is unavailable', function () {
+    $fixture = layoutInvoiceFixture();
+    $invoice = layoutApproveInvoice($fixture, 'LAY-PDF-NOCHROME');
+    config([
+        'print.chrome_in_tests' => true,
+        'print.chrome_binary' => '/tmp/truckbill-missing-chrome-binary',
+    ]);
+    $this->actingAs($fixture['admin']);
+
+    $download = $this->get(route('admin.subscription-invoices.download', [
+        'invoice' => $invoice,
+        'format' => 'pdf',
+    ]));
+
+    $download->assertStatus(503)
+        ->assertSee('The subscription invoice PDF could not be generated.', false);
+    expect((string) $download->getContent())
+        ->not->toStartWith('%PDF')
+        ->not->toContain('EMAILED')
+        ->not->toContain('AMOUNT IN WORDS');
+});
+
 function subscriptionInvoicePdfPageCount(string $pdfBytes): int
 {
     preg_match_all('/\/Type\s*\/Page(?!s)/', $pdfBytes, $matches);
 
     return count($matches[0]);
+}
+
+function enableSubscriptionInvoiceChromeInTests(): bool
+{
+    $chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    if (! is_executable($chrome) && ! is_executable('/usr/bin/google-chrome') && ! is_executable('/usr/bin/chromium')) {
+        return false;
+    }
+
+    config(['print.chrome_in_tests' => true]);
+
+    return true;
+}
+
+function subscriptionInvoiceChromePdfText(string $pdfBytes): string
+{
+    $path = tempnam(sys_get_temp_dir(), 'tb-invoice-pdf-');
+    if ($path === false) {
+        return '';
+    }
+
+    file_put_contents($path, $pdfBytes);
+    $script = 'from pypdf import PdfReader; import sys; reader = PdfReader(sys.argv[1]); print("\\n".join((page.extract_text() or "") for page in reader.pages))';
+    $output = shell_exec('python3 -c '.escapeshellarg($script).' '.escapeshellarg($path).' 2>/dev/null');
+    @unlink($path);
+
+    return is_string($output) ? $output : '';
 }

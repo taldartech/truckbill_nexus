@@ -4,44 +4,62 @@ declare(strict_types=1);
 
 namespace App\Domains\Print\Pdf;
 
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 
 /**
  * Renders trusted, locally generated HTML to PDF with headless Chrome.
- * Returns null when Chrome is unavailable so callers can use UnifiedPdfRenderer.
+ * Callers that require the HTML layout must treat a null result as a hard failure.
  */
 final class HeadlessChromePdfRenderer
 {
-    private const TIMEOUT_SECONDS = 20;
+    private ?string $lastFailureReason = null;
+
+    public function lastFailureReason(): ?string
+    {
+        return $this->lastFailureReason;
+    }
 
     public function renderHtml(string $html): ?string
     {
+        $this->lastFailureReason = null;
+
         if ($this->skippedDuringTests()) {
+            $this->lastFailureReason = 'Headless Chrome is disabled during automated tests.';
+
             return null;
         }
 
         $chrome = $this->chromeBinary();
         if ($chrome === null) {
-            return null;
+            return $this->fail($this->lastFailureReason ?? 'Headless Chrome executable was not found or is not allowed.');
         }
 
         $token = (string) Str::uuid();
         $workDir = sys_get_temp_dir().'/truckbill-print-'.$token;
         if (! @mkdir($workDir, 0700, true) && ! is_dir($workDir)) {
-            return null;
+            return $this->fail('Unable to create a private temporary directory for PDF rendering.');
         }
 
         $htmlPath = $workDir.'/document.html';
         $pdfPath = $workDir.'/document.pdf';
         $profileDir = $workDir.'/profile';
+        $cacheDir = $workDir.'/cache';
+        $configDir = $workDir.'/config';
 
         try {
             if (@file_put_contents($htmlPath, $html) === false) {
-                return null;
+                return $this->fail('Unable to write the invoice HTML for PDF rendering.');
             }
 
-            $process = new Process([
+            foreach ([$profileDir, $cacheDir, $configDir] as $directory) {
+                if (! @mkdir($directory, 0700, true) && ! is_dir($directory)) {
+                    return $this->fail('Unable to create a private Chrome profile directory.');
+                }
+            }
+
+            $command = [
                 $chrome,
                 '--headless=new',
                 '--disable-gpu',
@@ -54,21 +72,54 @@ final class HeadlessChromePdfRenderer
                 '--user-data-dir='.$profileDir,
                 '--print-to-pdf='.$pdfPath,
                 '--no-pdf-header-footer',
-                'file://'.$htmlPath,
-            ]);
-            $process->setTimeout(self::TIMEOUT_SECONDS);
-            $process->run();
+            ];
 
-            if (! $process->isSuccessful() || ! is_file($pdfPath)) {
-                return null;
+            if ($this->noSandbox()) {
+                $command[] = '--no-sandbox';
+                $command[] = '--disable-setuid-sandbox';
             }
 
-            $bytes = @file_get_contents($pdfPath);
+            $command[] = 'file://'.$htmlPath;
 
-            return is_string($bytes) && str_starts_with($bytes, '%PDF') ? $bytes : null;
+            $process = new Process($command, $workDir, $this->processEnvironment($workDir, $cacheDir, $configDir));
+            $process->setTimeout($this->timeoutSeconds());
+            $process->run();
+
+            $bytes = is_file($pdfPath) ? @file_get_contents($pdfPath) : false;
+            if (is_string($bytes) && str_starts_with($bytes, '%PDF')) {
+                if (! $process->isSuccessful()) {
+                    Log::warning('Headless Chrome wrote a PDF but exited non-zero.', [
+                        'chrome' => $chrome,
+                        'exit_code' => $process->getExitCode(),
+                    ]);
+                }
+
+                return $bytes;
+            }
+
+            $detail = trim($process->getErrorOutput().' '.$process->getOutput());
+            $detail = $detail === '' ? 'Chrome exited without writing a PDF.' : Str::limit($detail, 400, '…');
+
+            return $this->fail(
+                'Headless Chrome failed with exit code '.$process->getExitCode().': '.$detail,
+                ['chrome' => $chrome],
+            );
         } finally {
             $this->deleteTree($workDir);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    private function fail(string $reason, array $context = []): null
+    {
+        $this->lastFailureReason = $reason;
+        Log::error('Headless Chrome PDF rendering failed.', array_merge($context, [
+            'reason' => $reason,
+        ]));
+
+        return null;
     }
 
     private function skippedDuringTests(): bool
@@ -78,19 +129,39 @@ final class HeadlessChromePdfRenderer
         }
 
         return app()->environment('testing')
-            && ! filter_var((string) (getenv('PRINT_CHROME_IN_TESTS') ?: '0'), FILTER_VALIDATE_BOOL);
+            && ! (bool) config('print.chrome_in_tests', false);
+    }
+
+    private function timeoutSeconds(): int
+    {
+        $timeout = (int) config('print.chrome_timeout_seconds', 45);
+
+        return $timeout > 0 ? $timeout : 45;
+    }
+
+    private function noSandbox(): bool
+    {
+        return (bool) config('print.chrome_no_sandbox', PHP_OS_FAMILY !== 'Darwin');
     }
 
     private function chromeBinary(): ?string
     {
-        $candidates = array_filter([
-            getenv('PRINT_CHROME_BINARY') ?: null,
-            '/usr/bin/google-chrome',
-            '/usr/bin/google-chrome-stable',
-            '/usr/bin/chromium',
-            '/usr/bin/chromium-browser',
-            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-        ]);
+        $configured = config('print.chrome_binary');
+        $configured = is_string($configured) ? trim($configured) : '';
+
+        $candidates = $configured !== ''
+            ? [$configured]
+            : [
+                '/usr/bin/google-chrome',
+                '/usr/bin/google-chrome-stable',
+                '/usr/bin/chromium',
+                '/usr/bin/chromium-browser',
+                '/usr/lib/chromium/chromium',
+                '/usr/lib/chromium-browser/chromium-browser',
+                '/opt/google/chrome/chrome',
+                '/snap/bin/chromium',
+                '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+            ];
 
         foreach ($candidates as $candidate) {
             if (! is_executable($candidate)) {
@@ -99,10 +170,18 @@ final class HeadlessChromePdfRenderer
 
             $real = realpath($candidate);
             if ($real === false || ! $this->isAllowlistedBinary($real)) {
+                $this->lastFailureReason = 'Headless Chrome path is not an allowlisted executable: '.$candidate;
+
                 continue;
             }
 
             return $real;
+        }
+
+        if ($configured !== '') {
+            $this->lastFailureReason = 'Configured Headless Chrome binary is missing or not executable: '.$configured;
+        } else {
+            $this->lastFailureReason = 'Headless Chrome executable was not found in the allowlisted install paths.';
         }
 
         return null;
@@ -114,6 +193,7 @@ final class HeadlessChromePdfRenderer
             '/usr/bin/',
             '/usr/lib/',
             '/opt/',
+            '/snap/',
             '/Applications/Google Chrome.app/',
             '/Applications/Chromium.app/',
         ];
@@ -125,6 +205,29 @@ final class HeadlessChromePdfRenderer
         }
 
         return false;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function processEnvironment(string $workDir, string $cacheDir, string $configDir): array
+    {
+        $environment = [];
+        foreach (array_merge($_ENV, $_SERVER) as $key => $value) {
+            if (is_string($key) && is_string($value)) {
+                $environment[$key] = $value;
+            }
+        }
+
+        $home = $environment['HOME'] ?? '';
+        if ($home === '' || ! is_dir($home) || ! is_writable($home)) {
+            $environment['HOME'] = $workDir;
+        }
+
+        $environment['XDG_CACHE_HOME'] = $cacheDir;
+        $environment['XDG_CONFIG_HOME'] = $configDir;
+
+        return $environment;
     }
 
     private function deleteTree(string $directory): void

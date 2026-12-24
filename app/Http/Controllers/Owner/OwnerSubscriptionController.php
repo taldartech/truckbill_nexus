@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Owner;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Crm\InterestedProductModules;
 use App\Domains\Print\DocumentPrintAttachmentService;
+use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Capacity\CompanyCapacityService;
@@ -681,13 +682,19 @@ class OwnerSubscriptionController extends Controller
         $this->assertCompanyInvoice($company, $invoice, requireApproved: true);
 
         if ($request->query('format') === 'pdf' || $request->boolean('pdf')) {
-            $rendered = app(DocumentPrintAttachmentService::class)->renderForDownload(
-                company: $company,
-                branch: null,
-                subjectType: 'subscription_invoice',
-                subjectId: $invoice->id,
-                actor: $user,
-            );
+            try {
+                $rendered = app(DocumentPrintAttachmentService::class)->renderForDownload(
+                    company: $company,
+                    branch: null,
+                    subjectType: 'subscription_invoice',
+                    subjectId: $invoice->id,
+                    actor: $user,
+                );
+            } catch (DocumentPrintException $exception) {
+                return response($exception->getMessage(), $exception->reasonCode === 'pdf_renderer_unavailable' ? 503 : 422, [
+                    'Content-Type' => 'text/plain; charset=UTF-8',
+                ]);
+            }
 
             return response($rendered['bytes'], 200, [
                 'Content-Type' => 'application/pdf',
