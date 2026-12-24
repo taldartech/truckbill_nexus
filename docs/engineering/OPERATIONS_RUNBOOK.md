@@ -85,39 +85,48 @@ APP_ENV=production
 APP_DEBUG=false
 ```
 
-Install Chrome or Chromium and the libraries PHP-FPM needs to launch it:
+Install Chrome or Chromium and the libraries PHP-FPM needs to launch it. Google Chrome `.deb` packages are amd64-only; ARM Ubuntu hosts such as `ubuntu-ports` must use Chromium.
 
 ```bash
-# Debian/Ubuntu example. Prefer the distro package that installs a real binary under /usr/bin or /opt.
+uname -m
+php -v
+systemctl list-units --type=service --all | grep -E 'php.*fpm|nginx|apache'
+ls -l /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser /snap/bin/chromium 2>/dev/null
+
 sudo apt-get update
-sudo apt-get install -y google-chrome-stable fonts-liberation fonts-noto-core \
-  libnss3 libatk-bridge2.0-0 libgtk-3-0 libx11-xcb1 libxcomposite1 libxdamage1 \
-  libxrandr2 libgbm1 libasound2t64 libxshmfence1
-# If Google Chrome is unavailable:
-# sudo apt-get install -y chromium-browser
+# amd64 only:
+# sudo apt-get install -y google-chrome-stable
+# ARM64 / Ubuntu 24.04:
+sudo apt-get install -y chromium-browser fonts-liberation fonts-noto-core
 ```
 
-Configure the binary if auto-detection is not enough, then refresh Laravel:
+Configure the binary that actually exists on that host, then refresh Laravel. Do not set `PRINT_CHROME_BINARY=/usr/bin/google-chrome` on ARM.
 
 ```bash
-sudo -u www-data test -x /usr/bin/google-chrome || sudo -u www-data test -x /usr/bin/chromium
-# Optional in .env:
-# PRINT_CHROME_BINARY=/usr/bin/google-chrome
+# Prefer the first executable path that exists:
+# /usr/bin/chromium
+# /usr/bin/chromium-browser
+# /snap/bin/chromium
+# /usr/bin/google-chrome
 # PRINT_CHROME_TIMEOUT=45
 # PRINT_CHROME_NO_SANDBOX=true
 
 php artisan config:clear
 php artisan config:cache
 php artisan queue:restart
-sudo systemctl reload php8.5-fpm || sudo systemctl reload php-fpm
+# Reload the unit that exists, for example:
+# sudo systemctl reload php8.5-fpm
+# sudo systemctl reload php8.4-fpm
+# sudo systemctl reload php8.3-fpm
 ```
 
 Verify rendering as the web-server user and the queue-worker user, not only from an interactive shell:
 
 ```bash
-# Replace www-data / nginx with the actual PHP-FPM and worker accounts.
-sudo -u www-data HOME=/tmp /usr/bin/google-chrome --headless=new --disable-gpu --no-sandbox \
+# Replace www-data and the Chromium path with the accounts and binary on that host.
+sudo -u www-data HOME=/tmp /usr/bin/chromium --headless=new --disable-gpu --no-sandbox \
   --print-to-pdf=/tmp/truckbill-chrome-smoke.pdf --no-pdf-header-footer about:blank
+ls -l /tmp/truckbill-chrome-smoke.pdf
 sudo -u www-data php artisan tinker --execute 'echo app()->environment(), " debug=", (int) config("app.debug"), PHP_EOL;'
 
 # Confirm a downloaded invoice PDF contains "Invoice Number:" and "www.truckbill.in",
