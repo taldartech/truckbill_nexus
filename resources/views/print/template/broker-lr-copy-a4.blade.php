@@ -131,8 +131,8 @@
 @php
     $copies = ['CONSIGNOR COPY', 'DRIVER COPY'];
     $ewayNos = $lr->ewayBills->pluck('ewb_number')->filter()->implode(', ');
-    $totalQty = $lr->goodsRows->sum('quantity');
-    $totalWeight = $lr->goodsRows->sum('weight_mt');
+    $totalQty = $lr->goodsRows->sum(fn ($row) => (float) ($row->package_count ?? $row->quantity ?? 0));
+    $totalWeightKg = $lr->goodsRows->sum(fn ($row) => (float) ($row->charged_weight ?? $row->actual_weight ?? 0));
     $truckOwnerPan = $lr->lorryHire?->transporter?->pan ?? '';
     $invoiceNo = $lr->invoice_number ?? $lr->party_invoice_number ?? '';
     $isRcm = strtolower((string) ($company->gst_mechanism ?? '')) === 'rcm';
@@ -198,15 +198,15 @@
                     <tr>
                         <th style="width: 55%;">Description</th>
                         <th style="width: 20%;" class="text-right">No. of Units</th>
-                        <th style="width: 25%;" class="text-right">Weight (MT)</th>
+                        <th style="width: 25%;" class="text-right">Weight</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse ($lr->goodsRows as $row)
                         <tr>
                             <td>{{ $row->goodsType?->name ?? $row->description ?? 'Goods' }}</td>
-                            <td class="text-right">{{ number_format((float) ($row->quantity ?? 0), 2) }}</td>
-                            <td class="text-right">{{ number_format((float) ($row->weight_mt ?? 0), 3) }}</td>
+                            <td class="text-right">{{ number_format((float) ($row->package_count ?? $row->quantity ?? 0), 2) }}</td>
+                            <td class="text-right">{{ \App\Support\Formatting\DisplayNumberFormatter::printWeightFromKg($row->charged_weight ?? $row->actual_weight) }}</td>
                         </tr>
                     @empty
                         <tr>
@@ -218,7 +218,7 @@
                     <tr>
                         <th>Total</th>
                         <th class="text-right">{{ number_format((float) $totalQty, 2) }}</th>
-                        <th class="text-right">{{ number_format((float) $totalWeight, 3) }}</th>
+                        <th class="text-right">{{ \App\Support\Formatting\DisplayNumberFormatter::printWeightFromKg($totalWeightKg) }}</th>
                     </tr>
                 </tbody>
             </table>

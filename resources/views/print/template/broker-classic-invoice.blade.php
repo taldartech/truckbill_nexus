@@ -84,7 +84,7 @@
             <td>Mumbai</td>
             <td>Pune</td>
             <td>Machinery Parts</td>
-            <td style="text-align:right;">10.00</td>
+            <td style="text-align:right;">10 MT</td>
             <td style="text-align:right;">1,850.00</td>
             <td style="text-align:right;">18,500.00</td>
             <td style="text-align:right;"><b>18,500.00</b></td>

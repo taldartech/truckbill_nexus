@@ -277,7 +277,7 @@ final class UnifiedPdfRenderer
 
         $summaryCols = [
             ['label' => 'Charge Type', 'width' => 0.50, 'align' => 'left'],
-            ['label' => 'QTY (MT)', 'width' => 0.20, 'align' => 'right'],
+            ['label' => 'Weight', 'width' => 0.20, 'align' => 'right'],
             ['label' => 'Amount', 'width' => 0.30, 'align' => 'right'],
         ];
         $this->drawClassicMemoTableHeader($summaryCols, $x, $contentWidth, 14.0, 7.2);
@@ -306,8 +306,8 @@ final class UnifiedPdfRenderer
             ['label' => "Consign.\nNo", 'width' => 0.08, 'align' => 'left'],
             ['label' => 'Date', 'width' => 0.08, 'align' => 'left'],
             ['label' => 'Lane', 'width' => 0.08, 'align' => 'left'],
-            ['label' => "Load\nMT", 'width' => 0.07, 'align' => 'right'],
-            ['label' => "Unload\nMT", 'width' => 0.07, 'align' => 'right'],
+            ['label' => "Load\nWt", 'width' => 0.07, 'align' => 'right'],
+            ['label' => "Unload\nWt", 'width' => 0.07, 'align' => 'right'],
             ['label' => 'Rate', 'width' => 0.07, 'align' => 'right'],
             ['label' => 'Damage', 'width' => 0.06, 'align' => 'right'],
             ['label' => 'Shortage', 'width' => 0.07, 'align' => 'right'],

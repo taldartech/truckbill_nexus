@@ -188,7 +188,7 @@
                         <td style="border:1px solid #334155; padding:5px 6px;">MH12AB4567</td>
                         <td style="border:1px solid #334155; padding:5px 6px;">Pune</td>
                         <td style="border:1px solid #334155; padding:5px 6px;">—</td>
-                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">10.00 MT</td>
+                        <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">10 MT</td>
                         <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">{{ $sampleMoney }}</td>
                         <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">{{ $sampleZero }}</td>
                         <td style="border:1px solid #334155; padding:5px 6px; text-align:right;">{{ $sampleZero }}</td>

@@ -14,7 +14,7 @@ import {
 } from '@/lib/print-template';
 import {
     formatAmount,
-    formatKgAsMt,
+    formatPrintWeightFromKg,
     formatPercent,
 } from '@/lib/display-format';
 import { goodsDescriptionWithHsn } from '@/lib/bilty-goods';
@@ -248,7 +248,7 @@ function sumGoodsWeightMt(goods: LorryReceipt['goods']): string {
         }
     }
 
-    return hasValue ? formatKgAsMt(String(totalKg)) : '—';
+    return hasValue ? formatPrintWeightFromKg(String(totalKg)) : '—';
 }
 
 function primaryGoodsDescription(lorryReceipt: LorryReceipt): string {
@@ -446,7 +446,7 @@ function LegacyModernBiltyCopy({
                                 No Of Units
                             </td>
                             <td colSpan={2} className="text-center font-bold">
-                                Weight(MT)
+                                Weight
                             </td>
                         </tr>
                         <tr className="text-center">
@@ -1114,7 +1114,7 @@ function SingleLorryReceiptPrint({
                                                       Total Weight
                                                   </td>
                                                   <td className="border border-black px-2 py-1">
-                                                      {formatKgAsMt(
+                                                      {formatPrintWeightFromKg(
                                                           String(totalWeight),
                                                       )}
                                                   </td>
@@ -1664,7 +1664,7 @@ function SingleLorryReceiptPrint({
                                                       {row.package_count || '—'}
                                                   </td>
                                                   <td className="py-2 pr-3">
-                                                      {formatKgAsMt(
+                                                      {formatPrintWeightFromKg(
                                                           row.actual_weight,
                                                       )}
                                                   </td>
@@ -1747,8 +1747,8 @@ function SingleLorryReceiptPrint({
                                                       </td>
                                                       <td className="py-1.5 pr-3">
                                                           {leg.is_empty_leg
-                                                              ? '0.000 MT'
-                                                              : formatKgAsMt(
+                                                              ? '0 KG'
+                                                              : formatPrintWeightFromKg(
                                                                     leg.actual_weight,
                                                                 )}
                                                       </td>

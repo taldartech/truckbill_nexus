@@ -55,7 +55,7 @@
                     <td>LR-2026-0042</td>
                     <td>Industrial Machinery Parts</td>
                     <td>20</td>
-                    <td>10.00 MT</td>
+                    <td>10 MT</td>
                     <td>₹ 1,850.00</td>
                     <td>₹ 18,500.00</td>
                 </tr>

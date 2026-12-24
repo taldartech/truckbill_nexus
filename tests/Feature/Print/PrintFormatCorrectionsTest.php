@@ -453,7 +453,7 @@ test('ownfleet bilty and lr prints keep weight in mt only', function (): void {
         ->and($ownFleetHtml)->not->toContain('KG')
         ->and($ownFleetGstHtml)->toContain('MT')
         ->and($ownFleetGstHtml)->not->toContain('KG')
-        ->and(printFormatPdfText($partloadSample['bytes'])['text'])->toContain('10000 KG');
+        ->and(printFormatPdfText($partloadSample['bytes'])['text'])->toContain('10 MT');
 
     $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
     tripActivate($ctx['company'], $ctx['branch']);

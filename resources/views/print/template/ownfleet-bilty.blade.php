@@ -61,7 +61,7 @@
     $destination = $isReal ? (string) ($d['destination'] ?? '—') : 'Pune';
     $goodsDescription = $isReal ? (string) ($d['goods_description'] ?? '') : 'Industrial Machinery Parts';
     $pickupDate = $isReal ? (string) ($d['pickup_date'] ?? $lrDate) : 'December 09, 2026';
-    $totalWeight = $isReal ? (string) ($d['total_weight'] ?? '') : '10.000 MT';
+    $totalWeight = $isReal ? (string) ($d['total_weight'] ?? '') : '10 MT';
     $packages = $isReal ? (string) ($d['packages'] ?? '') : '20';
     $declaredValue = $isReal ? (string) ($d['declared_value'] ?? '') : '₹2,50,000.00';
     $freightDisplay = $showAmount

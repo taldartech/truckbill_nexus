@@ -6,7 +6,7 @@ import { PrintToolbar } from '@/components/print/print-toolbar';
 import {
     formatAmount,
     formatAmountInWords,
-    formatKgAsMt,
+    formatPrintWeightFromKg,
     formatQuantity,
 } from '@/lib/display-format';
 import type { PrintTemplateProps } from '@/lib/print-template';
@@ -145,7 +145,7 @@ export default function BrokerMemoPrint({
                                                     Charge Type
                                                 </th>
                                                 <th className="border border-black px-1 py-0.5 text-right">
-                                                    QTY (MT)
+                                                    Weight
                                                 </th>
                                                 <th className="border border-black px-1 py-0.5 text-right">
                                                     Amount
@@ -161,7 +161,7 @@ export default function BrokerMemoPrint({
                                                 <td className="border border-black px-1 py-0.5 text-right">
                                                     {(memo.goods_lines ?? [])
                                                         .length > 0
-                                                        ? formatKgAsMt(
+                                                        ? formatPrintWeightFromKg(
                                                               (
                                                                   memo.goods_lines ??
                                                                   []
@@ -175,7 +175,7 @@ export default function BrokerMemoPrint({
                                                                   0,
                                                               ),
                                                           )
-                                                        : '0.00'}
+                                                        : '0 KG'}
                                                 </td>
                                                 <td className="border border-black px-1 py-0.5 text-right">
                                                     {memo.gross_freight
@@ -197,8 +197,8 @@ export default function BrokerMemoPrint({
                                                     'Consignment No',
                                                     'Date',
                                                     'Lane',
-                                                    'Loading QTY(MT)',
-                                                    'Unloading QTY(MT)',
+                                                    'Loading Weight',
+                                                    'Unloading Weight',
                                                     'Rate',
                                                     'Damage',
                                                     'Shortage',
@@ -240,7 +240,7 @@ export default function BrokerMemoPrint({
                                                 <td className="border border-black px-0.5 py-0.5 text-right">
                                                     {(memo.goods_lines ?? [])
                                                         .length > 0
-                                                        ? formatKgAsMt(
+                                                        ? formatPrintWeightFromKg(
                                                               (
                                                                   memo.goods_lines ??
                                                                   []
@@ -254,12 +254,12 @@ export default function BrokerMemoPrint({
                                                                   0,
                                                               ),
                                                           )
-                                                        : '0.000'}
+                                                        : '0 KG'}
                                                 </td>
                                                 <td className="border border-black px-0.5 py-0.5 text-right">
                                                     {(memo.goods_lines ?? [])
                                                         .length > 0
-                                                        ? formatKgAsMt(
+                                                        ? formatPrintWeightFromKg(
                                                               (
                                                                   memo.goods_lines ??
                                                                   []
@@ -273,7 +273,7 @@ export default function BrokerMemoPrint({
                                                                   0,
                                                               ),
                                                           )
-                                                        : '0.000'}
+                                                        : '0 KG'}
                                                 </td>
                                                 <td className="border border-black px-0.5 py-0.5 text-right">
                                                     {(memo.goods_lines?.[0]
@@ -587,14 +587,14 @@ export default function BrokerMemoPrint({
                                                         </td>
                                                         <td className="text-end">
                                                             {line.actual_weight
-                                                                ? formatKgAsMt(
+                                                                ? formatPrintWeightFromKg(
                                                                       line.actual_weight,
                                                                   )
                                                                 : '—'}
                                                         </td>
                                                         <td className="text-end">
                                                             {line.charged_weight
-                                                                ? formatKgAsMt(
+                                                                ? formatPrintWeightFromKg(
                                                                       line.charged_weight,
                                                                   )
                                                                 : '—'}

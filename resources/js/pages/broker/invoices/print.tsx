@@ -6,7 +6,8 @@ import { PrintToolbar } from '@/components/print/print-toolbar';
 import {
     formatAmount,
     formatAmountInWords,
-    formatKgAsMt,
+    formatPrintWeightFromKg,
+    formatPrintWeightFromMt,
     formatPercent,
     formatQuantity,
 } from '@/lib/display-format';
@@ -363,7 +364,7 @@ export default function BrokerInvoicePrint({
             </td>
             <td className="border border-black/60 px-1 py-1 text-right tabular-nums">
                 {line.weight_kg
-                    ? formatKgAsMt(line.weight_kg)
+                    ? formatPrintWeightFromKg(line.weight_kg)
                     : line.packages
                       ? `${formatQuantity(line.packages)} pkgs`
                       : '—'}
@@ -737,14 +738,15 @@ export default function BrokerInvoicePrint({
                                                     {line.goods_label ?? '—'}
                                                 </td>
                                                 <td className="border border-black px-1 py-1 text-right tabular-nums">
-                                                    {line.weight_mt ??
-                                                        (line.weight_kg
-                                                            ? (
-                                                                  Number(
-                                                                      line.weight_kg,
-                                                                  ) / 1000
-                                                              ).toFixed(2)
-                                                            : '—')}
+                                                    {line.weight_kg
+                                                        ? formatPrintWeightFromKg(
+                                                              line.weight_kg,
+                                                          )
+                                                        : line.weight_mt
+                                                          ? formatPrintWeightFromMt(
+                                                                line.weight_mt,
+                                                            )
+                                                          : '—'}
                                                 </td>
                                                 <td className="border border-black px-1 py-1 text-right tabular-nums">
                                                     {line.rate

@@ -60,8 +60,8 @@
                 <tr>
                     <td>20</td>
                     <td>Industrial Machinery Parts (Boxes)</td>
-                    <td style="text-align:right;">10.00 MT</td>
-                    <td style="text-align:right;">10.00 MT</td>
+                    <td style="text-align:right;">10 MT</td>
+                    <td style="text-align:right;">10 MT</td>
                     <td style="text-align:right;">{{ $copy['show_money'] ? '₹ 1,850.00' : '—' }}</td>
                     <td style="text-align:right;">{{ $copy['show_money'] ? '₹ 18,500.00' : '—' }}</td>
                 </tr>

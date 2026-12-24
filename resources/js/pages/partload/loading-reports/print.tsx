@@ -4,7 +4,7 @@ import {
     PartloadLegacyPrintShell,
 } from '@/components/partload/partload-legacy-print-chrome';
 import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
-import { formatQuantity, formatWeightKg } from '@/lib/display-format';
+import { formatPrintWeightFromKg, formatQuantity } from '@/lib/display-format';
 import {
     isLegacyPartloadLayout,
     type PrintTemplateProps,
@@ -122,7 +122,7 @@ export default function PartloadLoadingReportPrint({
                                     <th>Nugs</th>
                                     <th>Goods</th>
                                     <th>Consignee</th>
-                                    <th>Weight (KG)</th>
+                                    <th>Weight</th>
                                     <th>Loaded OK</th>
                                 </tr>
                             </thead>
@@ -140,7 +140,11 @@ export default function PartloadLoadingReportPrint({
                                         </td>
                                         <td>{row.goods_name}</td>
                                         <td>{row.consignee_name}</td>
-                                        <td>{formatQuantity(row.weight)}</td>
+                                        <td>
+                                            {formatPrintWeightFromKg(
+                                                row.weight,
+                                            )}
+                                        </td>
                                         <td className="text-center">[ ]</td>
                                     </tr>
                                 ))}
@@ -175,7 +179,7 @@ export default function PartloadLoadingReportPrint({
                                         <th>No. of Units/Pkg</th>
                                         <th>Goods Name</th>
                                         <th>Consignee Name</th>
-                                        <th>Weight (KG)</th>
+                                        <th>Weight</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -192,7 +196,9 @@ export default function PartloadLoadingReportPrint({
                                             <td>{row.goods_name}</td>
                                             <td>{row.consignee_name}</td>
                                             <td>
-                                                {formatWeightKg(row.weight)}
+                                                {formatPrintWeightFromKg(
+                                                    row.weight,
+                                                )}
                                             </td>
                                         </tr>
                                     ))}
@@ -207,7 +213,7 @@ export default function PartloadLoadingReportPrint({
                                         </td>
                                         <td colSpan={2} />
                                         <td>
-                                            {formatWeightKg(
+                                            {formatPrintWeightFromKg(
                                                 group.subtotal.weight,
                                             )}
                                         </td>
@@ -221,7 +227,7 @@ export default function PartloadLoadingReportPrint({
                 <footer className="pl-summary-lines font-semibold">
                     Grand Total — Packages:{' '}
                     {formatQuantity(printData.grand_total.nugs)} · Weight:{' '}
-                    {formatWeightKg(printData.grand_total.weight)}
+                    {formatPrintWeightFromKg(printData.grand_total.weight)}
                 </footer>
                 <TruckBillPrintBrand />
             </PartloadLegacyPrintShell>

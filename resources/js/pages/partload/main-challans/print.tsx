@@ -10,7 +10,7 @@ import {
 import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import {
     formatAmount,
-    formatWeightKg,
+    formatPrintWeightFromKg,
     formatQuantity,
 } from '@/lib/display-format';
 import {
@@ -314,7 +314,7 @@ export default function PartloadMainChallanPrint({
                                                     )}
                                                 </td>
                                                 <td className="border border-black px-1.5 py-1 text-right">
-                                                    {formatWeightKg(
+                                                    {formatPrintWeightFromKg(
                                                         line.total_weight_kg ??
                                                             '0',
                                                     )}
@@ -360,7 +360,7 @@ export default function PartloadMainChallanPrint({
                                             )}
                                         </td>
                                         <td className="border border-black px-1.5 py-1 text-right">
-                                            {formatWeightKg(
+                                            {formatPrintWeightFromKg(
                                                 mainChallan.total_weight_kg,
                                             )}
                                         </td>
@@ -506,7 +506,7 @@ export default function PartloadMainChallanPrint({
                                                 )}
                                             </td>
                                             <td className="text-right">
-                                                {formatWeightKg(
+                                                {formatPrintWeightFromKg(
                                                     line.total_weight_kg ?? '0',
                                                 )}
                                             </td>

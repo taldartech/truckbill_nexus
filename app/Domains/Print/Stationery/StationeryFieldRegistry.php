@@ -59,8 +59,8 @@ final class StationeryFieldRegistry
             'goods_name' => ['label' => 'Goods Name', 'group' => 'goods', 'value_type' => 'string'],
             'packing' => ['label' => 'Packing', 'group' => 'goods', 'value_type' => 'string'],
             'packages' => ['label' => 'Number of Packages / Nags', 'group' => 'goods', 'value_type' => 'number'],
-            'actual_weight_kg' => ['label' => 'Actual Weight (KG)', 'group' => 'goods', 'value_type' => 'number', 'unit' => 'kg'],
-            'charged_weight_kg' => ['label' => 'Charged Weight (KG)', 'group' => 'goods', 'value_type' => 'number', 'unit' => 'kg'],
+            'actual_weight_kg' => ['label' => 'Actual Weight', 'group' => 'goods', 'value_type' => 'number', 'unit' => 'kg'],
+            'charged_weight_kg' => ['label' => 'Charged Weight', 'group' => 'goods', 'value_type' => 'number', 'unit' => 'kg'],
             'freight_type' => ['label' => 'Freight Type', 'group' => 'goods', 'value_type' => 'string'],
             'freight_rate' => ['label' => 'Freight Rate', 'group' => 'goods', 'value_type' => 'money'],
             'line_freight' => ['label' => 'Goods Freight', 'group' => 'goods', 'value_type' => 'money'],
@@ -87,8 +87,8 @@ final class StationeryFieldRegistry
             'seal_number' => ['label' => 'Seal Number', 'group' => 'additional', 'value_type' => 'string'],
             'eway_bill_numbers' => ['label' => 'E-Way Bill Numbers', 'group' => 'additional', 'value_type' => 'string'],
             'total_packages' => ['label' => 'Total Packages', 'group' => 'additional', 'value_type' => 'number'],
-            'total_actual_weight_kg' => ['label' => 'Total Actual Weight (KG)', 'group' => 'additional', 'value_type' => 'number', 'unit' => 'kg'],
-            'total_charged_weight_kg' => ['label' => 'Total Charged Weight (KG)', 'group' => 'additional', 'value_type' => 'number', 'unit' => 'kg'],
+            'total_actual_weight_kg' => ['label' => 'Total Actual Weight', 'group' => 'additional', 'value_type' => 'number', 'unit' => 'kg'],
+            'total_charged_weight_kg' => ['label' => 'Total Charged Weight', 'group' => 'additional', 'value_type' => 'number', 'unit' => 'kg'],
             'amount_in_words' => ['label' => 'Amount in Words', 'group' => 'additional', 'value_type' => 'string'],
         ];
     }

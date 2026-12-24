@@ -88,6 +88,41 @@ export function formatWeightKg(kg: string | number | null | undefined): string {
     return n === null ? EMPTY : `${upToThreeDecimals.format(n)} KG`;
 }
 
+function roundToScale(value: number, scale: number): number {
+    const factor = 10 ** scale;
+
+    return Math.round(value * factor) / factor;
+}
+
+/** Print/PDF weight from canonical KG: below 1 MT as KG, otherwise MT. */
+export function formatPrintWeightFromKg(
+    kg: string | number | null | undefined,
+): string {
+    const n = parseNumeric(kg);
+    if (n === null) {
+        return EMPTY;
+    }
+
+    const roundedKg = roundToScale(n, 3);
+    if (roundedKg < KG_PER_MT) {
+        return `${upToThreeDecimals.format(roundedKg)} KG`;
+    }
+
+    return formatWeightMt(roundedKg / KG_PER_MT);
+}
+
+/** Print/PDF weight from a value already expressed in MT. */
+export function formatPrintWeightFromMt(
+    mt: string | number | null | undefined,
+): string {
+    const n = parseNumeric(mt);
+    if (n === null) {
+        return EMPTY;
+    }
+
+    return formatPrintWeightFromKg(roundToScale(n, 3) * KG_PER_MT);
+}
+
 export function formatQuantity(
     value: string | number | null | undefined,
 ): string {

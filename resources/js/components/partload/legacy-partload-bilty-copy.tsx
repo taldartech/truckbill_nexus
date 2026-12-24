@@ -1,6 +1,6 @@
 import {
     formatAmount,
-    formatWeightKg,
+    formatPrintWeightFromKg,
     formatQuantity,
 } from '@/lib/display-format';
 import { GstPayableByTicks } from '@/components/bilty/gst-payable-by-ticks';
@@ -163,7 +163,7 @@ function sumWeightDisplay(goods: GoodsRow[]): string {
         }
     }
 
-    return hasValue ? formatWeightKg(String(totalKg)) : '—';
+    return hasValue ? formatPrintWeightFromKg(String(totalKg)) : '—';
 }
 
 function buildChargeLines(
@@ -464,7 +464,7 @@ export function LegacyPartloadBiltyCopy({
                                                 </td>
                                                 <td className="text-center">
                                                     {goods?.charged_weight
-                                                        ? formatWeightKg(
+                                                        ? formatPrintWeightFromKg(
                                                               goods.charged_weight,
                                                           )
                                                         : ''}

@@ -66,6 +66,38 @@ final class DisplayNumberFormatter
     }
 
     /**
+     * Print/PDF weight from canonical KG: below 1 MT as KG, otherwise MT.
+     */
+    public static function printWeightFromKg(mixed $kg): string
+    {
+        if (! is_numeric($kg)) {
+            return self::EMPTY;
+        }
+
+        $normalizedKg = number_format((float) $kg, 3, '.', '');
+
+        if (bccomp($normalizedKg, (string) self::KG_PER_MT, 3) < 0) {
+            return self::trimmed((float) $normalizedKg, 3).' KG';
+        }
+
+        return self::weightMt((float) bcdiv($normalizedKg, (string) self::KG_PER_MT, 6));
+    }
+
+    /**
+     * Print/PDF weight from a value already expressed in MT.
+     */
+    public static function printWeightFromMt(mixed $mt): string
+    {
+        if (! is_numeric($mt)) {
+            return self::EMPTY;
+        }
+
+        $kg = bcmul(number_format((float) $mt, 3, '.', ''), (string) self::KG_PER_MT, 3);
+
+        return self::printWeightFromKg($kg);
+    }
+
+    /**
      * Integer when whole, otherwise up to 3 decimals.
      */
     public static function quantity(mixed $value): string

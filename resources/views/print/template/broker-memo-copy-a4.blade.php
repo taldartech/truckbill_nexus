@@ -70,13 +70,13 @@
         </tr>
         <tr>
             <td class="fw-bold" colspan="7">Charge Type</td>
-            <td class="fw-bold text-right" colspan="3">QTY (MT)</td>
+            <td class="fw-bold text-right" colspan="3">Weight</td>
             <td class="fw-bold text-right" colspan="4">Amount</td>
         </tr>
         @foreach ($summaryRows as $sumRow)
             <tr>
                 <td colspan="7">{{ $sumRow['lane'] }}</td>
-                <td class="text-right" colspan="3">{{ number_format($sumRow['weight'], 2) }}</td>
+                <td class="text-right" colspan="3">{{ \App\Support\Formatting\DisplayNumberFormatter::printWeightFromMt($sumRow['weight'] ?? 0) }}</td>
                 <td class="text-right" colspan="4">{{ number_format($sumRow['amount'], 2) }}</td>
             </tr>
         @endforeach
@@ -90,8 +90,8 @@
             <th>Consignment No</th>
             <th>Date</th>
             <th>Lane</th>
-            <th class="text-right">Loading QTY(MT)</th>
-            <th class="text-right">Unloading QTY(MT)</th>
+            <th class="text-right">Loading Weight</th>
+            <th class="text-right">Unloading Weight</th>
             <th class="text-right">Rate</th>
             <th class="text-right">Damage</th>
             <th class="text-right">Shortage</th>
@@ -107,8 +107,8 @@
                 <td>{{ $row['lr_number'] }}</td>
                 <td>{{ $row['lr_date'] }}</td>
                 <td>{{ $row['lane'] }}</td>
-                <td class="text-right">{{ number_format($row['loading_mt'], 3) }}</td>
-                <td class="text-right">{{ number_format($row['unloading_mt'], 3) }}</td>
+                <td class="text-right">{{ \App\Support\Formatting\DisplayNumberFormatter::printWeightFromMt($row['loading_mt'] ?? 0) }}</td>
+                <td class="text-right">{{ \App\Support\Formatting\DisplayNumberFormatter::printWeightFromMt($row['unloading_mt'] ?? 0) }}</td>
                 <td class="text-right">{{ number_format($row['rate'], 2) }}</td>
                 <td class="text-right">{{ number_format($row['damage'], 2) }}</td>
                 <td class="text-right">{{ number_format($row['shortage'], 2) }}</td>

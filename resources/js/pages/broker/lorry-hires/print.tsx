@@ -5,7 +5,7 @@ import { PrintToolbar } from '@/components/print/print-toolbar';
 import {
     formatAmount,
     formatAmountInWords,
-    formatKgAsMt,
+    formatPrintWeightFromKg,
 } from '@/lib/display-format';
 import type { PrintTemplateProps } from '@/lib/print-template';
 
@@ -247,7 +247,11 @@ export default function LorryHirePrint({
                                                     {line.goods_label ?? '—'}
                                                 </td>
                                                 <td className="border border-black px-1.5 py-1 text-right">
-                                                    {line.loading_weight ?? '—'}
+                                                    {line.loading_weight
+                                                        ? formatPrintWeightFromKg(
+                                                              line.loading_weight,
+                                                          )
+                                                        : '—'}
                                                 </td>
                                                 <td className="border border-black px-1.5 py-1 text-right">
                                                     {line.rate
@@ -598,7 +602,7 @@ export default function LorryHirePrint({
                                         <td>{line.goods_label ?? '—'}</td>
                                         <td>
                                             {line.loading_weight
-                                                ? formatKgAsMt(
+                                                ? formatPrintWeightFromKg(
                                                       line.loading_weight,
                                                   )
                                                 : '—'}

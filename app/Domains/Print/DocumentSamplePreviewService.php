@@ -435,7 +435,7 @@ final class DocumentSamplePreviewService
                             ['label' => 'कुल रकम', 'width' => 16, 'align' => 'right'],
                         ],
                         'rows' => [
-                            ['LR-2026-0042', 'Industrial Machinery Parts', '20', '10000 KG', $showMoney ? '₹ 1,850.00' : '—', $showMoney ? '₹ 18,500.00' : '—'],
+                            ['LR-2026-0042', 'Industrial Machinery Parts', '20', DisplayNumberFormatter::printWeightFromKg(10000), $showMoney ? '₹ 1,850.00' : '—', $showMoney ? '₹ 18,500.00' : '—'],
                         ],
                     ],
                 ],
@@ -458,7 +458,7 @@ final class DocumentSamplePreviewService
         $freightCell = $showMoney ? '₹ 18,500.00' : '—';
         $rateCell = $showMoney ? '₹ 1,850.00' : '—';
         $totalCell = $showMoney ? '₹ 19,500.00' : 'Hidden';
-        $sampleWeight = $this->sampleBiltyWeight($type);
+        $sampleWeight = $this->sampleBiltyWeight();
 
         if ($templateKey === 'ownfleet_bilty' || $templateKey === 'ownfleet_bilty_gst') {
             return [
@@ -524,7 +524,9 @@ final class DocumentSamplePreviewService
                     ['label' => 'Amount', 'width' => 14, 'align' => 'right'],
                 ],
                 'rows' => [
-                    ['1', 'Industrial Machinery Parts (Boxes)', '20', $sampleWeight, $rateCell, $freightCell],
+                    $type === PrintDocumentType::PartloadBilty->value
+                        ? ['1', 'Industrial Machinery Parts (Boxes)', '20', $sampleWeight, $sampleWeight, $rateCell, $freightCell]
+                        : ['1', 'Industrial Machinery Parts (Boxes)', '20', $sampleWeight, $rateCell, $freightCell],
                 ],
             ],
         ];
@@ -553,14 +555,9 @@ final class DocumentSamplePreviewService
         ];
     }
 
-    /**
-     * OwnFleet Bilty / LR samples display MT; Partload and other sample tables keep their existing unit.
-     */
-    private function sampleBiltyWeight(string $type): string
+    private function sampleBiltyWeight(): string
     {
-        return $type === PrintDocumentType::OwnfleetBilty->value
-            ? DisplayNumberFormatter::kgAsMt(10000)
-            : '10000 KG';
+        return DisplayNumberFormatter::printWeightFromKg(10000);
     }
 
     /**

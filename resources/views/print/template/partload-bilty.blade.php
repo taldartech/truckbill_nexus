@@ -98,7 +98,7 @@
     };
     $totalWt = $isReal
         ? ($formatRowWeight($goodsRows[0] ?? null) ?: '—')
-        : '10000 KG / 10000 KG';
+        : '10 MT / 10 MT';
     $showAmount = (bool) ($copy['show_money'] ?? true) && ($with_freight ?? true);
     $paymentStamp = $showAmount ? ($meta['Booking Basis'] ?? 'TO PAY') : 'TBB';
 @endphp
@@ -146,7 +146,7 @@
                 <tr>
                     <th style="width:36%; border-top:none;">Item Description</th>
                     <th style="width:9%; border-top:none;">Packages</th>
-                    <th style="width:16%; border-top:none;">Act / Chg Wt (KG)</th>
+                    <th style="width:16%; border-top:none;">Act / Chg Wt</th>
                     <th style="width:26%; border-top:none;">Charges</th>
                     <th style="width:13%; border-top:none;">Amount</th>
                 </tr>
@@ -166,7 +166,7 @@
                 <tr>
                     <td rowspan="3" style="height:105px;">Industrial Machinery Parts</td>
                     <td rowspan="3" style="text-align:center;">20</td>
-                    <td rowspan="3" style="text-align:center;">10000 KG</td>
+                    <td rowspan="3" style="text-align:center;">10 MT</td>
                     <td>Total Freight</td>
                     <td style="text-align:right;">18,500.00</td>
                 </tr>
@@ -182,7 +182,7 @@
                 <tr>
                     <td style="height:105px;">Industrial Machinery Parts</td>
                     <td style="text-align:center;">20</td>
-                    <td style="text-align:center;">10000 KG</td>
+                    <td style="text-align:center;">10 MT</td>
                     <td>Total Freight</td>
                     <td style="text-align:right;"></td>
                 </tr>

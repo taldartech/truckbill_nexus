@@ -12,10 +12,10 @@
     $from = $isReal ? $m['from'] : 'Mumbai';
     $to = $isReal ? $m['to'] : 'Pune';
     $lines = $isReal ? $m['lines'] : [
-        ['sn' => 1, 'challan_no' => '1', 'to_station' => 'Pune', 'nugs' => '20', 'weight' => '10000 KG', 'paid_frt' => '₹0.00', 'to_pay_frt' => '₹18,500.00', 'lab_cro' => '0.00', 'kat_hd' => '0.00', 'balance_freight' => '₹18,500.00'],
+        ['sn' => 1, 'challan_no' => '1', 'to_station' => 'Pune', 'nugs' => '20', 'weight' => '10 MT', 'paid_frt' => '₹0.00', 'to_pay_frt' => '₹18,500.00', 'lab_cro' => '0.00', 'kat_hd' => '0.00', 'balance_freight' => '₹18,500.00'],
     ];
     $totalPackages = $isReal ? $m['total_packages'] : '20';
-    $totalWeight = $isReal ? $m['total_weight'] : '10000 KG';
+    $totalWeight = $isReal ? $m['total_weight'] : '10 MT';
     $totalPaidFrt = $isReal ? $m['total_paid_frt'] : '₹0.00';
     $totalToPayFrt = $isReal ? $m['total_to_pay_frt'] : '₹18,500.00';
     $totalLabCro = $isReal ? $m['total_lab_cro'] : '0.00';

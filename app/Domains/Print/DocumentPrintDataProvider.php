@@ -261,16 +261,27 @@ final class DocumentPrintDataProvider
                         ? (string) $gRow->goods_description
                         : (string) ($gRow->goodsType->name ?? 'Goods'));
                 $pkgType = $gRow->packageType?->name ? ' ('.$gRow->packageType->name.')' : '';
-                $rows[] = [
-                    (string) ($idx + 1),
-                    BiltyGoodsHsn::appendToDescription($desc.$pkgType, $gRow->hsn_code),
-                    DisplayNumberFormatter::quantity($gRow->package_count ?? 0),
-                    $lr->workflow_context === LrWorkflowContext::Partload
-                        ? DisplayNumberFormatter::weightKg($gRow->actual_weight ?? 0)
-                        : DisplayNumberFormatter::kgAsMt($gRow->actual_weight ?? 0),
-                    $showMoney ? $this->inr($gRow->freight_rate ?? 0) : '—',
-                    $showMoney ? $this->inr($gRow->freight_amount ?? 0) : '—',
-                ];
+                $actualWeight = DisplayNumberFormatter::printWeightFromKg($gRow->actual_weight ?? 0);
+                if ($lr->workflow_context === LrWorkflowContext::Partload) {
+                    $rows[] = [
+                        (string) ($idx + 1),
+                        BiltyGoodsHsn::appendToDescription($desc.$pkgType, $gRow->hsn_code),
+                        DisplayNumberFormatter::quantity($gRow->package_count ?? 0),
+                        $actualWeight,
+                        DisplayNumberFormatter::printWeightFromKg($gRow->charged_weight ?? 0),
+                        $showMoney ? $this->inr($gRow->freight_rate ?? 0) : '—',
+                        $showMoney ? $this->inr($gRow->freight_amount ?? 0) : '—',
+                    ];
+                } else {
+                    $rows[] = [
+                        (string) ($idx + 1),
+                        BiltyGoodsHsn::appendToDescription($desc.$pkgType, $gRow->hsn_code),
+                        DisplayNumberFormatter::quantity($gRow->package_count ?? 0),
+                        $actualWeight,
+                        $showMoney ? $this->inr($gRow->freight_rate ?? 0) : '—',
+                        $showMoney ? $this->inr($gRow->freight_amount ?? 0) : '—',
+                    ];
+                }
             }
 
             $summaryRows = [];
@@ -723,15 +734,12 @@ final class DocumentPrintDataProvider
             $latestUnloadKg = $siblingHire !== null
                 ? $this->hireCalculations->latestUnloadingWeight($siblingHire)
                 : null;
-            $unloadingMtValue = $latestUnloadKg !== null
-                ? (float) bcdiv($latestUnloadKg, '1000', 6)
-                : $loadingMtValue;
-            $loadingMt = $isBrokerClassic
-                ? number_format($loadingMtValue, 3, '.', '')
-                : DisplayNumberFormatter::kgAsMt($loadingKg);
-            $unloadingMt = $isBrokerClassic
-                ? number_format($unloadingMtValue, 3, '.', '')
-                : DisplayNumberFormatter::quantity($unloadingMtValue);
+            $unloadingKg = $latestUnloadKg !== null
+                ? (float) $latestUnloadKg
+                : $loadingKg;
+            $unloadingMtValue = $unloadingKg / 1000;
+            $loadingMt = DisplayNumberFormatter::printWeightFromKg($loadingKg);
+            $unloadingMt = DisplayNumberFormatter::printWeightFromKg($unloadingKg);
 
             $fromPlaceRaw = (string) ($siblingLr->fromStation->name ?? $siblingLr->from_text ?? '—');
             $toPlaceRaw = (string) ($siblingLr->toStation->name ?? $siblingLr->to_text ?? '—');
@@ -803,7 +811,7 @@ final class DocumentPrintDataProvider
                     $gRow->hsn_code,
                 ),
                 DisplayNumberFormatter::quantity($gRow->package_count ?? 0),
-                DisplayNumberFormatter::kgAsMt($gRow->actual_weight ?? 0),
+                DisplayNumberFormatter::printWeightFromKg($gRow->actual_weight ?? 0),
                 $maySeeFreight ? $this->inr($gRow->freight_amount ?? 0) : '—',
             ];
         }
@@ -850,12 +858,12 @@ final class DocumentPrintDataProvider
                     'date' => $memoDate,
                     'charge_summary' => array_values(array_map(static fn (array $row): array => [
                         'charge_type' => $row['charge_type'],
-                        'qty_mt' => number_format((float) $row['qty_mt'], 2, '.', ''),
+                        'qty_mt' => DisplayNumberFormatter::printWeightFromMt($row['qty_mt']),
                         'amount' => $maySeeFreight ? number_format((float) $row['amount'], 2, '.', ',') : '—',
                     ], $chargeSummary)),
                     'detail_columns' => [
                         'Truck No', 'From Place', 'To Place', 'Consignment No', 'Date', 'Lane',
-                        'Loading QTY(MT)', 'Unloading QTY(MT)', 'Rate', 'Damage', 'Shortage', 'Amt.', 'S.Tax', 'S.B.Cess',
+                        'Loading Weight', 'Unloading Weight', 'Rate', 'Damage', 'Shortage', 'Amt.', 'S.Tax', 'S.B.Cess',
                     ],
                     'detail_rows' => $detailRows,
                     'totals' => $maySeeFreight ? [
@@ -1014,7 +1022,9 @@ final class DocumentPrintDataProvider
                 } else {
                     $goods = 'Freight';
                 }
-                $weightKg = (float) ($lr->goodsRows->sum('charged_weight') ?? 0);
+                $weightKg = $lr !== null
+                    ? DecimalMoney::sum($lr->goodsRows->pluck('charged_weight'), 3)
+                    : DecimalMoney::zero(3);
                 $rate = (float) ($firstGoods !== null ? ($firstGoods->freight_rate ?? 0) : 0);
                 $freight = (float) ($line->line_total ?? 0);
                 $vehicleNo = $lr->vehicle !== null ? $lr->vehicle->registration_number : null;
@@ -1026,7 +1036,7 @@ final class DocumentPrintDataProvider
                     $from,
                     $to,
                     $goods,
-                    $maySeeFreight ? number_format($weightKg / 1000, 2, '.', '') : '—',
+                    $maySeeFreight ? DisplayNumberFormatter::printWeightFromKg($weightKg) : '—',
                     $maySeeFreight ? $this->moneyPlain($rate) : '—',
                     $maySeeFreight ? $this->moneyPlain($freight) : '—',
                     $maySeeFreight ? $this->moneyPlain($freight) : '—',
@@ -1130,10 +1140,14 @@ final class DocumentPrintDataProvider
         $detailRows = [];
         foreach ($invoice->lines->values() as $idx => $line) {
             $lr = $line->lorryReceipt;
-            $chargedKg = DecimalMoney::sum($lr->goodsRows->pluck('charged_weight'), 3);
-            $packageCount = DecimalMoney::sum($lr->goodsRows->pluck('package_count'), 3);
+            $chargedKg = $lr !== null
+                ? DecimalMoney::sum($lr->goodsRows->pluck('charged_weight'), 3)
+                : DecimalMoney::zero(3);
+            $packageCount = $lr !== null
+                ? DecimalMoney::sum($lr->goodsRows->pluck('package_count'), 3)
+                : DecimalMoney::zero(3);
             if (bccomp($chargedKg, '0', 3) === 1) {
-                $wtPkgs = DisplayNumberFormatter::kgAsMt($chargedKg);
+                $wtPkgs = DisplayNumberFormatter::printWeightFromKg($chargedKg);
             } elseif (bccomp($packageCount, '0', 3) === 1) {
                 $wtPkgs = DisplayNumberFormatter::quantity($packageCount).' Pkgs';
             } else {
@@ -1498,7 +1512,7 @@ final class DocumentPrintDataProvider
                 filled($itemNames) ? $itemNames : '—',
                 (string) ($line->toStation->name ?? '—'),
                 (string) ($line->lorryReceipt->consignee->name ?? '—'),
-                DisplayNumberFormatter::weightKg($line->weight_kg),
+                DisplayNumberFormatter::printWeightFromKg($line->weight_kg),
                 $maySeeFreight ? $this->inr($line->freight_amount) : '—',
             ];
         }
@@ -1624,7 +1638,7 @@ final class DocumentPrintDataProvider
                 (string) ($ch->challan_number ?? '—'),
                 (string) ($ch->toStation->name ?? '—'),
                 DisplayNumberFormatter::quantity($ch->total_packages ?? 0),
-                DisplayNumberFormatter::weightKg($ch->total_weight_kg ?? 0),
+                DisplayNumberFormatter::printWeightFromKg($ch->total_weight_kg ?? 0),
                 $maySeeFreight ? $this->inr($paidFrt) : '—',
                 $maySeeFreight ? $this->inr($toPayFrt) : '—',
                 $maySeeFreight ? $labCro : '—',
