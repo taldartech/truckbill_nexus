@@ -42,3 +42,9 @@ Migration `database/migrations/2026_12_24_160732_create_subscription_pre_invoice
 ```bash
 NEXUS_TEST_DB_PORT=5433 php artisan test --compact tests/Feature/Subscription/SubscriptionPreInvoiceTest.php
 ```
+
+## Local commits
+
+- `6de2968c6b9a72a26280dee99386b7f390a2a61e` — domain, numbering, payments, and activation
+- `6dc8bfc06b5523dfa5196b697a117bf8cf927088` — Internal Admin screens and CRM action
+- `9fcb7a948299796d04767d3b71c133ab4709b988` — tests, demo fixture, and this record
