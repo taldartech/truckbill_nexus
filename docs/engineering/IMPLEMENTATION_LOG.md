@@ -271,8 +271,14 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 
 - Production subscription invoice PDF downloads were using the Unified PDF fallback whenever Headless Chrome failed or was skipped. That fallback produced a different green-header layout, duplicated invoice number/date, and printed status labels such as EMAILED.
 - Download PDF and email attachments now render the same approved HTML invoice used by Internal Admin preview, Owner Portal preview, and browser print. Chrome failure is logged with the real reason and returns HTTP 503 instead of a visually different PDF.
-- Renderer configuration now reads `config/print.php`, supports common Linux Chrome/Chromium paths, sets a writable HOME for the PHP process, and can run with `--no-sandbox` on servers. Deployment steps are in `docs/engineering/OPERATIONS_RUNBOOK.md`, including ARM Ubuntu hosts that must use Chromium because Google Chrome packages are amd64-only. Production must keep `APP_ENV=production` and `APP_DEBUG=false`.
+- Renderer configuration now reads `config/print.php`, supports common Linux Chrome/Chromium paths, sets a writable HOME for the PHP process, and can run with `--no-sandbox` on servers. Deployment steps are in `docs/engineering/OPERATIONS_RUNBOOK.md`. Production must keep `APP_ENV=production` and `APP_DEBUG=false`.
 - Verification: targeted Pest for approved Chrome PDF text, email attachment parity, overflow pagination, and Chrome-unavailable 503. Historical invoice numbers, tax amounts, snapshots, payments, and subscriptions are unchanged.
+
+## 2026-12-24 — ARM Ubuntu Chrome for invoice PDFs
+
+- Production ARM Ubuntu hosts cannot use Ubuntu `chromium-browser` for PHP-FPM PDF rendering. That package is a Snap wrapper, and `www-data` cannot run Snap applications.
+- The renderer now rejects Snap Chromium. ARM hosts install Google Chrome from `google-chrome-stable_current_arm64.deb` and set `PRINT_CHROME_BINARY=/usr/bin/google-chrome`. Runbook commands are in `docs/engineering/OPERATIONS_RUNBOOK.md`.
+- Verification: targeted Pest for subscription invoice PDF layout, Chrome-unavailable 503, and related print attachments. Production still needs the Chrome `.deb` install, configuration cache, and a `www-data` smoke render.
 
 ## 2026-12-24 — Dynamic print and PDF weight formatting
 

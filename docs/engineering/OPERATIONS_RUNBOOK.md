@@ -85,7 +85,7 @@ APP_ENV=production
 APP_DEBUG=false
 ```
 
-Install Chrome or Chromium and the libraries PHP-FPM needs to launch it. Google Chrome `.deb` packages are amd64-only; ARM Ubuntu hosts such as `ubuntu-ports` must use Chromium.
+Install a real Chrome/Chromium binary that `www-data` can execute. Ubuntu `chromium-browser` is a Snap wrapper. Snap applications cannot run as the PHP system user (`www-data cannot run snap applications`). ARM hosts must use Google's arm64 `.deb`, not the amd64 package and not Snap Chromium.
 
 ```bash
 uname -m
@@ -94,20 +94,20 @@ systemctl list-units --type=service --all | grep -E 'php.*fpm|nginx|apache'
 ls -l /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser /snap/bin/chromium 2>/dev/null
 
 sudo apt-get update
-# amd64 only:
-# sudo apt-get install -y google-chrome-stable
-# ARM64 / Ubuntu 24.04:
-sudo apt-get install -y chromium-browser fonts-liberation fonts-noto-core
+sudo apt-get install -y fonts-liberation fonts-noto-core curl
+cd /tmp
+# amd64:
+# curl -fsSLO https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+# ARM64 / Graviton:
+curl -fsSLO https://dl.google.com/linux/direct/google-chrome-stable_current_arm64.deb
+sudo apt-get install -y ./google-chrome-stable_current_arm64.deb
+google-chrome --version
 ```
 
-Configure the binary that actually exists on that host, then refresh Laravel. Do not set `PRINT_CHROME_BINARY=/usr/bin/google-chrome` on ARM.
+Point Laravel at that binary, then refresh configuration. Do not set `PRINT_CHROME_BINARY` to `/usr/bin/chromium-browser` or `/snap/bin/chromium` on Ubuntu.
 
 ```bash
-# Prefer the first executable path that exists:
-# /usr/bin/chromium
-# /usr/bin/chromium-browser
-# /snap/bin/chromium
-# /usr/bin/google-chrome
+# PRINT_CHROME_BINARY=/usr/bin/google-chrome
 # PRINT_CHROME_TIMEOUT=45
 # PRINT_CHROME_NO_SANDBOX=true
 
@@ -118,13 +118,14 @@ php artisan queue:restart
 # sudo systemctl reload php8.5-fpm
 # sudo systemctl reload php8.4-fpm
 # sudo systemctl reload php8.3-fpm
+# sudo systemctl reload apache2
 ```
 
 Verify rendering as the web-server user and the queue-worker user, not only from an interactive shell:
 
 ```bash
-# Replace www-data and the Chromium path with the accounts and binary on that host.
-sudo -u www-data HOME=/tmp /usr/bin/chromium --headless=new --disable-gpu --no-sandbox \
+# Replace www-data with the actual PHP-FPM and worker accounts.
+sudo -u www-data HOME=/tmp /usr/bin/google-chrome --headless=new --disable-gpu --no-sandbox \
   --print-to-pdf=/tmp/truckbill-chrome-smoke.pdf --no-pdf-header-footer about:blank
 ls -l /tmp/truckbill-chrome-smoke.pdf
 sudo -u www-data php artisan tinker --execute 'echo app()->environment(), " debug=", (int) config("app.debug"), PHP_EOL;'
