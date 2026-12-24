@@ -73,142 +73,154 @@ export default function AccountingAccountGroupsIndex({
                         </div>
                     }
                 >
-                    {permissions.can_create ? (
-                        <Form
-                            action={urls.store}
-                            method="post"
-                            className="mb-6 grid gap-3 border-b pb-6 md:grid-cols-4"
-                        >
-                            {({ errors, processing }) => (
-                                <>
-                                    <div className="space-y-1 md:col-span-2">
-                                        <Label htmlFor="name">Group Name</Label>
-                                        <Input
-                                            id="name"
-                                            name="name"
-                                            required
-                                            maxLength={191}
-                                        />
-                                        <InputError message={errors.name} />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="nature">Nature</Label>
-                                        <select
-                                            id="nature"
-                                            name="nature"
-                                            required
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                            defaultValue="asset"
-                                        >
-                                            {natureOptions.map((option) => (
-                                                <option
-                                                    key={option.value}
-                                                    value={option.value}
-                                                >
-                                                    {option.label}
+                    <div className="space-y-4 p-4">
+                        {permissions.can_create ? (
+                            <Form
+                                action={urls.store}
+                                method="post"
+                                className="grid gap-3 border-b pb-4 md:grid-cols-4"
+                            >
+                                {({ errors, processing }) => (
+                                    <>
+                                        <div className="space-y-1 md:col-span-2">
+                                            <Label htmlFor="name">
+                                                Group Name
+                                            </Label>
+                                            <Input
+                                                id="name"
+                                                name="name"
+                                                required
+                                                maxLength={191}
+                                            />
+                                            <InputError message={errors.name} />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label htmlFor="nature">
+                                                Nature
+                                            </Label>
+                                            <select
+                                                id="nature"
+                                                name="nature"
+                                                required
+                                                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                                defaultValue="asset"
+                                            >
+                                                {natureOptions.map((option) => (
+                                                    <option
+                                                        key={option.value}
+                                                        value={option.value}
+                                                    >
+                                                        {option.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <InputError
+                                                message={errors.nature}
+                                            />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label htmlFor="parent_id">
+                                                Parent (optional)
+                                            </Label>
+                                            <select
+                                                id="parent_id"
+                                                name="parent_id"
+                                                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                                defaultValue=""
+                                            >
+                                                <option value="">
+                                                    — None —
                                                 </option>
-                                            ))}
-                                        </select>
-                                        <InputError message={errors.nature} />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="parent_id">
-                                            Parent (optional)
-                                        </Label>
-                                        <select
-                                            id="parent_id"
-                                            name="parent_id"
-                                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                                            defaultValue=""
-                                        >
-                                            <option value="">— None —</option>
-                                            {parentOptions.map((option) => (
-                                                <option
-                                                    key={option.value}
-                                                    value={option.value}
-                                                >
-                                                    {option.label}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <InputError
-                                            message={errors.parent_id}
-                                        />
-                                    </div>
-                                    <div className="md:col-span-4">
-                                        <Button
-                                            type="submit"
-                                            size="sm"
-                                            disabled={processing}
-                                        >
-                                            Create group
-                                        </Button>
-                                    </div>
-                                </>
-                            )}
-                        </Form>
-                    ) : null}
+                                                {parentOptions.map((option) => (
+                                                    <option
+                                                        key={option.value}
+                                                        value={option.value}
+                                                    >
+                                                        {option.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <InputError
+                                                message={errors.parent_id}
+                                            />
+                                        </div>
+                                        <div className="md:col-span-4">
+                                            <Button
+                                                type="submit"
+                                                size="sm"
+                                                disabled={processing}
+                                            >
+                                                Create group
+                                            </Button>
+                                        </div>
+                                    </>
+                                )}
+                            </Form>
+                        ) : null}
 
-                    <div className="mb-3 px-1">
-                        <Label htmlFor="account-group-search">Search</Label>
-                        <Input
-                            id="account-group-search"
-                            type="search"
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                            placeholder="Group name"
-                            className="mt-1 h-9 w-52"
-                        />
-                    </div>
+                        <div>
+                            <Label htmlFor="account-group-search">Search</Label>
+                            <Input
+                                id="account-group-search"
+                                type="search"
+                                value={search}
+                                onChange={(event) =>
+                                    setSearch(event.target.value)
+                                }
+                                placeholder="Group name"
+                                className="mt-1 h-9 w-52"
+                            />
+                        </div>
 
-                    <div className="overflow-x-auto">
-                        <table className="w-full min-w-[720px] text-left text-sm">
-                            <thead className="border-b text-muted-foreground">
-                                <tr>
-                                    <th className="px-3 py-2 font-medium">
-                                        Group
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Nature
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Parent
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Type
-                                    </th>
-                                    <th className="px-3 py-2 text-right font-medium">
-                                        Children
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {visibleGroups.map((group) => (
-                                    <tr
-                                        key={group.id}
-                                        className="border-b last:border-0"
-                                    >
-                                        <td className="px-3 py-2 font-medium">
-                                            {group.name}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {group.nature_label}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {group.parent_name ?? '—'}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {group.is_system
-                                                ? 'System'
-                                                : 'Custom'}
-                                        </td>
-                                        <td className="px-3 py-2 text-right tabular-nums">
-                                            {group.child_count}
-                                        </td>
+                        <div className="overflow-x-auto">
+                            <table className="w-full min-w-[720px] text-left text-sm">
+                                <thead className="border-b text-muted-foreground">
+                                    <tr>
+                                        <th className="px-3 py-2 font-medium">
+                                            Group
+                                        </th>
+                                        <th className="px-3 py-2 font-medium">
+                                            Nature
+                                        </th>
+                                        <th className="px-3 py-2 font-medium">
+                                            Parent
+                                        </th>
+                                        <th className="px-3 py-2 font-medium">
+                                            Type
+                                        </th>
+                                        <th className="px-3 py-2 text-right font-medium">
+                                            Children
+                                        </th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody>
+                                    {visibleGroups.map((group) => (
+                                        <tr
+                                            key={group.id}
+                                            className="border-b last:border-0"
+                                        >
+                                            <td className="px-3 py-2 font-medium">
+                                                {group.name}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {group.nature_label}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {group.parent_name ?? '—'}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {group.is_system
+                                                    ? 'System'
+                                                    : 'Custom'}
+                                            </td>
+                                            <td className="px-3 py-2 text-right tabular-nums">
+                                                {group.child_count}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </AppIndexListCard>
             </AppIndexPage>

@@ -180,3 +180,64 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Standard and Broker Classic invoice PDFs wrap the company and billing-party address onto extra lines instead of truncating with an ellipsis.
 - Browser invoice print address lines use wrapping so the full registered address stays visible.
 - Verification: `InvoiceAddressWrapPdfTest` plus `PrintConfigurationUnitTest` 5/5; Pint and Larastan on `UnifiedPdfRenderer` passed. No push.
+
+## 2026-12-22 — Branch Create form drafts
+
+- Branch/workspace Create screens now keep a browser Local Storage draft while the operator types. Drafts restore after navigation, refresh, and a failed submit. Successful submit or confirmed Clear removes only that form’s draft.
+- Storage is keyed by user, company, branch, and form, with a context id for source-bound creates (Lorry Hire, Delivery Receipt, Customer Invoice, Partload Challan). CSRF tokens, passwords, and file inputs are not stored. Edit screens, Owner/Admin Create, index dialogs, and operational quick-create sheets stay unchanged.
+- Station Create uses the Station Register **Add station** sheet because `/stations/create` redirects to the register. Draft persistence is enabled only for that register sheet.
+- Drafts store only filled values. Blank strings, empty arrays, empty nested objects, and values that still match the create form’s starting defaults are omitted. On restore, omitted fields keep the form’s normal defaults instead of being overwritten with blanks. User-changed booleans, including an unchecked Active flag, are still saved.
+- Bilty Create no longer stores unused OwnFleet trip, round-trip, or multipoint default state when the operator is filling Broker details. Comparison defaults are kept beside the draft so Local Storage `data` stays limited to filled fields.
+- Drafts store selected Party, Truck, Station, State, and City values as IDs only. Display names are resolved from the current form options after restore, matching the ID-only select values used on TruckBill create forms.
+- Geography selectors accept `selected_id` so a restored State or City outside the first result page still shows its current master name.
+- Verification: Playwright `tests/e2e/branch/create-form-drafts.spec.ts` 8/8, including ID-only Bilty/Party drafts and restored State/City labels. `npm run types:check` and `npm run build` passed. `npm run check` still reports a pre-existing formatter issue in `resources/js/pages/admin/ulip/mca/search.tsx` on this branch HEAD; draft files themselves format clean. Geography Pest could not run here because the host PHP has no `pdo_pgsql` and the disposable Postgres test ports were closed. Uncommitted. No push.
+
+## 2026-12-23 — Bilty Reference By selection
+
+- Create Bilty Reference By now keeps the selected Party in the selector options, so the chosen name stays visible after pick and after draft restore. The draft still stores the Party ID only; the current master name is resolved from `selected_id`.
+- Linked Bilty Reference By uses the same selected-option restore.
+- Reference By remote search now keeps a stable role list, retries the Party options preload when the dropdown opens empty, and shows Searching instead of a false “no eligible parties” message while the list is still loading.
+- Create Bilty Reference By now uses the same Customer list and `role=customer` search as Billing Customer, so the dropdown shows those party names instead of an empty failed search.
+- Searchable dropdowns no longer abort a shared Party preload when one selector remounts. A cancelled background lookup no longer paints **Unable to search.** under a list that is already showing options.
+- Verification: after a fresh Create Bilty load on the Vite dev server, Billing Customer and Reference By both listed Customer names with no **Unable to search.** banner. Typing `Demo Party 4` in Reference By returned that party. `npm run types:check` passed. Uncommitted. No push.
+
+## 2026-12-23 — Party Create draft stores each detail once
+
+- Party / Driver Create drafts no longer copy the whole named form into `fields`. Basic Information, roles, transporter, driver, PAN, and geography IDs stay in their React-state draft keys. `fields` keeps only Partload Default Charge inputs, which still restore from that named-input dump.
+- Reload still restores Party Name and the other basic details from `basic`. Older drafts that also stored those values under `fields` continue to restore from `basic`.
+- Verification: Playwright `party create draft stores geography ids without display names` passed and asserted `fields.name`, `short_name`, `contact_person`, `gstin`, and `pan` are absent while `basic.name` is stored. Reload restored the Party Name. `npm run types:check` passed. Uncommitted. No push.
+
+## 2026-12-23 — Raise Support Ticket has no create draft
+
+- Branch **Raise Support Ticket** no longer autosaves, restores, or shows Clear for a Local Storage draft. The form always opens empty. Other Create screens keep their drafts.
+- Verification: on `/support/tickets/create`, filling Subject and Description wrote no `branch.support.tickets.create` Local Storage key, Clear was absent, and returning to the form left Subject empty. `npm run types:check` passed. Uncommitted. No push.
+
+## 2026-12-24 — Accounting drafts only on New Voucher
+
+- Accounting create drafts remain on **New Voucher** (`/accounting/vouchers/create`). Fund Transfer and Opening Balances create no longer autosave, restore, or show Clear. Those forms always open empty.
+- Verification: Playwright accounting draft checks 3/3 passed. Browser QA on Mumbai HO confirmed Fund Transfer and Opening Balances open empty with no Clear, while New Voucher still restored Narration after leaving the form. `npm run types:check` and `npm run build` passed. Uncommitted. No push.
+
+## 2026-12-24 — Create Bilty keeps one Clear button
+
+- Own Fleet Create Bilty no longer shows a second **Clear** beside **Cancel**. The remaining **Clear** is the draft button: it confirms, deletes the Local Storage draft, and reloads the whole form. Cancel and Save are unchanged.
+- Verification: Playwright `own fleet create bilty shows one Clear button` passed. `npm run types:check` and `npm run build` passed. Uncommitted. No push.
+
+## 2026-12-24 — Linked Bilty Remarks sits under Bilty Date
+
+- Add / Edit Linked Bilty Shared Transport Details now uses the same three-row receipt grid as Create Bilty. Remarks stays directly under Bilty Date and Reference By instead of stretching to the bottom of the Vehicle & Payee card.
+- Verification: Playwright `keeps Remarks directly under Bilty Date` passed and asserted the gap under the Date input is under 48px. `npm run types:check` and `npm run build` passed. Uncommitted. No push.
+
+## 2026-12-24 — Account Groups card padding
+
+- Account Groups create form, search, and register table now have inner card padding so fields and rows are no longer flush with the card edges. Create, search, and listing behaviour are unchanged.
+- Verification: reloaded `/accounting/account-groups` in Chrome and confirmed inset spacing around the form, search, table, and last register row. Uncommitted. No push.
+
+## 2026-12-24 — Cost Centres card padding
+
+- Cost Centres create form, search, register table, and summary now have inner card padding so fields and rows are no longer flush with the card edges. Create, search, filter, and listing behaviour are unchanged.
+- Verification: reloaded `/accounting/cost-centres` in Chrome and confirmed inset spacing around the form, search, register, summary filters, and last summary row. Uncommitted. No push.
+
+## 2026-12-24 — Bank Reconciliation card padding
+
+- Bank Reconciliation import form, balance summary, and statement tables now have inner card padding so fields and rows are no longer flush with the card edges. Filter, import, and listing behaviour are unchanged.
+- Verification: reloaded `/accounting/reports/bank-reconciliation` in Chrome and confirmed inset spacing around the import form, balance summary, and statement table. Uncommitted. No push.

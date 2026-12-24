@@ -5,6 +5,10 @@ import {
     type ComboboxOption,
 } from '@/components/searchable-combobox';
 import {
+    fetchSelectedCityOption,
+    fetchSelectedStateOption,
+} from '@/lib/create-form-draft-options';
+import {
     readCanManageGeography,
     readCanQuickCreateGeography,
 } from '@/lib/geography-permissions';
@@ -155,6 +159,58 @@ export function StateCityFields({
         setSelectedCityName(cityName ?? '');
     }, [cityId, cityName, valueMode]);
 
+    useEffect(() => {
+        const nextStateId = stateId ?? '';
+        const nextCityId = cityId ?? '';
+        const currentStateName = stateName ?? '';
+        const currentCityName = cityName ?? '';
+        const needsState = nextStateId !== '' && currentStateName === '';
+        const needsCity = nextCityId !== '' && currentCityName === '';
+        if (!needsState && !needsCity) {
+            return;
+        }
+
+        let cancelled = false;
+        void (async () => {
+            let resolvedStateName = currentStateName;
+            let resolvedCityName = currentCityName;
+            if (needsState) {
+                const state = await fetchSelectedStateOption(nextStateId);
+                if (state?.name) {
+                    resolvedStateName = state.name;
+                }
+            }
+            if (needsCity && nextStateId !== '') {
+                const city = await fetchSelectedCityOption(
+                    nextStateId,
+                    nextCityId,
+                );
+                if (city?.name) {
+                    resolvedCityName = city.name;
+                }
+            }
+            if (
+                cancelled ||
+                (resolvedStateName === currentStateName &&
+                    resolvedCityName === currentCityName)
+            ) {
+                return;
+            }
+            setSelectedStateName(resolvedStateName);
+            setSelectedCityName(resolvedCityName);
+            onChange?.({
+                state_id: nextStateId,
+                city_id: nextCityId,
+                state: resolvedStateName,
+                city: resolvedCityName,
+            });
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [cityId, cityName, onChange, stateId, stateName]);
+
     const useNamesMode = valueMode === 'names';
     const stateHasSelection =
         selectedStateId !== '' || selectedStateName !== '';
@@ -236,10 +292,13 @@ export function StateCityFields({
                     disabled={disabled}
                     error={stateError}
                     searchUrl="/api/geography/states"
-                    buildSearchParams={(query) => {
+                    buildSearchParams={(query, selectedId) => {
                         const params = new URLSearchParams();
                         if (query.trim() !== '') {
                             params.set('q', query.trim());
+                        }
+                        if (selectedId !== '') {
+                            params.set('selected_id', selectedId);
                         }
                         return params;
                     }}
@@ -302,7 +361,7 @@ export function StateCityFields({
                     disabled={cityFieldDisabled}
                     error={cityError}
                     searchUrl="/api/geography/cities"
-                    buildSearchParams={(query) => {
+                    buildSearchParams={(query, selectedId) => {
                         const params = new URLSearchParams();
                         if (
                             selectedStateId !== '' &&
@@ -312,6 +371,9 @@ export function StateCityFields({
                         }
                         if (query.trim() !== '') {
                             params.set('q', query.trim());
+                        }
+                        if (selectedId !== '') {
+                            params.set('selected_id', selectedId);
                         }
                         return params;
                     }}

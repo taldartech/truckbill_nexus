@@ -1,3 +1,4 @@
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import { StateCityFields } from '@/components/geography/state-city-fields';
 import { StationConfirmationDialog } from '@/components/masters/station-confirmation-dialog';
 import {
@@ -7,7 +8,15 @@ import {
     QuickAddSheet,
 } from '@/components/quick-add-sheet';
 import { Input } from '@/components/ui/input';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 import { useQuickAddRequest } from '@/hooks/use-quick-add-request';
+import {
+    CREATE_FORM_KEYS,
+    mergeCreateFormDraft,
+} from '@/lib/create-form-draft';
 import { readCanQuickCreateGeography } from '@/lib/geography-permissions';
 import { usePage } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
@@ -51,6 +60,8 @@ type Props = {
     showActiveToggle?: boolean;
     /** Optional transporter selector (station register). */
     transporterOptions?: TransporterOption[];
+    /** Persist Local Storage draft for the Station Register create sheet. */
+    persistCreateDraft?: boolean;
 };
 
 function parseCreatedStation(json: unknown): QuickCreatedStation | null {
@@ -76,11 +87,38 @@ export function QuickCreateStationSheet({
     onCreated,
     showActiveToggle = false,
     transporterOptions = [],
+    persistCreateDraft = false,
 }: Props) {
     const canQuickCreateGeography = readCanQuickCreateGeography(
         usePage().props,
     );
-    const [draft, setDraft] = useState<Draft>(EMPTY);
+    const restored = useRestoredCreateFormDraft<Draft>(
+        persistCreateDraft,
+        CREATE_FORM_KEYS.stations,
+    );
+    const [draft, setDraft] = useState<Draft>(
+        mergeCreateFormDraft(EMPTY, {
+            name: restored?.name ?? '',
+            state_id: restored?.state_id ?? '',
+            city_id: restored?.city_id ?? '',
+            default_transporter_party_id:
+                restored?.default_transporter_party_id ?? '',
+            is_active: restored?.is_active,
+        }),
+    );
+    const createDraft = useCreateFormDraftAutosave({
+        enabled: persistCreateDraft,
+        formKey: CREATE_FORM_KEYS.stations,
+        watch: draft,
+        getDefaults: () => EMPTY,
+        getSnapshot: () => ({
+            name: draft.name,
+            state_id: draft.state_id,
+            city_id: draft.city_id,
+            default_transporter_party_id: draft.default_transporter_party_id,
+            is_active: draft.is_active,
+        }),
+    });
     const [formError, setFormError] = useState<string | null>(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const request = useQuickAddRequest('station');
@@ -103,7 +141,13 @@ export function QuickCreateStationSheet({
 
     const handleOpenChange = (next: boolean) => {
         if (!next) {
-            reset();
+            if (persistCreateDraft) {
+                setFormError(null);
+                setConfirmOpen(false);
+                request.reset();
+            } else {
+                reset();
+            }
         }
         onOpenChange(next);
     };
@@ -140,6 +184,10 @@ export function QuickCreateStationSheet({
             parseCreatedStation,
         );
         if (created) {
+            if (persistCreateDraft) {
+                createDraft.markSubmittedSuccessfully();
+                reset();
+            }
             onCreated(created);
             handleOpenChange(false);
         }
@@ -240,6 +288,16 @@ export function QuickCreateStationSheet({
                             />
                             Active
                         </label>
+                    ) : null}
+                    {persistCreateDraft ? (
+                        <CreateFormDraftClearButton
+                            enabled
+                            disabled={request.processing}
+                            onClear={() => {
+                                createDraft.clearDraftAndResume();
+                                reset();
+                            }}
+                        />
                     ) : null}
                 </QuickAddGrid>
             </QuickAddSheet>

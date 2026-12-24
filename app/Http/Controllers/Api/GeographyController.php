@@ -18,10 +18,19 @@ class GeographyController extends Controller
 
     public function states(Request $request): JsonResponse
     {
-        $search = $request->string('q')->toString();
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'selected_id' => ['nullable', 'uuid'],
+        ]);
+        $search = isset($validated['q']) ? (string) $validated['q'] : '';
 
         return response()->json([
-            'data' => $this->geography->listActiveStates($search !== '' ? $search : null),
+            'data' => $this->geography->listActiveStates(
+                $search !== '' ? $search : null,
+                selectedId: isset($validated['selected_id'])
+                    ? (string) $validated['selected_id']
+                    : null,
+            ),
         ]);
     }
 
@@ -30,12 +39,16 @@ class GeographyController extends Controller
         $validated = $request->validate([
             'state_id' => ['required', 'uuid', 'exists:states,id'],
             'q' => ['nullable', 'string', 'max:120'],
+            'selected_id' => ['nullable', 'uuid'],
         ]);
 
         return response()->json([
             'data' => $this->geography->searchCities(
                 (string) $validated['state_id'],
                 isset($validated['q']) ? (string) $validated['q'] : null,
+                selectedId: isset($validated['selected_id'])
+                    ? (string) $validated['selected_id']
+                    : null,
             ),
         ]);
     }

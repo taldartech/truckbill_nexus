@@ -1,5 +1,6 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import InputError from '@/components/input-error';
 import { SearchableBankCashSelect } from '@/components/searchable-bank-cash-select';
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,22 @@ import {
     LrfPage,
     LrfSection,
 } from '@/pages/branch/lorry-receipts/lr-form-sections';
+import {
+    CREATE_FORM_KEYS,
+    namedFormText,
+    snapshotNamedForm,
+    type NamedFormFields,
+} from '@/lib/create-form-draft';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
+
+const GENERAL_EXPENSE_FORM_ID = 'general-expense-form';
+
+type GeneralExpenseCreateDraft = {
+    fields: NamedFormFields;
+};
 
 type Option = { id: string; name: string };
 
@@ -46,6 +63,20 @@ export default function GeneralExpenseForm({
     links,
 }: Props) {
     const action = mode === 'create' ? links.store! : links.update!;
+    const restored = useRestoredCreateFormDraft<GeneralExpenseCreateDraft>(
+        mode === 'create',
+        CREATE_FORM_KEYS.generalExpenses,
+    );
+    const draft = useCreateFormDraftAutosave({
+        enabled: mode === 'create',
+        formKey: CREATE_FORM_KEYS.generalExpenses,
+        formId: GENERAL_EXPENSE_FORM_ID,
+        watch: restored,
+        getSnapshot: () =>
+            ({
+                fields: snapshotNamedForm(GENERAL_EXPENSE_FORM_ID),
+            }) satisfies GeneralExpenseCreateDraft,
+    });
     const bankAccounts = form_options.bank_cash_accounts.map((account) => ({
         id: account.id,
         name: `${account.name} (${account.account_kind})`,
@@ -79,9 +110,11 @@ export default function GeneralExpenseForm({
                 }
             >
                 <Form
+                    id={GENERAL_EXPENSE_FORM_ID}
                     action={action}
                     method={mode === 'create' ? 'post' : 'patch'}
                     className="space-y-3"
+                    onSuccess={() => draft.markSubmittedSuccessfully()}
                 >
                     {({ errors, processing }) => (
                         <>
@@ -101,10 +134,12 @@ export default function GeneralExpenseForm({
                                             name="expense_date"
                                             type="date"
                                             required
-                                            defaultValue={
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'expense_date',
                                                 expense?.expense_date ??
-                                                default_expense_date
-                                            }
+                                                    default_expense_date,
+                                            )}
                                         />
                                         <InputError
                                             message={errors.expense_date}
@@ -119,7 +154,11 @@ export default function GeneralExpenseForm({
                                             name="amount"
                                             required
                                             min={0.01}
-                                            defaultValue={expense?.amount ?? ''}
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'amount',
+                                                expense?.amount ?? '',
+                                            )}
                                         />
                                         <InputError message={errors.amount} />
                                     </div>
@@ -134,9 +173,11 @@ export default function GeneralExpenseForm({
                                             id="payment_mode_id"
                                             name="payment_mode_id"
                                             required
-                                            defaultValue={
-                                                expense?.payment_mode_id ?? ''
-                                            }
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'payment_mode_id',
+                                                expense?.payment_mode_id ?? '',
+                                            )}
                                             className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                         >
                                             <option value="" disabled>
@@ -163,10 +204,12 @@ export default function GeneralExpenseForm({
                                         label="Bank / cash account"
                                         className="[&_[data-searchable-combobox-label-row]]:min-h-0"
                                         accounts={bankAccounts}
-                                        defaultValue={
+                                        defaultValue={namedFormText(
+                                            restored?.fields,
+                                            'paid_from_bank_cash_account_id',
                                             expense?.paid_from_bank_cash_account_id ??
-                                            ''
-                                        }
+                                                '',
+                                        )}
                                         required
                                         error={
                                             errors.paid_from_bank_cash_account_id
@@ -179,9 +222,11 @@ export default function GeneralExpenseForm({
                                             id="paid_to"
                                             name="paid_to"
                                             maxLength={20}
-                                            defaultValue={
-                                                expense?.paid_to ?? ''
-                                            }
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'paid_to',
+                                                expense?.paid_to ?? '',
+                                            )}
                                         />
                                         <InputError message={errors.paid_to} />
                                     </div>
@@ -191,9 +236,11 @@ export default function GeneralExpenseForm({
                                             id="remarks"
                                             name="remarks"
                                             maxLength={2000}
-                                            defaultValue={
-                                                expense?.remarks ?? ''
-                                            }
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'remarks',
+                                                expense?.remarks ?? '',
+                                            )}
                                         />
                                         <InputError message={errors.remarks} />
                                     </div>
@@ -201,6 +248,11 @@ export default function GeneralExpenseForm({
                             </LrfSection>
 
                             <div className="flex flex-wrap justify-end gap-2">
+                                <CreateFormDraftClearButton
+                                    enabled={mode === 'create'}
+                                    disabled={processing}
+                                    onClear={draft.clearDraftAndReload}
+                                />
                                 <Button
                                     type="submit"
                                     disabled={processing}

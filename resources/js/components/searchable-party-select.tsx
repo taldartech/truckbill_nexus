@@ -160,6 +160,9 @@ export function SearchablePartySelect({
     const canQuickCreate = Boolean(
         createStoreUrl && createStoreUrl !== '' && quickCreateRole,
     );
+    const rolesKey = roles?.join('|') ?? '';
+    const rolesRef = useRef(roles);
+    rolesRef.current = roles;
 
     const buildSearchParams = useCallback(
         (query: string, selectedId: string) => {
@@ -171,8 +174,9 @@ export function SearchablePartySelect({
             if (role) {
                 params.set('role', canonicalRole(role));
             }
-            if (roles && roles.length > 0) {
-                for (const item of roles) {
+            const currentRoles = rolesRef.current;
+            if (currentRoles && currentRoles.length > 0) {
+                for (const item of currentRoles) {
                     params.append('roles[]', canonicalRole(item));
                 }
             }
@@ -191,7 +195,7 @@ export function SearchablePartySelect({
             }
             return params;
         },
-        [role, roles, purpose, driverModule],
+        [role, rolesKey, purpose, driverModule],
     );
 
     const mapResponse = useCallback((json: unknown): ComboboxOption[] => {

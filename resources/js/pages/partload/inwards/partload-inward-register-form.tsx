@@ -2,6 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { Pencil, Trash2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useCallback, useMemo, useState } from 'react';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import {
     PartloadInwardConfirmationDialog,
     type PartloadInwardReview,
@@ -28,7 +29,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NumericInput } from '@/components/numeric-input';
 import { formatWeightKg, formatQuantity } from '@/lib/display-format';
+import {
+    CREATE_FORM_KEYS,
+    mergeCreateFormDraft,
+} from '@/lib/create-form-draft';
 import { formatInr } from '@/lib/money';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 import {
     PartloadBiltyFormActions,
     PartloadBiltyFormSection,
@@ -165,6 +174,19 @@ function goodsLabel(
 
 type EntryDraft = Omit<InwardRegisterLine, 'clientKey' | 'id' | 'locked'>;
 
+type PartloadInwardCreateDraft = {
+    inwardDate: string;
+    fromStationId: string;
+    toStationId: string;
+    challanNumber: string;
+    challanDate: string;
+    vehicleId: string;
+    driverPartyId: string;
+    driverName: string;
+    entries: InwardRegisterLine[];
+    entryDraft: EntryDraft;
+};
+
 function emptyEntryDraft(
     today: string,
     fromStationId: string,
@@ -244,47 +266,130 @@ export function PartloadInwardRegisterForm({
         mode === 'create'
             ? (nextInwardNumber ?? '—')
             : (inward?.inward_number ?? '—');
+    const restored = useRestoredCreateFormDraft<PartloadInwardCreateDraft>(
+        mode === 'create',
+        CREATE_FORM_KEYS.partloadInwards,
+    );
 
     const [inwardDate, setInwardDate] = useState(
-        inward?.inward_date ?? defaultDate,
+        restored?.inwardDate ?? inward?.inward_date ?? defaultDate,
     );
     const [fromStationId, setFromStationId] = useState(
-        inward?.from_station_id ?? stationOptions[0]?.id ?? '',
+        restored?.fromStationId ??
+            inward?.from_station_id ??
+            stationOptions[0]?.id ??
+            '',
     );
     const [toStationId, setToStationId] = useState(
-        inward?.to_station_id ??
+        restored?.toStationId ??
+            inward?.to_station_id ??
             defaultToStationId ??
             stationOptions[1]?.id ??
             '',
     );
     const [challanNumber, setChallanNumber] = useState(
-        inward?.challan_number ?? '',
+        restored?.challanNumber ?? inward?.challan_number ?? '',
     );
     const [challanDate, setChallanDate] = useState(
-        inward?.challan_date ?? defaultDate,
+        restored?.challanDate ?? inward?.challan_date ?? defaultDate,
     );
-    const [vehicleId, setVehicleId] = useState(inward?.vehicle_id ?? '');
+    const [vehicleId, setVehicleId] = useState(
+        restored?.vehicleId ?? inward?.vehicle_id ?? '',
+    );
     const [driverPartyId, setDriverPartyId] = useState(
-        inward?.driver_party_id ?? '',
+        restored?.driverPartyId ?? inward?.driver_party_id ?? '',
     );
-    const [driverName, setDriverName] = useState(inward?.driver_name ?? '');
+    const [driverName, setDriverName] = useState(() => {
+        if (restored?.driverPartyId) {
+            return (
+                driverOptions.find(
+                    (driver) => driver.id === restored.driverPartyId,
+                )?.name ?? ''
+            );
+        }
+
+        return restored?.driverName ?? inward?.driver_name ?? '';
+    });
 
     const [entries, setEntries] = useState<InwardRegisterLine[]>(() =>
-        (inward?.lines ?? []).map((line) =>
-            mapInwardLineToRow({
-                ...line,
-                clientKey: line.clientKey || newClientKey(),
-            }),
-        ),
+        restored?.entries
+            ? mergeCreateFormDraft(
+                  (inward?.lines ?? []).length > 0
+                      ? (inward?.lines ?? []).map((line) =>
+                            mapInwardLineToRow({
+                                ...line,
+                                clientKey: line.clientKey || newClientKey(),
+                            }),
+                        )
+                      : [
+                            {
+                                ...emptyEntryDraft(
+                                    today,
+                                    inward?.from_station_id ??
+                                        stationOptions[0]?.id ??
+                                        '',
+                                    'Paid',
+                                ),
+                                clientKey: newClientKey(),
+                            },
+                        ],
+                  restored.entries,
+              )
+            : (inward?.lines ?? []).map((line) =>
+                  mapInwardLineToRow({
+                      ...line,
+                      clientKey: line.clientKey || newClientKey(),
+                  }),
+              ),
     );
 
     const [entryDraft, setEntryDraft] = useState<EntryDraft>(() =>
-        emptyEntryDraft(today, fromStationId, 'Paid'),
+        mergeCreateFormDraft(
+            emptyEntryDraft(
+                today,
+                restored?.fromStationId ??
+                    inward?.from_station_id ??
+                    stationOptions[0]?.id ??
+                    '',
+                'Paid',
+            ),
+            restored?.entryDraft,
+        ),
     );
     const [editingKey, setEditingKey] = useState<string | null>(null);
     const [entryErrors, setEntryErrors] = useState<string[]>([]);
     const [formErrors, setFormErrors] = useState<string[]>([]);
     const [editRemark, setEditRemark] = useState('');
+    const draft = useCreateFormDraftAutosave({
+        enabled: mode === 'create',
+        formKey: CREATE_FORM_KEYS.partloadInwards,
+        formId: FORM_ID,
+        watch: {
+            inwardDate,
+            fromStationId,
+            toStationId,
+            challanNumber,
+            challanDate,
+            vehicleId,
+            driverPartyId,
+            driverName,
+            entries,
+            entryDraft,
+        },
+        getSnapshot: () =>
+            ({
+                inwardDate,
+                fromStationId,
+                toStationId,
+                challanNumber,
+                challanDate,
+                vehicleId,
+                driverPartyId,
+                driverName: driverPartyId === '' ? driverName : '',
+                entries,
+                entryDraft,
+            }) satisfies PartloadInwardCreateDraft,
+    });
     const [submitting, setSubmitting] = useState(false);
     const [review, setReview] = useState<PartloadInwardReview | null>(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -598,7 +703,10 @@ export function PartloadInwardRegisterForm({
         const options = {
             onStart: () => setSubmitting(true),
             onFinish: () => setSubmitting(false),
-            onSuccess: () => setConfirmOpen(false),
+            onSuccess: () => {
+                draft.markSubmittedSuccessfully();
+                setConfirmOpen(false);
+            },
             onError: (errors: Record<string, string>) => {
                 const messages = [...new Set(Object.values(errors))];
                 setFormErrors(messages);
@@ -1255,6 +1363,11 @@ export function PartloadInwardRegisterForm({
                 ) : null}
 
                 <PartloadBiltyFormActions>
+                    <CreateFormDraftClearButton
+                        enabled={mode === 'create'}
+                        disabled={submitting}
+                        onClear={draft.clearDraftAndReload}
+                    />
                     <Button asChild type="button" variant="outline">
                         <Link href={urls.index}>Cancel</Link>
                     </Button>

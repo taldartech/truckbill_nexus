@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import { GoodsHsnField } from '@/components/bilty/goods-hsn-field';
 import {
     GstPayableByFields,
@@ -78,6 +79,18 @@ import {
     syncPartloadGoodsRow,
 } from '@/lib/partload-bilty-goods';
 import {
+    CREATE_FORM_KEYS,
+    mergeCreateFormDraft,
+} from '@/lib/create-form-draft';
+import {
+    fetchSelectedPartyOption,
+    findOptionById,
+} from '@/lib/create-form-draft-options';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
+import {
     PartloadBiltyFormActions,
     PartloadBiltyFormPage,
     PartloadBiltyFormSection,
@@ -103,6 +116,39 @@ type EwbRow = {
 type ChargeRow = {
     description: string;
     amount: string;
+};
+
+type PartloadBiltyCreateDraft = {
+    numberMode: 'auto' | 'manual';
+    lrNumber: string;
+    lrDate: string;
+    paymentTerm: string;
+    fromStationId: string;
+    toStationId: string;
+    consignorPartyId: string;
+    consigneePartyId: string;
+    goods: BiltyGoodsRow[];
+    biltyCharge: string;
+    surcharge: string;
+    handlingCharge: string;
+    riskDdCharge: string;
+    cartage: string;
+    cartageType: string;
+    cartageAccountId: string;
+    addonCharges: ChargeRow[];
+    gstLiabilityBy: string;
+    gstPayableBySelection: string;
+    gstPayableByPartyId: string;
+    lessAdvanceReceived: string;
+    advancePaymentMode: string;
+    externalGrNumber: string;
+    clientInvoiceNumber: string;
+    lcNumber: string;
+    lcDate: string;
+    sealNumber: string;
+    goodsValue: string;
+    deliveryAt: string;
+    ewayBills: EwbRow[];
 };
 
 type BiltyDetail = {
@@ -431,6 +477,10 @@ export default function PartloadBiltyForm({
     permissions,
     urls,
 }: PartloadBiltyFormProps) {
+    const restored = useRestoredCreateFormDraft<PartloadBiltyCreateDraft>(
+        mode === 'create',
+        CREATE_FORM_KEYS.partloadBilties,
+    );
     const mayViewFreight = permissions?.can_view_freight !== false;
     const canQuickCreateStations =
         (permissions?.can_quick_create_stations === true ||
@@ -479,36 +529,51 @@ export default function PartloadBiltyForm({
         [packageTypes],
     );
 
-    const [numberMode, setNumberMode] = useState<'auto' | 'manual'>('auto');
-    const [lrNumber, setLrNumber] = useState(bilty?.lr_number ?? '');
+    const [numberMode, setNumberMode] = useState<'auto' | 'manual'>(
+        restored?.numberMode ?? 'auto',
+    );
+    const [lrNumber, setLrNumber] = useState(
+        restored?.lrNumber ?? bilty?.lr_number ?? '',
+    );
     const [lrDate, setLrDate] = useState(
-        mode === 'create' ? todayIsoLocal() : (bilty?.lr_date ?? ''),
+        restored?.lrDate ??
+            (mode === 'create' ? todayIsoLocal() : (bilty?.lr_date ?? '')),
     );
     const [paymentTerm, setPaymentTerm] = useState(
-        bilty?.freight_payment_term ?? 'to_pay',
+        restored?.paymentTerm ?? bilty?.freight_payment_term ?? 'to_pay',
     );
     const [fromStationId, setFromStationId] = useState(
-        bilty?.from_station_id ?? '',
+        restored?.fromStationId ?? bilty?.from_station_id ?? '',
     );
-    const [toStationId, setToStationId] = useState(bilty?.to_station_id ?? '');
+    const [toStationId, setToStationId] = useState(
+        restored?.toStationId ?? bilty?.to_station_id ?? '',
+    );
     const [consignorPartyId, setConsignorPartyId] = useState(
-        bilty?.consignor_party_id ?? '',
+        restored?.consignorPartyId ?? bilty?.consignor_party_id ?? '',
     );
     const [consigneePartyId, setConsigneePartyId] = useState(
-        bilty?.consignee_party_id ?? '',
+        restored?.consigneePartyId ?? bilty?.consignee_party_id ?? '',
     );
     const [consignorParty, setConsignorParty] = useState<PartyOption | null>(
         () =>
-            findParty(formOptions.consignors ?? [], bilty?.consignor_party_id),
+            findParty(
+                formOptions.consignors ?? [],
+                restored?.consignorPartyId ?? bilty?.consignor_party_id,
+            ),
     );
     const [consigneeParty, setConsigneeParty] = useState<PartyOption | null>(
         () =>
-            findParty(formOptions.consignees ?? [], bilty?.consignee_party_id),
+            findParty(
+                formOptions.consignees ?? [],
+                restored?.consigneePartyId ?? bilty?.consignee_party_id,
+            ),
     );
     const [goods, setGoods] = useState<BiltyGoodsRow[]>(() =>
-        bilty
-            ? mapPartloadGoodsFromReceipt(bilty.goods)
-            : [emptyPartloadBiltyGoods()],
+        restored?.goods?.length
+            ? mergeCreateFormDraft([emptyPartloadBiltyGoods()], restored.goods)
+            : bilty
+              ? mapPartloadGoodsFromReceipt(bilty.goods)
+              : [emptyPartloadBiltyGoods()],
     );
     const [chargedWeightTouched, setChargedWeightTouched] = useState<
         Record<number, boolean>
@@ -529,19 +594,29 @@ export default function PartloadBiltyForm({
         [bilty?.additional_charges],
     );
 
-    const [biltyCharge, setBiltyCharge] = useState(initialSplit.biltyCharge);
-    const [surcharge, setSurcharge] = useState(initialSplit.surcharge);
-    const [handlingCharge, setHandlingCharge] = useState(
-        initialSplit.handlingCharge,
+    const [biltyCharge, setBiltyCharge] = useState(
+        restored?.biltyCharge ?? initialSplit.biltyCharge,
     );
-    const [riskDdCharge, setRiskDdCharge] = useState(initialSplit.riskDdCharge);
-    const [cartage, setCartage] = useState(initialSplit.cartage);
-    const [cartageType, setCartageType] = useState(bilty?.cartage_type ?? '');
+    const [surcharge, setSurcharge] = useState(
+        restored?.surcharge ?? initialSplit.surcharge,
+    );
+    const [handlingCharge, setHandlingCharge] = useState(
+        restored?.handlingCharge ?? initialSplit.handlingCharge,
+    );
+    const [riskDdCharge, setRiskDdCharge] = useState(
+        restored?.riskDdCharge ?? initialSplit.riskDdCharge,
+    );
+    const [cartage, setCartage] = useState(
+        restored?.cartage ?? initialSplit.cartage,
+    );
+    const [cartageType, setCartageType] = useState(
+        restored?.cartageType ?? bilty?.cartage_type ?? '',
+    );
     const [cartageAccountId, setCartageAccountId] = useState(
-        bilty?.cartage_account_id ?? '',
+        restored?.cartageAccountId ?? bilty?.cartage_account_id ?? '',
     );
     const [addonCharges, setAddonCharges] = useState<ChargeRow[]>(
-        initialSplit.addonCharges,
+        mergeCreateFormDraft(initialSplit.addonCharges, restored?.addonCharges),
     );
 
     const companyGstRatePercent = Number(gstSettings.gst_rate_percent || 0);
@@ -557,47 +632,123 @@ export default function PartloadBiltyForm({
     ];
 
     const [gstLiabilityBy, setGstLiabilityBy] = useState(
-        bilty?.gst_liability_by ?? 'Consignee',
+        restored?.gstLiabilityBy ?? bilty?.gst_liability_by ?? 'Consignee',
     );
     const [gstPayableBySelection, setGstPayableBySelection] = useState(
-        bilty?.gst_payable_by_selection || 'automatic',
+        restored?.gstPayableBySelection ??
+            (bilty?.gst_payable_by_selection || 'automatic'),
     );
     const [gstPayableByPartyId, setGstPayableByPartyId] = useState(
-        bilty?.gst_payable_by_party_id ?? '',
+        restored?.gstPayableByPartyId ?? bilty?.gst_payable_by_party_id ?? '',
     );
     const [gstPayableByParty, setGstPayableByParty] =
-        useState<PartyOption | null>(
-            bilty?.gst_payable_by_party_id
-                ? {
-                      id: bilty.gst_payable_by_party_id,
-                      name: bilty.gst_payable_by_party_name ?? 'Selected party',
-                  }
-                : null,
+        useState<PartyOption | null>(() => {
+            const partyId =
+                restored?.gstPayableByPartyId ??
+                bilty?.gst_payable_by_party_id ??
+                '';
+            if (partyId === '') {
+                return null;
+            }
+            return (
+                findParty(formOptions.consignors ?? [], partyId) ??
+                findParty(formOptions.consignees ?? [], partyId) ?? {
+                    id: partyId,
+                    name: bilty?.gst_payable_by_party_name ?? 'Selected party',
+                }
+            );
+        });
+    useEffect(() => {
+        if (mode !== 'create') {
+            return;
+        }
+
+        const hydrate = (
+            partyId: string,
+            current: PartyOption | null,
+            lists: PartyOption[][],
+            apply: (party: PartyOption | null) => void,
+        ): void => {
+            if (partyId === '') {
+                return;
+            }
+            if (current?.id === partyId && current.name !== 'Selected party') {
+                return;
+            }
+            for (const list of lists) {
+                const found = findOptionById(list, partyId);
+                if (found) {
+                    apply(found);
+                    return;
+                }
+            }
+            void fetchSelectedPartyOption(
+                urls.parties_options,
+                partyId,
+                'customer',
+            ).then((party) => {
+                if (party) {
+                    apply(party);
+                }
+            });
+        };
+
+        hydrate(
+            consignorPartyId,
+            consignorParty,
+            [formOptions.consignors ?? []],
+            setConsignorParty,
         );
+        hydrate(
+            consigneePartyId,
+            consigneeParty,
+            [formOptions.consignees ?? []],
+            setConsigneeParty,
+        );
+        hydrate(
+            gstPayableByPartyId,
+            gstPayableByParty,
+            [formOptions.consignors ?? [], formOptions.consignees ?? []],
+            setGstPayableByParty,
+        );
+        // Restore party labels from stored IDs.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [consigneePartyId, consignorPartyId, gstPayableByPartyId, mode]);
     const [lessAdvanceReceived, setLessAdvanceReceived] = useState(
-        bilty?.less_advance_received
-            ? normalizeEditableDecimal(bilty.less_advance_received, 2)
-            : '',
+        restored?.lessAdvanceReceived ??
+            (bilty?.less_advance_received
+                ? normalizeEditableDecimal(bilty.less_advance_received, 2)
+                : ''),
     );
     const [advancePaymentMode, setAdvancePaymentMode] = useState(
-        bilty?.advance_payment_mode ?? '',
+        restored?.advancePaymentMode ?? bilty?.advance_payment_mode ?? '',
     );
 
     const [externalGrNumber, setExternalGrNumber] = useState(
-        bilty?.external_gr_number ?? '',
+        restored?.externalGrNumber ?? bilty?.external_gr_number ?? '',
     );
     const [clientInvoiceNumber, setClientInvoiceNumber] = useState(
-        bilty?.client_invoice_number ?? '',
+        restored?.clientInvoiceNumber ?? bilty?.client_invoice_number ?? '',
     );
-    const [lcNumber, setLcNumber] = useState(bilty?.lc_number ?? '');
-    const [lcDate, setLcDate] = useState(bilty?.lc_date ?? '');
-    const [sealNumber, setSealNumber] = useState(bilty?.seal_number ?? '');
+    const [lcNumber, setLcNumber] = useState(
+        restored?.lcNumber ?? bilty?.lc_number ?? '',
+    );
+    const [lcDate, setLcDate] = useState(
+        restored?.lcDate ?? bilty?.lc_date ?? '',
+    );
+    const [sealNumber, setSealNumber] = useState(
+        restored?.sealNumber ?? bilty?.seal_number ?? '',
+    );
     const [goodsValue, setGoodsValue] = useState(
-        bilty?.goods_value
-            ? normalizeEditableDecimal(bilty.goods_value, 2)
-            : '',
+        restored?.goodsValue ??
+            (bilty?.goods_value
+                ? normalizeEditableDecimal(bilty.goods_value, 2)
+                : ''),
     );
     const [deliveryAt, setDeliveryAt] = useState(() => {
+        if (restored?.deliveryAt !== undefined) {
+            return restored.deliveryAt;
+        }
         if (bilty?.reference_by_party_id) {
             return '';
         }
@@ -605,14 +756,94 @@ export default function PartloadBiltyForm({
         return bilty?.reference_by ?? '';
     });
     const [ewayBills, setEwayBills] = useState<EwbRow[]>(() =>
-        bilty?.eway_bills?.length
-            ? bilty.eway_bills.map((ewb) => ({
-                  ewb_number: ewb.ewb_number,
-                  ewb_date: ewb.ewb_date ?? '',
-                  valid_until: ewb.valid_until ?? '',
-              }))
-            : [],
+        restored?.ewayBills
+            ? mergeCreateFormDraft(
+                  [
+                      {
+                          ewb_number: '',
+                          ewb_date: '',
+                          valid_until: '',
+                      },
+                  ],
+                  restored.ewayBills,
+              )
+            : bilty?.eway_bills?.length
+              ? bilty.eway_bills.map((ewb) => ({
+                    ewb_number: ewb.ewb_number,
+                    ewb_date: ewb.ewb_date ?? '',
+                    valid_until: ewb.valid_until ?? '',
+                }))
+              : [],
     );
+    const draft = useCreateFormDraftAutosave({
+        enabled: mode === 'create',
+        formKey: CREATE_FORM_KEYS.partloadBilties,
+        watch: {
+            numberMode,
+            lrNumber,
+            lrDate,
+            paymentTerm,
+            fromStationId,
+            toStationId,
+            consignorPartyId,
+            consigneePartyId,
+            goods,
+            biltyCharge,
+            surcharge,
+            handlingCharge,
+            riskDdCharge,
+            cartage,
+            cartageType,
+            cartageAccountId,
+            addonCharges,
+            gstLiabilityBy,
+            gstPayableBySelection,
+            gstPayableByPartyId,
+            lessAdvanceReceived,
+            advancePaymentMode,
+            externalGrNumber,
+            clientInvoiceNumber,
+            lcNumber,
+            lcDate,
+            sealNumber,
+            goodsValue,
+            deliveryAt,
+            ewayBills,
+        },
+        getSnapshot: () =>
+            ({
+                numberMode,
+                lrNumber,
+                lrDate,
+                paymentTerm,
+                fromStationId,
+                toStationId,
+                consignorPartyId,
+                consigneePartyId,
+                goods,
+                biltyCharge,
+                surcharge,
+                handlingCharge,
+                riskDdCharge,
+                cartage,
+                cartageType,
+                cartageAccountId,
+                addonCharges,
+                gstLiabilityBy,
+                gstPayableBySelection,
+                gstPayableByPartyId,
+                lessAdvanceReceived,
+                advancePaymentMode,
+                externalGrNumber,
+                clientInvoiceNumber,
+                lcNumber,
+                lcDate,
+                sealNumber,
+                goodsValue,
+                deliveryAt,
+                ewayBills,
+            }) satisfies PartloadBiltyCreateDraft,
+    });
 
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [submitting, setSubmitting] = useState(false);
@@ -1017,7 +1248,10 @@ export default function PartloadBiltyForm({
         const options = {
             onStart: () => setSubmitting(true),
             onFinish: () => setSubmitting(false),
-            onSuccess: () => setConfirmOpen(false),
+            onSuccess: () => {
+                draft.markSubmittedSuccessfully();
+                setConfirmOpen(false);
+            },
             onError: (serverErrors: Record<string, string>) => {
                 setErrors(serverErrors);
                 setConfirmErrors([...new Set(Object.values(serverErrors))]);
@@ -2526,6 +2760,11 @@ export default function PartloadBiltyForm({
                     </PartloadBiltyFormSection>
 
                     <PartloadBiltyFormActions>
+                        <CreateFormDraftClearButton
+                            enabled={mode === 'create'}
+                            disabled={submitting}
+                            onClear={draft.clearDraftAndReload}
+                        />
                         <Button variant="outline" asChild>
                             <Link href={urls.index}>Cancel</Link>
                         </Button>

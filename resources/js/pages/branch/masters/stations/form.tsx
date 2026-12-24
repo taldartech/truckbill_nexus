@@ -1,5 +1,6 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { useRef, useState } from 'react';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
 import { errorMessages } from '@/components/form-confirmation/use-confirmation-visit';
@@ -13,7 +14,18 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    CREATE_FORM_KEYS,
+    namedFormChecked,
+    namedFormText,
+    snapshotNamedForm,
+    type NamedFormFields,
+} from '@/lib/create-form-draft';
 import { readCanQuickCreateGeography } from '@/lib/geography-permissions';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 
 type TransporterOption = {
     id: string;
@@ -51,6 +63,14 @@ type Props = {
         show?: string;
     };
 };
+
+type StationCreateDraft = {
+    fields: NamedFormFields;
+    stateId: string;
+    cityId: string;
+    defaultTransporterPartyId: string;
+};
+
 export default function StationForm({
     mode,
     station,
@@ -61,12 +81,22 @@ export default function StationForm({
         usePage().props,
     );
     const action = mode === 'create' ? links.store! : links.update!;
-    const [stateId, setStateId] = useState(station?.state_id ?? '');
-    const [cityId, setCityId] = useState(station?.city_id ?? '');
+    const restored = useRestoredCreateFormDraft<StationCreateDraft>(
+        mode === 'create',
+        CREATE_FORM_KEYS.stations,
+    );
+    const [stateId, setStateId] = useState(
+        restored?.stateId ?? station?.state_id ?? '',
+    );
+    const [cityId, setCityId] = useState(
+        restored?.cityId ?? station?.city_id ?? '',
+    );
     const [state, setState] = useState(station?.state ?? '');
     const [city, setCity] = useState(station?.city ?? '');
     const [defaultTransporterPartyId, setDefaultTransporterPartyId] = useState(
-        station?.default_transporter_party_id ?? '',
+        restored?.defaultTransporterPartyId ??
+            station?.default_transporter_party_id ??
+            '',
     );
     const submitAllowed = useRef(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -122,6 +152,20 @@ export default function StationForm({
         setConfirmErrors([]);
         stationFormElement()?.requestSubmit();
     };
+
+    const draft = useCreateFormDraftAutosave({
+        enabled: mode === 'create',
+        formKey: CREATE_FORM_KEYS.stations,
+        formId: STATION_FORM_ID,
+        watch: { stateId, cityId, defaultTransporterPartyId },
+        getSnapshot: () =>
+            ({
+                fields: snapshotNamedForm(STATION_FORM_ID),
+                stateId,
+                cityId,
+                defaultTransporterPartyId,
+            }) satisfies StationCreateDraft,
+    });
 
     const activeLabel = (value: unknown): string =>
         value ? 'Active' : 'Inactive';
@@ -189,7 +233,10 @@ export default function StationForm({
                     method={mode === 'create' ? 'post' : 'patch'}
                     className="space-y-3"
                     onBefore={openConfirmation}
-                    onSuccess={() => setConfirmOpen(false)}
+                    onSuccess={() => {
+                        draft.markSubmittedSuccessfully();
+                        setConfirmOpen(false);
+                    }}
                     onError={(errors) =>
                         setConfirmErrors(errorMessages(errors))
                     }
@@ -211,7 +258,11 @@ export default function StationForm({
                                             id="name"
                                             name="name"
                                             required
-                                            defaultValue={station?.name ?? ''}
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'name',
+                                                station?.name ?? '',
+                                            )}
                                         />
                                         <InputError message={errors.name} />
                                     </div>
@@ -283,9 +334,11 @@ export default function StationForm({
                                             type="checkbox"
                                             name="is_active"
                                             value="1"
-                                            defaultChecked={
-                                                station?.is_active ?? true
-                                            }
+                                            defaultChecked={namedFormChecked(
+                                                restored?.fields,
+                                                'is_active',
+                                                station?.is_active ?? true,
+                                            )}
                                         />{' '}
                                         Active
                                     </label>
@@ -318,6 +371,11 @@ export default function StationForm({
                                         </div>
                                     ) : null}
                                     <div className="flex gap-3">
+                                        <CreateFormDraftClearButton
+                                            enabled={mode === 'create'}
+                                            disabled={processing}
+                                            onClear={draft.clearDraftAndReload}
+                                        />
                                         <Button
                                             type="submit"
                                             variant="primary"

@@ -1,5 +1,6 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
 import {
@@ -19,6 +20,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { maskAccountNumber } from '@/lib/account-number-mask';
+import {
+    CREATE_FORM_KEYS,
+    namedFormChecked,
+    namedFormText,
+    snapshotNamedForm,
+    type NamedFormFields,
+} from '@/lib/create-form-draft';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 
 const BANK_CASH_FORM_ID = 'bank-cash-account-form';
 
@@ -48,8 +60,19 @@ type Props = {
     };
 };
 
+type BankCashCreateDraft = {
+    fields: NamedFormFields;
+    kind: string;
+};
+
 export default function BankCashForm({ mode, account, links }: Props) {
-    const [kind, setKind] = useState(account?.account_kind ?? 'bank');
+    const restored = useRestoredCreateFormDraft<BankCashCreateDraft>(
+        mode === 'create',
+        CREATE_FORM_KEYS.bankCash,
+    );
+    const [kind, setKind] = useState(
+        restored?.kind ?? account?.account_kind ?? 'bank',
+    );
     const action = mode === 'create' ? links.store! : links.update!;
     const [review, setReview] = useState<BankCashReview & { remark: string }>({
         kind: 'bank',
@@ -73,6 +96,17 @@ export default function BankCashForm({ mode, account, links }: Props) {
             remark: formText(data, 'remark'),
         }),
     );
+    const draft = useCreateFormDraftAutosave({
+        enabled: mode === 'create',
+        formKey: CREATE_FORM_KEYS.bankCash,
+        formId: BANK_CASH_FORM_ID,
+        watch: { kind },
+        getSnapshot: () =>
+            ({
+                fields: snapshotNamedForm(BANK_CASH_FORM_ID),
+                kind,
+            }) satisfies BankCashCreateDraft,
+    });
 
     const changes: ChangeReview[] =
         mode === 'edit' && account
@@ -142,6 +176,10 @@ export default function BankCashForm({ mode, account, links }: Props) {
                     action={action}
                     method={mode === 'create' ? 'post' : 'patch'}
                     className="space-y-3"
+                    onSuccess={() => {
+                        draft.markSubmittedSuccessfully();
+                        confirmation.formProps.onSuccess();
+                    }}
                 >
                     {({ errors, processing }) => (
                         <>
@@ -187,7 +225,11 @@ export default function BankCashForm({ mode, account, links }: Props) {
                                             id="name"
                                             name="name"
                                             required
-                                            defaultValue={account?.name ?? ''}
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'name',
+                                                account?.name ?? '',
+                                            )}
                                         />
                                         <InputError message={errors.name} />
                                     </div>
@@ -201,9 +243,12 @@ export default function BankCashForm({ mode, account, links }: Props) {
                                                 <Input
                                                     id="bank_name"
                                                     name="bank_name"
-                                                    defaultValue={
-                                                        account?.bank_name ?? ''
-                                                    }
+                                                    defaultValue={namedFormText(
+                                                        restored?.fields,
+                                                        'bank_name',
+                                                        account?.bank_name ??
+                                                            '',
+                                                    )}
                                                 />
                                             </div>
                                             <div className="space-y-2">
@@ -230,6 +275,10 @@ export default function BankCashForm({ mode, account, links }: Props) {
                                                         ''
                                                     }
                                                     autoComplete="off"
+                                                    defaultValue={namedFormText(
+                                                        restored?.fields,
+                                                        'account_number',
+                                                    )}
                                                 />
                                                 <InputError
                                                     message={
@@ -253,9 +302,11 @@ export default function BankCashForm({ mode, account, links }: Props) {
                                                 <Input
                                                     id="ifsc"
                                                     name="ifsc"
-                                                    defaultValue={
-                                                        account?.ifsc ?? ''
-                                                    }
+                                                    defaultValue={namedFormText(
+                                                        restored?.fields,
+                                                        'ifsc',
+                                                        account?.ifsc ?? '',
+                                                    )}
                                                 />
                                             </div>
                                             <div className="space-y-2">
@@ -265,10 +316,12 @@ export default function BankCashForm({ mode, account, links }: Props) {
                                                 <Input
                                                     id="account_holder_name"
                                                     name="account_holder_name"
-                                                    defaultValue={
+                                                    defaultValue={namedFormText(
+                                                        restored?.fields,
+                                                        'account_holder_name',
                                                         account?.account_holder_name ??
-                                                        ''
-                                                    }
+                                                            '',
+                                                    )}
                                                 />
                                             </div>
                                         </>
@@ -278,9 +331,11 @@ export default function BankCashForm({ mode, account, links }: Props) {
                                             type="checkbox"
                                             name="is_active"
                                             value="1"
-                                            defaultChecked={
-                                                account?.is_active ?? true
-                                            }
+                                            defaultChecked={namedFormChecked(
+                                                restored?.fields,
+                                                'is_active',
+                                                account?.is_active ?? true,
+                                            )}
                                         />{' '}
                                         Active
                                     </label>
@@ -313,6 +368,11 @@ export default function BankCashForm({ mode, account, links }: Props) {
                                         </div>
                                     ) : null}
                                     <div className="flex gap-3">
+                                        <CreateFormDraftClearButton
+                                            enabled={mode === 'create'}
+                                            disabled={processing}
+                                            onClear={draft.clearDraftAndReload}
+                                        />
                                         <Button
                                             type="submit"
                                             variant="primary"

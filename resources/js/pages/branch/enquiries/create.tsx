@@ -1,7 +1,8 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { ArrowLeft, MapPin, Package, Save } from 'lucide-react';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
     ConfirmationErrorSummary,
@@ -29,7 +30,24 @@ import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatWeightMt } from '@/lib/display-format';
+import {
+    CREATE_FORM_KEYS,
+    mergeCreateFormDraft,
+    namedFormText,
+    snapshotNamedForm,
+    type NamedFormFields,
+} from '@/lib/create-form-draft';
+import {
+    fetchSelectedPartyOption,
+    findOptionById,
+} from '@/lib/create-form-draft-options';
 import { readCanQuickCreateGeography } from '@/lib/geography-permissions';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
+
+const ENQUIRY_FORM_ID = 'enquiry-create-form';
 
 type Props = {
     company: { id: string; name: string };
@@ -62,19 +80,31 @@ export default function BranchEnquiryCreate({
 }: Props) {
     const { errors } = usePage<{ errors?: Record<string, string> }>().props;
     const canQuickCreateGeo = readCanQuickCreateGeography(usePage().props);
+    const restored = useRestoredCreateFormDraft<EnquiryCreateDraft>(
+        true,
+        CREATE_FORM_KEYS.enquiries,
+    );
 
     const submitAllowed = useRef(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [review, setReview] = useState<EnquiryReview | null>(null);
 
-    const [customerPartyId, setCustomerPartyId] = useState('');
+    const [customerPartyId, setCustomerPartyId] = useState(
+        restored?.customerPartyId ?? '',
+    );
+    const [consignorPartyId, setConsignorPartyId] = useState(
+        restored?.consignorPartyId ?? '',
+    );
+    const [consigneePartyId, setConsigneePartyId] = useState(
+        restored?.consigneePartyId ?? '',
+    );
     const [consignorParty, setConsignorParty] = useState<PartyOption | null>(
-        null,
+        () => findOptionById(consignors, consignorPartyId),
     );
     const [consigneeParty, setConsigneeParty] = useState<PartyOption | null>(
-        null,
+        () => findOptionById(consignees, consigneePartyId),
     );
-    const [goodsTypeId, setGoodsTypeId] = useState('');
+    const [goodsTypeId, setGoodsTypeId] = useState(restored?.goodsTypeId ?? '');
     const [extraGoodsTypes, setExtraGoodsTypes] = useState<ComboboxOption[]>(
         [],
     );
@@ -92,8 +122,93 @@ export default function BranchEnquiryCreate({
     const [goodsQuickCreateOpen, setGoodsQuickCreateOpen] = useState(false);
     const [vehicleQuickCreateOpen, setVehicleQuickCreateOpen] = useState(false);
 
-    const [fromRoute, setFromRoute] = useState<RouteSelection>(EMPTY_ROUTE);
-    const [toRoute, setToRoute] = useState<RouteSelection>(EMPTY_ROUTE);
+    const [fromRoute, setFromRoute] = useState<RouteSelection>(
+        mergeCreateFormDraft(EMPTY_ROUTE, {
+            state_id: restored?.fromRoute?.state_id ?? '',
+            city_id: restored?.fromRoute?.city_id ?? '',
+        }),
+    );
+    const [toRoute, setToRoute] = useState<RouteSelection>(
+        mergeCreateFormDraft(EMPTY_ROUTE, {
+            state_id: restored?.toRoute?.state_id ?? '',
+            city_id: restored?.toRoute?.city_id ?? '',
+        }),
+    );
+
+    useEffect(() => {
+        const hydrate = (
+            partyId: string,
+            current: PartyOption | null,
+            list: PartyOption[],
+            apply: (party: PartyOption | null) => void,
+        ): void => {
+            if (partyId === '') {
+                apply(null);
+                return;
+            }
+            if (current?.id === partyId) {
+                return;
+            }
+            const found = findOptionById(list, partyId);
+            if (found) {
+                apply(found);
+                return;
+            }
+            void fetchSelectedPartyOption(
+                urls.parties_options,
+                partyId,
+                'customer',
+            ).then((party) => {
+                if (party) {
+                    apply(party);
+                }
+            });
+        };
+
+        hydrate(
+            consignorPartyId,
+            consignorParty,
+            consignors,
+            setConsignorParty,
+        );
+        hydrate(
+            consigneePartyId,
+            consigneeParty,
+            consignees,
+            setConsigneeParty,
+        );
+        // Restore consignor/consignee labels from stored IDs.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [consigneePartyId, consignorPartyId]);
+    const draft = useCreateFormDraftAutosave({
+        enabled: true,
+        formKey: CREATE_FORM_KEYS.enquiries,
+        formId: ENQUIRY_FORM_ID,
+        watch: {
+            customerPartyId,
+            consignorPartyId,
+            consigneePartyId,
+            goodsTypeId,
+            fromRoute,
+            toRoute,
+        },
+        getSnapshot: () =>
+            ({
+                fields: snapshotNamedForm(ENQUIRY_FORM_ID),
+                customerPartyId,
+                consignorPartyId,
+                consigneePartyId,
+                goodsTypeId,
+                fromRoute: {
+                    state_id: fromRoute.state_id,
+                    city_id: fromRoute.city_id,
+                },
+                toRoute: {
+                    state_id: toRoute.state_id,
+                    city_id: toRoute.city_id,
+                },
+            }) satisfies EnquiryCreateDraft,
+    });
 
     const goodsComboboxOptions = useMemo(
         () => [
@@ -121,11 +236,13 @@ export default function BranchEnquiryCreate({
             : partyMasterLocation(consigneeParty);
 
     const selectConsignor = (party: PartyOption | null) => {
+        setConsignorPartyId(party?.id ?? '');
         setConsignorParty(party);
         setFromRoute(EMPTY_ROUTE);
     };
 
     const selectConsignee = (party: PartyOption | null) => {
+        setConsigneePartyId(party?.id ?? '');
         setConsigneeParty(party);
         setToRoute(EMPTY_ROUTE);
     };
@@ -218,7 +335,10 @@ export default function BranchEnquiryCreate({
                     method="post"
                     className="space-y-3"
                     onBefore={handleBeforeSubmit}
-                    onSuccess={() => setConfirmOpen(false)}
+                    onSuccess={() => {
+                        draft.markSubmittedSuccessfully();
+                        setConfirmOpen(false);
+                    }}
                 >
                     {({ processing, errors: formErrors }) => (
                         <>
@@ -272,6 +392,10 @@ export default function BranchEnquiryCreate({
                                             id="weight_mt"
                                             name="weight_mt"
                                             required
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'weight_mt',
+                                            )}
                                         />
                                         <InputError
                                             message={errors?.weight_mt}
@@ -283,6 +407,10 @@ export default function BranchEnquiryCreate({
                                             name="vehicle_type_id"
                                             label="Vehicle type"
                                             options={vehicleComboboxOptions}
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'vehicle_type_id',
+                                            )}
                                             required
                                             error={errors?.vehicle_type_id}
                                             addAction={
@@ -308,6 +436,10 @@ export default function BranchEnquiryCreate({
                                             id="expected_loading_date"
                                             name="expected_loading_date"
                                             type="date"
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'expected_loading_date',
+                                            )}
                                         />
                                         <InputError
                                             message={
@@ -335,6 +467,10 @@ export default function BranchEnquiryCreate({
                                             id="party_name"
                                             name="party_name"
                                             placeholder="Free-text party when not in master"
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'party_name',
+                                            )}
                                         />
                                         <InputError
                                             message={errors?.party_name}
@@ -362,7 +498,7 @@ export default function BranchEnquiryCreate({
                                         options={consignors}
                                         searchUrl={urls.parties_options}
                                         role="customer"
-                                        value={consignorParty?.id ?? ''}
+                                        value={consignorPartyId}
                                         onPartyChange={selectConsignor}
                                         createStoreUrl={urls.parties_store}
                                         createHref={urls.parties_create}
@@ -377,7 +513,7 @@ export default function BranchEnquiryCreate({
                                         options={consignees}
                                         searchUrl={urls.parties_options}
                                         role="customer"
-                                        value={consigneeParty?.id ?? ''}
+                                        value={consigneePartyId}
                                         onPartyChange={selectConsignee}
                                         createStoreUrl={urls.parties_store}
                                         createHref={urls.parties_create}
@@ -444,6 +580,10 @@ export default function BranchEnquiryCreate({
                                         id="instructions"
                                         name="instructions"
                                         rows={2}
+                                        defaultValue={namedFormText(
+                                            restored?.fields,
+                                            'instructions',
+                                        )}
                                         placeholder="Optional instructions or notes…"
                                         className="min-h-14 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                                     />
@@ -459,6 +599,10 @@ export default function BranchEnquiryCreate({
                                         id="special_requirements"
                                         name="special_requirements"
                                         rows={2}
+                                        defaultValue={namedFormText(
+                                            restored?.fields,
+                                            'special_requirements',
+                                        )}
                                         placeholder="Tarpaulin, side loading, escort, etc.…"
                                         className="min-h-14 w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                                     />
@@ -469,6 +613,11 @@ export default function BranchEnquiryCreate({
                             </FormSection>
 
                             <div className="flex flex-wrap gap-2.5 pt-0.5">
+                                <CreateFormDraftClearButton
+                                    enabled
+                                    disabled={processing}
+                                    onClear={draft.clearDraftAndReload}
+                                />
                                 <Button
                                     type="submit"
                                     variant="primary"
@@ -640,6 +789,16 @@ type RouteSelection = {
     city_id: string;
     state: string;
     city: string;
+};
+
+type EnquiryCreateDraft = {
+    fields: NamedFormFields;
+    customerPartyId: string;
+    consignorPartyId: string;
+    consigneePartyId: string;
+    goodsTypeId: string;
+    fromRoute: Pick<RouteSelection, 'state_id' | 'city_id'>;
+    toRoute: Pick<RouteSelection, 'state_id' | 'city_id'>;
 };
 
 const EMPTY_ROUTE: RouteSelection = {

@@ -283,6 +283,7 @@ export default function StationsIndex({
                     onOpenChange={setCreateOpen}
                     storeUrl={links.store}
                     showActiveToggle
+                    persistCreateDraft
                     transporterOptions={transporterOptions}
                     onCreated={() => {
                         router.reload({ only: ['stations', 'flash'] });

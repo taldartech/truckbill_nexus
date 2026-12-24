@@ -2,6 +2,15 @@ import type { FormComponentRef } from '@inertiajs/core';
 import { Form, Head, Link, router } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
+import {
+    CREATE_FORM_KEYS,
+    mergeCreateFormDraft,
+} from '@/lib/create-form-draft';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
@@ -205,6 +214,27 @@ function numVal(raw: string | null | undefined): number {
 
 const FORM_ID = 'partload-challan-form';
 
+type PartloadChallanCreateDraft = {
+    lines: DetailLine[];
+    challanDate: string;
+    fromStationId: string;
+    toStationId: string;
+    vehicleId: string;
+    driverPartyId: string;
+    toAccountPartyId: string;
+    deliveryAtPartyId: string;
+    truckFreight: string;
+    labourCharge: string;
+    kat: string;
+    homeDeliveryCharge: string;
+    crossingFreight: string;
+    cartageDalaliPf: string;
+    gstAmount: string;
+    cashReceived: string;
+    cashPayment: string;
+    remark: string;
+};
+
 const CHALLAN_COMPARISON_FIELDS: { key: string; label: string }[] = [
     { key: 'challanDate', label: 'Challan Date' },
     { key: 'fromStation', label: 'From Station' },
@@ -277,58 +307,127 @@ export default function PartloadChallanForm({
     filters,
     urls,
 }: PartloadChallanFormProps) {
+    const restored = useRestoredCreateFormDraft<PartloadChallanCreateDraft>(
+        mode === 'create',
+        CREATE_FORM_KEYS.partloadChallans,
+        `${filters?.from_station_id ?? ''}:${filters?.to_station_id ?? ''}`,
+    );
     const [lines, setLines] = useState<DetailLine[]>(() =>
-        linesFromBiltyIds(selectedBiltyIds ?? []),
+        mergeCreateFormDraft(
+            linesFromBiltyIds(selectedBiltyIds ?? []),
+            restored?.lines,
+        ),
     );
     const [addForStationId, setAddForStationId] = useState('');
     const [addForMessage, setAddForMessage] = useState<string | null>(null);
     const [stations, setStations] = useState(initialStations);
     const [challanDate, setChallanDate] = useState(
-        challan?.challan_date ?? new Date().toISOString().slice(0, 10),
+        restored?.challanDate ??
+            challan?.challan_date ??
+            new Date().toISOString().slice(0, 10),
     );
     const [fromStationId, setFromStationId] = useState(
-        challan?.from_station_id ?? filters?.from_station_id ?? '',
+        restored?.fromStationId ??
+            challan?.from_station_id ??
+            filters?.from_station_id ??
+            '',
     );
     const [toStationId, setToStationId] = useState(
-        challan?.to_station_id ?? filters?.to_station_id ?? '',
+        restored?.toStationId ??
+            challan?.to_station_id ??
+            filters?.to_station_id ??
+            '',
     );
-    const [vehicleId, setVehicleId] = useState(challan?.vehicle_id ?? '');
+    const [vehicleId, setVehicleId] = useState(
+        restored?.vehicleId ?? challan?.vehicle_id ?? '',
+    );
     const [driverPartyId, setDriverPartyId] = useState(
-        challan?.driver_party_id ?? '',
+        restored?.driverPartyId ?? challan?.driver_party_id ?? '',
     );
     const [toAccountPartyId, setToAccountPartyId] = useState(
-        challan?.to_account_party_id ?? '',
+        restored?.toAccountPartyId ?? challan?.to_account_party_id ?? '',
     );
     const [deliveryAtPartyId, setDeliveryAtPartyId] = useState(
-        challan?.delivery_at_party_id ?? '',
+        restored?.deliveryAtPartyId ?? challan?.delivery_at_party_id ?? '',
     );
 
     const [truckFreight, setTruckFreight] = useState(
-        challan?.truck_freight ?? '0',
+        restored?.truckFreight ?? challan?.truck_freight ?? '0',
     );
     const [labourCharge, setLabourCharge] = useState(
-        challan?.labour_charge ?? '0',
+        restored?.labourCharge ?? challan?.labour_charge ?? '0',
     );
-    const [kat, setKat] = useState(challan?.kat ?? '0');
+    const [kat, setKat] = useState(restored?.kat ?? challan?.kat ?? '0');
     const [homeDeliveryCharge, setHomeDeliveryCharge] = useState(
-        challan?.home_delivery_charge ?? '0',
+        restored?.homeDeliveryCharge ?? challan?.home_delivery_charge ?? '0',
     );
     const [crossingFreight, setCrossingFreight] = useState(
-        challan?.crossing_freight ?? '0',
+        restored?.crossingFreight ?? challan?.crossing_freight ?? '0',
     );
     const [cartageDalaliPf, setCartageDalaliPf] = useState(
-        challan?.cartage_dalali_pf ?? '0',
+        restored?.cartageDalaliPf ?? challan?.cartage_dalali_pf ?? '0',
     );
-    const [gstAmount, setGstAmount] = useState(challan?.gst_amount ?? '0');
+    const [gstAmount, setGstAmount] = useState(
+        restored?.gstAmount ?? challan?.gst_amount ?? '0',
+    );
     const [cashReceived, setCashReceived] = useState(
-        challan?.cash_received ?? '0',
+        restored?.cashReceived ?? challan?.cash_received ?? '0',
     );
     const [cashPayment, setCashPayment] = useState(
-        challan?.cash_payment ?? '0',
+        restored?.cashPayment ?? challan?.cash_payment ?? '0',
     );
-    const [remark, setRemark] = useState(challan?.remark ?? '');
+    const [remark, setRemark] = useState(
+        restored?.remark ?? challan?.remark ?? '',
+    );
     const [vehicleLabel, setVehicleLabel] = useState('');
     const [driverLabel, setDriverLabel] = useState('');
+    const draft = useCreateFormDraftAutosave({
+        enabled: mode === 'create',
+        formKey: CREATE_FORM_KEYS.partloadChallans,
+        contextId: `${filters?.from_station_id ?? ''}:${filters?.to_station_id ?? ''}`,
+        formId: FORM_ID,
+        watch: {
+            lines,
+            challanDate,
+            fromStationId,
+            toStationId,
+            vehicleId,
+            driverPartyId,
+            toAccountPartyId,
+            deliveryAtPartyId,
+            truckFreight,
+            labourCharge,
+            kat,
+            homeDeliveryCharge,
+            crossingFreight,
+            cartageDalaliPf,
+            gstAmount,
+            cashReceived,
+            cashPayment,
+            remark,
+        },
+        getSnapshot: () =>
+            ({
+                lines,
+                challanDate,
+                fromStationId,
+                toStationId,
+                vehicleId,
+                driverPartyId,
+                toAccountPartyId,
+                deliveryAtPartyId,
+                truckFreight,
+                labourCharge,
+                kat,
+                homeDeliveryCharge,
+                crossingFreight,
+                cartageDalaliPf,
+                gstAmount,
+                cashReceived,
+                cashPayment,
+                remark,
+            }) satisfies PartloadChallanCreateDraft,
+    });
     const formRef = useRef<FormComponentRef>(null);
     const submitAllowed = useRef(false);
     const [review, setReview] = useState<PartloadChallanFormReview | null>(
@@ -825,7 +924,10 @@ export default function PartloadChallanForm({
                             submitAllowed.current = false;
                             setSubmitting(false);
                         }}
-                        onSuccess={() => setConfirmOpen(false)}
+                        onSuccess={() => {
+                            draft.markSubmittedSuccessfully();
+                            setConfirmOpen(false);
+                        }}
                         onError={(errors) =>
                             setConfirmErrors([
                                 ...new Set(Object.values(errors)),
@@ -1528,6 +1630,11 @@ export default function PartloadChallanForm({
                                 </PartloadBiltyFormSection>
 
                                 <PartloadBiltyFormActions>
+                                    <CreateFormDraftClearButton
+                                        enabled={mode === 'create'}
+                                        disabled={processing}
+                                        onClear={draft.clearDraftAndReload}
+                                    />
                                     <Button
                                         type="button"
                                         disabled={

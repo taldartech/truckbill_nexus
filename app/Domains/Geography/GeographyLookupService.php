@@ -19,8 +19,11 @@ final class GeographyLookupService
     /**
      * @return list<array{id: string, name: string, code: string, gst_code: string}>
      */
-    public function listActiveStates(?string $search = null, int $limit = 50): array
-    {
+    public function listActiveStates(
+        ?string $search = null,
+        int $limit = 50,
+        ?string $selectedId = null,
+    ): array {
         $query = State::query()
             ->where('country_code', 'IN')
             ->where('is_active', true);
@@ -41,14 +44,18 @@ final class GeographyLookupService
             'gst_code' => $state->gst_code,
         ])->all());
 
-        return $states;
+        return $this->includeSelectedState($states, $selectedId);
     }
 
     /**
      * @return list<array{id: string, name: string, state_id: string}>
      */
-    public function searchCities(string $stateId, ?string $search = null, int $limit = 40): array
-    {
+    public function searchCities(
+        string $stateId,
+        ?string $search = null,
+        int $limit = 40,
+        ?string $selectedId = null,
+    ): array {
         $state = State::query()->whereKey($stateId)->where('is_active', true)->first();
         if ($state === null) {
             return [];
@@ -73,7 +80,7 @@ final class GeographyLookupService
             'state_id' => $city->state_id,
         ])->all());
 
-        return $cities;
+        return $this->includeSelectedCity($cities, $state->id, $selectedId);
     }
 
     /**
@@ -194,6 +201,78 @@ final class GeographyLookupService
             ->where('is_active', true)
             ->orderBy('name')
             ->get();
+    }
+
+    /**
+     * @param  list<array{id: string, name: string, code: string, gst_code: string}>  $states
+     * @return list<array{id: string, name: string, code: string, gst_code: string}>
+     */
+    private function includeSelectedState(array $states, ?string $selectedId): array
+    {
+        if ($selectedId === null || $selectedId === '' || ! $this->looksLikeUuid($selectedId)) {
+            return $states;
+        }
+
+        foreach ($states as $state) {
+            if ($state['id'] === $selectedId) {
+                return $states;
+            }
+        }
+
+        $selected = State::query()
+            ->whereKey($selectedId)
+            ->where('country_code', 'IN')
+            ->where('is_active', true)
+            ->first();
+        if ($selected === null) {
+            return $states;
+        }
+
+        array_unshift($states, [
+            'id' => $selected->id,
+            'name' => $selected->name,
+            'code' => $selected->code,
+            'gst_code' => $selected->gst_code,
+        ]);
+
+        return $states;
+    }
+
+    /**
+     * @param  list<array{id: string, name: string, state_id: string}>  $cities
+     * @return list<array{id: string, name: string, state_id: string}>
+     */
+    private function includeSelectedCity(
+        array $cities,
+        string $stateId,
+        ?string $selectedId,
+    ): array {
+        if ($selectedId === null || $selectedId === '' || ! $this->looksLikeUuid($selectedId)) {
+            return $cities;
+        }
+
+        foreach ($cities as $city) {
+            if ($city['id'] === $selectedId) {
+                return $cities;
+            }
+        }
+
+        $selected = City::query()
+            ->whereKey($selectedId)
+            ->where('state_id', $stateId)
+            ->where('is_active', true)
+            ->first();
+        if ($selected === null) {
+            return $cities;
+        }
+
+        array_unshift($cities, [
+            'id' => $selected->id,
+            'name' => $selected->name,
+            'state_id' => $selected->state_id,
+        ]);
+
+        return $cities;
     }
 
     private function looksLikeUuid(string $value): bool

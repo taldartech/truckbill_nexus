@@ -84,6 +84,33 @@ test('guests cannot search geography over http', function (): void {
         ->assertUnauthorized();
 });
 
+test('geography selectors include a selected state and city by id', function (): void {
+    $user = User::factory()->customer()->create();
+    $mh = State::query()->where('code', 'MH')->firstOrFail();
+    $lateCity = City::query()
+        ->where('state_id', $mh->id)
+        ->where('is_active', true)
+        ->orderByDesc('name')
+        ->firstOrFail();
+
+    $this->actingAs($user)
+        ->getJson(route('geography.states', [
+            'q' => 'Goa',
+            'selected_id' => $mh->id,
+        ]))
+        ->assertOk()
+        ->assertJsonFragment(['id' => $mh->id, 'name' => 'Maharashtra']);
+
+    $this->actingAs($user)
+        ->getJson(route('geography.cities', [
+            'state_id' => $mh->id,
+            'q' => 'zzzz-no-city',
+            'selected_id' => $lateCity->id,
+        ]))
+        ->assertOk()
+        ->assertJsonFragment(['id' => $lateCity->id, 'name' => $lateCity->name]);
+});
+
 test('ordinary customer cannot administer platform locations', function (): void {
     $user = User::factory()->customer()->create();
 

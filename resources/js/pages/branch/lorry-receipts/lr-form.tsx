@@ -1,6 +1,7 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import { Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import { GoodsHsnField } from '@/components/bilty/goods-hsn-field';
 import {
     GstPayableByFields,
@@ -36,6 +37,19 @@ import {
     type BiltyGoodsFieldSource,
     type BiltyGoodsRow,
 } from '@/lib/bilty-goods';
+import {
+    CREATE_FORM_KEYS,
+    mergeCreateFormDraft,
+} from '@/lib/create-form-draft';
+import {
+    fetchSelectedPartyOption,
+    fetchSelectedVehicleOption,
+    findOptionById,
+} from '@/lib/create-form-draft-options';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 import {
     QuickCreateCatalogueSheet,
     type QuickCreatedCatalogueItem,
@@ -166,6 +180,60 @@ type EwbRow = {
 type ChargeRow = {
     description: string;
     amount: string;
+};
+
+type LrCreateDraft = {
+    lrNumber: string;
+    lrDate: string;
+    vehicleId: string;
+    gstPayableBySelection: string;
+    gstPayableByPartyId: string;
+    billingCustomerId: string;
+    consignorPartyId: string;
+    consigneePartyId: string;
+    intendedPayeeType: IntendedPayeeType;
+    intendedPayeePartyId: string;
+    driverPartyId: string;
+    useSubstituteDriver: boolean;
+    substituteDriverPartyId: string;
+    ownFleetPlanning: OwnFleetTripPlanningState;
+    roundTripLegs: Array<
+        Omit<
+            RoundTripLegDraft,
+            'billing_customer_name' | 'gst_payable_by_party_name'
+        > & {
+            billing_customer_name?: string;
+            gst_payable_by_party_name?: string;
+        }
+    >;
+    multiPointPickups: MultiPointPickupDraft[];
+    multiPointDrops: Array<
+        Omit<MultiPointDropDraft, 'allocations'> & {
+            allocations: Array<
+                Omit<
+                    MultiPointDropDraft['allocations'][number],
+                    'gst_payable_by_party_name'
+                > & {
+                    gst_payable_by_party_name?: string;
+                }
+            >;
+        }
+    >;
+    fromStationId: string;
+    toStationId: string;
+    goods: GoodsRow[];
+    ewbs: EwbRow[];
+    externalGrNumber: string;
+    clientInvoiceNumber: string;
+    lcNumber: string;
+    lcDate: string;
+    sealNumber: string;
+    referenceByPartyId: string;
+    referenceBy: string;
+    declaredGoodsValue: string;
+    charges: ChargeRow[];
+    fromText: string;
+    toText: string;
 };
 
 type TripPlanningDetail = {
@@ -620,6 +688,10 @@ export default function LrForm({
     urls,
     permissions,
 }: Props) {
+    const restored = useRestoredCreateFormDraft<LrCreateDraft>(
+        mode === 'create',
+        CREATE_FORM_KEYS.lorryReceipts,
+    );
     const mayViewFreight = permissions?.can_view_freight !== false;
     const canCreateLorryHire = permissions?.can_create_lorry_hire === true;
     const canManageExpenses = permissions?.can_manage_expenses === true;
@@ -644,19 +716,23 @@ export default function LrForm({
         lorryReceipt?.goods?.length ? lorryReceipt.goods.length : 1,
     );
 
-    const [lrNumber, setLrNumber] = useState(lorryReceipt?.lr_number ?? '');
-    const [lrDate, setLrDate] = useState(
-        mode === 'create' ? todayIsoLocal() : (lorryReceipt?.lr_date ?? ''),
+    const [lrNumber, setLrNumber] = useState(
+        restored?.lrNumber ?? lorryReceipt?.lr_number ?? '',
     );
-    const [vehicleId, setVehicleId] = useState(lorryReceipt?.vehicle_id ?? '');
+    const [lrDate, setLrDate] = useState(
+        restored?.lrDate ??
+            (mode === 'create'
+                ? todayIsoLocal()
+                : (lorryReceipt?.lr_date ?? '')),
+    );
+    const [vehicleId, setVehicleId] = useState(
+        restored?.vehicleId ?? lorryReceipt?.vehicle_id ?? '',
+    );
     const [selectedVehicleMeta, setSelectedVehicleMeta] =
         useState<VehicleSelectOption | null>(() => {
-            const initialId = lorryReceipt?.vehicle_id ?? '';
-            return (
-                (formOptions.vehicles ?? []).find(
-                    (vehicle) => vehicle.id === initialId,
-                ) ?? null
-            );
+            const initialId =
+                restored?.vehicleId ?? lorryReceipt?.vehicle_id ?? '';
+            return findOptionById(formOptions.vehicles, initialId);
         });
     const [pendingVehicleSwitch, setPendingVehicleSwitch] = useState<{
         id: string;
@@ -672,47 +748,70 @@ export default function LrForm({
         { value: 'other', label: 'Other' },
     ];
     const [gstPayableBySelection, setGstPayableBySelection] = useState(
-        lorryReceipt?.gst_payable_by_selection || 'automatic',
+        restored?.gstPayableBySelection ??
+            (lorryReceipt?.gst_payable_by_selection || 'automatic'),
     );
     const [gstPayableByPartyId, setGstPayableByPartyId] = useState(
-        lorryReceipt?.gst_payable_by_party_id ?? '',
+        restored?.gstPayableByPartyId ??
+            lorryReceipt?.gst_payable_by_party_id ??
+            '',
     );
     const [gstPayableByParty, setGstPayableByParty] =
-        useState<PartyOption | null>(
-            lorryReceipt?.gst_payable_by_party_id
-                ? {
-                      id: lorryReceipt.gst_payable_by_party_id,
-                      name:
-                          lorryReceipt.gst_payable_by_party_name ??
-                          'Selected party',
-                  }
-                : null,
-        );
+        useState<PartyOption | null>(() => {
+            const restoredId =
+                restored?.gstPayableByPartyId ??
+                lorryReceipt?.gst_payable_by_party_id ??
+                '';
+            return (
+                findPartyOption(
+                    formOptions.billingCustomers ?? [],
+                    restoredId,
+                ) ??
+                findPartyOption(formOptions.consignors, restoredId) ??
+                findPartyOption(formOptions.consignees, restoredId) ??
+                (lorryReceipt?.gst_payable_by_party_id === restoredId &&
+                restoredId !== ''
+                    ? {
+                          id: restoredId,
+                          name:
+                              lorryReceipt.gst_payable_by_party_name ??
+                              'Selected party',
+                      }
+                    : restoredId !== ''
+                      ? { id: restoredId, name: 'Selected party' }
+                      : null)
+            );
+        });
     const [billingCustomerId, setBillingCustomerId] = useState(
-        lorryReceipt?.billing_customer_party_id ?? '',
+        restored?.billingCustomerId ??
+            lorryReceipt?.billing_customer_party_id ??
+            '',
     );
     const [consignorPartyId, setConsignorPartyId] = useState(
-        lorryReceipt?.consignor_party_id ?? '',
+        restored?.consignorPartyId ?? lorryReceipt?.consignor_party_id ?? '',
     );
     const [consigneePartyId, setConsigneePartyId] = useState(
-        lorryReceipt?.consignee_party_id ?? '',
+        restored?.consigneePartyId ?? lorryReceipt?.consignee_party_id ?? '',
     );
     const [consignorParty, setConsignorParty] = useState<PartyOption | null>(
         () =>
             findPartyOption(
                 formOptions.consignors,
-                lorryReceipt?.consignor_party_id,
+                restored?.consignorPartyId ?? lorryReceipt?.consignor_party_id,
             ),
     );
     const [consigneeParty, setConsigneeParty] = useState<PartyOption | null>(
         () =>
             findPartyOption(
                 formOptions.consignees,
-                lorryReceipt?.consignee_party_id,
+                restored?.consigneePartyId ?? lorryReceipt?.consignee_party_id,
             ),
     );
     const [intendedPayeeType, setIntendedPayeeType] =
         useState<IntendedPayeeType>(() => {
+            if (restored?.intendedPayeeType !== undefined) {
+                return restored.intendedPayeeType;
+            }
             const stored = lorryReceipt?.intended_payee_type;
             if (stored === 'owner' || stored === 'agency') {
                 return stored;
@@ -720,15 +819,19 @@ export default function LrForm({
             return '';
         });
     const [intendedPayeePartyId, setIntendedPayeePartyId] = useState(
-        lorryReceipt?.intended_payee_party_id ?? '',
+        restored?.intendedPayeePartyId ??
+            lorryReceipt?.intended_payee_party_id ??
+            '',
     );
     const [driverPartyId, setDriverPartyId] = useState(
-        lorryReceipt?.driver_party_id ??
+        restored?.driverPartyId ??
+            lorryReceipt?.driver_party_id ??
             lorryReceipt?.trip_planning?.driver_party_id ??
             '',
     );
     const [driverParty, setDriverParty] = useState<PartyOption | null>(() => {
         const id =
+            restored?.driverPartyId ??
             lorryReceipt?.driver_party_id ??
             lorryReceipt?.trip_planning?.driver_party_id;
         if (!id) {
@@ -740,19 +843,24 @@ export default function LrForm({
                 name:
                     lorryReceipt?.driver_name ??
                     lorryReceipt?.trip_planning?.driver_name ??
-                    id,
+                    'Selected driver',
             }
         );
     });
     const [useSubstituteDriver, setUseSubstituteDriver] = useState(
-        Boolean(lorryReceipt?.trip_planning?.use_substitute_driver),
+        restored?.useSubstituteDriver ??
+            Boolean(lorryReceipt?.trip_planning?.use_substitute_driver),
     );
     const [substituteDriverPartyId, setSubstituteDriverPartyId] = useState(
-        lorryReceipt?.trip_planning?.substitute_driver_party_id ?? '',
+        restored?.substituteDriverPartyId ??
+            lorryReceipt?.trip_planning?.substitute_driver_party_id ??
+            '',
     );
     const [substituteDriverParty, setSubstituteDriverParty] =
         useState<PartyOption | null>(() => {
-            const id = lorryReceipt?.trip_planning?.substitute_driver_party_id;
+            const id =
+                restored?.substituteDriverPartyId ??
+                lorryReceipt?.trip_planning?.substitute_driver_party_id;
             if (!id) {
                 return null;
             }
@@ -761,12 +869,27 @@ export default function LrForm({
                     id,
                     name:
                         lorryReceipt?.trip_planning?.substitute_driver_name ??
-                        id,
+                        'Selected driver',
                 }
             );
         });
     const [agencyPayeeParty, setAgencyPayeeParty] =
         useState<PartyOption | null>(() => {
+            const restoredAgencyId =
+                restored?.intendedPayeeType === 'agency'
+                    ? (restored.intendedPayeePartyId ?? '')
+                    : '';
+            if (restoredAgencyId !== '') {
+                return (
+                    findPartyOption(
+                        formOptions.billingCustomers ?? [],
+                        restoredAgencyId,
+                    ) ?? {
+                        id: restoredAgencyId,
+                        name: 'Selected party',
+                    }
+                );
+            }
             if (
                 lorryReceipt?.intended_payee_type === 'agency' &&
                 lorryReceipt?.intended_payee_party_id
@@ -784,6 +907,12 @@ export default function LrForm({
         });
     const [ownFleetPlanning, setOwnFleetPlanning] =
         useState<OwnFleetTripPlanningState>(() => {
+            if (restored?.ownFleetPlanning) {
+                return mergeCreateFormDraft(
+                    emptyOwnFleetPlanningState(todayIsoLocal()),
+                    restored.ownFleetPlanning,
+                );
+            }
             const tp = lorryReceipt?.trip_planning;
             if (!tp) {
                 return emptyOwnFleetPlanningState(todayIsoLocal());
@@ -828,6 +957,13 @@ export default function LrForm({
         });
     const [roundTripLegs, setRoundTripLegs] = useState<RoundTripLegDraft[]>(
         () => {
+            if (restored?.roundTripLegs?.length) {
+                const fallbackDate = lorryReceipt?.lr_date ?? todayIsoLocal();
+                return mergeCreateFormDraft(
+                    createInitialOneWayLegs(fallbackDate),
+                    restored.roundTripLegs,
+                );
+            }
             const serverLegs = lorryReceipt?.trip_planning?.route_legs ?? [];
             const fallbackDate = lorryReceipt?.lr_date ?? todayIsoLocal();
             if (serverLegs.length === 0) {
@@ -873,10 +1009,15 @@ export default function LrForm({
     });
     const [multiPointPickups, setMultiPointPickups] = useState<
         MultiPointPickupDraft[]
-    >(initialMultiPoint.pickups);
+    >(
+        mergeCreateFormDraft(
+            initialMultiPoint.pickups,
+            restored?.multiPointPickups,
+        ),
+    );
     const [multiPointDrops, setMultiPointDrops] = useState<
         MultiPointDropDraft[]
-    >(initialMultiPoint.drops);
+    >(mergeCreateFormDraft(initialMultiPoint.drops, restored?.multiPointDrops));
     const initialPayeeKey =
         mode === 'edit' &&
         (intendedPayeeType === 'owner' || intendedPayeeType === 'agency') &&
@@ -906,10 +1047,10 @@ export default function LrForm({
         () => formOptions.stations,
     );
     const [fromStationId, setFromStationId] = useState(
-        lorryReceipt?.from_station_id ?? '',
+        restored?.fromStationId ?? lorryReceipt?.from_station_id ?? '',
     );
     const [toStationId, setToStationId] = useState(
-        lorryReceipt?.to_station_id ?? '',
+        restored?.toStationId ?? lorryReceipt?.to_station_id ?? '',
     );
     const [stationQuickCreateTarget, setStationQuickCreateTarget] = useState<{
         onCreated: (stationId: string) => void;
@@ -946,48 +1087,104 @@ export default function LrForm({
         [],
     );
     const [goods, setGoods] = useState<GoodsRow[]>(() =>
-        lorryReceipt?.goods?.length
-            ? mapGoodsFromReceipt(lorryReceipt.goods)
-            : [emptyGoods()],
+        restored?.goods?.length
+            ? mergeCreateFormDraft([emptyGoods()], restored.goods)
+            : lorryReceipt?.goods?.length
+              ? mapGoodsFromReceipt(lorryReceipt.goods)
+              : [emptyGoods()],
     );
     const [ewbs, setEwbs] = useState<EwbRow[]>(() =>
-        lorryReceipt?.eway_bills?.length
-            ? lorryReceipt.eway_bills.map((row) => ({
-                  ewb_number: row.ewb_number,
-                  ewb_date: row.ewb_date ?? '',
-                  valid_until: row.valid_until ?? '',
-              }))
-            : [],
+        restored?.ewbs
+            ? mergeCreateFormDraft(
+                  [
+                      {
+                          ewb_number: '',
+                          ewb_date: '',
+                          valid_until: '',
+                      },
+                  ],
+                  restored.ewbs,
+              )
+            : lorryReceipt?.eway_bills?.length
+              ? lorryReceipt.eway_bills.map((row) => ({
+                    ewb_number: row.ewb_number,
+                    ewb_date: row.ewb_date ?? '',
+                    valid_until: row.valid_until ?? '',
+                }))
+              : [],
     );
     const [externalGrNumber, setExternalGrNumber] = useState(
-        lorryReceipt?.external_gr_number ?? '',
+        restored?.externalGrNumber ?? lorryReceipt?.external_gr_number ?? '',
     );
     const [clientInvoiceNumber, setClientInvoiceNumber] = useState(
-        lorryReceipt?.client_invoice_number ?? '',
+        restored?.clientInvoiceNumber ??
+            lorryReceipt?.client_invoice_number ??
+            '',
     );
-    const [lcNumber, setLcNumber] = useState(lorryReceipt?.lc_number ?? '');
-    const [lcDate, setLcDate] = useState(lorryReceipt?.lc_date ?? '');
+    const [lcNumber, setLcNumber] = useState(
+        restored?.lcNumber ?? lorryReceipt?.lc_number ?? '',
+    );
+    const [lcDate, setLcDate] = useState(
+        restored?.lcDate ?? lorryReceipt?.lc_date ?? '',
+    );
     const [sealNumber, setSealNumber] = useState(
-        lorryReceipt?.seal_number ?? '',
+        restored?.sealNumber ?? lorryReceipt?.seal_number ?? '',
     );
     const [referenceByPartyId, setReferenceByPartyId] = useState(
-        lorryReceipt?.reference_by_party_id ?? '',
+        restored?.referenceByPartyId ??
+            lorryReceipt?.reference_by_party_id ??
+            '',
     );
+    const [referenceByParty, setReferenceByParty] =
+        useState<PartyOption | null>(() => {
+            const partyId =
+                restored?.referenceByPartyId ??
+                lorryReceipt?.reference_by_party_id ??
+                '';
+            if (partyId === '') {
+                return null;
+            }
+            if (
+                lorryReceipt?.reference_by_party_id === partyId &&
+                lorryReceipt.reference_by_party_name
+            ) {
+                return {
+                    id: partyId,
+                    name: lorryReceipt.reference_by_party_name,
+                };
+            }
+
+            return (
+                findPartyOption(
+                    formOptions.billingCustomers ?? [],
+                    partyId,
+                ) ?? {
+                    id: partyId,
+                    name: 'Selected party',
+                }
+            );
+        });
     const [referenceBy, setReferenceBy] = useState(
-        lorryReceipt?.reference_by ?? '',
+        restored?.referenceBy ?? lorryReceipt?.reference_by ?? '',
     );
     const [declaredGoodsValue, setDeclaredGoodsValue] = useState(
-        lorryReceipt?.goods_value
-            ? normalizeEditableDecimal(lorryReceipt.goods_value, 2)
-            : '',
+        restored?.declaredGoodsValue ??
+            (lorryReceipt?.goods_value
+                ? normalizeEditableDecimal(lorryReceipt.goods_value, 2)
+                : ''),
     );
     const [charges, setCharges] = useState<ChargeRow[]>(() =>
-        lorryReceipt?.additional_charges?.length
-            ? lorryReceipt.additional_charges.map((row) => ({
-                  description: row.description,
-                  amount: normalizeEditableDecimal(row.amount, 2),
-              }))
-            : [],
+        restored?.charges
+            ? mergeCreateFormDraft(
+                  [{ description: '', amount: '' }],
+                  restored.charges,
+              )
+            : lorryReceipt?.additional_charges?.length
+              ? lorryReceipt.additional_charges.map((row) => ({
+                    description: row.description,
+                    amount: normalizeEditableDecimal(row.amount, 2),
+                }))
+              : [],
     );
 
     const goodsSyncGuard = useRef<Record<number, GoodsFieldSource | null>>({});
@@ -1010,8 +1207,146 @@ export default function LrForm({
             return initial;
         })(),
     );
-    const [fromText, setFromText] = useState(lorryReceipt?.from_text ?? '');
-    const [toText, setToText] = useState(lorryReceipt?.to_text ?? '');
+    const [fromText, setFromText] = useState(
+        restored?.fromText ?? lorryReceipt?.from_text ?? '',
+    );
+    const [toText, setToText] = useState(
+        restored?.toText ?? lorryReceipt?.to_text ?? '',
+    );
+    const draft = useCreateFormDraftAutosave({
+        enabled: mode === 'create',
+        formKey: CREATE_FORM_KEYS.lorryReceipts,
+        formId: 'lorry-receipt-form',
+        watch: {
+            lrNumber,
+            lrDate,
+            vehicleId,
+            selectedVehicleMeta,
+            gstPayableBySelection,
+            gstPayableByPartyId,
+            gstPayableByParty,
+            billingCustomerId,
+            consignorPartyId,
+            consigneePartyId,
+            consignorParty,
+            consigneeParty,
+            intendedPayeeType,
+            intendedPayeePartyId,
+            driverPartyId,
+            driverParty,
+            useSubstituteDriver,
+            substituteDriverPartyId,
+            substituteDriverParty,
+            agencyPayeeParty,
+            ownFleetPlanning,
+            roundTripLegs,
+            multiPointPickups,
+            multiPointDrops,
+            fromStationId,
+            toStationId,
+            goods,
+            ewbs,
+            externalGrNumber,
+            clientInvoiceNumber,
+            lcNumber,
+            lcDate,
+            sealNumber,
+            referenceByPartyId,
+            referenceBy,
+            declaredGoodsValue,
+            charges,
+            fromText,
+            toText,
+        },
+        getDefaults: () => {
+            const todayDate = todayIsoLocal();
+            const multiPoint = createInitialMultiPointDraft(todayDate);
+
+            return {
+                lrNumber: '',
+                lrDate: todayDate,
+                vehicleId: '',
+                gstPayableBySelection: 'automatic',
+                gstPayableByPartyId: '',
+                billingCustomerId: '',
+                consignorPartyId: '',
+                consigneePartyId: '',
+                intendedPayeeType: '',
+                intendedPayeePartyId: '',
+                driverPartyId: '',
+                useSubstituteDriver: false,
+                substituteDriverPartyId: '',
+                ownFleetPlanning: emptyOwnFleetPlanningState(todayDate),
+                roundTripLegs: createInitialOneWayLegs(todayDate),
+                multiPointPickups: multiPoint.pickups,
+                multiPointDrops: multiPoint.drops,
+                fromStationId: '',
+                toStationId: '',
+                goods: [emptyGoods()],
+                ewbs: [],
+                externalGrNumber: '',
+                clientInvoiceNumber: '',
+                lcNumber: '',
+                lcDate: '',
+                sealNumber: '',
+                referenceByPartyId: '',
+                referenceBy: '',
+                declaredGoodsValue: '',
+                charges: [],
+                fromText: '',
+                toText: '',
+            } satisfies LrCreateDraft;
+        },
+        getSnapshot: () =>
+            ({
+                lrNumber,
+                lrDate,
+                vehicleId,
+                gstPayableBySelection,
+                gstPayableByPartyId,
+                billingCustomerId,
+                consignorPartyId,
+                consigneePartyId,
+                intendedPayeeType,
+                intendedPayeePartyId,
+                driverPartyId,
+                useSubstituteDriver,
+                substituteDriverPartyId,
+                ownFleetPlanning,
+                roundTripLegs: roundTripLegs.map(
+                    ({
+                        billing_customer_name: _billingCustomerName,
+                        gst_payable_by_party_name: _gstPayableByPartyName,
+                        ...leg
+                    }) => leg,
+                ),
+                multiPointPickups,
+                multiPointDrops: multiPointDrops.map((drop) => ({
+                    ...drop,
+                    allocations: drop.allocations.map(
+                        ({
+                            gst_payable_by_party_name: _gstPayableByPartyName,
+                            ...allocation
+                        }) => allocation,
+                    ),
+                })),
+                fromStationId,
+                toStationId,
+                goods,
+                ewbs,
+                externalGrNumber,
+                clientInvoiceNumber,
+                lcNumber,
+                lcDate,
+                sealNumber,
+                referenceByPartyId,
+                referenceBy,
+                declaredGoodsValue,
+                charges,
+                fromText,
+                toText,
+            }) satisfies LrCreateDraft,
+    });
 
     const selectedVehicle =
         selectedVehicleMeta ??
@@ -1100,6 +1435,160 @@ export default function LrForm({
         );
         return [...base, ...extras];
     }, [driverParty, formOptions.drivers, substituteDriverParty]);
+
+    const referenceByOptions = useMemo(() => {
+        const base = formOptions.billingCustomers ?? [];
+        if (
+            referenceByParty &&
+            !base.some((item) => item.id === referenceByParty.id)
+        ) {
+            return [referenceByParty, ...base];
+        }
+
+        return base;
+    }, [formOptions.billingCustomers, referenceByParty]);
+
+    useEffect(() => {
+        if (mode !== 'create' || vehicleId === '') {
+            return;
+        }
+        if (selectedVehicleMeta?.id === vehicleId) {
+            return;
+        }
+
+        const local = findOptionById(formOptions.vehicles, vehicleId);
+        if (local) {
+            setSelectedVehicleMeta(local);
+            return;
+        }
+
+        let cancelled = false;
+        void fetchSelectedVehicleOption(urls.vehicles_options, vehicleId).then(
+            (vehicle) => {
+                if (!cancelled && vehicle) {
+                    setSelectedVehicleMeta(vehicle);
+                }
+            },
+        );
+
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        formOptions.vehicles,
+        mode,
+        selectedVehicleMeta?.id,
+        urls.vehicles_options,
+        vehicleId,
+    ]);
+
+    useEffect(() => {
+        if (mode !== 'create') {
+            return;
+        }
+
+        const resolveParty = (
+            partyId: string,
+            current: PartyOption | null,
+            lists: Array<PartyOption[] | undefined>,
+            role: string,
+            apply: (party: PartyOption | null) => void,
+        ): void => {
+            if (partyId === '') {
+                if (current !== null) {
+                    apply(null);
+                }
+                return;
+            }
+            if (current?.id === partyId && current.name !== 'Selected party') {
+                return;
+            }
+            for (const list of lists) {
+                const found = findPartyOption(list ?? [], partyId);
+                if (found) {
+                    apply(found);
+                    return;
+                }
+            }
+            void fetchSelectedPartyOption(
+                urls.parties_options,
+                partyId,
+                role,
+            ).then((party) => {
+                if (party) {
+                    apply(party);
+                }
+            });
+        };
+
+        resolveParty(
+            consignorPartyId,
+            consignorParty,
+            [formOptions.consignors],
+            'customer',
+            setConsignorParty,
+        );
+        resolveParty(
+            consigneePartyId,
+            consigneeParty,
+            [formOptions.consignees],
+            'customer',
+            setConsigneeParty,
+        );
+        resolveParty(
+            gstPayableByPartyId,
+            gstPayableByParty,
+            [
+                formOptions.billingCustomers,
+                formOptions.consignors,
+                formOptions.consignees,
+            ],
+            'customer',
+            setGstPayableByParty,
+        );
+        resolveParty(
+            driverPartyId,
+            driverParty,
+            [formOptions.drivers],
+            'driver',
+            setDriverParty,
+        );
+        resolveParty(
+            substituteDriverPartyId,
+            substituteDriverParty,
+            [formOptions.drivers],
+            'driver',
+            setSubstituteDriverParty,
+        );
+        resolveParty(
+            referenceByPartyId,
+            referenceByParty,
+            [formOptions.billingCustomers],
+            'customer',
+            setReferenceByParty,
+        );
+        if (intendedPayeeType === 'agency') {
+            resolveParty(
+                intendedPayeePartyId,
+                agencyPayeeParty,
+                [formOptions.billingCustomers, formOptions.consignors],
+                'customer',
+                setAgencyPayeeParty,
+            );
+        }
+        // Restore labels from IDs after draft load; later selections set party objects directly.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+        consigneePartyId,
+        consignorPartyId,
+        driverPartyId,
+        gstPayableByPartyId,
+        intendedPayeePartyId,
+        intendedPayeeType,
+        mode,
+        referenceByPartyId,
+        substituteDriverPartyId,
+    ]);
 
     const applyVehicleSelection = useCallback(
         (nextId: string, nextOption: VehicleSelectOption | null) => {
@@ -2971,6 +3460,7 @@ export default function LrForm({
                             ownFleetPlanning.planned_starting_odometer,
                         endingOdometerKm: ownFleetPlanning.ending_odometer,
                         referenceBy:
+                            referenceByParty?.name ||
                             referenceBy.trim() ||
                             (referenceByPartyId !== '' &&
                             referenceByPartyId ===
@@ -3211,7 +3701,7 @@ export default function LrForm({
                     startingOdometerKm:
                         ownFleetPlanning.planned_starting_odometer,
                     endingOdometerKm: ownFleetPlanning.ending_odometer,
-                    referenceBy: referenceBy.trim(),
+                    referenceBy: referenceByParty?.name || referenceBy.trim(),
                     expectedDistanceKm: String(
                         routeDerivedDistanceKm ??
                             (ownFleetPlanning.expected_distance || '0'),
@@ -3239,7 +3729,7 @@ export default function LrForm({
             biltyNumber: resolvedBiltyNo,
             biltyDate: resolvedBiltyDate,
             customer: customerName,
-            referenceBy: referenceBy.trim(),
+            referenceBy: referenceByParty?.name || referenceBy.trim(),
             vehicle: vehicleLabel,
             driver: effectiveDriverName,
             consignor: consignorName,
@@ -3392,7 +3882,10 @@ export default function LrForm({
                         isOwnVehicle ? 'w-full space-y-2.5' : 'w-full space-y-3'
                     }
                     onBefore={handleBeforeSubmit}
-                    onSuccess={() => setConfirmOpen(false)}
+                    onSuccess={() => {
+                        draft.markSubmittedSuccessfully();
+                        setConfirmOpen(false);
+                    }}
                     onError={(errors) =>
                         setConfirmErrors([...new Set(Object.values(errors))])
                     }
@@ -5590,6 +6083,7 @@ export default function LrForm({
                                                 referenceByPartyId
                                             }
                                             referenceByPartyName={
+                                                referenceByParty?.name ??
                                                 lorryReceipt?.reference_by_party_name
                                             }
                                             referenceByText={referenceBy}
@@ -5598,6 +6092,17 @@ export default function LrForm({
                                                 nextText,
                                             ) => {
                                                 setReferenceByPartyId(nextId);
+                                                if (nextId === '') {
+                                                    setReferenceByParty(null);
+                                                } else if (
+                                                    nextText !== undefined &&
+                                                    nextText !== ''
+                                                ) {
+                                                    setReferenceByParty({
+                                                        id: nextId,
+                                                        name: nextText,
+                                                    });
+                                                }
                                                 if (nextText !== undefined) {
                                                     setReferenceBy(nextText);
                                                 }
@@ -5605,6 +6110,7 @@ export default function LrForm({
                                             partiesOptionsUrl={
                                                 urls.parties_options
                                             }
+                                            partyOptions={referenceByOptions}
                                             partiesStoreUrl={urls.parties_store}
                                             partiesCreateUrl={
                                                 urls.parties_create
@@ -5736,16 +6242,7 @@ export default function LrForm({
                                                         name="reference_by_party_id"
                                                         label="Reference By"
                                                         options={
-                                                            lorryReceipt?.reference_by_party_id
-                                                                ? [
-                                                                      {
-                                                                          id: lorryReceipt.reference_by_party_id,
-                                                                          name:
-                                                                              lorryReceipt.reference_by_party_name ??
-                                                                              lorryReceipt.reference_by_party_id,
-                                                                      },
-                                                                  ]
-                                                                : []
+                                                            referenceByOptions
                                                         }
                                                         value={
                                                             referenceByPartyId
@@ -5757,20 +6254,25 @@ export default function LrForm({
                                                                 next,
                                                             );
                                                             if (next === '') {
+                                                                setReferenceByParty(
+                                                                    null,
+                                                                );
                                                                 setReferenceBy(
                                                                     '',
                                                                 );
                                                             }
                                                         }}
+                                                        onPartyChange={(
+                                                            party,
+                                                        ) => {
+                                                            setReferenceByParty(
+                                                                party,
+                                                            );
+                                                        }}
                                                         searchUrl={
                                                             urls.parties_options
                                                         }
-                                                        role="general_vendor"
-                                                        roles={[
-                                                            'general_vendor',
-                                                            'customer',
-                                                            'transporter',
-                                                        ]}
+                                                        role="customer"
                                                         createStoreUrl={
                                                             urls.parties_store
                                                         }
@@ -5779,7 +6281,7 @@ export default function LrForm({
                                                         }
                                                         createLabel="Add"
                                                         createRole="customer"
-                                                        emptyMessage="No eligible reference parties in this branch."
+                                                        emptyMessage="No eligible Customers in this branch."
                                                     />
                                                     {referenceBy &&
                                                     !referenceByPartyId ? (
@@ -5812,6 +6314,10 @@ export default function LrForm({
                             ) : null}
 
                             <LrfActions>
+                                <CreateFormDraftClearButton
+                                    enabled={mode === 'create'}
+                                    onClear={draft.clearDraftAndReload}
+                                />
                                 <Button
                                     variant="outline"
                                     asChild
@@ -5821,66 +6327,6 @@ export default function LrForm({
                                         Cancel
                                     </Link>
                                 </Button>
-                                {!isTruckFirstGate &&
-                                isOwnVehicle &&
-                                mode === 'create' ? (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        className="lrf-btn lrf-btn--outline"
-                                        onClick={() => {
-                                            const todayDate =
-                                                lrDate || todayIsoLocal();
-                                            const fresh =
-                                                emptyOwnFleetPlanningState(
-                                                    todayDate,
-                                                );
-                                            fresh.trip_type =
-                                                ownFleetPlanning.trip_type;
-                                            if (
-                                                selectedVehicle?.last_odometer_km
-                                            ) {
-                                                fresh.planned_starting_odometer =
-                                                    normalizeEditableDecimal(
-                                                        selectedVehicle.last_odometer_km,
-                                                        1,
-                                                    );
-                                            }
-                                            if (
-                                                selectedVehicle?.default_mileage_km_per_liter
-                                            ) {
-                                                fresh.planned_mileage_km_per_liter =
-                                                    normalizeEditableDecimal(
-                                                        selectedVehicle.default_mileage_km_per_liter,
-                                                        2,
-                                                    );
-                                            }
-                                            setOwnFleetPlanning(fresh);
-                                            setRoundTripLegs(
-                                                fresh.trip_type === 'round_trip'
-                                                    ? createInitialRoundTripLegs(
-                                                          todayDate,
-                                                      )
-                                                    : createInitialOneWayLegs(
-                                                          todayDate,
-                                                      ),
-                                            );
-                                            const freshMp =
-                                                createInitialMultiPointDraft(
-                                                    todayDate,
-                                                );
-                                            setMultiPointPickups(
-                                                freshMp.pickups,
-                                            );
-                                            setMultiPointDrops(freshMp.drops);
-                                            setReferenceByPartyId('');
-                                            setReferenceBy('');
-                                            setTripValidationError(null);
-                                        }}
-                                    >
-                                        Clear
-                                    </Button>
-                                ) : null}
                                 {!isTruckFirstGate ? (
                                     <Button
                                         type="submit"
