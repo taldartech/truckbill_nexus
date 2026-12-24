@@ -119,7 +119,14 @@ final class SubscriptionInvoiceLayout
             'emphasis' => true,
         ];
 
-        $kind = $isCreditNote ? 'Tax Credit Note' : ($heading === 'TAX INVOICE' ? 'Tax Invoice' : 'Subscription Invoice');
+        $kind = $isCreditNote
+            ? 'Tax Credit Note'
+            : ($heading === 'PROFORMA INVOICE'
+                ? 'Proforma Invoice'
+                : ($heading === 'TAX INVOICE' ? 'Tax Invoice' : 'Subscription Invoice'));
+        $validityNote = filled($presentation['validity_note'] ?? null)
+            ? (string) $presentation['validity_note']
+            : $validity;
 
         return [
             'heading' => $heading,
@@ -133,7 +140,7 @@ final class SubscriptionInvoiceLayout
             'supplier' => $this->supplierBlock($supplier),
             'customer' => $this->customerBlock($customer),
             'items' => $items,
-            'validity' => $validity,
+            'validity' => $validityNote,
             'totals' => $summary,
             'notes_terms' => $this->printableTerms($supplier),
             'bank' => $this->bankBlock($supplier),
