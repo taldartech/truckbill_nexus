@@ -82,6 +82,7 @@ use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Rbac\RoleAssignmentService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
+use App\Domains\Subscription\Billing\SubscriptionPreInvoiceService;
 use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
@@ -129,6 +130,7 @@ use App\Models\Station;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPlan;
+use App\Models\SubscriptionPreInvoice;
 use App\Models\SubscriptionPromoCode;
 use App\Models\Support\SupportCategory;
 use App\Models\Support\SupportTicket as PlatformSupportTicket;
@@ -160,6 +162,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Throwable;
 
 /**
  * Opt-in local/testing demo workspace (companies, roles, masters, enquiries).
@@ -1555,6 +1558,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
             $leads->transition($sa, $lead->fresh(), LeadStatus::Qualified, 'Demo qualified');
         }
 
+        $this->ensureDemoPreInvoice($sa);
+
         $existingTicket = PlatformSupportTicket::query()
             ->where('subject', 'Demo support: login help')
             ->where('source', SupportTicketSource::CrmCompat->value)
@@ -2648,6 +2653,41 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'created_by_user_id' => $sa->id,
             ],
         );
+    }
+
+    private function ensureDemoPreInvoice(User $sa): void
+    {
+        if (SubscriptionPreInvoice::query()->exists()) {
+            return;
+        }
+
+        $lead = Lead::query()->where('email', 'crm.qualified@demo.test')->first();
+        $profile = PlatformBillingProfile::currentActive();
+        $plan = SubscriptionPlan::query()
+            ->where('module', 'broker')
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->first();
+        if ($lead === null || $profile === null || $plan === null) {
+            return;
+        }
+
+        try {
+            app(SubscriptionPreInvoiceService::class)->create($sa, [
+                'crm_lead' => $lead->id,
+                'customer_name' => $lead->company_name ?: $lead->contact_name,
+                'email' => $lead->email,
+                'contact_number' => $lead->mobile,
+                'plan_ids' => [$plan->id],
+                'addon_ids' => [],
+                'tenure' => 'yearly',
+                'pre_invoice_date' => now('Asia/Kolkata')->toDateString(),
+                'platform_billing_profile_id' => $profile->id,
+                'remarks' => 'Local demo pre-invoice for a prospective customer.',
+            ], finalize: true);
+        } catch (Throwable) {
+            // Demo catalogue or GST setup may be incomplete in some local profiles.
+        }
     }
 
     private function ensureDemoSubscriptionInvoice(User $sa, Company $company): void
