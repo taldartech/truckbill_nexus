@@ -19,11 +19,13 @@ use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditWriter;
 use App\Support\Files\PrivateFileService;
+use App\Support\Files\StoredFile;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Records and verifies offline bank-transfer subscription payments for Internal CRM.
@@ -183,6 +185,25 @@ final class DirectSubscriptionPaymentService
             throw new SubscriptionDomainException('Backdated subscription start dates apply to a new subscription period. Renewals and upgrades keep the existing contract dates.');
         }
 
+        if (! (bool) ($preview['billing_profile_configured'] ?? false)) {
+            throw new SubscriptionDomainException(
+                'Subscription GST configuration is incomplete. Configure the Platform Billing Profile GSTIN and Subscription Tax Rate before recording payment.'
+            );
+        }
+
+        $previewPayable = DecimalMath::of((string) ($preview['total_payable'] ?? '0'), 2);
+        if (DecimalMath::compare($previewPayable, '0', 2) <= 0) {
+            throw new SubscriptionDomainException('Authoritative payable amount must be positive.');
+        }
+
+        $proofId = null;
+        if ($proof !== null) {
+            $stored = $this->withPlatformTenant(
+                fn (): StoredFile => ($this->files ?? app(PrivateFileService::class))->storePlatformEvidence($proof),
+            );
+            $proofId = $stored->id;
+        }
+
         $gateway = new DirectPaymentGateway;
         $auth = app(PaymentGatewayAuthorization::class);
         $auth->assertGatewayAllowed($gateway->name());
@@ -193,12 +214,6 @@ final class DirectSubscriptionPaymentService
         $intent = $checkout['intent'];
         $quote = $checkout['quote'];
 
-        if (! (bool) ($quote['billing_profile_configured'] ?? false)) {
-            throw new SubscriptionDomainException(
-                'Subscription GST configuration is incomplete. Configure the Platform Billing Profile GSTIN and Subscription Tax Rate before recording payment.'
-            );
-        }
-
         $payable = DecimalMath::of((string) ($quote['total_payable'] ?? $intent->amount), 2);
         if (DecimalMath::compare($payable, '0', 2) <= 0) {
             throw new SubscriptionDomainException('Authoritative payable amount must be positive.');
@@ -206,12 +221,6 @@ final class DirectSubscriptionPaymentService
 
         // CRM direct payment always records the exact authoritative Final Payable — never a client-supplied amount.
         $amountReceived = $payable;
-
-        $proofId = null;
-        if ($proof !== null) {
-            $stored = ($this->files ?? app(PrivateFileService::class))->storePlatformEvidence($proof);
-            $proofId = $stored->id;
-        }
 
         $activateImmediately = (bool) ($paymentInput['activate_immediately'] ?? false);
         $confirmFunds = (bool) ($paymentInput['confirm_funds_received'] ?? false);
@@ -337,6 +346,19 @@ final class DirectSubscriptionPaymentService
             'intent' => $intent->fresh() ?? $intent,
             'activated' => $activated,
         ];
+    }
+
+    public function downloadProof(DirectPaymentReceipt $receipt): StreamedResponse
+    {
+        if ($receipt->proof_stored_file_id === null) {
+            abort(404);
+        }
+
+        $file = StoredFile::query()->whereKey($receipt->proof_stored_file_id)->firstOrFail();
+
+        return $this->withPlatformTenant(
+            fn (): StreamedResponse => ($this->files ?? app(PrivateFileService::class))->downloadPlatformFile($file),
+        );
     }
 
     /**
@@ -534,5 +556,33 @@ final class DirectSubscriptionPaymentService
                 }
             }
         });
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    private function withPlatformTenant(callable $callback): mixed
+    {
+        $previous = TenantContextHolder::get();
+        TenantContextHolder::set(new TenantContext(
+            companyId: null,
+            branchId: null,
+            ownerId: null,
+            isInternal: true,
+            isOwnerScope: false,
+        ));
+
+        try {
+            return $callback();
+        } finally {
+            if ($previous === null) {
+                TenantContextHolder::clear();
+            } else {
+                TenantContextHolder::set($previous);
+            }
+        }
     }
 }

@@ -261,6 +261,12 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Historical catalogue pricing is resolved as of the selected start date. Previously issued invoices and existing contracts are not recalculated.
 - Verification: targeted parallel Pest for current-date and backdated creation, expiry/status, overlap, historical financial-year numbering, print/PDF dates, payment accounting, closed periods, pricing, and existing direct-payment/invoice regressions. Admin browser QA of date fields, backdate warning, remark, preview date, and suggested number. No migration. Commit: `330c7efd`. No push. Customer transport invoicing is unchanged.
 
+## 2026-12-24 — Direct payment proof upload
+
+- Recording a direct subscription payment with a proof file no longer throws `Tenant context is required but was not set.` Internal platform tenant context is established before the proof is stored and restored afterwards, including proof download.
+- Invalid proof uploads return validation errors on the Direct Payment form. Proof files are stored and downloaded only after the other payment checks, so a rejected upload does not leave a partial subscription or payment intent for a retry to duplicate.
+- Verification: targeted Pest for current-date proof, backdated proof, payment without proof, authorized download, invalid proof, unauthorized download, and retry after a failed upload. Existing direct-payment tests remain green. No migration.
+
 ## 2026-12-24 — Subscription invoice PDF layout parity
 
 - Production subscription invoice PDF downloads were using the Unified PDF fallback whenever Headless Chrome failed or was skipped. That fallback produced a different green-header layout, duplicated invoice number/date, and printed status labels such as EMAILED.

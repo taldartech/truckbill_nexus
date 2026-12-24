@@ -18,8 +18,8 @@ use App\Models\PlatformBillingProfile;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
-use App\Support\Files\PrivateFileService;
-use App\Support\Files\StoredFile;
+use App\Support\Files\Exceptions\FileNotAvailableException;
+use App\Support\Files\Exceptions\FileValidationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -181,7 +181,7 @@ class DirectSubscriptionPaymentController extends Controller
             'cheque_cleared_on' => ['nullable', 'date'],
             'payer_name' => ['nullable', 'string', 'max:160'],
             'remark' => ['nullable', 'string', 'max:2000'],
-            'proof' => ['nullable', 'file', 'max:5120'],
+            'proof' => ['nullable', 'file', 'max:2048', 'mimes:jpg,jpeg,png,webp,pdf'],
             'activate_immediately' => ['sometimes', 'boolean'],
             'confirm_funds_received' => ['sometimes', 'boolean'],
         ]);
@@ -223,6 +223,8 @@ class DirectSubscriptionPaymentController extends Controller
             );
         } catch (SubscriptionDomainException $e) {
             return back()->withErrors(['direct_payment' => $e->getMessage()])->withInput();
+        } catch (FileValidationException|FileNotAvailableException $e) {
+            return back()->withErrors(['proof' => $e->getMessage()])->withInput();
         }
 
         $message = $result['activated']
@@ -326,12 +328,8 @@ class DirectSubscriptionPaymentController extends Controller
     public function proof(Request $request, DirectPaymentReceipt $receipt): StreamedResponse
     {
         $this->authorizeView($request);
-        if ($receipt->proof_stored_file_id === null) {
-            abort(404);
-        }
-        $file = StoredFile::query()->whereKey($receipt->proof_stored_file_id)->firstOrFail();
 
-        return app(PrivateFileService::class)->downloadPlatformFile($file);
+        return $this->directPayments->downloadProof($receipt);
     }
 
     /**
