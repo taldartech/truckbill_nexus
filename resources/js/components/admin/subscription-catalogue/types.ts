@@ -191,8 +191,6 @@ export type SubscriptionCatalogueProps = {
         included_branches: number;
         seats_per_included_branch: number;
         included_storage_gb: number;
-        bundle_discounts: { label: string; percent: string }[];
-        tenures: { value: string; label: string; discount_percent: string }[];
     };
     gst: {
         gst_rate_id: string | null;

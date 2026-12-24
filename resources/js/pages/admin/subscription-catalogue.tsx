@@ -181,9 +181,9 @@ export default function SubscriptionCatalogue(
                         [
                             ['all', 'All Controls'],
                             ['plans_addons', 'Plans & Add-ons'],
-                            ['billing_periods', 'Billing Periods'],
+                            ['billing_periods', 'Billing Period Configuration'],
                             ['capacity', 'Included Capacity'],
-                            ['discounts', 'Discounts & Policy'],
+                            ['discounts', 'Discount Configuration'],
                             ['lifecycle_versions', 'Lifecycle & Versions'],
                         ] as const
                     ).map(([key, label]) => (
@@ -764,8 +764,8 @@ function PricingRules({
     return (
         <FormSection
             title="Effective Pricing & Capacity Snapshot"
-            description="Summary of rules currently active on this catalogue version."
-            columns={3}
+            description="Currently effective included capacity for this catalogue version."
+            columns={1}
         >
             <div className="text-sm">
                 <p className="font-medium">Included capacity</p>
@@ -774,26 +774,6 @@ function PricingRules({
                     {rules.included_branches * rules.seats_per_included_branch}{' '}
                     users, {rules.included_storage_gb} GB storage
                 </p>
-            </div>
-            <div className="text-sm">
-                <p className="font-medium">Multi-module discounts</p>
-                <ul className="text-muted-foreground">
-                    {rules.bundle_discounts.map((d) => (
-                        <li key={d.label}>
-                            {d.label}: {formatPercent(d.percent)}
-                        </li>
-                    ))}
-                </ul>
-            </div>
-            <div className="text-sm">
-                <p className="font-medium">Active billing periods</p>
-                <ul className="text-muted-foreground">
-                    {rules.tenures.map((t) => (
-                        <li key={t.value}>
-                            {t.label}: {formatPercent(t.discount_percent)} off
-                        </li>
-                    ))}
-                </ul>
             </div>
         </FormSection>
     );
