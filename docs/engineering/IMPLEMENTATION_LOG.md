@@ -236,3 +236,19 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Header alignment and spacing keep the logo clear of company and invoice details. Typical invoices remain on one A4 page.
 - Previously implemented print corrections are unchanged. Customer transport invoices are unchanged.
 - Verification: `SubscriptionInvoiceLayoutTest` 10/10, including Chrome PDF page-count checks. PDF preview of `TB/2026-2027/000001`. Owner preview and print QA. Commit: `af02d227`. No push.
+
+## 2026-12-24 — Subscription invoice print and PDF download
+
+- Print and downloaded PDFs follow the manually approved invoice layout: 120×290 logo, website under the logo, combined city/country line, SAC, GST labels, and Terms.
+- Invoice View, Print, and PDF remain visually consistent. Typical invoices stay on one A4 page; overflow invoices continue onto extra pages.
+- Owner and Internal Admin invoice pages offer Print and Download PDF. Download PDF saves the generated file directly with a sanitized invoice-number filename.
+- Access permissions, company isolation, and historical invoice data are unchanged. Customer transport invoices are unchanged.
+- Verification: targeted parallel Pest for layout, download headers, and PDF pagination. PDF preview of `TB/2026-2027/000001` (one page). Owner and admin browser QA. Commit: `e091c7a2`. No push.
+
+## 2026-12-24 — Discount and billing period configuration
+
+- Subscription Catalogue Discount Configuration and Billing Period Configuration tables show live names, percentages, and status. Rule identifiers, priority codes, and stacking terms stay off the primary screen.
+- Authorized internal administrators can edit percentages, activate or deactivate discounts and billing periods, and add a supported discount. Advanced options keep dates, eligibility, and calculation behaviour.
+- Inactive billing periods remain valid on existing subscriptions and are unavailable for new selections. Updated discounts follow existing catalogue remark, audit, and publishing rules.
+- The Effective Pricing & Capacity Snapshot keeps included capacity only.
+- Verification: targeted parallel Pest for catalogue updates, quotes, inactive periods, and historical contract protection. Admin catalogue browser QA. Commit: `666f4608`. No push.
