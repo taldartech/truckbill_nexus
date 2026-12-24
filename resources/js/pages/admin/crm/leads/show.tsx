@@ -190,6 +190,20 @@ type Props = {
             invoice_date: string | null;
             show_url: string;
         }[];
+        pre_invoices?: {
+            id: string;
+            pre_invoice_number: string;
+            pre_invoice_date: string;
+            customer_name: string;
+            status: string;
+            total_amount: string;
+            received_amount: string;
+            outstanding_amount: string;
+            subscription_status: string | null;
+            final_invoice_number: string | null;
+            final_invoice_url: string | null;
+            show_url: string;
+        }[];
     };
     support_summary: {
         open_ticket_count: number;
@@ -218,6 +232,7 @@ type Props = {
         invite_revoke: string;
         destroy?: string;
         direct_payment?: string | null;
+        pre_invoice?: string | null;
     };
     ulip_verify?: {
         can_verify: boolean;
@@ -1021,19 +1036,77 @@ export default function CrmLeadShow({
                         columns={1}
                         compact
                     >
-                        {can_record_direct_payment && urls.direct_payment ? (
-                            <div className="mb-3">
+                        <div className="mb-3 flex flex-wrap gap-2">
+                            {urls.pre_invoice ? (
                                 <Button
                                     asChild
                                     size="sm"
+                                    className="h-8 text-xs"
+                                >
+                                    <a href={urls.pre_invoice}>
+                                        Create Pre-Invoice
+                                    </a>
+                                </Button>
+                            ) : null}
+                            {can_record_direct_payment &&
+                            urls.direct_payment ? (
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    variant="outline"
                                     className="h-8 text-xs"
                                 >
                                     <a href={urls.direct_payment}>
                                         Record Payment & Activate Subscription
                                     </a>
                                 </Button>
-                            </div>
-                        ) : null}
+                            ) : null}
+                        </div>
+                        <div className="mb-3">
+                            <p className="mb-2 text-xs font-medium">
+                                Pre-invoices
+                            </p>
+                            {(billing_summary.pre_invoices ?? []).length ===
+                            0 ? (
+                                <p className="text-xs text-muted-foreground">
+                                    No pre-invoices generated.
+                                </p>
+                            ) : (
+                                <ul className="space-y-2">
+                                    {(billing_summary.pre_invoices ?? []).map(
+                                        (preInvoice) => (
+                                            <li
+                                                key={preInvoice.id}
+                                                className="rounded-md border px-2 py-1.5 text-xs"
+                                            >
+                                                <a
+                                                    href={preInvoice.show_url}
+                                                    className="font-medium underline-offset-2 hover:underline"
+                                                >
+                                                    {
+                                                        preInvoice.pre_invoice_number
+                                                    }
+                                                </a>
+                                                <span className="text-muted-foreground">
+                                                    {' '}
+                                                    · {preInvoice.status} ·
+                                                    outstanding{' '}
+                                                    {
+                                                        preInvoice.outstanding_amount
+                                                    }
+                                                    {preInvoice.subscription_status
+                                                        ? ` · subscription ${preInvoice.subscription_status}`
+                                                        : ''}
+                                                    {preInvoice.final_invoice_number
+                                                        ? ` · invoice ${preInvoice.final_invoice_number}`
+                                                        : ''}
+                                                </span>
+                                            </li>
+                                        ),
+                                    )}
+                                </ul>
+                            )}
+                        </div>
                         <div className="grid gap-3 lg:grid-cols-2">
                             <div>
                                 <p className="mb-2 text-xs font-medium">

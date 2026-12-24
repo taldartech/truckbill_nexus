@@ -23,6 +23,7 @@ use App\Http\Controllers\Admin\RolePermissionController;
 use App\Http\Controllers\Admin\SubscriptionCalculatorController;
 use App\Http\Controllers\Admin\SubscriptionCatalogueController;
 use App\Http\Controllers\Admin\SubscriptionInvoiceController;
+use App\Http\Controllers\Admin\SubscriptionPreInvoiceController;
 use App\Http\Controllers\Admin\SubscriptionPromoCodeController;
 use App\Http\Controllers\Admin\SummaryDashboardController;
 use App\Http\Controllers\Admin\Support\PlatformSupportTicketController;
@@ -1413,6 +1414,43 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.direct-payments.reject');
     Route::get('/admin/direct-payments/{receipt}/proof', [DirectSubscriptionPaymentController::class, 'proof'])
         ->name('admin.direct-payments.proof');
+
+    Route::get('/admin/pre-invoices', [SubscriptionPreInvoiceController::class, 'index'])
+        ->name('admin.pre-invoices.index');
+    Route::get('/admin/pre-invoices/create', [SubscriptionPreInvoiceController::class, 'create'])
+        ->name('admin.pre-invoices.create');
+    Route::post('/admin/pre-invoices/quote', [SubscriptionPreInvoiceController::class, 'quote'])
+        ->name('admin.pre-invoices.quote');
+    Route::post('/admin/pre-invoices', [SubscriptionPreInvoiceController::class, 'store'])
+        ->name('admin.pre-invoices.store');
+    Route::get('/admin/pre-invoices/{pre_invoice}', [SubscriptionPreInvoiceController::class, 'show'])
+        ->name('admin.pre-invoices.show');
+    Route::get('/admin/pre-invoices/{pre_invoice}/edit', [SubscriptionPreInvoiceController::class, 'edit'])
+        ->name('admin.pre-invoices.edit');
+    Route::put('/admin/pre-invoices/{pre_invoice}', [SubscriptionPreInvoiceController::class, 'update'])
+        ->name('admin.pre-invoices.update');
+    Route::post('/admin/pre-invoices/{pre_invoice}/finalize', [SubscriptionPreInvoiceController::class, 'finalize'])
+        ->name('admin.pre-invoices.finalize');
+    Route::post('/admin/pre-invoices/{pre_invoice}/cancel', [SubscriptionPreInvoiceController::class, 'cancel'])
+        ->name('admin.pre-invoices.cancel');
+    Route::get('/admin/pre-invoices/{pre_invoice}/print', [SubscriptionPreInvoiceController::class, 'print'])
+        ->name('admin.pre-invoices.print');
+    Route::get('/admin/pre-invoices/{pre_invoice}/download', [SubscriptionPreInvoiceController::class, 'download'])
+        ->name('admin.pre-invoices.download');
+    Route::post('/admin/pre-invoices/{pre_invoice}/email', [SubscriptionPreInvoiceController::class, 'email'])
+        ->name('admin.pre-invoices.email');
+    Route::post('/admin/pre-invoices/{pre_invoice}/payments', [SubscriptionPreInvoiceController::class, 'recordPayment'])
+        ->name('admin.pre-invoices.payments.store');
+    Route::post('/admin/pre-invoices/{pre_invoice}/payments/{payment}/verify', [SubscriptionPreInvoiceController::class, 'verifyPayment'])
+        ->name('admin.pre-invoices.payments.verify');
+    Route::post('/admin/pre-invoices/{pre_invoice}/payments/{payment}/reject', [SubscriptionPreInvoiceController::class, 'rejectPayment'])
+        ->name('admin.pre-invoices.payments.reject');
+    Route::get('/admin/pre-invoices/{pre_invoice}/payments/{payment}/proof', [SubscriptionPreInvoiceController::class, 'proof'])
+        ->name('admin.pre-invoices.payments.proof');
+    Route::post('/admin/pre-invoices/{pre_invoice}/link-company', [SubscriptionPreInvoiceController::class, 'linkCompany'])
+        ->name('admin.pre-invoices.link-company');
+    Route::post('/admin/pre-invoices/{pre_invoice}/activate', [SubscriptionPreInvoiceController::class, 'activate'])
+        ->name('admin.pre-invoices.activate');
 
     Route::get('/admin/subscription-catalogue', [SubscriptionCatalogueController::class, 'index'])
         ->name('admin.subscription-catalogue');

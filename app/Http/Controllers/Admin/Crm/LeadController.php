@@ -574,6 +574,12 @@ class LeadController extends Controller
                         'crm_lead' => $lead->id,
                     ])
                     : null,
+                'pre_invoice' => $canRecordDirectPayment
+                    ? route('admin.pre-invoices.create', array_filter([
+                        'customer_company' => $primaryCompanyId,
+                        'crm_lead' => $lead->id,
+                    ]))
+                    : null,
             ],
         ]);
     }
