@@ -13,6 +13,7 @@ use App\Domains\Subscription\Catalogue\BillingPeriodService;
 use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
+use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
@@ -285,19 +286,24 @@ class OwnerSubscriptionController extends Controller
                 'restriction_reason' => $entitlement['restriction_reason'],
                 'matrix_authority' => $entitlement['matrix_authority'],
                 'notes' => $entitlement['notes'],
-                'trial_ends_at' => $effective['trial_ends_at'] ?? null,
+                'trial_ends_at' => ($effective['status'] ?? null) === SubscriptionLifecycleStatus::Trial
+                    ? ($effective['trial_ends_at'] ?? null)
+                    : null,
                 'paid_through_date' => $effective['paid_through_date'] ?? null,
                 'grace_ends_on' => $effective['grace_ends_on'] ?? null,
                 'cancellation_effective_on' => $effective['cancellation_effective_on'] ?? null,
                 'common_renewal_date' => $active?->common_renewal_date?->toDateString(),
+                'display_date_label' => $effective['display_date_label'] ?? null,
+                'display_date' => $effective['display_date'] ?? null,
                 'remaining_period_days' => $this->remainingPeriodDays(
-                    $active?->common_renewal_date?->toDateString()
-                        ?? ($effective['paid_through_date'] ?? null)
-                        ?? ($effective['grace_ends_on'] ?? null)
-                        ?? ($effective['trial_ends_at'] ?? null),
+                    $effective['display_date'] ?? null,
                 ),
             ],
-            'trial_entitlements' => $this->trialEntitlementsPayload($company, $effective['trial_ends_at'] ?? null),
+            'trial_entitlements' => $this->trialEntitlementsPayload(
+                $company,
+                $effective['trial_ends_at'] ?? null,
+                $effective['status'] ?? null,
+            ),
             'capacity' => array_merge($capacity, [
                 'vehicle_capacity' => $vehicleCapacity,
                 'utilized_vehicle_capacity' => $capacity['used_vehicles'],
@@ -909,8 +915,12 @@ class OwnerSubscriptionController extends Controller
             'canManage' => $company->isActive(),
             'lifecycle' => [
                 'status' => $entitlement['status']->value,
-                'trial_ends_at' => $effective['trial_ends_at'] ?? null,
+                'trial_ends_at' => $entitlement['status'] === SubscriptionLifecycleStatus::Trial
+                    ? ($effective['trial_ends_at'] ?? null)
+                    : null,
                 'common_renewal_date' => $activeSub?->common_renewal_date?->toDateString(),
+                'display_date_label' => $effective['display_date_label'] ?? null,
+                'display_date' => $effective['display_date'] ?? null,
             ],
             'plans' => $plans->map(fn (SubscriptionPlan $p): array => [
                 'id' => $p->id,
@@ -1198,8 +1208,15 @@ class OwnerSubscriptionController extends Controller
      *     remaining_days: int|null
      * }|null
      */
-    private function trialEntitlementsPayload(Company $company, ?string $trialEndsAt): ?array
-    {
+    private function trialEntitlementsPayload(
+        Company $company,
+        ?string $trialEndsAt,
+        mixed $status = null,
+    ): ?array {
+        if ($status !== SubscriptionLifecycleStatus::Trial) {
+            return null;
+        }
+
         $trial = CompanySubscriptionTrial::query()->where('company_id', $company->id)->first();
         if ($trial === null) {
             return null;

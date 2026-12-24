@@ -1,13 +1,13 @@
 # Subscription Entitlement Matrix (Implementation Register)
 
 **Authority:** `App\Domains\Subscription\Entitlement\CompanyCapabilityResolver` + `CompanyCapabilities` + `AddonDependencyResolver`  
-**Last updated:** 2026-12-09 (lead-based product-specific trials; paid subscription supersedes trial)  
+**Last updated:** 2026-12-24 (paid conversion permanently supersedes trial entitlements, reminders, and lifecycle date display)  
 **Status:** Implementation register — Broker Micro leakage corrected; lead-based trials documented in `LEAD_BASED_TRIAL_ENTITLEMENTS.md`.
 
 ## Resolution rules
 
 1. **Company-scoped only** — never resolve entitlements across Owner-held companies in one session.
-2. **Lifecycle** — `SubscriptionEntitlementGate` + `CoreModuleEntitlementResolver` + `LifecyclePolicyService` (`trial_enabled`, `trial_days`, `trial_include_accounting`, `paid_grace_days`) determine active vs historical modules. Active trial modules resolve live from the linked CRM Lead Interested Products (`LeadTrialEntitlementSyncService`); `trialed_modules` is a synchronized operational/audit mirror. Invitation product snapshots are historical only. Active paid / PaidGrace ignore Lead products and unexpired trial modules.
+2. **Lifecycle** — `SubscriptionEntitlementGate` + `CoreModuleEntitlementResolver` + `LifecyclePolicyService` (`trial_enabled`, `trial_days`, `trial_include_accounting`, `paid_grace_days`) determine active vs historical modules. Active trial modules resolve live from the linked CRM Lead Interested Products (`LeadTrialEntitlementSyncService`); `trialed_modules` is a synchronized operational/audit mirror. Invitation product snapshots are historical only. Active paid / PaidGrace ignore Lead products and unexpired trial modules. After a paid contract has been activated, trial coverage remains historical only: expiry or cancellation does not restore Trial status, trial reminders, or trial modules. Lifecycle dates follow the effective status (`Trial Ends On`, `Renewal Date`, `Grace Period Ends On`, `Expired On`, `Cancellation Date`).
 3. **Capabilities** — each boolean is `read` / `mutate` from **purchased** (or trial-snapshot) core module + **explicit feature add-ons** + lifecycle (trial, grace, expired). Parent module purchase does **not** activate separately priced add-ons. Trial feature add-ons are filtered to parents present in the trial snapshot.
 4. **RBAC** — subscription capability does not bypass role permissions (`PermissionAuthorizer`).
 5. **Shared masters** — parties, stations, bank/cash, documents remain readable when historical view is allowed; mutations follow `mutations_allowed`.

@@ -6,6 +6,7 @@ use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Crm\InterestedProductModules;
 use App\Domains\Crm\LeadLifecycleService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Support\SubscriptionClock;
@@ -29,6 +30,8 @@ final class SubscriptionTrialService
 {
     private readonly SubscriptionClock $clock;
 
+    private readonly SubscriptionStatusEvaluator $evaluator;
+
     public function __construct(
         ?SubscriptionClock $clock = null,
         private readonly AuditedTransaction $tx = new AuditedTransaction,
@@ -36,8 +39,10 @@ final class SubscriptionTrialService
         private readonly OutboxWriter $outbox = new OutboxWriter,
         private readonly LeadLifecycleService $leadLifecycle = new LeadLifecycleService,
         private readonly LifecyclePolicyService $policies = new LifecyclePolicyService,
+        ?SubscriptionStatusEvaluator $evaluator = null,
     ) {
         $this->clock = $clock ?? app(SubscriptionClock::class);
+        $this->evaluator = $evaluator ?? new SubscriptionStatusEvaluator($this->clock);
     }
 
     public function startFirstCompanyTrial(User $owner, Company $company): ?CompanySubscriptionTrial
@@ -154,6 +159,15 @@ final class SubscriptionTrialService
         }
 
         foreach ($query->get() as $trial) {
+            $trialCompany = Company::query()->find($trial->company_id);
+            if (! $trialCompany instanceof Company) {
+                continue;
+            }
+
+            if ($this->evaluator->evaluate($trialCompany)['status'] !== SubscriptionLifecycleStatus::Trial) {
+                continue;
+            }
+
             $ends = $trial->ends_at->timezone(config('subscription.timezone', 'UTC'));
             $daysLeft = (int) $now->startOfDay()->diffInDays($ends->startOfDay(), false);
             $sent = is_array($trial->reminder_sent_for_days) ? $trial->reminder_sent_for_days : [];
@@ -175,10 +189,7 @@ final class SubscriptionTrialService
                             'days_before_expiry' => $day,
                             'ends_at' => $ends->toIso8601String(),
                         ]);
-                        $trialCompany = Company::query()->find($trial->company_id);
-                        if ($trialCompany !== null) {
-                            app(OperationalNotificationBridge::class)->trialExpiring($trialCompany, $day, $ends->toIso8601String());
-                        }
+                        app(OperationalNotificationBridge::class)->trialExpiring($trialCompany, $day, $ends->toIso8601String());
                     } finally {
                         if ($previous === null) {
                             TenantContextHolder::clear();

@@ -41,7 +41,8 @@ final class SubscriptionEntitlementGate
      *     credit_consumption_allowed: bool,
      *     restriction_reason: string|null,
      *     matrix_authority: string,
-     *     notes: list<string>
+     *     notes: list<string>,
+     *     has_activated_paid_contract: bool
      * }
      */
     public function evaluate(Company $company): array
@@ -50,7 +51,8 @@ final class SubscriptionEntitlementGate
         $status = $effective['status'];
         $adminActive = $effective['company_admin_active'];
         $notes = $effective['notes'];
-        $trialActive = $this->hasActiveTrial($company);
+        $hasActivatedPaid = $effective['has_activated_paid_contract'];
+        $trialActive = ! $hasActivatedPaid && $this->hasActiveTrial($company);
 
         // Company administrative deactivation: Branch Panel already blocked by Phase 2 / DEC-002.
         if (! $adminActive) {
@@ -65,10 +67,11 @@ final class SubscriptionEntitlementGate
                 'restriction_reason' => 'Company is deactivated; Branch Panel blocked (DEC-002). Owner subscription/billing access remains.',
                 'matrix_authority' => 'confirmed:DEC-002',
                 'notes' => $notes,
+                'has_activated_paid_contract' => $hasActivatedPaid,
             ];
         }
 
-        return match ($status) {
+        $decision = match ($status) {
             SubscriptionLifecycleStatus::Active,
             SubscriptionLifecycleStatus::Trial => [
                 'status' => $status,
@@ -127,6 +130,10 @@ final class SubscriptionEntitlementGate
                 'notes' => $notes,
             ],
         };
+
+        $decision['has_activated_paid_contract'] = $hasActivatedPaid;
+
+        return $decision;
     }
 
     public function allowsBranchMutation(Company $company): bool

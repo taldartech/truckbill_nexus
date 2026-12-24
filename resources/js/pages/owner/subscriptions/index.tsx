@@ -10,7 +10,7 @@ import { WorkspaceContextAction } from '@/components/workspace-context-action';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatDisplayDateSmart } from '@/lib/dates';
+import { formatLifecycleDisplayDate } from '@/lib/dates';
 import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
@@ -23,6 +23,8 @@ type SubscriptionRow = {
     trial_ends_at: string | null;
     paid_through_date: string | null;
     common_renewal_date: string | null;
+    display_date_label: string | null;
+    display_date: string | null;
     notes: string[];
     urls: {
         context: string;
@@ -100,17 +102,14 @@ export default function OwnerSubscriptionsIndex({
             },
             {
                 id: 'renewal',
-                header: 'Trial / renewal',
+                header: 'Lifecycle date',
                 priority: 3,
                 className: 'text-xs text-muted-foreground',
                 cell: (row) =>
-                    row.trial_ends_at
-                        ? `Trial ends ${formatDisplayDateSmart(row.trial_ends_at)}`
-                        : row.common_renewal_date
-                          ? `Renews ${formatDisplayDateSmart(row.common_renewal_date)}`
-                          : row.paid_through_date
-                            ? `Paid through ${formatDisplayDateSmart(row.paid_through_date)}`
-                            : '—',
+                    formatLifecycleDisplayDate(
+                        row.display_date_label,
+                        row.display_date,
+                    ),
             },
         ],
         [],

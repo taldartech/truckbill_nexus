@@ -28,7 +28,9 @@ final class CrmLeadWorkspacePresenter
      * @return array<string, array{
      *     subscription_status: string,
      *     subscription_plan: string|null,
-     *     renewal_date: string|null
+     *     renewal_date: string|null,
+     *     display_date_label: string|null,
+     *     display_date: string|null
      * }>
      */
     public function indexSubscriptionSummariesByCompanyId(Collection $companies): array
@@ -49,7 +51,9 @@ final class CrmLeadWorkspacePresenter
             $summaries[$company->id] = [
                 'subscription_status' => $lifecycle['status']->value,
                 'subscription_plan' => $this->planLabelFromSubscription($active),
-                'renewal_date' => $active?->common_renewal_date?->toDateString(),
+                'renewal_date' => $lifecycle['display_date'] ?? $active?->common_renewal_date?->toDateString(),
+                'display_date_label' => $lifecycle['display_date_label'] ?? null,
+                'display_date' => $lifecycle['display_date'] ?? null,
             ];
         }
 
@@ -170,10 +174,14 @@ final class CrmLeadWorkspacePresenter
                     ])
                     : null,
                 'lifecycle_status' => $lifecycle['status']->value,
-                'trial_ends_at' => $lifecycle['trial_ends_at'],
+                'trial_ends_at' => $lifecycle['status'] === SubscriptionLifecycleStatus::Trial
+                    ? $lifecycle['trial_ends_at']
+                    : null,
                 'paid_through_date' => $lifecycle['paid_through_date'],
                 'plan_summary' => $this->planLabelFromSubscription($active),
-                'renewal_date' => $active?->common_renewal_date?->toDateString(),
+                'renewal_date' => $lifecycle['display_date'] ?? $active?->common_renewal_date?->toDateString(),
+                'display_date_label' => $lifecycle['display_date_label'] ?? null,
+                'display_date' => $lifecycle['display_date'] ?? null,
                 'active_subscription' => $active === null ? null : [
                     'id' => $active->id,
                     'status' => $active->status,

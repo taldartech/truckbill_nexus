@@ -243,6 +243,8 @@ class LeadController extends Controller
                         'subscription_plan' => $subscription['subscription_plan'] ?? null,
                         'subscription_status' => $subscription['subscription_status'] ?? ($companyId === null ? 'none' : null),
                         'renewal_date' => $subscription['renewal_date'] ?? null,
+                        'display_date_label' => $subscription['display_date_label'] ?? null,
+                        'display_date' => $subscription['display_date'] ?? null,
                         'last_action_ago' => $lastActionAt !== null ? Carbon::parse((string) $lastActionAt)->diffForHumans() : null,
                         'follow_up_status' => $followUpStatus,
                         'show_url' => route('admin.crm.leads.show', $lead),

@@ -96,9 +96,11 @@ final class CoreModuleEntitlementResolver
             return $this->orderModules($fromSubscription);
         }
 
-        $trialModules = $this->modulesFromTrialRecord($company);
-        if ($trialModules !== []) {
-            return $this->orderModules($trialModules);
+        if (! $decision['has_activated_paid_contract']) {
+            $trialModules = $this->modulesFromTrialRecord($company);
+            if ($trialModules !== []) {
+                return $this->orderModules($trialModules);
+            }
         }
 
         return [];
@@ -195,7 +197,9 @@ final class CoreModuleEntitlementResolver
 
         $active = $this->activeAddonCodes($company);
         $historical = $this->addonCodesFromSubscription($company, ['active', 'cancelled'], requireActivated: true);
-        $trialModules = $this->modulesFromTrialRecord($company);
+        $trialModules = $decision['has_activated_paid_contract']
+            ? []
+            : $this->modulesFromTrialRecord($company);
         $trialHistorical = $historical === [] && $trialModules !== []
             ? array_values(array_filter(
                 $this->trialFeatureAddonCodesForModules(
@@ -432,6 +436,7 @@ final class CoreModuleEntitlementResolver
      * @param  array{
      *     status: SubscriptionLifecycleStatus,
      *     branch_mutations_allowed: bool,
+     *     has_activated_paid_contract: bool,
      *     ...
      * }  $decision
      */
@@ -445,11 +450,12 @@ final class CoreModuleEntitlementResolver
             return false;
         }
 
-        // Paid Active / PaidGrace: module entitlement comes from subscription items only.
-        if (in_array($decision['status'], [
-            SubscriptionLifecycleStatus::Active,
-            SubscriptionLifecycleStatus::PaidGrace,
-        ], true)) {
+        // Paid conversion is permanent: historical trial rows must not restore access.
+        if ($decision['has_activated_paid_contract']
+            || in_array($decision['status'], [
+                SubscriptionLifecycleStatus::Active,
+                SubscriptionLifecycleStatus::PaidGrace,
+            ], true)) {
             return false;
         }
 

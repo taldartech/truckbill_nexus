@@ -161,6 +161,8 @@ type Props = {
         status: string;
         trial_ends_at: string | null;
         common_renewal_date: string | null;
+        display_date_label: string | null;
+        display_date: string | null;
     };
     plans: Plan[];
     addons: Addon[];
@@ -678,20 +680,11 @@ export default function SubscriptionPurchase({
                         <Badge variant="outline" className="capitalize">
                             Status: {lifecycle.status.replaceAll('_', ' ')}
                         </Badge>
-                        {lifecycle.trial_ends_at ? (
+                        {lifecycle.display_date_label &&
+                        lifecycle.display_date ? (
                             <Badge variant="secondary">
-                                Trial ends{' '}
-                                {formatDisplayDateSmart(
-                                    lifecycle.trial_ends_at,
-                                )}
-                            </Badge>
-                        ) : null}
-                        {lifecycle.common_renewal_date ? (
-                            <Badge variant="secondary">
-                                Common Renewal:{' '}
-                                {formatDisplayDateSmart(
-                                    lifecycle.common_renewal_date,
-                                )}
+                                {lifecycle.display_date_label}{' '}
+                                {formatDisplayDateSmart(lifecycle.display_date)}
                             </Badge>
                         ) : null}
                         {isActivePaid ? (

@@ -102,6 +102,20 @@ export function formatDisplayDateTime(
  * Prefer date-only formatting when the value has no meaningful time
  * (midnight UTC or date-only string); otherwise date-time.
  */
+/**
+ * Format a lifecycle date with the status-driven label from the server.
+ */
+export function formatLifecycleDisplayDate(
+    label: string | null | undefined,
+    date: DateInput,
+): string {
+    if (label == null || label === '' || date == null || date === '') {
+        return '—';
+    }
+
+    return `${label} ${formatDisplayDateSmart(date)}`;
+}
+
 export function formatDisplayDateSmart(
     value: DateInput,
     timeZone = 'Asia/Kolkata',

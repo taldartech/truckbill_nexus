@@ -522,6 +522,9 @@ final class LeadTrialEntitlementSyncService
         }
 
         $decision = $this->gate->evaluate($company);
+        if ($decision['has_activated_paid_contract']) {
+            return false;
+        }
 
         return ! in_array($decision['status'], [
             SubscriptionLifecycleStatus::Active,

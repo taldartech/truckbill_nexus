@@ -57,6 +57,8 @@ type OwnerWorkspaceCompany = {
     paid_through_date: string | null;
     plan_summary: string | null;
     renewal_date: string | null;
+    display_date_label: string | null;
+    display_date: string | null;
     active_subscription: {
         id: string;
         status: string;
@@ -890,11 +892,12 @@ export default function CrmLeadShow({
                                                     Plan: {company.plan_summary}
                                                 </span>
                                             ) : null}
-                                            {company.renewal_date ? (
+                                            {company.display_date_label &&
+                                            company.display_date ? (
                                                 <span className="text-muted-foreground">
-                                                    Renewal{' '}
+                                                    {company.display_date_label}{' '}
                                                     {formatDisplayDateSmart(
-                                                        company.renewal_date,
+                                                        company.display_date,
                                                     )}
                                                 </span>
                                             ) : null}

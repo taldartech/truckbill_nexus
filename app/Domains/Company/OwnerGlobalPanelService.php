@@ -133,7 +133,7 @@ final class OwnerGlobalPanelService
     }
 
     /**
-     * @param  array{status: SubscriptionLifecycleStatus, trial_ends_at: ?string}  $lifecycle
+     * @param  array{status: SubscriptionLifecycleStatus, trial_ends_at: ?string, display_date_label: ?string, display_date: ?string}  $lifecycle
      * @return array<string, mixed>
      */
     private function formatCompanyRow(Company $company, User $user, array $lifecycle): array
@@ -153,7 +153,11 @@ final class OwnerGlobalPanelService
             'branch_count' => (int) ($company->branch_count ?? $company->branches()->whereNull('deactivated_at')->whereNull('deleted_at')->count()),
             'status' => $company->isActive() ? 'Active' : 'Deactivated',
             'subscription_status' => $lifecycle['status']->value,
-            'subscription_trial_ends_at' => $lifecycle['trial_ends_at'],
+            'subscription_trial_ends_at' => $lifecycle['status'] === SubscriptionLifecycleStatus::Trial
+                ? $lifecycle['trial_ends_at']
+                : null,
+            'display_date_label' => $lifecycle['display_date_label'],
+            'display_date' => $lifecycle['display_date'],
             'created_at' => $company->created_at?->toIso8601String(),
             'can_manage' => $canAccess && $company->isActive(),
             'urls' => [
@@ -567,7 +571,9 @@ final class OwnerGlobalPanelService
      *     status: SubscriptionLifecycleStatus,
      *     trial_ends_at: ?string,
      *     paid_through_date: ?string,
-     *     notes: list<string>
+     *     notes: list<string>,
+     *     display_date_label: ?string,
+     *     display_date: ?string
      * }  $lifecycle
      * @return array<string, mixed>
      */
@@ -591,9 +597,13 @@ final class OwnerGlobalPanelService
             'status' => $company->isActive() ? 'Active' : 'Deactivated',
             'subscription_status' => $lifecycle['status']->value,
             'active_modules' => array_values($activeModules),
-            'trial_ends_at' => $lifecycle['trial_ends_at'],
+            'trial_ends_at' => $lifecycle['status'] === SubscriptionLifecycleStatus::Trial
+                ? $lifecycle['trial_ends_at']
+                : null,
             'paid_through_date' => $lifecycle['paid_through_date'],
             'common_renewal_date' => $activeSubscription?->common_renewal_date?->toDateString(),
+            'display_date_label' => $lifecycle['display_date_label'],
+            'display_date' => $lifecycle['display_date'],
             'notes' => $lifecycle['notes'],
             'urls' => [
                 'context' => route('workspace.context.company', ['company' => $company]),

@@ -13,12 +13,15 @@ import { WorkspaceContextAction } from '@/components/workspace-context-action';
 import { Button } from '@/components/ui/button';
 import { MetricCard } from '@/components/ui/metric-card';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
+import { formatLifecycleDisplayDate } from '@/lib/dates';
 
 type CompanyCard = {
     id: string;
     name: string;
     status: string;
     subscription_status: string;
+    display_date_label: string | null;
+    display_date: string | null;
     branch_count: number;
     can_manage: boolean;
     urls: {
@@ -158,6 +161,12 @@ export default function OwnerHome({
                                                 {company.subscription_status.replaceAll(
                                                     '_',
                                                     ' ',
+                                                )}
+                                            </span>
+                                            <span>
+                                                {formatLifecycleDisplayDate(
+                                                    company.display_date_label,
+                                                    company.display_date,
                                                 )}
                                             </span>
                                             <span>

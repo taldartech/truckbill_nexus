@@ -18,7 +18,10 @@ import { WorkspaceContextAction } from '@/components/workspace-context-action';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatDisplayDateSmart } from '@/lib/dates';
+import {
+    formatDisplayDateSmart,
+    formatLifecycleDisplayDate,
+} from '@/lib/dates';
 import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
@@ -35,6 +38,8 @@ type CompanyRow = {
     branch_count: number;
     status: string;
     subscription_status: string;
+    display_date_label: string | null;
+    display_date: string | null;
     created_at: string | null;
     can_manage: boolean;
     urls: {
@@ -147,6 +152,17 @@ export default function OwnerCompaniesIndex({
                 priority: 3,
                 className: 'capitalize',
                 cell: (row) => row.subscription_status.replaceAll('_', ' '),
+            },
+            {
+                id: 'lifecycle_date',
+                header: 'Lifecycle date',
+                priority: 3,
+                className: 'text-xs text-muted-foreground',
+                cell: (row) =>
+                    formatLifecycleDisplayDate(
+                        row.display_date_label,
+                        row.display_date,
+                    ),
             },
             {
                 id: 'created',

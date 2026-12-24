@@ -11,7 +11,7 @@ import { FormSection, PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatDisplayDateSmart } from '@/lib/dates';
+import { formatLifecycleDisplayDate } from '@/lib/dates';
 import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
@@ -32,6 +32,8 @@ type LeadRow = {
     subscription_plan: string | null;
     subscription_status: string | null;
     renewal_date: string | null;
+    display_date_label: string | null;
+    display_date: string | null;
     show_url: string;
 };
 
@@ -151,10 +153,14 @@ export default function CrmLeadsIndex({
             },
             {
                 id: 'renewal',
-                header: 'Renewal date',
+                header: 'Lifecycle date',
                 priority: 3,
                 className: 'text-xs text-muted-foreground',
-                cell: (lead) => formatDisplayDateSmart(lead.renewal_date),
+                cell: (lead) =>
+                    formatLifecycleDisplayDate(
+                        lead.display_date_label,
+                        lead.display_date ?? lead.renewal_date,
+                    ),
             },
         ],
         [],
