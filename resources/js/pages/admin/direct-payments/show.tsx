@@ -31,6 +31,11 @@ type Receipt = {
     recorded_by: string | null;
     verified_by: string | null;
     remark: string | null;
+    subscription_start_date?: string | null;
+    invoice_date?: string | null;
+    service_period_start?: string | null;
+    service_period_end?: string | null;
+    catalogue_name?: string | null;
     payer_name: string | null;
     cheque_number: string | null;
     cheque_cleared_on: string | null;
@@ -149,6 +154,31 @@ export default function AdminDirectPaymentShow({
                                 value={formatDisplayDateSmart(
                                     receipt.payment_date,
                                 )}
+                            />
+                            <DetailItem
+                                label="Subscription start date"
+                                value={formatDisplayDateSmart(
+                                    receipt.subscription_start_date,
+                                )}
+                            />
+                            <DetailItem
+                                label="Invoice date"
+                                value={formatDisplayDateSmart(
+                                    receipt.invoice_date,
+                                )}
+                            />
+                            <DetailItem
+                                label="Service period"
+                                value={
+                                    receipt.service_period_start ||
+                                    receipt.service_period_end
+                                        ? `${receipt.service_period_start ?? '—'} to ${receipt.service_period_end ?? '—'}`
+                                        : '—'
+                                }
+                            />
+                            <DetailItem
+                                label="Catalogue"
+                                value={receipt.catalogue_name}
                             />
                             <DetailItem
                                 label="Mode"

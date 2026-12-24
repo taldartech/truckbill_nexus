@@ -160,11 +160,12 @@ final class SubscriptionLifecycleService
         CarbonImmutable $paidThroughDate,
         ?User $actor = null,
         string $remark = 'Activate after verified payment',
+        ?CarbonImmutable $activatedAt = null,
     ): CompanySubscription {
-        return $this->tx->run(function () use ($subscription, $paidThroughDate, $actor, $remark): CompanySubscription {
+        return $this->tx->run(function () use ($subscription, $paidThroughDate, $actor, $remark, $activatedAt): CompanySubscription {
             $company = $subscription->company()->firstOrFail();
 
-            return $this->withTenant($actor, $company, function () use ($subscription, $paidThroughDate, $actor, $remark, $company): CompanySubscription {
+            return $this->withTenant($actor, $company, function () use ($subscription, $paidThroughDate, $actor, $remark, $activatedAt, $company): CompanySubscription {
                 /** @var CompanySubscription $locked */
                 $locked = CompanySubscription::query()->whereKey($subscription->id)->lockForUpdate()->firstOrFail();
 
@@ -184,7 +185,7 @@ final class SubscriptionLifecycleService
                 $before = $locked->toArray();
                 $locked->fill([
                     'status' => 'active',
-                    'activated_at' => $this->clock->now(),
+                    'activated_at' => ($activatedAt ?? $this->clock->now())->timezone('Asia/Kolkata'),
                     'paid_through_date' => $paidThroughDate->toDateString(),
                     'grace_ends_on' => $paidThroughDate->addDays($graceDays)->toDateString(),
                     'common_renewal_date' => $locked->common_renewal_date?->toDateString() ?? $paidThroughDate->toDateString(),

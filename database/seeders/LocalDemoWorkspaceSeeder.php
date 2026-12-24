@@ -266,7 +266,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             withFullStaff: true,
         );
 
-        $this->seedCompanyWorkspace(
+        $beta = $this->seedCompanyWorkspace(
             workspace: $workspace,
             access: $access,
             rbac: $rbac,
@@ -320,6 +320,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $sa = $this->ensureSuperAdminUser('sa.demo.lifecycle@demo.test', 'Demo Lifecycle SA', $password);
         $this->ensureDemoPlatformBillingProfile($sa);
         $this->ensureDemoSubscriptionInvoice($sa, $alpha['company']);
+        $this->ensureDemoBackdatedPendingInvoice($beta['company']);
         $this->ensureDemoCommunicationsFixtures($alpha['company'], $alpha['owner']);
         $this->seedCrmFixtures($sa, $password);
         $this->seedAuditCertificationPersonas($sa, $password, $alpha['company'], $alpha['owner']);
@@ -2741,6 +2742,86 @@ class LocalDemoWorkspaceSeeder extends Seeder
             $number,
             $istToday,
         );
+    }
+
+    private function ensureDemoBackdatedPendingInvoice(Company $company): void
+    {
+        $existing = SubscriptionInvoice::query()
+            ->where('company_id', $company->id)
+            ->where('status', SubscriptionInvoice::STATUS_PENDING_APPROVAL)
+            ->whereDate('invoice_date', '2026-03-15')
+            ->exists();
+        if ($existing) {
+            return;
+        }
+
+        $profile = PlatformBillingProfile::currentActive();
+        if ($profile === null) {
+            return;
+        }
+
+        $billing = app(PlatformBillingProfileService::class);
+        $tax = $billing->computeTaxForCompany($company, '10000.00', $profile);
+        $subscription = CompanySubscription::query()
+            ->where('company_id', $company->id)
+            ->orderByDesc('created_at')
+            ->first();
+        $paymentAt = CarbonImmutable::parse('2026-03-12 10:00:00', 'Asia/Kolkata')->utc();
+
+        $intent = PaymentIntent::query()->firstOrCreate(
+            ['idempotency_key' => 'demo-sub-inv-backdated-'.$company->id],
+            [
+                'id' => (string) Str::uuid(),
+                'company_id' => $company->id,
+                'purpose' => 'subscription_activation',
+                'currency' => 'INR',
+                'amount' => $tax['grand_total'],
+                'status' => 'paid',
+                'verification_status' => 'verified',
+                'company_subscription_id' => $subscription?->id,
+                'gateway' => 'demo_seed',
+                'gateway_order_id' => 'order_demo_backdated_'.$company->id,
+                'gateway_payment_id' => 'pay_demo_backdated_'.$company->id,
+                'meta' => [
+                    'simulated' => true,
+                    'mode' => 'demo_seed',
+                    'invoice_date' => '2026-03-15',
+                    'subscription_start_date' => '2026-03-10',
+                    'quote' => [
+                        'subtotal_amount' => '10000.00',
+                        'discount_amount' => '0.00',
+                        'taxable_amount' => '10000.00',
+                        'gst' => $tax,
+                        'total_payable' => $tax['grand_total'],
+                        'tenure' => 'annual',
+                        'service_period_start' => '2026-03-10',
+                        'service_period_end' => '2027-03-09',
+                    ],
+                ],
+            ],
+        );
+        $intent->timestamps = false;
+        $intent->forceFill(['updated_at' => $paymentAt])->save();
+
+        $invoices = app(SubscriptionInvoiceService::class);
+        $pending = SubscriptionInvoice::query()->where('payment_intent_id', $intent->id)->first()
+            ?? $invoices->createPendingApprovalFromPayment($intent, [[
+                'description' => 'TruckBill Annual Subscription (historical demo invoice)',
+                'quantity' => 1,
+                'amount' => '10000.00',
+                'sac_code' => '998315',
+                'currency' => 'INR',
+            ]]);
+
+        if ($pending->invoice_date?->toDateString() !== '2026-03-15') {
+            $pending->forceFill([
+                'invoice_date' => '2026-03-15',
+                'financial_year' => $invoices->financialYear(CarbonImmutable::parse('2026-03-15', 'Asia/Kolkata')),
+                'payment_at' => $paymentAt,
+                'service_period_start' => '2026-03-10',
+                'service_period_end' => '2027-03-09',
+            ])->save();
+        }
     }
 
     private function ensureExtendedPartyFixtures(

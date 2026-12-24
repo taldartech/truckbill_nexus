@@ -2,11 +2,13 @@
 
 namespace App\Domains\Subscription\Billing;
 
+use App\Domains\Accounting\Exceptions\AccountingDomainException;
 use App\Domains\Accounting\OperationalAccountingPoster;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Support\DecimalMath;
 use App\Models\Company;
 use App\Models\CompanySubscription;
+use App\Models\DirectPaymentReceipt;
 use App\Models\PaymentIntent;
 use App\Models\PlatformBillingProfile;
 use App\Models\SubscriptionInvoice;
@@ -68,13 +70,27 @@ final class SubscriptionInvoiceService
                 }
 
                 $company = Company::query()->whereKey($intent->company_id)->firstOrFail();
-                $paymentAtUtc = $intent->updated_at !== null
-                    ? CarbonImmutable::instance($intent->updated_at)->utc()
-                    : CarbonImmutable::now('UTC');
-                $paymentAt = $paymentAtUtc->setTimezone('Asia/Kolkata');
-                $fy = $this->financialYear($paymentAt);
-
                 $meta = is_array($intent->meta) ? $intent->meta : [];
+                $receipt = DirectPaymentReceipt::query()
+                    ->where('payment_intent_id', $intent->id)
+                    ->first();
+                if ($receipt?->payment_date !== null) {
+                    $paymentAt = CarbonImmutable::parse($receipt->payment_date->toDateString(), 'Asia/Kolkata')->startOfDay();
+                    $paymentAtUtc = $paymentAt->utc();
+                } else {
+                    $paymentAtUtc = $intent->updated_at !== null
+                        ? CarbonImmutable::instance($intent->updated_at)->utc()
+                        : CarbonImmutable::now('UTC');
+                    $paymentAt = $paymentAtUtc->setTimezone('Asia/Kolkata');
+                }
+                $requestedInvoiceDate = trim((string) ($meta['invoice_date'] ?? ''));
+                $invoiceDate = $requestedInvoiceDate !== ''
+                    ? CarbonImmutable::parse($requestedInvoiceDate, 'Asia/Kolkata')->toDateString()
+                    : null;
+                $fy = $this->financialYear($invoiceDate !== null
+                    ? CarbonImmutable::parse($invoiceDate, 'Asia/Kolkata')
+                    : $paymentAt);
+
                 $quote = is_array($meta['quote'] ?? null) ? $meta['quote'] : [];
 
                 $resolvedLines = $lineItems ?? (is_array($quote['line_items'] ?? null) ? $quote['line_items'] : null);
@@ -166,7 +182,7 @@ final class SubscriptionInvoiceService
                         'approved_number' => null,
                         'invoice_number' => null,
                         'financial_year' => $fy,
-                        'invoice_date' => null,
+                        'invoice_date' => $invoiceDate,
                         'service_period_start' => $periodStart,
                         'service_period_end' => $periodEnd,
                         'purchase_type' => (string) ($quote['purchase_type'] ?? $intent->purpose),
@@ -232,6 +248,7 @@ final class SubscriptionInvoiceService
         string $billingProfileId,
         string $invoiceNumber,
         string $invoiceDate,
+        ?string $remark = null,
     ): SubscriptionInvoice {
         if ($invoice->document_type !== 'tax_invoice') {
             throw new SubscriptionDomainException('Only tax invoices require approval.');
@@ -245,17 +262,18 @@ final class SubscriptionInvoiceService
             throw new SubscriptionDomainException('Invoice Number may only contain letters, numbers, "/", "-", or "_".');
         }
 
-        try {
-            $parsedDate = CarbonImmutable::createFromFormat('Y-m-d', trim($invoiceDate), 'Asia/Kolkata')?->startOfDay();
-        } catch (\Throwable) {
-            $parsedDate = null;
-        }
-        if ($parsedDate === null) {
+        $rawDate = trim($invoiceDate);
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawDate)) {
             throw new SubscriptionDomainException('Invoice Date must be a valid YYYY-MM-DD date.');
         }
+        $parsedDate = CarbonImmutable::createFromFormat('!Y-m-d', $rawDate, 'Asia/Kolkata');
+        if (! $parsedDate instanceof CarbonImmutable || $parsedDate->toDateString() !== $rawDate) {
+            throw new SubscriptionDomainException('Invoice Date must be a valid YYYY-MM-DD date.');
+        }
+        $parsedDate = $parsedDate->startOfDay();
 
         try {
-            return $this->tx->run(function () use ($actor, $invoice, $billingProfileId, $cleanNumber, $parsedDate): SubscriptionInvoice {
+            return $this->tx->run(function () use ($actor, $invoice, $billingProfileId, $cleanNumber, $parsedDate, $remark): SubscriptionInvoice {
                 /** @var SubscriptionInvoice $locked */
                 $locked = SubscriptionInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
 
@@ -289,11 +307,6 @@ final class SubscriptionInvoiceService
                 $todayIst = CarbonImmutable::now('Asia/Kolkata')->startOfDay();
                 $deadline = $this->statutoryDeadlineFromPayment($paymentDate);
 
-                if ($parsedDate->lessThan($paymentDate)) {
-                    throw new SubscriptionDomainException(
-                        'Invoice Date ('.$parsedDate->toDateString().') cannot precede the payment date ('.$paymentDate->toDateString().').'
-                    );
-                }
                 if ($parsedDate->greaterThan($todayIst)) {
                     throw new SubscriptionDomainException(
                         'Invoice Date cannot be in the future beyond today ('.$todayIst->toDateString().').'
@@ -304,6 +317,10 @@ final class SubscriptionInvoiceService
                     throw new SubscriptionDomainException(
                         'Statutory GST issuance deadline exceeded: Invoice Date cannot be more than '.$windowDays.' days after payment ('.$deadline->toDateString().'). Use controlled statutory compliance handling instead of backdating or late issuance.'
                     );
+                }
+                $approvalRemark = trim((string) $remark);
+                if ($parsedDate->lt($todayIst) && mb_strlen($approvalRemark) < 5) {
+                    throw new SubscriptionDomainException('A remark is required when creating a backdated subscription or invoice.');
                 }
 
                 $company = Company::query()->whereKey($locked->company_id)->firstOrFail();
@@ -392,15 +409,21 @@ final class SubscriptionInvoiceService
                         action: AuditAction::Updated,
                         subjectType: 'subscription_invoice',
                         subjectId: $locked->id,
-                        remark: 'Approve subscription invoice '.$cleanNumber.' using Billing Profile '.$profile->legal_name,
+                        remark: $parsedDate->lt($todayIst)
+                            ? 'Approve backdated subscription invoice '.$cleanNumber.' using Billing Profile '.$profile->legal_name.': '.$approvalRemark
+                            : 'Approve subscription invoice '.$cleanNumber.' using Billing Profile '.$profile->legal_name,
                         before: $before,
                         after: $fresh->toArray(),
                     );
 
                     $owner = User::query()->whereKey($company->owner_user_id)->first();
                     if ($owner !== null) {
-                        app(OperationalAccountingPoster::class)
-                            ->postSubscriptionExpenseForCustomer($fresh, $company, $owner);
+                        try {
+                            app(OperationalAccountingPoster::class)
+                                ->postSubscriptionExpenseForCustomer($fresh, $company, $owner);
+                        } catch (AccountingDomainException $e) {
+                            throw new SubscriptionDomainException($e->getMessage());
+                        }
                     }
 
                     return $fresh;

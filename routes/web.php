@@ -1386,6 +1386,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.subscription-invoices');
     Route::get('/admin/subscription-invoices/{invoice}', [SubscriptionInvoiceController::class, 'show'])
         ->name('admin.subscription-invoices.show');
+    Route::get('/admin/subscription-invoices/{invoice}/suggested-number', [SubscriptionInvoiceController::class, 'suggestedNumber'])
+        ->name('admin.subscription-invoices.suggested-number');
     Route::get('/admin/subscription-invoices/{invoice}/download', [SubscriptionInvoiceController::class, 'download'])
         ->name('admin.subscription-invoices.download');
     Route::post('/admin/subscription-invoices/{invoice}/approve', [SubscriptionInvoiceController::class, 'approve'])

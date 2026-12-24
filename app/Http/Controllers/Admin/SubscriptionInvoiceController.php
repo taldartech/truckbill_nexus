@@ -14,6 +14,7 @@ use App\Models\Company;
 use App\Models\PlatformBillingProfile;
 use App\Models\SubscriptionInvoice;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -201,11 +202,15 @@ class SubscriptionInvoiceController extends Controller
         $todayIst = CarbonImmutable::now('Asia/Kolkata')->startOfDay();
         $deadline = $this->invoices->statutoryDeadlineFromPayment($paymentDate);
         $maxDate = $todayIst->lessThan($deadline) ? $todayIst : $deadline;
-        $defaultDate = $maxDate->lessThan($paymentDate) ? $paymentDate : $maxDate;
+        $requestedDate = $invoice->invoice_date !== null
+            ? CarbonImmutable::parse($invoice->invoice_date->toDateString(), 'Asia/Kolkata')->startOfDay()
+            : $todayIst;
+        if ($requestedDate->greaterThan($maxDate)) {
+            $requestedDate = $maxDate;
+        }
+        $defaultDate = $requestedDate;
 
-        $numberingFinancialYear = filled($invoice->financial_year)
-            ? (string) $invoice->financial_year
-            : $this->invoices->financialYear($defaultDate);
+        $numberingFinancialYear = $this->invoices->financialYear($defaultDate);
 
         $activeProfiles = ! $isApproved
             ? $this->billingProfiles->listActive()->map(function (PlatformBillingProfile $profile) use ($invoice, $numberingFinancialYear): array {
@@ -245,20 +250,53 @@ class SubscriptionInvoiceController extends Controller
             'activeProfiles' => $activeProfiles,
             'approvalDefaults' => [
                 'invoice_date' => $defaultDate->toDateString(),
-                'min_date' => $paymentDate->toDateString(),
+                'min_date' => null,
                 'max_date' => $maxDate->toDateString(),
                 'payment_date' => $paymentDate->toDateString(),
                 'statutory_deadline' => $deadline->toDateString(),
                 'window_exceeded' => $todayIst->greaterThan($deadline),
+                'today' => $todayIst->toDateString(),
             ],
             'links' => [
                 'index' => route('admin.subscription-invoices'),
                 'approve' => ! $isApproved && $canManage ? route('admin.subscription-invoices.approve', $invoice) : null,
                 'download' => $isApproved ? route('admin.subscription-invoices.download', $invoice) : null,
+                'suggested_number' => ! $isApproved && $canManage
+                    ? route('admin.subscription-invoices.suggested-number', $invoice)
+                    : null,
                 'credit_note' => $invoice->document_type === 'tax_invoice' && $isApproved && $canManage
                     ? route('admin.subscription-invoices.credit-note', $invoice)
                     : null,
             ],
+        ]);
+    }
+
+    public function suggestedNumber(Request $request, SubscriptionInvoice $invoice): JsonResponse
+    {
+        $this->internalAuth->authorizeOrAbort($request, 'internal.subscription_billing.manage');
+
+        $validated = $request->validate([
+            'billing_profile_id' => ['required', 'uuid'],
+            'invoice_date' => ['required', 'date_format:Y-m-d'],
+        ]);
+
+        $profile = PlatformBillingProfile::query()
+            ->whereKey($validated['billing_profile_id'])
+            ->whereNull('deleted_at')
+            ->first();
+        if ($profile === null) {
+            return response()->json(['message' => 'Selected Billing Profile does not exist.'], 422);
+        }
+
+        $invoiceDate = CarbonImmutable::parse($validated['invoice_date'], 'Asia/Kolkata')->startOfDay();
+        $financialYear = $this->invoices->financialYear($invoiceDate);
+
+        return response()->json([
+            'financial_year' => $financialYear,
+            'suggested_invoice_number' => $this->invoiceNumbering->suggestNext(
+                $profile->supplierRegistrationKey(),
+                $financialYear,
+            ),
         ]);
     }
 
@@ -307,6 +345,7 @@ class SubscriptionInvoiceController extends Controller
             'billing_profile_id' => ['required', 'uuid'],
             'invoice_number' => ['required', 'string', 'max:64'],
             'invoice_date' => ['required', 'date_format:Y-m-d'],
+            'remark' => ['nullable', 'string', 'max:2000'],
         ]);
 
         try {
@@ -316,6 +355,7 @@ class SubscriptionInvoiceController extends Controller
                 $validated['billing_profile_id'],
                 $validated['invoice_number'],
                 $validated['invoice_date'],
+                $validated['remark'] ?? null,
             );
             $this->documents->dispatchEmail($approved);
         } catch (SubscriptionDomainException $e) {

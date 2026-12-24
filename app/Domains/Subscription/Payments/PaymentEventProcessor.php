@@ -308,10 +308,17 @@ final class PaymentEventProcessor
                     $paidThrough = CarbonImmutable::parse(
                         $subscription->common_renewal_date?->toDateString() ?? now()->addYear()->toDateString()
                     );
+                    $intentMeta = is_array($intent->meta) ? $intent->meta : [];
+                    $startDate = trim((string) ($intentMeta['subscription_start_date'] ?? ''));
+                    $today = CarbonImmutable::now('Asia/Kolkata')->toDateString();
+                    $activatedAt = $startDate !== '' && $startDate < $today
+                        ? CarbonImmutable::parse($startDate, 'Asia/Kolkata')->startOfDay()
+                        : null;
                     $this->lifecycle->activateAfterVerifiedPayment(
                         $subscription,
                         $paidThrough,
                         remark: 'Activate from verified payment '.$reference,
+                        activatedAt: $activatedAt,
                     );
                     $purchaseService->applyVerifiedPaymentModifications($intent, $subscription->fresh() ?? $subscription);
                 } elseif ($subscription->status === 'active' && in_array($intent->purpose, ['upgrade', 'addon_add'], true)) {

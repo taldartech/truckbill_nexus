@@ -1,6 +1,6 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, Download, Printer } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
     SubscriptionCreditNoteDialog,
@@ -21,6 +21,35 @@ import {
     type SubscriptionInvoiceLayout,
 } from '@/components/subscription/subscription-invoice-document';
 import { formatDisplayDateSmart } from '@/lib/dates';
+
+const INVOICE_PRINT_MONTHS = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+] as const;
+
+function formatInvoicePrintDate(value: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) {
+        return value;
+    }
+
+    const month = INVOICE_PRINT_MONTHS[Number(match[2]) - 1];
+    if (!month) {
+        return value;
+    }
+
+    return `${month} ${Number(match[3])}, ${match[1]}`;
+}
 
 type ActiveProfileOption = {
     id: string;
@@ -84,16 +113,18 @@ type Props = {
     activeProfiles: ActiveProfileOption[];
     approvalDefaults: {
         invoice_date: string;
-        min_date: string;
+        min_date: string | null;
         max_date: string;
         payment_date: string;
         statutory_deadline: string;
         window_exceeded: boolean;
+        today: string;
     };
     links: {
         index: string;
         approve: string | null;
         download: string | null;
+        suggested_number: string | null;
         credit_note: string | null;
     };
 };
@@ -131,11 +162,60 @@ export default function AdminSubscriptionInvoiceShow({
         billing_profile_id: firstCompatible,
         invoice_number: initialInvoiceNumber,
         invoice_date: approvalDefaults.invoice_date,
+        remark: '',
     });
 
     const [invoiceNumberDirty, setInvoiceNumberDirty] = useState(false);
 
     const [confirmOpen, setConfirmOpen] = useState(false);
+
+    useEffect(() => {
+        if (
+            invoiceNumberDirty ||
+            !links.suggested_number ||
+            !approvalForm.data.billing_profile_id ||
+            !approvalForm.data.invoice_date
+        ) {
+            return;
+        }
+
+        const controller = new AbortController();
+        const params = new URLSearchParams({
+            billing_profile_id: approvalForm.data.billing_profile_id,
+            invoice_date: approvalForm.data.invoice_date,
+        });
+
+        void fetch(`${links.suggested_number}?${params.toString()}`, {
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            signal: controller.signal,
+        })
+            .then(async (response) => {
+                if (!response.ok) {
+                    return;
+                }
+                const payload = (await response.json()) as {
+                    suggested_invoice_number?: string;
+                };
+                if (payload.suggested_invoice_number) {
+                    approvalForm.setData(
+                        'invoice_number',
+                        payload.suggested_invoice_number,
+                    );
+                }
+            })
+            .catch(() => undefined);
+
+        return () => controller.abort();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+        approvalForm.data.billing_profile_id,
+        approvalForm.data.invoice_date,
+        invoiceNumberDirty,
+        links.suggested_number,
+    ]);
 
     const selectedProfile = useMemo(
         () =>
@@ -164,6 +244,29 @@ export default function AdminSubscriptionInvoiceShow({
 
     const [creditNoteOpen, setCreditNoteOpen] = useState(false);
     const [creditAmount, setCreditAmount] = useState('');
+    const previewLayout = useMemo(() => {
+        if (
+            document.is_approved ||
+            !canManage ||
+            !links.approve ||
+            approvalForm.data.invoice_date === ''
+        ) {
+            return document.layout;
+        }
+
+        return {
+            ...document.layout,
+            invoice_date: formatInvoicePrintDate(
+                approvalForm.data.invoice_date,
+            ),
+        };
+    }, [
+        approvalForm.data.invoice_date,
+        canManage,
+        document.is_approved,
+        document.layout,
+        links.approve,
+    ]);
     const invoiceIdentity = [
         { label: 'Invoice Number', value: inv.invoice_number || '—' },
         {
@@ -247,6 +350,7 @@ export default function AdminSubscriptionInvoiceShow({
                         'billing_profile_id',
                         'invoice_number',
                         'invoice_date',
+                        'remark',
                         'credit_note',
                     ]}
                 />
@@ -343,7 +447,6 @@ export default function AdminSubscriptionInvoiceShow({
                                     id="invoice_date"
                                     type="date"
                                     required
-                                    min={approvalDefaults.min_date}
                                     max={approvalDefaults.max_date}
                                     value={approvalForm.data.invoice_date}
                                     onChange={(e) =>
@@ -354,17 +457,44 @@ export default function AdminSubscriptionInvoiceShow({
                                     }
                                 />
                                 <p className="text-[11px] text-muted-foreground">
-                                    Valid window:{' '}
-                                    {formatDisplayDateSmart(
-                                        approvalDefaults.min_date,
-                                    )}{' '}
-                                    to{' '}
+                                    Latest permitted date:{' '}
                                     {formatDisplayDateSmart(
                                         approvalDefaults.max_date,
                                     )}
                                 </p>
                             </div>
                         </div>
+
+                        {approvalForm.data.invoice_date <
+                        approvalDefaults.today ? (
+                            <div className="space-y-3">
+                                <p
+                                    role="alert"
+                                    className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-100"
+                                >
+                                    You are creating a backdated transaction.
+                                    Please verify the selected dates before
+                                    proceeding.
+                                </p>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="approval_remark" required>
+                                        Remark
+                                    </Label>
+                                    <textarea
+                                        id="approval_remark"
+                                        required
+                                        className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                                        value={approvalForm.data.remark}
+                                        onChange={(e) =>
+                                            approvalForm.setData(
+                                                'remark',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                            </div>
+                        ) : null}
 
                         {selectedProfile ? (
                             <div
@@ -421,7 +551,12 @@ export default function AdminSubscriptionInvoiceShow({
                                     !selectedProfile.compatible ||
                                     approvalForm.data.invoice_number.trim() ===
                                         '' ||
-                                    approvalDefaults.window_exceeded
+                                    approvalForm.data.invoice_date >
+                                        approvalDefaults.max_date ||
+                                    (approvalForm.data.invoice_date <
+                                        approvalDefaults.today &&
+                                        approvalForm.data.remark.trim().length <
+                                            5)
                                 }
                             >
                                 Review &amp; Approve Invoice
@@ -449,7 +584,7 @@ export default function AdminSubscriptionInvoiceShow({
                 ) : null}
 
                 <SubscriptionInvoiceDocument
-                    layout={document.layout}
+                    layout={previewLayout}
                     logoDataUri={document.supplier_logo_data_uri}
                 />
 

@@ -3,6 +3,7 @@
 namespace App\Domains\Subscription\Payments;
 
 use App\Domains\Crm\LeadLifecycleService;
+use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Payments\Gateway\DirectPaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
@@ -39,6 +40,7 @@ final class DirectSubscriptionPaymentService
         private readonly AuditWriter $audit = new AuditWriter,
         private readonly ?PrivateFileService $files = null,
         private readonly ?LeadLifecycleService $leadLifecycle = null,
+        private readonly SubscriptionInvoiceService $invoices = new SubscriptionInvoiceService,
     ) {}
 
     /**
@@ -73,12 +75,16 @@ final class DirectSubscriptionPaymentService
      *     billing_period?: string|null,
      *     mode?: string|null,
      *     promo_code?: string|null,
-     *     quote_token?: string|null
+     *     quote_token?: string|null,
+     *     as_of_date?: string|null,
+     *     historical_as_of?: bool
      * }  $quoteInput
      * @param  array{
      *     payment_mode: string,
      *     platform_billing_profile_id: string,
      *     payment_date: string,
+     *     subscription_start_date?: string|null,
+     *     invoice_date?: string|null,
      *     transaction_reference?: string|null,
      *     cheque_number?: string|null,
      *     cheque_cleared_on?: string|null,
@@ -107,8 +113,27 @@ final class DirectSubscriptionPaymentService
             throw new SubscriptionDomainException('Selected payment mode is not enabled for direct payments.');
         }
 
+        $today = CarbonImmutable::now('Asia/Kolkata')->startOfDay();
+        $startDate = $this->businessDate($paymentInput['subscription_start_date'] ?? null, $today, 'Subscription start date');
+        $paymentDate = $this->businessDate($paymentInput['payment_date'], $today, 'Payment date');
+        $invoiceDate = filled($paymentInput['invoice_date'] ?? null)
+            ? $this->businessDate($paymentInput['invoice_date'], $today, 'Invoice date')
+            : null;
+
         $remarkRaw = trim((string) ($paymentInput['remark'] ?? ''));
         $remark = $remarkRaw !== '' ? $remarkRaw : null;
+        $backdated = $startDate->lt($today) || $paymentDate->lt($today) || ($invoiceDate !== null && $invoiceDate->lt($today));
+        if ($backdated && ($remark === null || mb_strlen($remark) < 5)) {
+            throw new SubscriptionDomainException('A remark is required when creating a backdated subscription or invoice.');
+        }
+        if ($invoiceDate !== null && $invoiceDate->greaterThan($this->invoices->statutoryDeadlineFromPayment($paymentDate))) {
+            throw new SubscriptionDomainException(
+                'Invoice Date cannot be more than '.$this->invoices->statutoryWindowDays().' days after payment.'
+            );
+        }
+
+        $quoteInput['as_of_date'] = $startDate->toDateString();
+        $quoteInput['historical_as_of'] = $startDate->lt($today);
 
         $profile = PlatformBillingProfile::query()
             ->whereKey((string) $paymentInput['platform_billing_profile_id'])
@@ -151,6 +176,11 @@ final class DirectSubscriptionPaymentService
             if ($duplicate) {
                 throw new SubscriptionDomainException('A direct payment with this transaction reference already exists for the selected receiving account.');
             }
+        }
+
+        $preview = $this->purchase->quote($company, [...$quoteInput, 'skip_quote_persist' => true]);
+        if (($preview['mode'] ?? 'initial') !== 'initial' && $startDate->lt($today)) {
+            throw new SubscriptionDomainException('Backdated subscription start dates apply to a new subscription period. Renewals and upgrades keep the existing contract dates.');
         }
 
         $gateway = new DirectPaymentGateway;
@@ -203,6 +233,11 @@ final class DirectSubscriptionPaymentService
             $actor,
             $proofId,
             $payable,
+            $startDate,
+            $paymentDate,
+            $invoiceDate,
+            $quote,
+            $backdated,
         ): DirectPaymentReceipt {
             $previous = TenantContextHolder::get();
             TenantContextHolder::set(new TenantContext(
@@ -220,6 +255,11 @@ final class DirectSubscriptionPaymentService
                 $meta['payment_mode'] = $mode;
                 $meta['transaction_reference'] = $reference !== '' ? $reference : null;
                 $meta['recorded_by_user_id'] = $actor->id;
+                $meta['subscription_start_date'] = $startDate->toDateString();
+                $meta['invoice_date'] = $invoiceDate?->toDateString();
+                $meta['backdated'] = $startDate->lt(CarbonImmutable::now('Asia/Kolkata')->startOfDay())
+                    || $paymentDate->lt(CarbonImmutable::now('Asia/Kolkata')->startOfDay())
+                    || ($invoiceDate !== null && $invoiceDate->lt(CarbonImmutable::now('Asia/Kolkata')->startOfDay()));
                 $intent->forceFill([
                     'gateway' => 'direct_payment',
                     'meta' => $meta,
@@ -234,7 +274,7 @@ final class DirectSubscriptionPaymentService
                     'lead_id' => $leadId,
                     'platform_billing_profile_id' => $profile->id,
                     'payment_mode' => $mode,
-                    'payment_date' => CarbonImmutable::parse((string) $paymentInput['payment_date'])->toDateString(),
+                    'payment_date' => $paymentDate->toDateString(),
                     'amount_received' => $amountReceived,
                     'allocated_amount' => '0.00',
                     'unallocated_amount' => $amountReceived,
@@ -249,6 +289,12 @@ final class DirectSubscriptionPaymentService
                     'meta' => [
                         'quoted_payable' => $payable,
                         'purpose' => $intent->purpose,
+                        'subscription_start_date' => $startDate->toDateString(),
+                        'invoice_date' => $invoiceDate?->toDateString(),
+                        'service_period_start' => $quote['service_period_start'] ?? null,
+                        'service_period_end' => $quote['service_period_end'] ?? null,
+                        'catalogue_version_id' => $quote['catalogue_version_id'] ?? null,
+                        'catalogue_name' => $quote['catalogue_name'] ?? null,
                     ],
                 ]);
 
@@ -256,7 +302,9 @@ final class DirectSubscriptionPaymentService
                     action: AuditAction::Created,
                     subjectType: 'direct_payment_receipt',
                     subjectId: $receipt->id,
-                    remark: 'Direct subscription payment recorded',
+                    remark: $backdated
+                        ? 'Backdated direct subscription payment recorded: '.$remark
+                        : 'Direct subscription payment recorded',
                     before: null,
                     after: $receipt->toArray(),
                 );
@@ -403,6 +451,31 @@ final class DirectSubscriptionPaymentService
                 }
             }
         });
+    }
+
+    private function businessDate(mixed $value, CarbonImmutable $today, string $label): CarbonImmutable
+    {
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            if ($label === 'Subscription start date') {
+                return $today;
+            }
+            throw new SubscriptionDomainException($label.' is required.');
+        }
+
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
+            throw new SubscriptionDomainException($label.' must be a valid YYYY-MM-DD date.');
+        }
+        $date = CarbonImmutable::createFromFormat('!Y-m-d', $raw, 'Asia/Kolkata');
+        if (! $date instanceof CarbonImmutable || $date->toDateString() !== $raw) {
+            throw new SubscriptionDomainException($label.' must be a valid YYYY-MM-DD date.');
+        }
+        $date = $date->startOfDay();
+        if ($date->greaterThan($today)) {
+            throw new SubscriptionDomainException($label.' cannot be in the future.');
+        }
+
+        return $date;
     }
 
     public function reject(User $actor, DirectPaymentReceipt $receipt, string $reason): DirectPaymentReceipt

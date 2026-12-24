@@ -376,7 +376,7 @@ test('subscription approval separation, visibility restriction, gst conflict blo
         ->toThrow(SubscriptionDomainException::class, 'GST configuration conflict');
 
     expect(fn () => $invoices->approveInvoice($superAdmin, $invoice, $mhProfile18->id, 'TB/2026-27/PAST', $yesterday))
-        ->toThrow(SubscriptionDomainException::class, 'precede');
+        ->toThrow(SubscriptionDomainException::class, 'remark');
 
     expect(fn () => $invoices->approveInvoice($superAdmin, $invoice, $mhProfile18->id, 'TB/2026-27/FUTURE', $tomorrow))
         ->toThrow(SubscriptionDomainException::class, 'future');

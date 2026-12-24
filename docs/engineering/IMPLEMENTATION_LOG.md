@@ -252,3 +252,11 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Inactive billing periods remain valid on existing subscriptions and are unavailable for new selections. Updated discounts follow existing catalogue remark, audit, and publishing rules.
 - The Effective Pricing & Capacity Snapshot keeps included capacity only.
 - Verification: targeted parallel Pest for catalogue updates, quotes, inactive periods, and historical contract protection. Admin catalogue browser QA. Commit: `666f4608`. No push.
+
+## 2026-12-24 — Backdated SaaS subscriptions and subscription invoices
+
+- Authorized Internal Team users can record historical subscription start, payment, and invoice dates on the existing Direct Payment workspace. Dates default to today. A remark is required for any date before today.
+- Expiry and lifecycle status use the selected start date. Expired backdated periods are not treated as current contracts. Overlapping periods are rejected and existing history is preserved. Renewals and upgrades keep existing contract dates.
+- Pending invoice approval keeps an editable invoice date, including dates before payment, within the statutory window and not in the future. Preview, print, PDF, numbering financial year, and customer expense recognition use the selected invoice date. Payment accounting uses the payment date.
+- Historical catalogue pricing is resolved as of the selected start date. Previously issued invoices and existing contracts are not recalculated.
+- Verification: targeted parallel Pest for current-date and backdated creation, expiry/status, overlap, historical financial-year numbering, print/PDF dates, payment accounting, closed periods, pricing, and existing direct-payment/invoice regressions. Admin browser QA of date fields, backdate warning, remark, preview date, and suggested number. No migration. No push. Customer transport invoicing is unchanged.

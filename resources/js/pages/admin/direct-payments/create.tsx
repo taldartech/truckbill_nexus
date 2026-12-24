@@ -65,6 +65,11 @@ type QuoteSummary = {
     purpose?: string;
     billing_profile_configured?: boolean;
     gst?: QuoteGst;
+    catalogue_name?: string | null;
+    catalogue_code?: string | null;
+    service_period_start?: string | null;
+    service_period_end?: string | null;
+    mode?: string;
     [key: string]: unknown;
 };
 
@@ -105,6 +110,7 @@ type Props = {
     companies: { id: string; name: string }[];
     tenures: { value: string; label: string }[];
     can_verify: boolean;
+    today: string;
     urls: { store: string; quote: string; index: string };
 };
 
@@ -147,6 +153,7 @@ export default function AdminDirectPaymentCreate({
     companies,
     tenures,
     can_verify,
+    today,
     urls,
 }: Props) {
     const { flash, errors } = usePage<{
@@ -172,7 +179,9 @@ export default function AdminDirectPaymentCreate({
         tenure: tenures[0]?.value ?? 'yearly',
         payment_mode: Object.keys(payment_modes)[0] ?? 'neft',
         platform_billing_profile_id: receiving_accounts[0]?.id ?? '',
-        payment_date: new Date().toISOString().slice(0, 10),
+        subscription_start_date: today,
+        payment_date: today,
+        invoice_date: today,
         transaction_reference: '',
         cheque_number: '',
         cheque_cleared_on: '',
@@ -261,6 +270,8 @@ export default function AdminDirectPaymentCreate({
                         addon_ids: addonIds,
                         tenure,
                         promo_code: form.data.promo_code || null,
+                        subscription_start_date:
+                            form.data.subscription_start_date || today,
                     }),
                 });
                 const payload = await response.json();
@@ -288,6 +299,8 @@ export default function AdminDirectPaymentCreate({
         addonIds,
         tenure,
         form.data.promo_code,
+        form.data.subscription_start_date,
+        today,
         urls.quote,
     ]);
 
@@ -352,6 +365,10 @@ export default function AdminDirectPaymentCreate({
         quote != null &&
         quote.gst?.configured === true &&
         quote.billing_profile_configured !== false;
+    const isBackdated =
+        form.data.subscription_start_date < today ||
+        form.data.payment_date < today ||
+        form.data.invoice_date < today;
     const canSubmit =
         !companyMissing &&
         planIds.length > 0 &&
@@ -359,7 +376,8 @@ export default function AdminDirectPaymentCreate({
         taxConfigurationReady &&
         hasPositivePayable &&
         !quoting &&
-        !form.processing;
+        !form.processing &&
+        (!isBackdated || form.data.remark.trim().length >= 5);
 
     return (
         <>
@@ -496,6 +514,25 @@ export default function AdminDirectPaymentCreate({
 
                         <FormSection title="2. Subscription Selection">
                             <div className="space-y-3">
+                                <div className="space-y-1">
+                                    <Label htmlFor="subscription_start_date">
+                                        Subscription start date
+                                    </Label>
+                                    <Input
+                                        id="subscription_start_date"
+                                        type="date"
+                                        max={today}
+                                        value={
+                                            form.data.subscription_start_date
+                                        }
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'subscription_start_date',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
                                 <div className="space-y-1">
                                     <Label htmlFor="tenure">
                                         Billing period
@@ -692,10 +729,28 @@ export default function AdminDirectPaymentCreate({
                                     <Input
                                         id="payment_date"
                                         type="date"
+                                        max={today}
                                         value={form.data.payment_date}
                                         onChange={(e) =>
                                             form.setData(
                                                 'payment_date',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="invoice_date">
+                                        Invoice date
+                                    </Label>
+                                    <Input
+                                        id="invoice_date"
+                                        type="date"
+                                        max={today}
+                                        value={form.data.invoice_date}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'invoice_date',
                                                 e.target.value,
                                             )
                                         }
@@ -801,6 +856,16 @@ export default function AdminDirectPaymentCreate({
                                         }
                                     />
                                 </div>
+                                {isBackdated ? (
+                                    <p
+                                        role="alert"
+                                        className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 sm:col-span-2 dark:text-amber-100"
+                                    >
+                                        You are creating a backdated
+                                        transaction. Please verify the selected
+                                        dates before proceeding.
+                                    </p>
+                                ) : null}
                                 <div className="space-y-1 sm:col-span-2">
                                     <Label htmlFor="remark">Remarks</Label>
                                     <textarea
@@ -813,7 +878,11 @@ export default function AdminDirectPaymentCreate({
                                                 e.target.value,
                                             )
                                         }
-                                        placeholder="Optional notes"
+                                        placeholder={
+                                            isBackdated
+                                                ? 'Required for backdated transactions'
+                                                : 'Optional notes'
+                                        }
                                     />
                                 </div>
                             </div>
@@ -921,6 +990,27 @@ export default function AdminDirectPaymentCreate({
                                         )}
                                     </div>
                                     <dl className="mt-3 space-y-2 text-sm">
+                                        <div className="flex justify-between gap-2">
+                                            <dt className="text-muted-foreground">
+                                                Catalogue
+                                            </dt>
+                                            <dd>
+                                                {quote.catalogue_name ||
+                                                    quote.catalogue_code ||
+                                                    '—'}
+                                            </dd>
+                                        </div>
+                                        <div className="flex justify-between gap-2">
+                                            <dt className="text-muted-foreground">
+                                                Service period
+                                            </dt>
+                                            <dd>
+                                                {quote.service_period_start ||
+                                                quote.service_period_end
+                                                    ? `${quote.service_period_start ?? '—'} to ${quote.service_period_end ?? '—'}`
+                                                    : '—'}
+                                            </dd>
+                                        </div>
                                         <div className="flex justify-between gap-2">
                                             <dt className="text-muted-foreground">
                                                 Taxable
