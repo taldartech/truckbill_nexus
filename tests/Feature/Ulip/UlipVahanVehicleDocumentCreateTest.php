@@ -22,7 +22,10 @@ require_once __DIR__.'/../../Support/VehicleMasterFixtures.php';
 beforeEach(function (): void {
     TenantContextHolder::clear();
     Cache::flush();
-    config(['ulip.enabled' => true]);
+    config([
+        'ulip.enabled' => true,
+        'inertia.ssr.enabled' => false,
+    ]);
     fakeUlipHttp();
     (new RbacSeeder)->run();
     (new SubscriptionCatalogueSeeder)->run();
