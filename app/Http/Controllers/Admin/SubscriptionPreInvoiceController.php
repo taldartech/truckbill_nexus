@@ -2,12 +2,11 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
-use App\Domains\Subscription\Billing\SubscriptionPreInvoiceDocumentService;
-use App\Domains\Subscription\Billing\SubscriptionPreInvoicePaymentService;
-use App\Domains\Subscription\Billing\SubscriptionPreInvoiceService;
+use App\Domains\Subscription\Billing\SubscriptionInvoiceCollectionService;
+use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
+use App\Domains\Subscription\Billing\SubscriptionInvoiceIssuanceService;
 use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
@@ -17,75 +16,39 @@ use App\Models\Crm\Lead;
 use App\Models\PlatformBillingProfile;
 use App\Models\State;
 use App\Models\SubscriptionAddon;
+use App\Models\SubscriptionInvoice;
+use App\Models\SubscriptionInvoicePayment;
 use App\Models\SubscriptionPlan;
-use App\Models\SubscriptionPreInvoice;
-use App\Models\SubscriptionPreInvoicePayment;
 use App\Models\User;
 use App\Support\Files\Exceptions\FileNotAvailableException;
 use App\Support\Files\Exceptions\FileValidationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+/**
+ * Invoice-first subscription tax invoice issuance, kept on dedicated create/payment endpoints
+ * while the Subscription Invoice Register remains the single register.
+ */
 class SubscriptionPreInvoiceController extends Controller
 {
     public function __construct(
-        private readonly SubscriptionPreInvoiceService $preInvoices = new SubscriptionPreInvoiceService,
-        private readonly SubscriptionPreInvoicePaymentService $payments = new SubscriptionPreInvoicePaymentService,
-        private readonly SubscriptionPreInvoiceDocumentService $documents = new SubscriptionPreInvoiceDocumentService,
+        private readonly SubscriptionInvoiceIssuanceService $issuance = new SubscriptionInvoiceIssuanceService,
+        private readonly SubscriptionInvoiceCollectionService $payments = new SubscriptionInvoiceCollectionService,
+        private readonly SubscriptionInvoiceDocumentService $documents = new SubscriptionInvoiceDocumentService,
         private readonly CoreModuleEntitlementResolver $modules = new CoreModuleEntitlementResolver,
         private readonly InternalAuthorization $internalAuth = new InternalAuthorization,
     ) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request): RedirectResponse
     {
         $this->authorizeView($request);
 
-        $status = trim((string) $request->query('status', 'all'));
-        $search = trim((string) $request->query('q', ''));
-
-        $query = SubscriptionPreInvoice::query()
-            ->with([
-                'company:id,name',
-                'lead:id,company_name,contact_name',
-                'payments:id,pre_invoice_id,verification_status',
-            ])
-            ->orderByDesc('pre_invoice_date')
-            ->orderByDesc('created_at');
-
-        if ($status !== '' && $status !== 'all') {
-            $query->where('status', $status);
-        }
-        if ($search !== '') {
-            $like = '%'.mb_strtolower($search).'%';
-            $query->where(function ($q) use ($like): void {
-                $q->whereRaw('LOWER(pre_invoice_number) LIKE ?', [$like])
-                    ->orWhereRaw('LOWER(customer_name) LIKE ?', [$like])
-                    ->orWhereRaw('LOWER(COALESCE(plan_summary, \'\')) LIKE ?', [$like])
-                    ->orWhereRaw('LOWER(COALESCE(email, \'\')) LIKE ?', [$like]);
-            });
-        }
-
-        $rows = $query->paginate(25)->withQueryString();
-
-        return Inertia::render('admin/pre-invoices/index', [
-            'filters' => [
-                'status' => $status,
-                'q' => $search,
-            ],
-            'pre_invoices' => $rows->through(fn (SubscriptionPreInvoice $row): array => $this->summary($row)),
-            'can_manage' => $this->canManage($request),
-            'can_record' => $this->canRecord($request),
-            'urls' => [
-                'create' => route('admin.pre-invoices.create'),
-                'index' => route('admin.pre-invoices.index'),
-            ],
-        ]);
+        return redirect()->route('admin.subscription-invoices', $request->query());
     }
 
     public function create(Request $request): Response
@@ -100,7 +63,7 @@ class SubscriptionPreInvoiceController extends Controller
             $company = Company::query()->with('owner:id,name,email')->find($lead->converted_company_id);
         }
 
-        return Inertia::render('admin/pre-invoices/create', $this->formPayload($request, $company, $lead));
+        return Inertia::render('admin/subscription-invoice-create', $this->formPayload($request, $company, $lead));
     }
 
     public function quote(Request $request): JsonResponse
@@ -120,11 +83,12 @@ class SubscriptionPreInvoiceController extends Controller
             'mode' => ['nullable', 'string'],
             'promo_code' => ['nullable', 'string', 'max:64'],
             'authorized_discount_amount' => ['nullable', 'numeric', 'min:0'],
+            'invoice_date' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
         try {
-            $resolved = $this->preInvoices->resolveCustomer($validated);
-            $quote = $this->preInvoices->quote(
+            $resolved = $this->issuance->resolveCustomer($validated);
+            $quote = $this->issuance->quote(
                 $validated,
                 $resolved['company'],
                 $validated['state_id'] ?? $resolved['state_id'],
@@ -146,72 +110,51 @@ class SubscriptionPreInvoiceController extends Controller
         }
 
         try {
-            $preInvoice = $this->preInvoices->create(
-                $actor,
-                $validated,
-                finalize: (bool) ($validated['finalize'] ?? false),
-            );
+            $invoice = $this->issuance->create($actor, $validated);
         } catch (SubscriptionDomainException $e) {
-            return back()->withErrors(['pre_invoice' => $e->getMessage()])->withInput();
+            return back()->withErrors(['invoice' => $e->getMessage()])->withInput();
         }
 
         return redirect()
-            ->route('admin.pre-invoices.show', $preInvoice)
-            ->with('success', $preInvoice->isDraft() ? 'Pre-invoice saved as draft.' : 'Pre-invoice finalized and awaiting payment.');
+            ->route('admin.subscription-invoices.show', $invoice)
+            ->with('success', 'Tax invoice created pending approval. Paid access starts only after complete payment verification.');
     }
 
-    public function show(Request $request, SubscriptionPreInvoice $preInvoice): Response
+    public function show(Request $request, string $pre_invoice): RedirectResponse
     {
         $this->authorizeView($request);
-        $preInvoice->load([
-            'company:id,name',
-            'lead:id,company_name,contact_name,status,converted_company_id',
-            'receivingAccount',
-            'payments.recordedBy:id,name',
-            'payments.verifiedBy:id,name',
-            'finalInvoice:id,invoice_number,approved_number,proposed_number,status',
-            'subscription:id,status,common_renewal_date,paid_through_date',
-        ]);
+        $invoice = $this->resolveInvoice($pre_invoice);
 
-        return Inertia::render('admin/pre-invoices/show', [
-            'pre_invoice' => $this->detail($preInvoice),
-            'document' => $this->documents->presentation($preInvoice),
-            'payment_modes' => $this->payments->enabledModes(),
-            'receiving_accounts' => $this->receivingAccounts(),
-            'can_manage' => $this->canManage($request),
-            'can_record' => $this->canRecord($request),
-            'can_verify' => $this->canVerify($request),
-            'today' => now('Asia/Kolkata')->toDateString(),
-            'urls' => $this->actionUrls($preInvoice),
-        ]);
+        return redirect()->route('admin.subscription-invoices.show', $invoice);
     }
 
-    public function edit(Request $request, SubscriptionPreInvoice $preInvoice): Response|RedirectResponse
+    public function edit(Request $request, SubscriptionInvoice $invoice): Response|RedirectResponse
     {
         $this->authorizeManage($request);
-        if (! $preInvoice->canEditCommercials()) {
+        if (! $invoice->canEditCommercials()) {
             return redirect()
-                ->route('admin.pre-invoices.show', $preInvoice)
-                ->withErrors(['pre_invoice' => 'This pre-invoice can no longer be edited.']);
+                ->route('admin.subscription-invoices.show', $invoice)
+                ->withErrors(['invoice' => 'This invoice can no longer be edited.']);
         }
 
-        $company = $preInvoice->company_id
-            ? Company::query()->with('owner:id,name,email')->find($preInvoice->company_id)
+        $company = $invoice->company_id
+            ? Company::query()->with('owner:id,name,email')->find($invoice->company_id)
             : null;
-        $lead = $preInvoice->lead_id ? Lead::query()->find($preInvoice->lead_id) : null;
+        $lead = $invoice->lead_id ? Lead::query()->find($invoice->lead_id) : null;
+        $payload = $this->formPayload($request, $company, $lead);
 
-        return Inertia::render('admin/pre-invoices/create', [
-            ...$this->formPayload($request, $company, $lead),
-            'pre_invoice' => $this->detail($preInvoice->load(['payments'])),
+        return Inertia::render('admin/subscription-invoice-create', [
+            ...$payload,
+            'invoice' => $this->editPayload($invoice),
             'urls' => [
-                ...$this->formPayload($request, $company, $lead)['urls'],
-                'store' => route('admin.pre-invoices.update', $preInvoice),
-                'update' => route('admin.pre-invoices.update', $preInvoice),
+                ...$payload['urls'],
+                'store' => route('admin.subscription-invoices.update', $invoice),
+                'update' => route('admin.subscription-invoices.update', $invoice),
             ],
         ]);
     }
 
-    public function update(Request $request, SubscriptionPreInvoice $preInvoice): RedirectResponse
+    public function update(Request $request, SubscriptionInvoice $invoice): RedirectResponse
     {
         $this->authorizeManage($request);
         $validated = $this->validateDocument($request, updating: true);
@@ -221,37 +164,17 @@ class SubscriptionPreInvoiceController extends Controller
         }
 
         try {
-            $updated = $this->preInvoices->update($actor, $preInvoice, $validated);
-            if ((bool) ($validated['finalize'] ?? false) && $updated->isDraft()) {
-                $updated = $this->preInvoices->finalize($actor, $updated, $validated['remarks'] ?? null);
-            }
+            $updated = $this->issuance->update($actor, $invoice, $validated);
         } catch (SubscriptionDomainException $e) {
-            return back()->withErrors(['pre_invoice' => $e->getMessage()])->withInput();
+            return back()->withErrors(['invoice' => $e->getMessage()])->withInput();
         }
 
         return redirect()
-            ->route('admin.pre-invoices.show', $updated)
-            ->with('success', 'Pre-invoice updated.');
+            ->route('admin.subscription-invoices.show', $updated)
+            ->with('success', 'Pending tax invoice updated.');
     }
 
-    public function finalize(Request $request, SubscriptionPreInvoice $preInvoice): RedirectResponse
-    {
-        $this->authorizeManage($request);
-        $actor = $request->user();
-        if (! $actor instanceof User) {
-            abort(403);
-        }
-
-        try {
-            $this->preInvoices->finalize($actor, $preInvoice, $request->string('remarks')->toString() ?: null);
-        } catch (SubscriptionDomainException $e) {
-            return back()->withErrors(['pre_invoice' => $e->getMessage()]);
-        }
-
-        return back()->with('success', 'Pre-invoice finalized and awaiting payment.');
-    }
-
-    public function cancel(Request $request, SubscriptionPreInvoice $preInvoice): RedirectResponse
+    public function cancel(Request $request, SubscriptionInvoice $invoice): RedirectResponse
     {
         $this->authorizeManage($request);
         $validated = $request->validate([
@@ -263,63 +186,32 @@ class SubscriptionPreInvoiceController extends Controller
         }
 
         try {
-            $this->preInvoices->cancel($actor, $preInvoice, $validated['remark']);
+            $this->issuance->cancel($actor, $invoice, $validated['remark']);
         } catch (SubscriptionDomainException $e) {
-            return back()->withErrors(['pre_invoice' => $e->getMessage()]);
+            return back()->withErrors(['invoice' => $e->getMessage()]);
         }
 
-        return back()->with('success', 'Pre-invoice cancelled.');
+        return back()->with('success', 'Draft invoice cancelled.');
     }
 
-    public function print(Request $request, SubscriptionPreInvoice $preInvoice): HttpResponse
-    {
-        $this->authorizeView($request);
-
-        return response($this->documents->renderHtml($preInvoice, $request->boolean('print', true)), 200, [
-            'Content-Type' => 'text/html; charset=UTF-8',
-        ]);
-    }
-
-    public function download(Request $request, SubscriptionPreInvoice $preInvoice): HttpResponse
-    {
-        $this->authorizeView($request);
-
-        try {
-            $pdf = $this->documents->renderPdf($preInvoice);
-        } catch (DocumentPrintException $exception) {
-            return response($exception->getMessage(), $exception->reasonCode === 'pdf_renderer_unavailable' ? 503 : 422, [
-                'Content-Type' => 'text/plain; charset=UTF-8',
-            ]);
-        }
-
-        return response($pdf['bytes'], 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$pdf['filename'].'"',
-        ]);
-    }
-
-    public function email(Request $request, SubscriptionPreInvoice $preInvoice): RedirectResponse
+    public function email(Request $request, SubscriptionInvoice $invoice): RedirectResponse
     {
         $this->authorizeManage($request);
-        $actor = $request->user();
-        if (! $actor instanceof User) {
-            abort(403);
-        }
 
         try {
-            $updated = $this->documents->dispatchEmail($actor, $preInvoice);
+            $updated = $this->documents->dispatchEmail($invoice);
         } catch (SubscriptionDomainException $e) {
-            return back()->withErrors(['pre_invoice' => $e->getMessage()]);
+            return back()->withErrors(['invoice' => $e->getMessage()]);
         }
 
-        $message = $updated->email_status === SubscriptionPreInvoice::EMAIL_SENT
-            ? 'Pre-invoice emailed.'
-            : 'Pre-invoice email could not be sent.';
+        $message = $updated->email_status === 'sent'
+            ? 'Invoice emailed.'
+            : 'Invoice email could not be sent.';
 
-        return back()->with($updated->email_status === SubscriptionPreInvoice::EMAIL_SENT ? 'success' : 'error', $message);
+        return back()->with($updated->email_status === 'sent' ? 'success' : 'error', $message);
     }
 
-    public function recordPayment(Request $request, SubscriptionPreInvoice $preInvoice): RedirectResponse
+    public function recordPayment(Request $request, SubscriptionInvoice $invoice): RedirectResponse
     {
         $this->authorizeRecord($request);
         $modes = array_keys($this->payments->enabledModes());
@@ -340,7 +232,7 @@ class SubscriptionPreInvoiceController extends Controller
         }
 
         try {
-            $this->payments->record($actor, $preInvoice, $validated, $request->file('proof'));
+            $this->payments->record($actor, $invoice, $validated, $request->file('proof'));
         } catch (SubscriptionDomainException $e) {
             return back()->withErrors(['payment' => $e->getMessage()])->withInput();
         } catch (FileValidationException|FileNotAvailableException $e) {
@@ -350,15 +242,13 @@ class SubscriptionPreInvoiceController extends Controller
         return back()->with('success', 'Payment recorded pending verification.');
     }
 
-    public function verifyPayment(Request $request, SubscriptionPreInvoice $preInvoice, SubscriptionPreInvoicePayment $payment): RedirectResponse
+    public function verifyPayment(Request $request, SubscriptionInvoice $invoice, SubscriptionInvoicePayment $payment): RedirectResponse
     {
         $this->authorizeVerify($request);
-        abort_unless($payment->pre_invoice_id === $preInvoice->id, 404);
+        abort_unless($payment->subscription_invoice_id === $invoice->id, 404);
         $validated = $request->validate([
             'confirm_funds_received' => ['accepted'],
             'cheque_cleared_on' => ['nullable', 'date_format:Y-m-d'],
-            'subscription_start_date' => ['nullable', 'date_format:Y-m-d'],
-            'activation_remark' => ['nullable', 'string', 'max:2000'],
         ]);
         $actor = $request->user();
         if (! $actor instanceof User) {
@@ -371,8 +261,6 @@ class SubscriptionPreInvoiceController extends Controller
                 $payment,
                 confirmFundsReceived: true,
                 chequeClearedOn: $validated['cheque_cleared_on'] ?? null,
-                subscriptionStartDate: $validated['subscription_start_date'] ?? null,
-                activationRemark: $validated['activation_remark'] ?? null,
             );
         } catch (SubscriptionDomainException $e) {
             return back()->withErrors(['payment' => $e->getMessage()]);
@@ -380,17 +268,17 @@ class SubscriptionPreInvoiceController extends Controller
 
         $message = $updated->isActivated()
             ? 'Payment verified and subscription activated.'
-            : ($updated->status === SubscriptionPreInvoice::STATUS_PAID
-                ? 'Payment verified. Link a customer company to activate the subscription.'
+            : ($updated->payment_status === SubscriptionInvoice::PAYMENT_PAID
+                ? 'Payment verified. Paid access was not granted because the invoiced period has expired or a customer company is still required.'
                 : 'Payment verified.');
 
         return back()->with('success', $message);
     }
 
-    public function rejectPayment(Request $request, SubscriptionPreInvoice $preInvoice, SubscriptionPreInvoicePayment $payment): RedirectResponse
+    public function rejectPayment(Request $request, SubscriptionInvoice $invoice, SubscriptionInvoicePayment $payment): RedirectResponse
     {
         $this->authorizeVerify($request);
-        abort_unless($payment->pre_invoice_id === $preInvoice->id, 404);
+        abort_unless($payment->subscription_invoice_id === $invoice->id, 404);
         $validated = $request->validate([
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
         ]);
@@ -408,15 +296,15 @@ class SubscriptionPreInvoiceController extends Controller
         return back()->with('success', 'Payment rejected.');
     }
 
-    public function proof(Request $request, SubscriptionPreInvoice $preInvoice, SubscriptionPreInvoicePayment $payment): StreamedResponse
+    public function proof(Request $request, SubscriptionInvoice $invoice, SubscriptionInvoicePayment $payment): StreamedResponse
     {
         $this->authorizeView($request);
-        abort_unless($payment->pre_invoice_id === $preInvoice->id, 404);
+        abort_unless($payment->subscription_invoice_id === $invoice->id, 404);
 
         return $this->payments->downloadProof($payment);
     }
 
-    public function linkCompany(Request $request, SubscriptionPreInvoice $preInvoice): RedirectResponse
+    public function linkCompany(Request $request, SubscriptionInvoice $invoice): RedirectResponse
     {
         $this->authorizeManage($request);
         $validated = $request->validate([
@@ -429,44 +317,84 @@ class SubscriptionPreInvoiceController extends Controller
 
         try {
             $company = Company::query()->whereKey($validated['customer_company'])->firstOrFail();
-            $linked = $this->preInvoices->linkCompany($actor, $preInvoice, $company);
+            $linked = $this->issuance->linkCompany($actor, $invoice, $company);
             $this->payments->activateIfReady($actor, $linked);
         } catch (SubscriptionDomainException $e) {
-            return back()->withErrors(['pre_invoice' => $e->getMessage()]);
+            return back()->withErrors(['invoice' => $e->getMessage()]);
         }
 
         return back()->with('success', 'Customer company linked.');
     }
 
-    public function activate(Request $request, SubscriptionPreInvoice $preInvoice): RedirectResponse
+    public function activate(Request $request, SubscriptionInvoice $invoice): RedirectResponse
     {
         $this->authorizeVerify($request);
-        $validated = $request->validate([
-            'subscription_start_date' => ['nullable', 'date_format:Y-m-d'],
-            'activation_remark' => ['nullable', 'string', 'max:2000'],
-        ]);
         $actor = $request->user();
         if (! $actor instanceof User) {
             abort(403);
         }
 
         try {
-            $updated = $this->payments->activateIfReady(
-                $actor,
-                $preInvoice,
-                $validated['subscription_start_date'] ?? null,
-                $validated['activation_remark'] ?? null,
-            );
+            $updated = $this->payments->activateIfReady($actor, $invoice);
         } catch (SubscriptionDomainException $e) {
-            return back()->withErrors(['pre_invoice' => $e->getMessage()]);
+            return back()->withErrors(['invoice' => $e->getMessage()]);
         }
 
         return back()->with(
             'success',
             $updated->isActivated()
                 ? 'Subscription activated from verified payment.'
-                : 'Pre-invoice is not ready for activation.',
+                : 'Invoice is not ready for activation.',
         );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function collectionPayload(SubscriptionInvoice $invoice): array
+    {
+        $invoice->loadMissing(['payments.recordedBy:id,name', 'payments.verifiedBy:id,name', 'lead:id,company_name,contact_name,converted_company_id']);
+
+        return [
+            'payment_status' => $invoice->payment_status,
+            'collection_mode' => $invoice->collection_mode,
+            'received_amount' => (string) $invoice->received_amount,
+            'outstanding_amount' => (string) $invoice->outstanding_amount,
+            'email_status' => $invoice->email_status,
+            'activated_at' => $invoice->activated_at?->toIso8601String(),
+            'company_id' => $invoice->company_id,
+            'lead_id' => $invoice->lead_id,
+            'can_collect' => $invoice->isInvoiceFirst()
+                && ! $invoice->isCancelled()
+                && $invoice->payment_status !== SubscriptionInvoice::PAYMENT_PAID,
+            'can_activate' => $invoice->isInvoiceFirst()
+                && $invoice->isApprovedForCustomer()
+                && $invoice->payment_status === SubscriptionInvoice::PAYMENT_PAID
+                && ! $invoice->isActivated(),
+            'can_cancel' => $invoice->isInvoiceFirst() && ! $invoice->isApprovedForCustomer() && ! $invoice->isCancelled() && $invoice->payment_status === SubscriptionInvoice::PAYMENT_UNPAID,
+            'can_edit' => $invoice->canEditCommercials(),
+            'payments' => $invoice->payments->map(fn (SubscriptionInvoicePayment $payment): array => [
+                'id' => $payment->id,
+                'payment_mode' => $payment->payment_mode,
+                'payment_date' => $payment->payment_date->toDateString(),
+                'amount' => (string) $payment->amount,
+                'transaction_reference' => $payment->transaction_reference,
+                'cheque_number' => $payment->cheque_number,
+                'cheque_cleared_on' => $payment->cheque_cleared_on?->toDateString(),
+                'verification_status' => $payment->verification_status,
+                'recorded_by' => $payment->recordedBy?->name,
+                'verified_by' => $payment->verifiedBy?->name,
+                'proof_url' => $payment->proof_stored_file_id
+                    ? route('admin.subscription-invoices.payments.proof', [$invoice, $payment])
+                    : null,
+                'verify_url' => route('admin.subscription-invoices.payments.verify', [$invoice, $payment]),
+                'reject_url' => route('admin.subscription-invoices.payments.reject', [$invoice, $payment]),
+            ])->values()->all(),
+            'payment_modes' => $this->payments->enabledModes(),
+            'receiving_accounts' => $this->receivingAccounts(),
+            'companies' => Company::query()->whereNull('deleted_at')->orderBy('name')->limit(200)->get(['id', 'name'])
+                ->map(fn (Company $c): array => ['id' => $c->id, 'name' => $c->name])->all(),
+        ];
     }
 
     /**
@@ -492,12 +420,10 @@ class SubscriptionPreInvoiceController extends Controller
             'mode' => ['nullable', 'string'],
             'promo_code' => ['nullable', 'string', 'max:64'],
             'authorized_discount_amount' => ['nullable', 'numeric', 'min:0'],
-            'pre_invoice_date' => ['required', 'date_format:Y-m-d'],
-            'valid_until' => ['nullable', 'date_format:Y-m-d'],
+            'invoice_date' => ['required', 'date_format:Y-m-d'],
             'platform_billing_profile_id' => ['required', 'uuid', 'exists:platform_billing_profiles,id'],
             'terms' => ['nullable', 'string', 'max:5000'],
             'remarks' => ['nullable', 'string', 'max:2000'],
-            'finalize' => ['sometimes', 'boolean'],
         ]);
     }
 
@@ -607,10 +533,36 @@ class SubscriptionPreInvoiceController extends Controller
             ],
             'today' => now('Asia/Kolkata')->toDateString(),
             'urls' => [
-                'store' => route('admin.pre-invoices.store'),
-                'quote' => route('admin.pre-invoices.quote'),
-                'index' => route('admin.pre-invoices.index'),
+                'store' => route('admin.subscription-invoices.store'),
+                'quote' => route('admin.subscription-invoices.quote'),
+                'index' => route('admin.subscription-invoices'),
             ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function editPayload(SubscriptionInvoice $invoice): array
+    {
+        $customer = is_array($invoice->customer_snapshot) ? $invoice->customer_snapshot : [];
+
+        return [
+            'id' => $invoice->id,
+            'customer_name' => (string) ($customer['legal_name'] ?? ''),
+            'billing_address' => $customer['registered_address'] ?? null,
+            'gstin' => $customer['gstin'] ?? null,
+            'email' => $customer['email'] ?? null,
+            'contact_number' => $customer['contact_number'] ?? null,
+            'state_id' => null,
+            'company_id' => $invoice->company_id,
+            'lead_id' => $invoice->lead_id,
+            'quote_input' => $invoice->quote_input ?? [],
+            'authorized_discount_amount' => (string) $invoice->authorized_discount_amount,
+            'invoice_date' => $invoice->invoice_date?->toDateString(),
+            'platform_billing_profile_id' => $invoice->billing_profile_id,
+            'terms' => null,
+            'remarks' => null,
         ];
     }
 
@@ -634,107 +586,13 @@ class SubscriptionPreInvoiceController extends Controller
             ->all());
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function summary(SubscriptionPreInvoice $row): array
+    private function resolveInvoice(string $id): SubscriptionInvoice
     {
-        return [
-            'id' => $row->id,
-            'pre_invoice_number' => $row->pre_invoice_number,
-            'pre_invoice_date' => $row->pre_invoice_date->toDateString(),
-            'customer_name' => $row->customer_name,
-            'company_name' => $row->company?->name,
-            'plan_summary' => $row->plan_summary,
-            'billing_period' => $row->billing_period,
-            'total_amount' => (string) $row->total_amount,
-            'received_amount' => (string) $row->received_amount,
-            'outstanding_amount' => (string) $row->outstanding_amount,
-            'status' => $row->status,
-            'email_status' => $row->email_status,
-            'can_edit' => $row->canEditCommercials(),
-            'show_url' => route('admin.pre-invoices.show', $row),
-            'edit_url' => route('admin.pre-invoices.edit', $row),
-            'print_url' => route('admin.pre-invoices.print', $row),
-            'download_url' => route('admin.pre-invoices.download', $row),
-        ];
-    }
+        $invoice = SubscriptionInvoice::query()->whereKey($id)->first()
+            ?? SubscriptionInvoice::query()->where('legacy_pre_invoice_id', $id)->first();
+        abort_if($invoice === null, 404);
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function detail(SubscriptionPreInvoice $row): array
-    {
-        return [
-            ...$this->summary($row),
-            'valid_until' => $row->valid_until?->toDateString(),
-            'billing_address' => $row->billing_address,
-            'gstin' => $row->gstin,
-            'email' => $row->email,
-            'contact_number' => $row->contact_number,
-            'state_id' => $row->state_id,
-            'company_id' => $row->company_id,
-            'lead_id' => $row->lead_id,
-            'lead_status' => $row->lead?->status?->value,
-            'quote_input' => $row->quote_input,
-            'authorized_discount_amount' => (string) $row->authorized_discount_amount,
-            'platform_billing_profile_id' => $row->platform_billing_profile_id,
-            'terms' => $row->terms,
-            'remarks' => $row->remarks,
-            'cancellation_remark' => $row->cancellation_remark,
-            'final_invoice' => $row->finalInvoice ? [
-                'id' => $row->finalInvoice->id,
-                'invoice_number' => $row->finalInvoice->invoice_number
-                    ?? $row->finalInvoice->approved_number
-                    ?? $row->finalInvoice->proposed_number,
-                'status' => $row->finalInvoice->status,
-                'show_url' => route('admin.subscription-invoices.show', $row->finalInvoice),
-            ] : null,
-            'subscription' => $row->subscription ? [
-                'id' => $row->subscription->id,
-                'status' => $row->subscription->status,
-                'paid_through_date' => $row->subscription->paid_through_date?->toDateString(),
-                'common_renewal_date' => $row->subscription->common_renewal_date?->toDateString(),
-            ] : null,
-            'activated_at' => $row->activated_at?->toIso8601String(),
-            'payments' => $row->payments->map(fn (SubscriptionPreInvoicePayment $payment): array => [
-                'id' => $payment->id,
-                'payment_mode' => $payment->payment_mode,
-                'payment_date' => $payment->payment_date->toDateString(),
-                'amount' => (string) $payment->amount,
-                'transaction_reference' => $payment->transaction_reference,
-                'cheque_number' => $payment->cheque_number,
-                'cheque_cleared_on' => $payment->cheque_cleared_on?->toDateString(),
-                'verification_status' => $payment->verification_status,
-                'remarks' => $payment->remarks,
-                'recorded_by' => $payment->recordedBy?->name,
-                'verified_by' => $payment->verifiedBy?->name,
-                'proof_url' => $payment->proof_stored_file_id
-                    ? route('admin.pre-invoices.payments.proof', [$row, $payment])
-                    : null,
-                'verify_url' => route('admin.pre-invoices.payments.verify', [$row, $payment]),
-                'reject_url' => route('admin.pre-invoices.payments.reject', [$row, $payment]),
-            ])->values()->all(),
-        ];
-    }
-
-    /**
-     * @return array<string, string|null>
-     */
-    private function actionUrls(SubscriptionPreInvoice $preInvoice): array
-    {
-        return [
-            'index' => route('admin.pre-invoices.index'),
-            'edit' => route('admin.pre-invoices.edit', $preInvoice),
-            'print' => route('admin.pre-invoices.print', ['pre_invoice' => $preInvoice, 'print' => 1]),
-            'download' => route('admin.pre-invoices.download', $preInvoice),
-            'email' => route('admin.pre-invoices.email', $preInvoice),
-            'finalize' => route('admin.pre-invoices.finalize', $preInvoice),
-            'cancel' => route('admin.pre-invoices.cancel', $preInvoice),
-            'record_payment' => route('admin.pre-invoices.payments.store', $preInvoice),
-            'link_company' => route('admin.pre-invoices.link-company', $preInvoice),
-            'activate' => route('admin.pre-invoices.activate', $preInvoice),
-        ];
+        return $invoice;
     }
 
     private function authorizeView(Request $request): void
@@ -767,36 +625,6 @@ class SubscriptionPreInvoiceController extends Controller
     private function authorizeVerify(Request $request): void
     {
         $this->internalAuth->authorizeAnyOrAbort($request, [
-            PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_VERIFY,
-            PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE,
-        ]);
-    }
-
-    private function canManage(Request $request): bool
-    {
-        $user = $request->user();
-
-        return $user instanceof User && $this->internalAuth->allowsAny($user, [
-            PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE,
-            PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_RECORD,
-        ]);
-    }
-
-    private function canRecord(Request $request): bool
-    {
-        $user = $request->user();
-
-        return $user instanceof User && $this->internalAuth->allowsAny($user, [
-            PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_RECORD,
-            PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE,
-        ]);
-    }
-
-    private function canVerify(Request $request): bool
-    {
-        $user = $request->user();
-
-        return $user instanceof User && $this->internalAuth->allowsAny($user, [
             PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_VERIFY,
             PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE,
         ]);

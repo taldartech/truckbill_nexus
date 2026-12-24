@@ -190,18 +190,17 @@ type Props = {
             invoice_date: string | null;
             show_url: string;
         }[];
-        pre_invoices?: {
+        invoice_first?: {
             id: string;
-            pre_invoice_number: string;
-            pre_invoice_date: string;
+            invoice_number: string | null;
+            invoice_date: string | null;
             customer_name: string;
             status: string;
+            payment_status: string;
             total_amount: string;
             received_amount: string;
             outstanding_amount: string;
             subscription_status: string | null;
-            final_invoice_number: string | null;
-            final_invoice_url: string | null;
             show_url: string;
         }[];
     };
@@ -232,7 +231,7 @@ type Props = {
         invite_revoke: string;
         destroy?: string;
         direct_payment?: string | null;
-        pre_invoice?: string | null;
+        invoice?: string | null;
     };
     ulip_verify?: {
         can_verify: boolean;
@@ -1037,15 +1036,13 @@ export default function CrmLeadShow({
                         compact
                     >
                         <div className="mb-3 flex flex-wrap gap-2">
-                            {urls.pre_invoice ? (
+                            {urls.invoice ? (
                                 <Button
                                     asChild
                                     size="sm"
                                     className="h-8 text-xs"
                                 >
-                                    <a href={urls.pre_invoice}>
-                                        Create Pre-Invoice
-                                    </a>
+                                    <a href={urls.invoice}>Create Invoice</a>
                                 </Button>
                             ) : null}
                             {can_record_direct_payment &&
@@ -1064,41 +1061,36 @@ export default function CrmLeadShow({
                         </div>
                         <div className="mb-3">
                             <p className="mb-2 text-xs font-medium">
-                                Pre-invoices
+                                Invoice-first tax invoices
                             </p>
-                            {(billing_summary.pre_invoices ?? []).length ===
+                            {(billing_summary.invoice_first ?? []).length ===
                             0 ? (
                                 <p className="text-xs text-muted-foreground">
-                                    No pre-invoices generated.
+                                    No invoice-first tax invoices generated.
                                 </p>
                             ) : (
                                 <ul className="space-y-2">
-                                    {(billing_summary.pre_invoices ?? []).map(
-                                        (preInvoice) => (
+                                    {(billing_summary.invoice_first ?? []).map(
+                                        (invoice) => (
                                             <li
-                                                key={preInvoice.id}
+                                                key={invoice.id}
                                                 className="rounded-md border px-2 py-1.5 text-xs"
                                             >
                                                 <a
-                                                    href={preInvoice.show_url}
+                                                    href={invoice.show_url}
                                                     className="font-medium underline-offset-2 hover:underline"
                                                 >
-                                                    {
-                                                        preInvoice.pre_invoice_number
-                                                    }
+                                                    {invoice.invoice_number ||
+                                                        'Pending approval'}
                                                 </a>
                                                 <span className="text-muted-foreground">
                                                     {' '}
-                                                    · {preInvoice.status} ·
+                                                    · {invoice.status} ·{' '}
+                                                    {invoice.payment_status} ·
                                                     outstanding{' '}
-                                                    {
-                                                        preInvoice.outstanding_amount
-                                                    }
-                                                    {preInvoice.subscription_status
-                                                        ? ` · subscription ${preInvoice.subscription_status}`
-                                                        : ''}
-                                                    {preInvoice.final_invoice_number
-                                                        ? ` · invoice ${preInvoice.final_invoice_number}`
+                                                    {invoice.outstanding_amount}
+                                                    {invoice.subscription_status
+                                                        ? ` · subscription ${invoice.subscription_status}`
                                                         : ''}
                                                 </span>
                                             </li>

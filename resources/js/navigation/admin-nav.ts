@@ -238,16 +238,6 @@ export function buildAdminNavigation(options: {
                 '/admin/direct-payments',
             ]),
         has(
-            'internal.subscription_direct_payment.view',
-            'internal.subscription_direct_payment.record',
-            'internal.subscription_direct_payment.verify',
-            'internal.subscription_billing.view',
-            'internal.subscription_billing.manage',
-        ) &&
-            item('Pre-Invoices', '/admin/pre-invoices', Receipt, [
-                '/admin/pre-invoices',
-            ]),
-        has(
             'internal.subscription_billing.view',
             'internal.subscription_billing.manage',
         ) &&

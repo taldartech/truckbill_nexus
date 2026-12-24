@@ -10,7 +10,6 @@ use App\Models\CompanySubscription;
 use App\Models\Crm\Lead;
 use App\Models\DirectPaymentReceipt;
 use App\Models\SubscriptionInvoice;
-use App\Models\SubscriptionPreInvoice;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
@@ -279,41 +278,33 @@ final class CrmLeadWorkspacePresenter
                 ->values()
                 ->all();
 
-        $preInvoices = SubscriptionPreInvoice::query()
-            ->with(['company:id,name', 'finalInvoice:id,invoice_number,approved_number,proposed_number,status', 'subscription:id,status'])
+        $invoiceFirst = SubscriptionInvoice::query()
+            ->with(['company:id,name', 'subscription:id,status'])
+            ->where('collection_mode', SubscriptionInvoice::COLLECTION_INVOICE_FIRST)
             ->where(function ($query) use ($companyIds, $lead): void {
                 $query->where('lead_id', $lead->id);
                 if ($companyIds !== []) {
                     $query->orWhereIn('company_id', $companyIds);
                 }
             })
-            ->orderByDesc('pre_invoice_date')
+            ->orderByDesc('invoice_date')
             ->limit(10)
             ->get()
-            ->map(function (SubscriptionPreInvoice $preInvoice): array {
-                $finalInvoice = $preInvoice->finalInvoice;
-                $finalInvoiceNumber = null;
-                if ($finalInvoice !== null) {
-                    $finalInvoiceNumber = $finalInvoice->invoice_number
-                        ?? $finalInvoice->approved_number
-                        ?? $finalInvoice->proposed_number;
-                }
+            ->map(function (SubscriptionInvoice $invoice): array {
+                $customer = is_array($invoice->customer_snapshot) ? $invoice->customer_snapshot : [];
 
                 return [
-                    'id' => $preInvoice->id,
-                    'pre_invoice_number' => $preInvoice->pre_invoice_number,
-                    'pre_invoice_date' => $preInvoice->pre_invoice_date->toDateString(),
-                    'customer_name' => $preInvoice->customer_name,
-                    'status' => $preInvoice->status,
-                    'total_amount' => (string) $preInvoice->total_amount,
-                    'received_amount' => (string) $preInvoice->received_amount,
-                    'outstanding_amount' => (string) $preInvoice->outstanding_amount,
-                    'subscription_status' => $preInvoice->subscription?->status,
-                    'final_invoice_number' => $finalInvoiceNumber,
-                    'final_invoice_url' => $finalInvoice !== null
-                        ? route('admin.subscription-invoices.show', $finalInvoice)
-                        : null,
-                    'show_url' => route('admin.pre-invoices.show', $preInvoice),
+                    'id' => $invoice->id,
+                    'invoice_number' => $invoice->invoice_number ?? $invoice->approved_number,
+                    'invoice_date' => $invoice->invoice_date?->toDateString(),
+                    'customer_name' => (string) ($customer['legal_name'] ?? $invoice->company?->name ?? ''),
+                    'status' => $invoice->status,
+                    'payment_status' => $invoice->payment_status,
+                    'total_amount' => (string) $invoice->amount,
+                    'received_amount' => (string) $invoice->received_amount,
+                    'outstanding_amount' => (string) $invoice->outstanding_amount,
+                    'subscription_status' => $invoice->subscription?->status,
+                    'show_url' => route('admin.subscription-invoices.show', $invoice),
                 ];
             })
             ->values()
@@ -322,7 +313,7 @@ final class CrmLeadWorkspacePresenter
         return [
             'payments' => array_values($payments),
             'invoices' => array_values($invoices),
-            'pre_invoices' => $preInvoices,
+            'invoice_first' => $invoiceFirst,
         ];
     }
 

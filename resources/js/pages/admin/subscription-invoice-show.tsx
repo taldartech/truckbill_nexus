@@ -1,4 +1,4 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, Download, Printer } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
@@ -120,17 +120,60 @@ type Props = {
         window_exceeded: boolean;
         today: string;
     };
+    collection?: {
+        payment_status: string;
+        collection_mode: string;
+        received_amount: string;
+        outstanding_amount: string;
+        email_status: string | null;
+        activated_at: string | null;
+        company_id: string | null;
+        can_collect: boolean;
+        can_activate: boolean;
+        can_cancel: boolean;
+        can_edit: boolean;
+        payments: {
+            id: string;
+            payment_mode: string;
+            payment_date: string;
+            amount: string;
+            transaction_reference: string | null;
+            cheque_number: string | null;
+            cheque_cleared_on: string | null;
+            verification_status: string;
+            proof_url: string | null;
+            verify_url: string;
+            reject_url: string;
+        }[];
+        payment_modes: Record<
+            string,
+            {
+                label: string;
+                requires_reference: boolean;
+                requires_cheque: boolean;
+            }
+        >;
+        receiving_accounts: { id: string; label: string }[];
+        companies: { id: string; name: string }[];
+    };
     links: {
         index: string;
         approve: string | null;
         download: string | null;
         suggested_number: string | null;
         credit_note: string | null;
+        email: string | null;
+        cancel: string | null;
+        edit: string | null;
+        record_payment: string | null;
+        link_company: string | null;
+        activate: string | null;
     };
 };
 
 export default function AdminSubscriptionInvoiceShow({
     document,
+    collection,
     canManage,
     activeProfiles,
     approvalDefaults,
@@ -244,6 +287,23 @@ export default function AdminSubscriptionInvoiceShow({
 
     const [creditNoteOpen, setCreditNoteOpen] = useState(false);
     const [creditAmount, setCreditAmount] = useState('');
+    const paymentForm = useForm({
+        payment_mode: 'upi',
+        platform_billing_profile_id:
+            collection?.receiving_accounts[0]?.id ?? '',
+        payment_date: approvalDefaults.today,
+        amount: collection?.outstanding_amount ?? '',
+        transaction_reference: '',
+        cheque_number: '',
+        cheque_cleared_on: '',
+        remarks: '',
+        proof: null as File | null,
+    });
+    const [chequeClearance, setChequeClearance] = useState<
+        Record<string, string>
+    >({});
+    const cancelForm = useForm({ remark: '' });
+    const linkForm = useForm({ customer_company: '' });
     const previewLayout = useMemo(() => {
         if (
             document.is_approved ||
@@ -294,7 +354,9 @@ export default function AdminSubscriptionInvoiceShow({
                 description={
                     document.is_approved
                         ? `FY ${inv.financial_year} · Invoice Date ${formatDisplayDateSmart(inv.invoice_date ?? inv.issued_at)} · Approved by ${inv.approved_by_name || 'Internal Team'}`
-                        : `Payment Date ${formatDisplayDateSmart(approvalDefaults.payment_date)} · Statutory Issuance Deadline ${formatDisplayDateSmart(approvalDefaults.statutory_deadline)}`
+                        : collection?.collection_mode === 'invoice_first'
+                          ? `Invoice Date ${formatDisplayDateSmart(inv.invoice_date ?? approvalDefaults.invoice_date)} · Statutory Issuance Deadline ${formatDisplayDateSmart(approvalDefaults.statutory_deadline)}`
+                          : `Payment Date ${formatDisplayDateSmart(approvalDefaults.payment_date)} · Statutory Issuance Deadline ${formatDisplayDateSmart(approvalDefaults.statutory_deadline)}`
                 }
                 badges={
                     <WorkspaceStatusBadge
@@ -352,8 +414,428 @@ export default function AdminSubscriptionInvoiceShow({
                         'invoice_date',
                         'remark',
                         'credit_note',
+                        'payment',
+                        'proof',
+                        'invoice',
                     ]}
                 />
+
+                {collection ? (
+                    <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <WorkspaceStatusBadge
+                                status={collection.payment_status}
+                            />
+                            <WorkspaceStatusBadge
+                                status={
+                                    document.is_approved
+                                        ? document.invoice.status
+                                        : 'pending_approval'
+                                }
+                            />
+                            {collection.email_status ? (
+                                <WorkspaceStatusBadge
+                                    status={collection.email_status}
+                                />
+                            ) : (
+                                <span className="text-xs text-muted-foreground">
+                                    Email not sent
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-sm">
+                            Received {collection.received_amount} · Outstanding{' '}
+                            {collection.outstanding_amount}
+                        </p>
+                        {canManage && links.edit ? (
+                            <Button asChild size="sm" variant="outline">
+                                <Link href={links.edit}>Edit draft</Link>
+                            </Button>
+                        ) : null}
+                        {canManage && links.email ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                    links.email && router.post(links.email)
+                                }
+                            >
+                                Send Email
+                            </Button>
+                        ) : null}
+                        {canManage &&
+                        collection.can_collect &&
+                        links.record_payment ? (
+                            <form
+                                className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    paymentForm.post(links.record_payment!, {
+                                        forceFormData: true,
+                                    });
+                                }}
+                            >
+                                <div className="space-y-1">
+                                    <Label htmlFor="payment_mode">
+                                        Record Payment
+                                    </Label>
+                                    <select
+                                        id="payment_mode"
+                                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                        value={paymentForm.data.payment_mode}
+                                        onChange={(e) =>
+                                            paymentForm.setData(
+                                                'payment_mode',
+                                                e.target.value,
+                                            )
+                                        }
+                                    >
+                                        {Object.entries(
+                                            collection.payment_modes,
+                                        ).map(([value, mode]) => (
+                                            <option key={value} value={value}>
+                                                {mode.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="payment_date">
+                                        Payment date
+                                    </Label>
+                                    <Input
+                                        id="payment_date"
+                                        type="date"
+                                        value={paymentForm.data.payment_date}
+                                        onChange={(e) =>
+                                            paymentForm.setData(
+                                                'payment_date',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="payment_amount">
+                                        Amount
+                                    </Label>
+                                    <Input
+                                        id="payment_amount"
+                                        value={paymentForm.data.amount}
+                                        onChange={(e) =>
+                                            paymentForm.setData(
+                                                'amount',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="receiving_account">
+                                        Receiving account
+                                    </Label>
+                                    <select
+                                        id="receiving_account"
+                                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                        value={
+                                            paymentForm.data
+                                                .platform_billing_profile_id
+                                        }
+                                        onChange={(e) =>
+                                            paymentForm.setData(
+                                                'platform_billing_profile_id',
+                                                e.target.value,
+                                            )
+                                        }
+                                    >
+                                        {collection.receiving_accounts.map(
+                                            (account) => (
+                                                <option
+                                                    key={account.id}
+                                                    value={account.id}
+                                                >
+                                                    {account.label}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="payment_ref">
+                                        Transaction reference
+                                    </Label>
+                                    <Input
+                                        id="payment_ref"
+                                        value={
+                                            paymentForm.data
+                                                .transaction_reference
+                                        }
+                                        onChange={(e) =>
+                                            paymentForm.setData(
+                                                'transaction_reference',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                {collection.payment_modes[
+                                    paymentForm.data.payment_mode
+                                ]?.requires_cheque ? (
+                                    <>
+                                        <div className="space-y-1">
+                                            <Label htmlFor="cheque_number">
+                                                Cheque number
+                                            </Label>
+                                            <Input
+                                                id="cheque_number"
+                                                value={
+                                                    paymentForm.data
+                                                        .cheque_number
+                                                }
+                                                onChange={(e) =>
+                                                    paymentForm.setData(
+                                                        'cheque_number',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label htmlFor="cheque_cleared_on">
+                                                Cheque clearance date
+                                            </Label>
+                                            <Input
+                                                id="cheque_cleared_on"
+                                                type="date"
+                                                value={
+                                                    paymentForm.data
+                                                        .cheque_cleared_on
+                                                }
+                                                onChange={(e) =>
+                                                    paymentForm.setData(
+                                                        'cheque_cleared_on',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                    </>
+                                ) : null}
+                                <div className="space-y-1">
+                                    <Label htmlFor="payment_proof">
+                                        Payment proof
+                                    </Label>
+                                    <Input
+                                        id="payment_proof"
+                                        type="file"
+                                        accept=".pdf,.png,.jpg,.jpeg,.webp"
+                                        onChange={(e) =>
+                                            paymentForm.setData(
+                                                'proof',
+                                                e.target.files?.[0] ?? null,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="flex items-end">
+                                    <Button
+                                        type="submit"
+                                        size="sm"
+                                        disabled={paymentForm.processing}
+                                    >
+                                        Record Payment
+                                    </Button>
+                                </div>
+                            </form>
+                        ) : null}
+                        {collection.payments.length > 0 ? (
+                            <div>
+                                <p className="mb-2 text-xs font-medium">
+                                    View Payments
+                                </p>
+                                <ul className="space-y-2">
+                                    {collection.payments.map((payment) => (
+                                        <li
+                                            key={payment.id}
+                                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"
+                                        >
+                                            <span>
+                                                {payment.payment_date} ·{' '}
+                                                {payment.payment_mode} ·{' '}
+                                                {payment.amount} ·{' '}
+                                                {payment.verification_status}
+                                            </span>
+                                            {payment.proof_url ? (
+                                                <a
+                                                    href={payment.proof_url}
+                                                    className="text-[var(--brand-blue)] underline-offset-2 hover:underline"
+                                                >
+                                                    Proof
+                                                </a>
+                                            ) : null}
+                                            {canManage &&
+                                            payment.verification_status ===
+                                                'pending_verification' ? (
+                                                <span className="flex flex-wrap items-center gap-2">
+                                                    {payment.payment_mode ===
+                                                    'cheque' ? (
+                                                        <Input
+                                                            type="date"
+                                                            aria-label="Cheque clearance date"
+                                                            className="h-8 w-40"
+                                                            value={
+                                                                chequeClearance[
+                                                                    payment.id
+                                                                ] ??
+                                                                payment.cheque_cleared_on ??
+                                                                ''
+                                                            }
+                                                            onChange={(e) =>
+                                                                setChequeClearance(
+                                                                    (
+                                                                        current,
+                                                                    ) => ({
+                                                                        ...current,
+                                                                        [payment.id]:
+                                                                            e
+                                                                                .target
+                                                                                .value,
+                                                                    }),
+                                                                )
+                                                            }
+                                                        />
+                                                    ) : null}
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        onClick={() =>
+                                                            router.post(
+                                                                payment.verify_url,
+                                                                {
+                                                                    confirm_funds_received: true,
+                                                                    cheque_cleared_on:
+                                                                        chequeClearance[
+                                                                            payment
+                                                                                .id
+                                                                        ] ??
+                                                                        payment.cheque_cleared_on ??
+                                                                        undefined,
+                                                                },
+                                                            )
+                                                        }
+                                                    >
+                                                        Verify
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() =>
+                                                            router.post(
+                                                                payment.reject_url,
+                                                                {
+                                                                    reason: 'Payment could not be verified.',
+                                                                },
+                                                            )
+                                                        }
+                                                    >
+                                                        Reject
+                                                    </Button>
+                                                </span>
+                                            ) : null}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ) : null}
+                        {canManage &&
+                        !collection.company_id &&
+                        links.link_company ? (
+                            <form
+                                className="flex flex-wrap items-end gap-2"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    linkForm.post(links.link_company!);
+                                }}
+                            >
+                                <div className="space-y-1">
+                                    <Label htmlFor="link_company">
+                                        Link customer company
+                                    </Label>
+                                    <select
+                                        id="link_company"
+                                        className="flex h-9 min-w-56 rounded-md border border-input bg-background px-3 text-sm"
+                                        value={linkForm.data.customer_company}
+                                        onChange={(e) =>
+                                            linkForm.setData(
+                                                'customer_company',
+                                                e.target.value,
+                                            )
+                                        }
+                                    >
+                                        <option value="">Select company</option>
+                                        {collection.companies.map((company) => (
+                                            <option
+                                                key={company.id}
+                                                value={company.id}
+                                            >
+                                                {company.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <Button type="submit" size="sm">
+                                    Link company
+                                </Button>
+                            </form>
+                        ) : null}
+                        {canManage &&
+                        links.activate &&
+                        collection.can_activate ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                onClick={() =>
+                                    links.activate &&
+                                    router.post(links.activate)
+                                }
+                            >
+                                Activate after verified payment
+                            </Button>
+                        ) : null}
+                        {canManage && collection.can_cancel && links.cancel ? (
+                            <form
+                                className="space-y-2"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    cancelForm.post(links.cancel!);
+                                }}
+                            >
+                                <Label htmlFor="cancel_remark">
+                                    Cancel draft invoice
+                                </Label>
+                                <Input
+                                    id="cancel_remark"
+                                    value={cancelForm.data.remark}
+                                    onChange={(e) =>
+                                        cancelForm.setData(
+                                            'remark',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    variant="destructive"
+                                >
+                                    Cancel draft
+                                </Button>
+                            </form>
+                        ) : null}
+                    </section>
+                ) : null}
 
                 {approvalDefaults.window_exceeded && !document.is_approved ? (
                     <div

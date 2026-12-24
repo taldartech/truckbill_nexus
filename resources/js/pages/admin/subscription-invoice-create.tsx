@@ -49,7 +49,7 @@ type QuoteSummary = {
     };
 };
 
-type ExistingPreInvoice = {
+type ExistingInvoice = {
     id: string;
     customer_name: string;
     billing_address: string | null;
@@ -66,8 +66,7 @@ type ExistingPreInvoice = {
         promo_code?: string | null;
     };
     authorized_discount_amount: string;
-    pre_invoice_date: string;
-    valid_until: string | null;
+    invoice_date: string;
     platform_billing_profile_id: string | null;
     terms: string | null;
     remarks: string | null;
@@ -105,7 +104,7 @@ type Props = {
     tenures: { value: string; label: string }[];
     today: string;
     urls: { store: string; quote: string; index: string; update?: string };
-    pre_invoice?: ExistingPreInvoice;
+    invoice?: ExistingInvoice;
 };
 
 const selectClass =
@@ -146,7 +145,7 @@ export default function AdminPreInvoiceCreate({
     tenures,
     today,
     urls,
-    pre_invoice,
+    invoice,
 }: Props) {
     const { flash, errors } = usePage<{
         flash?: { success?: string | null };
@@ -154,13 +153,13 @@ export default function AdminPreInvoiceCreate({
     }>().props;
 
     const [planIds, setPlanIds] = useState<string[]>(
-        pre_invoice?.quote_input.plan_ids ?? [],
+        invoice?.quote_input.plan_ids ?? [],
     );
     const [addonIds, setAddonIds] = useState<string[]>(
-        pre_invoice?.quote_input.addon_ids ?? [],
+        invoice?.quote_input.addon_ids ?? [],
     );
     const [tenure, setTenure] = useState(
-        pre_invoice?.quote_input.tenure ?? 'yearly',
+        invoice?.quote_input.tenure ?? 'yearly',
     );
     const [quote, setQuote] = useState<QuoteSummary | null>(null);
     const [quoteError, setQuoteError] = useState<string | null>(null);
@@ -168,43 +167,37 @@ export default function AdminPreInvoiceCreate({
 
     const defaultAccount = receiving_accounts[0]?.id ?? '';
     const form = useForm({
-        customer_company: pre_invoice?.company_id ?? company?.id ?? '',
-        crm_lead: pre_invoice?.lead_id ?? lead?.id ?? '',
+        customer_company: invoice?.company_id ?? company?.id ?? '',
+        crm_lead: invoice?.lead_id ?? lead?.id ?? '',
         customer_name:
-            pre_invoice?.customer_name ??
+            invoice?.customer_name ??
             company?.name ??
             lead?.company_name ??
             lead?.contact_name ??
             '',
         billing_address:
-            pre_invoice?.billing_address ??
+            invoice?.billing_address ??
             company?.registered_address ??
             [lead?.city, lead?.state].filter(Boolean).join(', '),
-        gstin: pre_invoice?.gstin ?? company?.gstin ?? '',
-        email: pre_invoice?.email ?? company?.email ?? lead?.email ?? '',
+        gstin: invoice?.gstin ?? company?.gstin ?? '',
+        email: invoice?.email ?? company?.email ?? lead?.email ?? '',
         contact_number:
-            pre_invoice?.contact_number ??
-            company?.mobile ??
-            lead?.mobile ??
-            '',
-        state_id: pre_invoice?.state_id ?? company?.state_id ?? '',
+            invoice?.contact_number ?? company?.mobile ?? lead?.mobile ?? '',
+        state_id: invoice?.state_id ?? company?.state_id ?? '',
         plan_ids: planIds,
         addon_ids: addonIds,
         tenure,
-        promo_code: pre_invoice?.quote_input.promo_code ?? '',
-        authorized_discount_amount:
-            pre_invoice?.authorized_discount_amount ?? '0',
-        pre_invoice_date: pre_invoice?.pre_invoice_date ?? today,
-        valid_until: pre_invoice?.valid_until ?? '',
+        promo_code: invoice?.quote_input.promo_code ?? '',
+        authorized_discount_amount: invoice?.authorized_discount_amount ?? '0',
+        invoice_date: invoice?.invoice_date ?? today,
         platform_billing_profile_id:
-            pre_invoice?.platform_billing_profile_id ?? defaultAccount,
+            invoice?.platform_billing_profile_id ?? defaultAccount,
         terms:
-            pre_invoice?.terms ??
+            invoice?.terms ??
             receiving_accounts.find((row) => row.id === defaultAccount)
                 ?.notes_terms ??
             '',
-        remarks: pre_invoice?.remarks ?? '',
-        finalize: false,
+        remarks: invoice?.remarks ?? '',
     });
 
     const selectedModules = useMemo(() => {
@@ -274,6 +267,7 @@ export default function AdminPreInvoiceCreate({
                         promo_code: form.data.promo_code || null,
                         authorized_discount_amount:
                             form.data.authorized_discount_amount || 0,
+                        invoice_date: form.data.invoice_date || null,
                     }),
                 });
                 const payload = await response.json();
@@ -301,6 +295,7 @@ export default function AdminPreInvoiceCreate({
         form.data.state_id,
         form.data.promo_code,
         form.data.authorized_discount_amount,
+        form.data.invoice_date,
         planIds,
         addonIds,
         tenure,
@@ -322,9 +317,9 @@ export default function AdminPreInvoiceCreate({
         });
     };
 
-    const submit = (finalize: boolean) => {
-        form.transform((data) => ({ ...data, finalize }));
-        if (pre_invoice && urls.update) {
+    const submit = () => {
+        form.transform((data) => data);
+        if (invoice && urls.update) {
             form.put(urls.update);
             return;
         }
@@ -343,10 +338,10 @@ export default function AdminPreInvoiceCreate({
     return (
         <>
             <Head
-                title={pre_invoice ? 'Edit Pre-Invoice' : 'Create Pre-Invoice'}
+                title={invoice ? 'Edit Subscription Invoice' : 'Create Invoice'}
             />
             <PageShell
-                title={pre_invoice ? 'Edit Pre-Invoice' : 'Create Pre-Invoice'}
+                title={invoice ? 'Edit Subscription Invoice' : 'Create Invoice'}
                 actions={
                     <AppIconAction
                         icon={ArrowLeft}
@@ -379,7 +374,7 @@ export default function AdminPreInvoiceCreate({
                                             );
                                             if (next) {
                                                 router.get(
-                                                    `/admin/pre-invoices/create?customer_company=${next}${form.data.crm_lead ? `&crm_lead=${form.data.crm_lead}` : ''}`,
+                                                    `/admin/subscription-invoices/create?customer_company=${next}${form.data.crm_lead ? `&crm_lead=${form.data.crm_lead}` : ''}`,
                                                 );
                                             }
                                         }}
@@ -408,7 +403,7 @@ export default function AdminPreInvoiceCreate({
                                             form.setData('crm_lead', next);
                                             if (next) {
                                                 router.get(
-                                                    `/admin/pre-invoices/create?crm_lead=${next}`,
+                                                    `/admin/subscription-invoices/create?crm_lead=${next}`,
                                                 );
                                             }
                                         }}
@@ -667,32 +662,16 @@ export default function AdminPreInvoiceCreate({
                         <FormSection title="Document details">
                             <div className="grid gap-3 sm:grid-cols-2">
                                 <div className="space-y-1">
-                                    <Label htmlFor="pre_invoice_date">
-                                        Pre-invoice date
+                                    <Label htmlFor="invoice_date">
+                                        Invoice date
                                     </Label>
                                     <Input
-                                        id="pre_invoice_date"
+                                        id="invoice_date"
                                         type="date"
-                                        value={form.data.pre_invoice_date}
+                                        value={form.data.invoice_date}
                                         onChange={(e) =>
                                             form.setData(
-                                                'pre_invoice_date',
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
-                                </div>
-                                <div className="space-y-1">
-                                    <Label htmlFor="valid_until">
-                                        Valid until
-                                    </Label>
-                                    <Input
-                                        id="valid_until"
-                                        type="date"
-                                        value={form.data.valid_until}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'valid_until',
+                                                'invoice_date',
                                                 e.target.value,
                                             )
                                         }
@@ -819,17 +798,16 @@ export default function AdminPreInvoiceCreate({
                             <Button
                                 type="button"
                                 variant="outline"
-                                disabled={!canSubmit}
-                                onClick={() => submit(false)}
+                                onClick={() => router.visit(urls.index)}
                             >
-                                Save draft
+                                Back to register
                             </Button>
                             <Button
                                 type="button"
                                 disabled={!canSubmit}
-                                onClick={() => submit(true)}
+                                onClick={() => submit()}
                             >
-                                Finalize pre-invoice
+                                Generate tax invoice
                             </Button>
                         </div>
                     </aside>
