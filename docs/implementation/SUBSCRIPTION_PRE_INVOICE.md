@@ -1,50 +1,47 @@
-# Subscription Pre-Invoicing
+# Subscription Invoice-First Billing
 
-Internal Admin can issue a proforma invoice before payment, collect one or more verified payments, and activate the subscription only after the full payable amount is verified.
+Internal Admin can generate the original subscription Tax Invoice before payment, collect one or more verified payments against that invoice, and activate paid access only after the full payable amount is verified.
 
-The existing Direct Payment flow is unchanged: payment first, then immediate verified activation.
+The existing Direct Payment flow is unchanged: payment first, then immediate verified activation, then the same tax invoice register.
 
 ## Flows
 
-| Direct Payment                | Pre-Invoice                 |
-| ----------------------------- | --------------------------- |
-| Payment first                 | Pre-invoice first           |
-| Immediate verified activation | Payment collection later    |
-| Final invoice after payment   | Final invoice after payment |
+| Payment-First              | Invoice-First              |
+| -------------------------- | -------------------------- |
+| Select subscription        | Select subscription        |
+| Receive and verify payment | Generate Tax Invoice       |
+| Activate subscription      | Send invoice               |
+| Generate Tax Invoice       | Receive and verify payment |
+| Send invoice               | Activate subscription      |
+
+Both flows use the same subscription, invoice, payment and accounting records.
 
 ## Behaviour
 
-- Pre-invoices use a dedicated series, for example `PI/26-27/0001`.
-- Draft, send, partial payment, and unverified payment do not activate a subscription.
-- Outstanding is reduced only by verified funds. Uncleared cheques stay pending.
-- Full verified payment activates the purchased subscription. New subscriptions start on the verified payment date unless an authorized backdated start is supplied.
-- The final tax invoice uses the normal subscription invoice series and approval flow. The proforma is not a second sale.
-- Prospective CRM leads can receive a pre-invoice before onboarding. Lead conversion still happens only after subscription activation.
-- Pricing, plans, discounts, add-ons, and customer billing details are snapshotted when the pre-invoice is finalized.
-- Activation keeps the snapshotted payable amount even if the live catalogue later changes. Live quote is used only for current renewal or upgrade dates.
-- Uncleared cheques cannot be verified. New subscriptions start on the verified payment date unless an authorized backdated start and remark are supplied.
-- The register lists View, Edit, Print, Download PDF, Send Email, Record Payment, and Cancel. Email, payment, and cancellation continue on the pre-invoice page.
+- Invoice-first issuance uses the existing subscription invoice template and numbering. There is no Proforma Invoice and no separate PI series.
+- Invoice numbers are assigned at approval, using the existing Billing Profile numbering configuration.
+- Generating or sending an invoice does not activate paid access. Partial or unverified payment does not activate paid access.
+- The invoice date determines the subscription start date. A later payment date does not extend the invoiced expiry.
+- Backdated invoice creation uses the existing authorized remark mechanism.
+- If verified payment arrives after the invoiced period has expired, the payment is recorded and paid access is not granted.
+- Prospective CRM leads can receive an invoice before onboarding. A customer company must be linked before approval. Lead conversion still happens only after subscription activation.
+- Payment-first invoices remain paid at creation. Invoice-first invoices track Unpaid, Partially Paid and Paid separately from approval and email status.
+- Approved invoices are corrected through the existing Credit Note workflow. Unapproved drafts can be cancelled with a remark.
+
+## Accounting
+
+- Approval records the invoice and outstanding payable on the invoice date.
+- Verified receipts post on their actual payment dates.
+- Payment verification does not create a second invoice, sale, receivable or GST entry.
 
 ## Permissions
 
-Existing Subscription Billing and Direct Payment permissions are reused. View, manage, record, and verify follow the same Internal Admin matrix as invoices and direct payments.
-
-## Print and PDF
-
-Preview, print, download, and email use the approved subscription invoice layout with the heading **PROFORMA INVOICE**. PDF generation uses headless Chrome and fails closed when Chrome is unavailable. The outdated fallback PDF layout is not used.
+Existing Subscription Billing and Direct Payment permissions are reused.
 
 ## Database
 
-Migration `database/migrations/2026_12_24_160732_create_subscription_pre_invoices_tables.php` adds `subscription_pre_invoices` and `subscription_pre_invoice_payments`.
+Migration `database/migrations/2026_12_24_163307_add_invoice_first_collection_to_subscription_invoices.php` adds collection fields and `subscription_invoice_payments`, migrates any existing pre-invoice rows into the subscription invoice register without assigning new tax numbers, then drops the pre-invoice tables.
 
 ## Tests
 
-```bash
-NEXUS_TEST_DB_PORT=5433 php artisan test --compact tests/Feature/Subscription/SubscriptionPreInvoiceTest.php
-```
-
-## Local commits
-
-- `6de2968c6b9a72a26280dee99386b7f390a2a61e` — domain, numbering, payments, and activation
-- `6dc8bfc06b5523dfa5196b697a117bf8cf927088` — Internal Admin screens and CRM action
-- `9fcb7a948299796d04767d3b71c133ab4709b988` — tests, demo fixture, and this record
+Relevant coverage lives in `tests/Feature/Subscription/SubscriptionInvoiceFirstBillingTest.php`.

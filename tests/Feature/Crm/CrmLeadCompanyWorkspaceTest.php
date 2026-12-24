@@ -107,7 +107,7 @@ test('crm lead show exposes unified workspace sections and direct payment url', 
             ->where('owner_workspace.companies.0.direct_payment_url', $expectedDirectPaymentUrl)
             ->has('billing_summary.payments')
             ->has('billing_summary.invoices')
-            ->has('billing_summary.pre_invoices')
+            ->has('billing_summary.invoice_first')
             ->where('urls.direct_payment', $expectedDirectPaymentUrl)
             ->where('can_record_direct_payment', true));
 });
