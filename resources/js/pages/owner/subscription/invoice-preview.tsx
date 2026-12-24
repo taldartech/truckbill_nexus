@@ -61,19 +61,20 @@ export default function InvoicePreview({
                         </Button>
                         <Button asChild variant="outline" size="sm">
                             <a
-                                href={`${links.download}${links.download.includes('?') ? '&' : '?'}format=pdf`}
-                                data-testid="download-subscription-invoice-pdf"
+                                href={`${links.download}${links.download.includes('?') ? '&' : '?'}print=1`}
+                                target="_blank"
+                                rel="noreferrer"
+                                data-testid="print-subscription-invoice"
                             >
-                                Download PDF
+                                Print
                             </a>
                         </Button>
                         <Button asChild size="sm">
                             <a
-                                href={links.download}
-                                target="_blank"
-                                rel="noreferrer"
+                                href={`${links.download}${links.download.includes('?') ? '&' : '?'}format=pdf`}
+                                data-testid="download-subscription-invoice-pdf"
                             >
-                                Download / Print
+                                Download PDF
                             </a>
                         </Button>
                         {links.email ? (

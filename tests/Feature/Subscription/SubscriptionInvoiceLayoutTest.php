@@ -215,9 +215,10 @@ test('approved subscription invoice html follows the sample tax invoice layout',
         ->toContain('Governed by Indian law; jurisdiction: Udaipur, Rajasthan.')
         ->toContain('Bank Details :')
         ->toContain('A/C No. : 1234567890 || IFSC : HDFC0001234')
-        ->toContain('max-height: 90px')
-        ->toContain('max-width: 258px')
+        ->toContain('max-height: 120px')
+        ->toContain('max-width: 290px')
         ->toContain('object-fit: contain')
+        ->not->toContain('max-height: 90px')
         ->not->toContain('max-height: 68px')
         ->not->toContain('max-height: 52px')
         ->not->toContain('IGST 18% (GSTIN')
@@ -235,6 +236,9 @@ test('approved subscription invoice html follows the sample tax invoice layout',
         ->not->toContain('Grand Total')
         ->not->toContain('Page 1 of 2')
         ->not->toContain('Page 2 of 2');
+
+    expect(strpos($html, 'www.truckbill.in'))->toBeInt()
+        ->toBeLessThan((int) strpos($html, 'BILL TO'));
 
     expect($invoice->fresh()->supplier_snapshot['website'])->toBe('https://layout.truckbill.test')
         ->and($invoice->fresh()->supplier_snapshot['notes_terms'])->toBe('Layout terms remain snapshot locked.')
@@ -380,12 +384,21 @@ test('owner preview and html download expose the sample invoice layout', functio
         ->assertSee('www.truckbill.in', false)
         ->assertSee('IGST 18%:', false)
         ->assertSee('Fees are payable in advance and non-refundable once activated.', false)
-        ->assertSee('max-height: 90px', false)
-        ->assertSee('max-width: 258px', false)
+        ->assertSee('max-height: 120px', false)
+        ->assertSee('max-width: 290px', false)
         ->assertDontSee('Amount Due (INR)', false)
         ->assertDontSee('Payment Due:', false)
         ->assertDontSee('Payment on', false)
         ->assertDontSee('https://layout.truckbill.test', false);
+
+    $print = $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice, 'print' => 1]));
+    $print->assertOk()->assertSee('window.print()', false);
+
+    $pdf = $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice, 'format' => 'pdf']));
+    $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect((string) $pdf->headers->get('content-disposition'))
+        ->toContain('attachment')
+        ->toContain('LAY-OWNER-1.pdf');
 });
 
 test('subscription invoice item names are printed once with a subscription period subtitle', function () {

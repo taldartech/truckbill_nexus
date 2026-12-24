@@ -282,15 +282,14 @@ class SubscriptionInvoiceController extends Controller
                 subjectId: $invoice->id,
                 actor: $actor,
             );
-            $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 
             return response($rendered['bytes'], 200, [
                 'Content-Type' => 'application/pdf',
-                'Content-Disposition' => $disposition.'; filename="'.$rendered['filename'].'"',
+                'Content-Disposition' => 'attachment; filename="'.$rendered['filename'].'"',
             ]);
         }
 
-        $html = $this->documents->renderHtml($invoice);
+        $html = $this->documents->renderHtml($invoice, $request->boolean('print'));
         $number = (string) ($invoice->invoice_number ?? $invoice->approved_number ?? $invoice->id);
         $safeFilename = preg_replace('/[^A-Za-z0-9._-]+/', '-', $number) ?: $invoice->id;
 

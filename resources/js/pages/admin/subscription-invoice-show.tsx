@@ -1,5 +1,5 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, Download } from 'lucide-react';
+import { ArrowLeft, Download, Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -211,9 +211,26 @@ export default function AdminSubscriptionInvoiceShow({
                             size="sm"
                         />
                         <AppIconAction
+                            icon={Printer}
+                            label="Print"
+                            href={
+                                links.download
+                                    ? `${links.download}${links.download.includes('?') ? '&' : '?'}print=1`
+                                    : undefined
+                            }
+                            external
+                            variant="info"
+                            size="sm"
+                            visible={Boolean(links.download)}
+                        />
+                        <AppIconAction
                             icon={Download}
-                            label="Download / Print"
-                            href={links.download ?? undefined}
+                            label="Download PDF"
+                            href={
+                                links.download
+                                    ? `${links.download}${links.download.includes('?') ? '&' : '?'}format=pdf`
+                                    : undefined
+                            }
                             external
                             variant="info"
                             size="sm"

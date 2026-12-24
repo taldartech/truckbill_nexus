@@ -59,14 +59,14 @@ export function SubscriptionInvoiceDocument({ layout, logoDataUri }: Props) {
                 <div className="flex items-start justify-between gap-6">
                     <div className="shrink-0 text-center">
                         {logoDataUri ? (
-                            <div>
                             <img
                                 src={logoDataUri}
                                 alt="Supplier Logo"
                                 className="h-auto max-h-[120px] w-auto max-w-[290px] object-contain"
                             />
-                            <p>www.truckbill.in</p>
-                            </div>
+                        ) : null}
+                        {layout.supplier.website ? (
+                            <p>{layout.supplier.website}</p>
                         ) : null}
                     </div>
                     <div className="min-w-0 text-right">

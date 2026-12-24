@@ -91,7 +91,7 @@ final class DocumentPrintAttachmentService
                 'paper_size' => 'A4',
                 'orientation' => 'portrait',
                 'resolution' => 'approved_snapshot',
-                'filename' => "{$slug}-subscription_tax_invoice.pdf",
+                'filename' => $this->subscriptionInvoicePdfFilename((string) ($fallbackLabel ?: $subjectId)),
             ];
         }
 
@@ -181,7 +181,9 @@ final class DocumentPrintAttachmentService
         }
         $fallbackSlug = preg_replace('/[^a-zA-Z0-9_-]+/', '-', strtolower((string) ($payload['subject'] ?? $subjectType.'-'.$subjectId)));
         $fallbackSlug = trim((string) $fallbackSlug, '-') ?: 'document';
-        $defaultFilename = "{$fallbackSlug}-{$document['template_key']}.pdf";
+        $defaultFilename = $subjectType === 'subscription_invoice'
+            ? $this->subscriptionInvoicePdfFilename((string) ($document['document_number'] ?? $payload['subject'] ?? $subjectId))
+            : "{$fallbackSlug}-{$document['template_key']}.pdf";
 
         return [
             'filename' => (string) ($payload['attachment_filename'] ?? $defaultFilename),
@@ -226,11 +228,17 @@ final class DocumentPrintAttachmentService
         if ($bytes === null) {
             $bytes = $this->renderer->render($document);
         }
-        $docNum = preg_replace('/[^a-zA-Z0-9_-]+/', '-', strtolower((string) ($document['document_number'] ?: $subjectId)));
-        $docNum = trim((string) $docNum, '-') ?: 'document';
+        $rawNumber = (string) ($document['document_number'] ?: $subjectId);
+        if ($subjectType === 'subscription_invoice') {
+            $filename = $this->subscriptionInvoicePdfFilename($rawNumber);
+        } else {
+            $docNum = preg_replace('/[^a-zA-Z0-9_-]+/', '-', strtolower($rawNumber));
+            $docNum = trim((string) $docNum, '-') ?: 'document';
+            $filename = "{$docNum}-{$document['template_key']}.pdf";
+        }
 
         return [
-            'filename' => "{$docNum}-{$document['template_key']}.pdf",
+            'filename' => $filename,
             'bytes' => $bytes,
             'template_key' => (string) $document['template_key'],
             'resolution' => (string) $document['resolution'],
@@ -961,5 +969,12 @@ final class DocumentPrintAttachmentService
         $grouped = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $whole) ?? $whole;
 
         return ($negative ? '-' : '').$grouped.'.'.$fraction;
+    }
+
+    private function subscriptionInvoicePdfFilename(string $invoiceNumber): string
+    {
+        $safe = preg_replace('/[^A-Za-z0-9._-]+/', '-', $invoiceNumber);
+
+        return (trim((string) $safe, '-') ?: 'subscription-invoice').'.pdf';
     }
 }

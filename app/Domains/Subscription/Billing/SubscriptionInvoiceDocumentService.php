@@ -132,7 +132,7 @@ final class SubscriptionInvoiceDocumentService
         return $payload;
     }
 
-    public function renderHtml(SubscriptionInvoice $invoice): string
+    public function renderHtml(SubscriptionInvoice $invoice, bool $autoPrint = false): string
     {
         if (! $invoice->isApprovedForCustomer()) {
             throw new SubscriptionDomainException('Unapproved invoices cannot be rendered or downloaded.');
@@ -143,6 +143,7 @@ final class SubscriptionInvoiceDocumentService
         return view('print.subscription-invoice', [
             'layout' => $data['layout'],
             'logoDataUri' => $data['supplier_logo_data_uri'],
+            'autoPrint' => $autoPrint,
         ])->render();
     }
 

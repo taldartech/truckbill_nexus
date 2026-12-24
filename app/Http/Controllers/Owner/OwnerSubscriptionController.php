@@ -689,15 +689,13 @@ class OwnerSubscriptionController extends Controller
                 actor: $user,
             );
 
-            $disposition = $request->boolean('download') ? 'attachment' : 'inline';
-
             return response($rendered['bytes'], 200, [
                 'Content-Type' => 'application/pdf',
-                'Content-Disposition' => $disposition.'; filename="'.$rendered['filename'].'"',
+                'Content-Disposition' => 'attachment; filename="'.$rendered['filename'].'"',
             ]);
         }
 
-        $html = $this->invoiceDocuments->renderHtml($invoice);
+        $html = $this->invoiceDocuments->renderHtml($invoice, $request->boolean('print'));
         $number = (string) ($invoice->invoice_number ?? $invoice->approved_number ?? $invoice->id);
         $safe = preg_replace('/[^A-Za-z0-9._-]+/', '-', $number) ?: $invoice->id;
 

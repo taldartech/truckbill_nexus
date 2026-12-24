@@ -38,7 +38,9 @@
             background: #fff;
         }
         .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
-        .logo { display: block; max-height: 90px; max-width: 258px; width: auto; height: auto; object-fit: contain; flex-shrink: 0; }
+        .logo-block { flex-shrink: 0; text-align: center; }
+        .logo { display: block; max-height: 120px; max-width: 290px; width: auto; height: auto; object-fit: contain; margin: 0 auto; }
+        .logo-block .website { margin: 0; }
         .heading {
             margin: 0 0 8px;
             text-align: right;
@@ -103,9 +105,12 @@
 
     <article class="invoice">
         <div class="header">
-            <div>
+            <div class="logo-block">
                 @if (! empty($logoDataUri))
                     <img class="logo" src="{{ $logoDataUri }}" alt="Supplier Logo">
+                @endif
+                @if (! empty($layout['supplier']['website']))
+                    <p class="website">{{ $layout['supplier']['website'] }}</p>
                 @endif
             </div>
             <div class="supplier">
@@ -121,9 +126,6 @@
                 @endforeach
                 @if (! empty($layout['supplier']['phone']))
                     <div style="margin-top:6px;">{{ $layout['supplier']['phone'] }}</div>
-                @endif
-                @if (! empty($layout['supplier']['website']))
-                    <div>{{ $layout['supplier']['website'] }}</div>
                 @endif
             </div>
         </div>
@@ -234,5 +236,8 @@
 
         <div class="screen-footer">{{ $layout['footer_label'] }}</div>
     </article>
+    @if (! empty($autoPrint))
+        <script>window.addEventListener('load', function () { window.print(); });</script>
+    @endif
 </body>
 </html>
