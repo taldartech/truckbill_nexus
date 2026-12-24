@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import { InvoicePrintTerms } from '@/components/print/invoice-print-terms';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { PrintOuterFrame } from '@/components/print/print-outer-frame';
 import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
@@ -97,6 +98,7 @@ type Props = {
             deduction_amount: string | null;
         }>;
         show_gst_details?: boolean;
+        invoice_terms?: string | null;
     };
     company: {
         name: string;
@@ -928,6 +930,7 @@ export default function BrokerInvoicePrint({
                                     </tr>
                                 </tbody>
                             </table>
+                            <InvoicePrintTerms terms={invoice.invoice_terms} />
                         </div>
                     </PrintOuterFrame>
                 </div>
@@ -1108,6 +1111,10 @@ export default function BrokerInvoicePrint({
                                     </table>
                                 </div>
 
+                                <InvoicePrintTerms
+                                    terms={invoice.invoice_terms}
+                                />
+
                                 <div className="flex items-end justify-between pt-2">
                                     <TruckBillPrintBrand />
                                     <SignatureBlock company={company} />
@@ -1265,6 +1272,8 @@ export default function BrokerInvoicePrint({
                                 </table>
                             </div>
 
+                            <InvoicePrintTerms terms={invoice.invoice_terms} />
+
                             <div className="mt-2 flex items-end justify-between">
                                 <TruckBillPrintBrand />
                                 <SignatureBlock company={company} />
@@ -1291,7 +1300,7 @@ export default function BrokerInvoicePrint({
                         </p>
                     ) : null}
 
-                    <div className="break-inside-avoid border border-black bg-white px-1 pt-1 pb-0.5">
+                    <div className="border border-black bg-white px-1 pt-1 pb-0.5">
                         <div className="border-[1.5px] border-black p-3">
                             <p className="mb-2 border-b border-black pb-1 text-center text-base font-extrabold tracking-widest uppercase">
                                 TRANSPORTATION BILL
@@ -1489,6 +1498,8 @@ export default function BrokerInvoicePrint({
                                     </tbody>
                                 </table>
                             </div>
+
+                            <InvoicePrintTerms terms={invoice.invoice_terms} />
 
                             <div className="mt-3 flex items-end justify-end">
                                 <SignatureBlock company={company} />

@@ -238,7 +238,7 @@ export function SubscriptionInvoiceDocument({ layout, logoDataUri }: Props) {
                                 <h3 className="mb-1 text-xs font-semibold">
                                     Notes / Terms
                                 </h3>
-                                <p className="text-[10px] leading-4">
+                                <p className="text-[10px] leading-4 whitespace-pre-wrap">
                                     {layout.notes_terms}
                                 </p>
                             </div>

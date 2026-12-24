@@ -113,6 +113,7 @@ class OwnerSettingsController extends Controller
                 'signature' => route('owner.companies.settings.signature', ['company' => $company]),
                 'logo' => route('owner.companies.settings.logo', ['company' => $company]),
                 'document_number_configuration' => route('owner.companies.document-number-configuration', ['company' => $company]),
+                'print_configuration' => route('owner.print-configuration.index', ['company' => $company->id]).'#invoice-terms',
             ],
         ]);
     }

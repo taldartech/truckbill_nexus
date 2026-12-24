@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Domains\Broker\Enums\BrokerInvoiceStatus;
 use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
+use App\Domains\Print\InvoicePrintTerms;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +24,7 @@ use Illuminate\Support\Str;
  * @property array<string, mixed>|null $custom_invoice_details
  * @property string|null $remark
  * @property array<string, mixed>|null $gst_rate_snapshot
+ * @property array{enabled?: bool, terms?: string|null}|null $print_terms_snapshot
  * @property string|null $lorry_hire_id
  * @property-read Party|null $billingCustomer
  * @property-read Branch|null $branch
@@ -48,7 +50,7 @@ class BrokerInvoice extends Model
         'custom_invoice_details', 'remark', 'particulars_mode',
         'invoice_date', 'due_date', 'taxable_total', 'additional_charges_total', 'invoice_deductions_total', 'gst_amount', 'invoice_total',
         'amount_received', 'customer_tds_amount', 'invoice_tds_rate_percent', 'tds_basis_freight',
-        'charges_locked_at', 'balance_due', 'gst_rate_snapshot',
+        'charges_locked_at', 'balance_due', 'gst_rate_snapshot', 'print_terms_snapshot',
         'cancelled_at', 'cancellation_remark', 'created_by_user_id',
     ];
 
@@ -71,6 +73,7 @@ class BrokerInvoice extends Model
             'balance_due' => 'decimal:2',
             'custom_invoice_details' => 'array',
             'gst_rate_snapshot' => 'array',
+            'print_terms_snapshot' => 'array',
             'charges_locked_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
         ];
@@ -81,6 +84,13 @@ class BrokerInvoice extends Model
         static::creating(function (self $model): void {
             if (! filled($model->getAttribute('id'))) {
                 $model->setAttribute('id', (string) Str::uuid());
+            }
+
+            if ($model->getAttribute('print_terms_snapshot') === null && filled($model->getAttribute('company_id'))) {
+                $model->setAttribute(
+                    'print_terms_snapshot',
+                    app(InvoicePrintTerms::class)->snapshotForCompany((string) $model->getAttribute('company_id')),
+                );
             }
         });
     }

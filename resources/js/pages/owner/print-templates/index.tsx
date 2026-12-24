@@ -13,9 +13,13 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { cn } from '@/lib/utils';
+
+const textareaClass =
+    'min-h-28 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
 type TemplateOption = {
     key: string;
@@ -84,6 +88,10 @@ type Props = {
     branchOptions?: Array<{ id: string; name: string }>;
     companyOptions: Array<{ id: string; name: string }>;
     documents: DocumentRow[];
+    invoiceTerms?: {
+        invoice_terms_enabled: boolean;
+        invoice_terms: string;
+    } | null;
     links: {
         index: string;
         store: string;
@@ -91,6 +99,7 @@ type Props = {
         save_all: string;
         set_all_default: string;
         preview: string;
+        invoice_terms?: string;
         companies: string;
     };
     canManage: boolean;
@@ -190,6 +199,7 @@ export default function OwnerPrintTemplatesIndex({
     branchOptions = [],
     companyOptions,
     documents,
+    invoiceTerms = null,
     links,
     canManage,
 }: Props) {
@@ -211,6 +221,13 @@ export default function OwnerPrintTemplatesIndex({
     const [previewCopyKey, setPreviewCopyKey] = useState<string>('');
     const [previewWithFreight, setPreviewWithFreight] = useState<boolean>(true);
     const [localError, setLocalError] = useState<string | null>(null);
+    const [termsEnabled, setTermsEnabled] = useState(
+        invoiceTerms?.invoice_terms_enabled ?? false,
+    );
+    const [termsText, setTermsText] = useState(
+        invoiceTerms?.invoice_terms ?? '',
+    );
+    const [savingTerms, setSavingTerms] = useState(false);
 
     useEffect(() => {
         setDrafts(
@@ -219,6 +236,11 @@ export default function OwnerPrintTemplatesIndex({
             ),
         );
     }, [documents]);
+
+    useEffect(() => {
+        setTermsEnabled(invoiceTerms?.invoice_terms_enabled ?? false);
+        setTermsText(invoiceTerms?.invoice_terms ?? '');
+    }, [invoiceTerms]);
 
     useEffect(() => {
         if (!previewDoc) {
@@ -463,6 +485,13 @@ export default function OwnerPrintTemplatesIndex({
                 draft.options?.show_logo_watermark !== false ? '1' : '0',
             );
         }
+        if (
+            previewDoc.document_type === 'customer_invoice' ||
+            previewDoc.document_type === 'trip_invoice'
+        ) {
+            params.set('invoice_terms_enabled', termsEnabled ? '1' : '0');
+            params.set('invoice_terms', termsText);
+        }
         if (previewDoc.supports_copy_config) {
             if (previewCopyKey !== '') {
                 params.set('copy_key', previewCopyKey);
@@ -480,7 +509,40 @@ export default function OwnerPrintTemplatesIndex({
         }
 
         return `${links.preview}?${params.toString()}#toolbar=0&navpanes=0&view=FitH`;
-    }, [previewDoc, previewCopyKey, previewWithFreight, drafts, company?.id]);
+    }, [
+        previewDoc,
+        previewCopyKey,
+        previewWithFreight,
+        drafts,
+        company?.id,
+        termsEnabled,
+        termsText,
+    ]);
+
+    const invoicePreviewDoc =
+        documents.find((doc) => doc.document_type === 'customer_invoice') ??
+        documents.find((doc) => doc.document_type === 'trip_invoice') ??
+        null;
+
+    const saveInvoiceTerms = () => {
+        if (!company || !links.invoice_terms || !canManage) {
+            return;
+        }
+
+        setSavingTerms(true);
+        router.post(
+            links.invoice_terms,
+            {
+                company: company.id,
+                invoice_terms_enabled: termsEnabled,
+                invoice_terms: termsText,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setSavingTerms(false),
+            },
+        );
+    };
 
     const errorMessage =
         localError ??
@@ -604,6 +666,85 @@ export default function OwnerPrintTemplatesIndex({
                         </div>
                     ) : null}
                 </div>
+
+                {company && invoiceTerms ? (
+                    <section
+                        id="invoice-terms"
+                        className="mb-6 rounded-xl border border-border bg-card p-5"
+                        data-testid="invoice-terms-config"
+                    >
+                        <h2 className="text-base font-semibold">
+                            Invoice Terms & Conditions
+                        </h2>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            These terms print on customer invoices for this
+                            company. Issued invoices keep the terms captured
+                            when they were created.
+                        </p>
+                        <div className="mt-4 flex items-center gap-2">
+                            <Checkbox
+                                id="invoice-terms-enabled"
+                                checked={termsEnabled}
+                                disabled={!canManage}
+                                onCheckedChange={(checked) =>
+                                    setTermsEnabled(checked === true)
+                                }
+                            />
+                            <Label htmlFor="invoice-terms-enabled">
+                                Print Terms & Conditions
+                            </Label>
+                        </div>
+                        <div className="mt-4 space-y-1.5">
+                            <Label htmlFor="invoice-terms-text">
+                                Terms & Conditions
+                            </Label>
+                            <textarea
+                                id="invoice-terms-text"
+                                rows={6}
+                                maxLength={4000}
+                                disabled={!canManage}
+                                className={textareaClass}
+                                placeholder="Optional invoice terms. Line breaks and numbered terms are preserved."
+                                value={termsText}
+                                onChange={(event) =>
+                                    setTermsText(event.target.value)
+                                }
+                            />
+                            {errors?.invoice_terms ? (
+                                <p className="text-sm text-destructive">
+                                    {errors.invoice_terms}
+                                </p>
+                            ) : null}
+                        </div>
+                        <div className="mt-4 flex flex-wrap gap-2">
+                            {canManage ? (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={savingTerms}
+                                    onClick={saveInvoiceTerms}
+                                >
+                                    <Save className="mr-1.5 size-4" />
+                                    Save
+                                </Button>
+                            ) : null}
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={invoicePreviewDoc === null}
+                                onClick={() => {
+                                    if (invoicePreviewDoc) {
+                                        openPreview(invoicePreviewDoc);
+                                    }
+                                }}
+                            >
+                                <Eye className="mr-1.5 size-4" />
+                                Preview
+                            </Button>
+                        </div>
+                    </section>
+                ) : null}
 
                 {documents.length === 0 ? (
                     <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">

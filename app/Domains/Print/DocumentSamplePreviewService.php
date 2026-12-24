@@ -41,6 +41,8 @@ final class DocumentSamplePreviewService
         ?bool $withFreight = null,
         ?bool $showCompanyLogo = null,
         ?bool $showLogoWatermark = null,
+        ?bool $invoiceTermsEnabled = null,
+        ?string $invoiceTerms = null,
     ): ?string {
         $type = $this->registry->normalizeType($documentType);
         $document = $this->registry->document($type);
@@ -142,6 +144,9 @@ final class DocumentSamplePreviewService
                 ...$this->sampleCompanyIdentity($company),
                 'logo_data_uri' => $logoDataUri,
             ],
+            'invoiceTerms' => $company !== null && $this->isInvoiceDocumentType($type)
+                ? (new InvoicePrintTerms)->textForCompanyPreview($company, $invoiceTermsEnabled, $invoiceTerms)
+                : null,
         ])->render();
     }
 
@@ -167,6 +172,8 @@ final class DocumentSamplePreviewService
         ?bool $withFreight = null,
         ?bool $showCompanyLogo = null,
         ?bool $showLogoWatermark = null,
+        ?bool $invoiceTermsEnabled = null,
+        ?string $invoiceTerms = null,
     ): array {
         $type = $this->registry->normalizeType($documentType);
         $document = $this->registry->document($type);
@@ -226,6 +233,23 @@ final class DocumentSamplePreviewService
             printWithFreight: $printWithFreight,
             showCompanyLogo: $effectiveShowCompanyLogo,
         );
+        if ($this->isInvoiceDocumentType($type)) {
+            $previewTerms = $company !== null
+                ? (new InvoicePrintTerms)->textForCompanyPreview($company, $invoiceTermsEnabled, $invoiceTerms)
+                : null;
+            $payload['invoice_terms'] = $previewTerms;
+            foreach ($payload['pages'] as $pageIndex => $page) {
+                if (! is_array($page)) {
+                    continue;
+                }
+                if (isset($page['standard_party_bill']) && is_array($page['standard_party_bill'])) {
+                    $payload['pages'][$pageIndex]['standard_party_bill']['invoice_terms'] = $previewTerms;
+                }
+                if (isset($page['classic_party_bill']) && is_array($page['classic_party_bill'])) {
+                    $payload['pages'][$pageIndex]['classic_party_bill']['invoice_terms'] = $previewTerms;
+                }
+            }
+        }
 
         $bytes = $this->renderer->render($payload);
 
@@ -614,5 +638,13 @@ final class DocumentSamplePreviewService
         }
 
         return app(PrivateFileService::class)->readCompanyFileBytes($file, $company->id);
+    }
+
+    private function isInvoiceDocumentType(string $type): bool
+    {
+        return in_array($type, [
+            PrintDocumentType::CustomerInvoice->value,
+            PrintDocumentType::TripInvoice->value,
+        ], true);
     }
 }

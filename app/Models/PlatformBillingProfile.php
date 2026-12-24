@@ -32,6 +32,7 @@ use Illuminate\Support\Str;
  * @property string|null $bank_ifsc
  * @property string|null $website
  * @property string|null $notes_terms
+ * @property bool $print_invoice_terms
  * @property bool $is_active
  * @property int|null $updated_by_user_id
  */
@@ -65,14 +66,23 @@ class PlatformBillingProfile extends Model
         'bank_ifsc',
         'website',
         'notes_terms',
+        'print_invoice_terms',
         'is_active',
         'updated_by_user_id',
+    ];
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'print_invoice_terms' => true,
     ];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'print_invoice_terms' => 'boolean',
         ];
     }
 
@@ -164,6 +174,7 @@ class PlatformBillingProfile extends Model
             'bank_ifsc' => $this->bank_ifsc,
             'website' => $this->website,
             'notes_terms' => $this->notes_terms,
+            'print_invoice_terms' => (bool) $this->print_invoice_terms,
             'sac_code' => (string) config('subscription.billing.default_sac_code', '998315'),
         ];
     }

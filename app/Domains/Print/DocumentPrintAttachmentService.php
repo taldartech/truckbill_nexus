@@ -363,6 +363,9 @@ final class DocumentPrintAttachmentService
             'show_company_logo' => (bool) ($document['options']['show_company_logo'] ?? true),
             'show_logo_watermark' => (bool) ($document['options']['show_logo_watermark'] ?? true),
             'with_freight' => $includeFreight,
+            'invoiceTerms' => is_array($standardInvoiceData)
+                ? ($standardInvoiceData['invoice_terms'] ?? null)
+                : ($document['invoice_terms'] ?? null),
             'company' => [
                 'name' => (string) ($company['name'] ?? ''),
                 'gstin' => (string) ($company['gstin'] ?? ''),
@@ -565,6 +568,7 @@ final class DocumentPrintAttachmentService
             'reverse_charge' => strtolower((string) data_get($invoice->gst_rate_snapshot, 'tax_liability', '')) === 'rcm' ? 'Yes' : 'No',
             'hide_gst_details' => $hideGstDetails,
             'document_heading' => (new CustomerInvoiceGstPrintPolicy)->documentHeading($hideGstDetails),
+            'invoice_terms' => (new InvoicePrintTerms)->textForInvoice($invoice),
         ];
     }
 

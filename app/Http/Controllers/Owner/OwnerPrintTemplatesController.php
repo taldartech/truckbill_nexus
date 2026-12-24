@@ -6,10 +6,13 @@ namespace App\Http\Controllers\Owner;
 
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Company\OwnerGlobalPanelService;
+use App\Domains\Print\CompanyInvoiceTermsService;
 use App\Domains\Print\DocumentSamplePreviewService;
+use App\Domains\Print\InvoicePrintTerms;
 use App\Domains\Print\PrintTemplateConfigurationService;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Owner\Concerns\AuthorizesOwnerPanel;
+use App\Http\Requests\Owner\UpdateInvoicePrintTermsRequest;
 use App\Models\Branch;
 use App\Models\Company;
 use Illuminate\Http\RedirectResponse;
@@ -29,6 +32,7 @@ class OwnerPrintTemplatesController extends Controller
         private readonly OwnerGlobalPanelService $panel,
         private readonly PrintTemplateConfigurationService $templates,
         private readonly DocumentSamplePreviewService $previewService,
+        private readonly CompanyInvoiceTermsService $invoiceTerms,
     ) {}
 
     public function index(Request $request): Response
@@ -70,6 +74,7 @@ class OwnerPrintTemplatesController extends Controller
             'branchOptions' => $selectedCompany !== null ? $this->branchOptions($selectedCompany) : [],
             'companyOptions' => $companyOptions,
             'documents' => $documents,
+            'invoiceTerms' => $selectedCompany !== null ? $this->invoiceTerms->present($selectedCompany) : null,
             'links' => [
                 'index' => route('owner.print-configuration.index'),
                 'store' => route('owner.print-configuration.store'),
@@ -77,6 +82,7 @@ class OwnerPrintTemplatesController extends Controller
                 'save_all' => route('owner.print-configuration.save-all'),
                 'set_all_default' => route('owner.print-configuration.set-all-default'),
                 'preview' => route('owner.print-configuration.preview'),
+                'invoice_terms' => route('owner.print-configuration.invoice-terms'),
                 'companies' => route('owner.companies.index'),
             ],
             'canManage' => $selectedCompany === null || $selectedCompany->isActive(),
@@ -95,6 +101,7 @@ class OwnerPrintTemplatesController extends Controller
             'branchOptions' => $this->branchOptions($company),
             'companyOptions' => $this->panel->ownedCompanyFilterOptions($user),
             'documents' => $this->templates->presentCompanyConfiguration($company, $branch),
+            'invoiceTerms' => $this->invoiceTerms->present($company),
             'links' => [
                 'index' => route('owner.print-configuration.index', ['company' => $company->id]),
                 'store' => route('owner.companies.print-templates.store', ['company' => $company]),
@@ -102,6 +109,7 @@ class OwnerPrintTemplatesController extends Controller
                 'save_all' => route('owner.print-configuration.save-all'),
                 'set_all_default' => route('owner.print-configuration.set-all-default'),
                 'preview' => route('owner.print-configuration.preview'),
+                'invoice_terms' => route('owner.print-configuration.invoice-terms'),
                 'companies' => route('owner.companies.index'),
             ],
             'canManage' => $company->isActive(),
@@ -337,6 +345,8 @@ class OwnerPrintTemplatesController extends Controller
             'with_freight' => ['nullable', 'boolean'],
             'show_company_logo' => ['nullable', 'boolean'],
             'show_logo_watermark' => ['nullable', 'boolean'],
+            'invoice_terms_enabled' => ['nullable', 'boolean'],
+            'invoice_terms' => ['nullable', 'string', 'max:'.InvoicePrintTerms::MAX_LENGTH],
             'copies' => ['nullable'],
         ]);
 
@@ -380,6 +390,12 @@ class OwnerPrintTemplatesController extends Controller
                 showLogoWatermark: array_key_exists('show_logo_watermark', $validated)
                     ? (bool) $validated['show_logo_watermark']
                     : null,
+                invoiceTermsEnabled: array_key_exists('invoice_terms_enabled', $validated)
+                    ? (bool) $validated['invoice_terms_enabled']
+                    : null,
+                invoiceTerms: array_key_exists('invoice_terms', $validated)
+                    ? (is_string($validated['invoice_terms']) ? $validated['invoice_terms'] : null)
+                    : null,
             );
 
             if ($html !== null) {
@@ -405,6 +421,12 @@ class OwnerPrintTemplatesController extends Controller
                 showLogoWatermark: array_key_exists('show_logo_watermark', $validated)
                     ? (bool) $validated['show_logo_watermark']
                     : null,
+                invoiceTermsEnabled: array_key_exists('invoice_terms_enabled', $validated)
+                    ? (bool) $validated['invoice_terms_enabled']
+                    : null,
+                invoiceTerms: array_key_exists('invoice_terms', $validated)
+                    ? (is_string($validated['invoice_terms']) ? $validated['invoice_terms'] : null)
+                    : null,
             );
         } catch (InvalidArgumentException $e) {
             abort(422, $e->getMessage());
@@ -417,6 +439,37 @@ class OwnerPrintTemplatesController extends Controller
             'X-Print-Paper-Size' => $rendered['paper_size'],
             'X-Print-Orientation' => $rendered['orientation'],
         ]);
+    }
+
+    public function saveInvoiceTerms(UpdateInvoicePrintTermsRequest $request): RedirectResponse
+    {
+        $user = $this->authorizeOwnerIdentity($request);
+        $this->panel->assertOwnsAtLeastOneCompany($user);
+
+        $validated = $request->validated();
+        $companyId = $validated['company'] ?? $request->query('company');
+        $company = is_string($companyId) && $companyId !== ''
+            ? Company::query()
+                ->where('owner_user_id', $user->id)
+                ->whereKey($companyId)
+                ->whereNull('deleted_at')
+                ->first()
+            : null;
+
+        if ($company === null) {
+            abort(404);
+        }
+
+        $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
+        $this->invoiceTerms->save(
+            $company,
+            (bool) $validated['invoice_terms_enabled'],
+            $validated['invoice_terms'] ?? null,
+        );
+
+        return redirect()
+            ->route('owner.print-configuration.index', ['company' => $company->id])
+            ->with('success', 'Invoice Terms & Conditions saved.');
     }
 
     /**

@@ -255,6 +255,8 @@
             </div>
         </div>
 
+        @include('print.template.partials.invoice-terms')
+
         <div style="text-align:right; margin-top:26px; border-top:1px solid #334155; padding-top:6px; font-weight:700; font-size:10.5px;">
             For {{ $company['name'] }} · Authorised Signatory
         </div>

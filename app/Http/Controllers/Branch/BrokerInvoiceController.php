@@ -16,6 +16,7 @@ use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
 use App\Domains\CustomerInvoice\Enums\InvoiceAdjustmentEntryKind;
 use App\Domains\CustomerInvoice\UnifiedCustomerInvoiceReadFacade;
 use App\Domains\Print\Enums\PrintDocumentType;
+use App\Domains\Print\InvoicePrintTerms;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Tax\CustomerInvoiceGstPrintPolicy;
@@ -57,6 +58,7 @@ class BrokerInvoiceController extends Controller
         private readonly CustomerTaxInvoicePresentation $taxInvoicePresentation,
         private readonly CustomerInvoiceTaxFooting $taxFooting = new CustomerInvoiceTaxFooting,
         private readonly CustomerInvoiceGstPrintPolicy $gstPrintPolicy = new CustomerInvoiceGstPrintPolicy,
+        private readonly InvoicePrintTerms $invoicePrintTerms = new InvoicePrintTerms,
     ) {}
 
     public function index(Request $request, Company $company, Branch $branch): RedirectResponse
@@ -436,6 +438,7 @@ class BrokerInvoiceController extends Controller
         $snapshotAddress = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_address');
         $printInvoice = $this->detailPayload($brokerInvoice, $maySeeFreight, $hideGstDetails);
         $printInvoice['show_gst_details'] = ! $hideGstDetails;
+        $printInvoice['invoice_terms'] = $this->invoicePrintTerms->textForInvoice($brokerInvoice);
         $company->loadMissing(['branches']);
         $defaultBank = BankCashAccount::query()
             ->where('company_id', $company->id)

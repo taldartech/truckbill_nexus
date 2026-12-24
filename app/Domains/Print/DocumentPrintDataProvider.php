@@ -67,6 +67,7 @@ final class DocumentPrintDataProvider
         private readonly CustomerInvoiceGstPrintPolicy $gstPrintPolicy = new CustomerInvoiceGstPrintPolicy,
         private readonly PrivateFileService $files = new PrivateFileService,
         private readonly LorryHireCalculationService $hireCalculations = new LorryHireCalculationService,
+        private readonly InvoicePrintTerms $invoicePrintTerms = new InvoicePrintTerms,
     ) {}
 
     public function documentTypeForSubject(string $subjectType): ?PrintDocumentType
@@ -1074,7 +1075,7 @@ final class DocumentPrintDataProvider
                 filled($customer->city ?? null) ? (string) $customer->city : null,
             ]));
 
-            return $this->assembleDocumentShell(
+            $classicDocument = $this->assembleDocumentShell(
                 company: $company,
                 branch: $branch,
                 freightVisible: $maySeeFreight,
@@ -1119,12 +1120,16 @@ final class DocumentPrintDataProvider
                                 ? 'GST payable under Reverse Charge Mechanism by recipient.'
                                 : 'GST charged under Forward Charge as applicable.'),
                         'signatory' => 'For '.($snapshotSupplierName ?? (string) $company->name),
+                        'invoice_terms' => $this->invoicePrintTerms->textForInvoice($invoice),
                     ],
                 ]],
                 companyNameOverride: $snapshotSupplierName,
                 companyPanOverride: $snapshotSupplierPan,
                 companyAddressOverride: $snapshotSupplierAddress,
             );
+            $classicDocument['invoice_terms'] = $this->invoicePrintTerms->textForInvoice($invoice);
+
+            return $classicDocument;
         }
 
         // Standard customer invoice / Party Bill PDF — match print-config Standard TRANSPORTATION BILL.
@@ -1186,7 +1191,7 @@ final class DocumentPrintDataProvider
                 ['label' => 'Financial Figures', 'value' => 'Restricted', 'bold' => true],
             ];
 
-        return $this->assembleDocumentShell(
+        $standardDocument = $this->assembleDocumentShell(
             company: $company,
             branch: $branch,
             freightVisible: $maySeeFreight,
@@ -1231,12 +1236,16 @@ final class DocumentPrintDataProvider
                             ? 'Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST payable under Reverse Charge Mechanism by recipient.'
                             : 'Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST charged under Forward Charge as applicable.'),
                     'signatory' => 'For '.($snapshotSupplierName ?? (string) $company->name).' · Authorised Signatory',
+                    'invoice_terms' => $this->invoicePrintTerms->textForInvoice($invoice),
                 ],
             ]],
             companyNameOverride: $snapshotSupplierName,
             companyPanOverride: $snapshotSupplierPan,
             companyAddressOverride: $snapshotSupplierAddress,
         );
+        $standardDocument['invoice_terms'] = $this->invoicePrintTerms->textForInvoice($invoice);
+
+        return $standardDocument;
     }
 
     /**

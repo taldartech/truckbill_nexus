@@ -76,6 +76,7 @@ use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
+use App\Domains\Print\InvoicePrintTerms;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Rbac\RoleAssignmentService;
@@ -375,6 +376,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
         if ($company->data_visibility !== $visibility) {
             $company->forceFill(['data_visibility' => $visibility])->save();
         }
+
+        $this->ensureDemoInvoiceTerms($company);
 
         $head = $company->branches()->where('name', $headOfficeName)->whereNull('deactivated_at')->first()
             ?? $company->branches()->whereNull('deactivated_at')->orderBy('created_at')->firstOrFail();
@@ -1336,6 +1339,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
         if ($company === null) {
             $company = $workspace->createCompany($owner, $companyName, $headOfficeName);
         }
+
+        $this->ensureDemoInvoiceTerms($company);
 
         $head = $company->branches()->where('name', $headOfficeName)->whereNull('deactivated_at')->first()
             ?? $company->branches()->whereNull('deactivated_at')->orderBy('created_at')->firstOrFail();
@@ -2624,6 +2629,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'bank_ifsc' => 'HDFC0001234',
             'website' => 'https://truckbill.in',
             'notes_terms' => 'Subscription charges are non-refundable except as governed by statutory GST credit notes.',
+            'print_invoice_terms' => true,
         ]);
 
         SubscriptionPromoCode::query()->firstOrCreate(
@@ -5238,6 +5244,22 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'reset_frequency' => 'never',
             'remark' => 'Local demo: keep existing bilty numbering',
         ]);
+    }
+
+    private function ensureDemoInvoiceTerms(Company $company): void
+    {
+        $company->forceFill([
+            'invoice_terms_enabled' => true,
+            'invoice_terms' => "1. Payment is due within the agreed credit period.\n2. Interest may apply on overdue invoices.\n3. Subject to local jurisdiction.",
+        ])->save();
+
+        $snapshot = app(InvoicePrintTerms::class)->snapshotForCompany($company->fresh() ?? $company);
+        BrokerInvoice::query()
+            ->where('company_id', $company->id)
+            ->whereNull('print_terms_snapshot')
+            ->each(function (BrokerInvoice $invoice) use ($snapshot): void {
+                $invoice->forceFill(['print_terms_snapshot' => $snapshot])->save();
+            });
     }
 
     private function slugCompany(string $name): string

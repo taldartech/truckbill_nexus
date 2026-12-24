@@ -27,6 +27,7 @@ export type BillingProfileReviewValues = {
     bank_account_number: string;
     bank_ifsc: string;
     notes_terms: string;
+    print_invoice_terms: boolean;
     logo: string;
 };
 
@@ -65,6 +66,10 @@ const FIELD_GROUPS: FieldGroup[] = [
             { key: 'bank_account_number', label: 'Account Number' },
             { key: 'bank_ifsc', label: 'IFSC Code' },
             { key: 'notes_terms', label: 'Notes / Terms' },
+            {
+                key: 'print_invoice_terms',
+                label: 'Print Terms & Conditions',
+            },
         ],
     },
 ];

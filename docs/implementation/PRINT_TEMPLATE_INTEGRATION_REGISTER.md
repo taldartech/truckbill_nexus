@@ -1,5 +1,7 @@
 # Print Template Integration Register
 
+**Verified update:** 2026-12-24 — customer invoices print optional company Terms & Conditions below totals. Issued invoices use the snapshot captured at issue time. Subscription invoices use Platform Billing Profile terms.
+
 **Verified update:** 2026-12-24 — subscription invoice PDF download and email attachments use the approved HTML layout rendered by Headless Chrome. Chrome failure returns HTTP 503 and does not fall back to the Unified PDF layout.
 
 **Verified update:** 2026-12-24 — print and PDF weights use dynamic KG/MT formatting (`a4b76066`). Values below 1 MT print in KG; 1 MT and above print in MT. Storage units, freight, and interactive screens are unchanged.
@@ -31,6 +33,7 @@ Resolution hierarchy: **branch override → company default → system default**
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Print Preview & Browser Print | Standalone Inertia print shell + `PrintToolbar` (`Print` button + template badge) + `@media print` rules                     | `tests/e2e/certification/print-parity-nexus-capture.spec.ts` (22 / 22)            |
 | Dynamic weight display        | Print/PDF weights below 1 MT show KG; 1 MT and above show MT. Totals use original numeric values before formatting.          | `PrintWeightFormattingTest.php`; `DisplayNumberFormatterTest.php`                 |
+| Invoice Terms & Conditions    | Optional company terms print below invoice totals when enabled and non-empty. Issued invoices keep the snapshot.             | `InvoicePrintTermsTest.php`                                                       |
 | PDF Download                  | Chromium A4 PDF export (`printBackground: true`) + deterministic server `%PDF-1.4` attachment generator                      | `docs/implementation/evidence/print-parity/*/*.pdf`                               |
 | Email Attachment              | `DocumentPrintAttachmentService` resolves active branch/company template; `OperationalCommunicationMail` attaches `%PDF-1.4` | `tests/Feature/Print/DocumentPrintFormatsAndAttachmentsTest.php` (`Mail::fake()`) |
 | WhatsApp Attachment (Sandbox) | `SandboxWhatsAppCommunicationProvider` resolves PDF attachment metadata deterministically without live sends                 | `tests/Feature/Print/DocumentPrintFormatsAndAttachmentsTest.php`                  |

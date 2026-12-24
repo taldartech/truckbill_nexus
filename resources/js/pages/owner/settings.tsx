@@ -82,6 +82,7 @@ type OwnerSettingsProps = {
         signature?: string;
         logo?: string;
         document_number_configuration?: string;
+        print_configuration?: string;
     };
 };
 
@@ -737,6 +738,17 @@ export default function OwnerSettings({
                         <Button asChild variant="secondary">
                             <Link href={links.document_number_configuration}>
                                 Document Number Configuration
+                            </Link>
+                        </Button>
+                    </div>
+                ) : null}
+
+                {links.print_configuration ? (
+                    <div>
+                        <Button asChild variant="secondary">
+                            <Link href={links.print_configuration}>
+                                Print Configurations · Invoice Terms &
+                                Conditions
                             </Link>
                         </Button>
                     </div>

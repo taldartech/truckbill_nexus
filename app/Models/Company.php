@@ -35,6 +35,8 @@ use Illuminate\Support\Str;
  * @property string|null $timezone
  * @property string|null $logo_file_id
  * @property string|null $signature_file_id
+ * @property bool $invoice_terms_enabled
+ * @property string|null $invoice_terms
  * @property int $owner_user_id
  * @property Carbon|null $deactivated_at
  * @property Carbon|null $deleted_at
@@ -74,8 +76,17 @@ class Company extends Model
         'tds_submission_day',
         'logo_file_id',
         'signature_file_id',
+        'invoice_terms_enabled',
+        'invoice_terms',
         'owner_user_id',
         'deactivated_at',
+    ];
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'invoice_terms_enabled' => false,
     ];
 
     /**
@@ -89,6 +100,7 @@ class Company extends Model
             'data_visibility' => DataVisibility::class,
             'gst_rate_snapshot' => 'array',
             'gst_exemption_limit' => 'decimal:2',
+            'invoice_terms_enabled' => 'boolean',
             'deactivated_at' => 'datetime',
             'deleted_at' => 'datetime',
         ];

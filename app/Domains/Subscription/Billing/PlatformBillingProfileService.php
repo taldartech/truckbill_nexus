@@ -4,6 +4,7 @@ namespace App\Domains\Subscription\Billing;
 
 use App\Domains\Company\CompanyProfileValidator;
 use App\Domains\Geography\GeographyLookupService;
+use App\Domains\Print\InvoicePrintTerms;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Support\DecimalMath;
 use App\Models\Company;
@@ -484,7 +485,12 @@ final class PlatformBillingProfileService
             }
         }
 
-        $notesTerms = filled($payload['notes_terms'] ?? null) ? trim((string) $payload['notes_terms']) : null;
+        $notesTerms = app(InvoicePrintTerms::class)->normalize(
+            is_string($payload['notes_terms'] ?? null) ? $payload['notes_terms'] : null,
+        );
+        $printInvoiceTerms = array_key_exists('print_invoice_terms', $payload)
+            ? filter_var($payload['print_invoice_terms'], FILTER_VALIDATE_BOOLEAN)
+            : true;
 
         return [
             'legal_name' => $legalName,
@@ -505,6 +511,7 @@ final class PlatformBillingProfileService
             'bank_ifsc' => $bankIfsc,
             'website' => $website,
             'notes_terms' => $notesTerms,
+            'print_invoice_terms' => $printInvoiceTerms,
         ];
     }
 

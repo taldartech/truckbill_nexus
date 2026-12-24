@@ -195,6 +195,7 @@ final class UnifiedPdfRenderer
             footerLeft: isset($section['footer_left']) ? (string) $section['footer_left'] : 'E. & O.E. Subject to local jurisdiction.',
             footerRight: isset($section['footer_right']) ? (string) $section['footer_right'] : 'For '.(string) ($document['company']['name'] ?? 'Company'),
         );
+        $this->drawInvoicePrintTerms($document);
         $this->drawTruckBillBrand();
 
         $this->pages[] = $this->currentStream;
@@ -548,6 +549,7 @@ final class UnifiedPdfRenderer
             ['text' => $bankText, 'span' => 6, 'align' => 'left', 'bold' => false, 'size' => 7.0, 'valign' => 'top'],
             ['text' => $signatory, 'span' => 5, 'align' => 'right', 'bold' => true, 'size' => 8.0, 'valign' => 'top'],
         ], $cols, $x, $contentWidth, $footerHeight);
+        $this->drawInvoicePrintTerms($document, $bill['invoice_terms'] ?? null);
         $this->drawTruckBillBrand();
 
         $this->pages[] = $this->currentStream;
@@ -772,6 +774,7 @@ final class UnifiedPdfRenderer
             $this->drawRightAlignedText((string) ($total['value'] ?? ''), 8.0, $bold, $innerX + $innerW - 6.0, $rowTop - 9.0);
         }
         $this->cursorY = $footTop - $footerH - 18.0;
+        $this->drawInvoicePrintTerms($document, $bill['invoice_terms'] ?? null, $innerX, $innerW);
 
         $signatory = (string) ($bill['signatory'] ?? ('For '.$companyName.' · Authorised Signatory'));
         $this->setStrokeColor(0.20, 0.25, 0.33);
@@ -1065,6 +1068,48 @@ final class UnifiedPdfRenderer
                 $this->pageHeight - self::MARGIN_TOP - self::MARGIN_BOTTOM + 12,
             );
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $document
+     */
+    private function drawInvoicePrintTerms(
+        array $document,
+        mixed $terms = null,
+        ?float $x = null,
+        ?float $width = null,
+    ): void {
+        $text = is_string($terms) ? trim($terms) : '';
+        if ($text === '') {
+            $documentTerms = $document['invoice_terms'] ?? null;
+            $text = is_string($documentTerms) ? trim($documentTerms) : '';
+        }
+        if ($text === '') {
+            return;
+        }
+
+        $left = $x ?? self::MARGIN_X;
+        $blockWidth = $width ?? $this->contentWidth();
+        $rawLines = preg_split("/\n/", str_replace(["\r\n", "\r"], "\n", $text)) ?: [];
+        $lines = ['Terms & Conditions'];
+        foreach ($rawLines as $rawLine) {
+            $wrapped = $this->regularFont->wrapText((string) $rawLine, 7.0, $blockWidth);
+            foreach ($wrapped as $wrappedLine) {
+                $lines[] = $wrappedLine;
+            }
+        }
+
+        $lineHeight = 9.0;
+        $needed = (count($lines) * $lineHeight) + 8.0;
+        $this->ensureSpace($needed);
+        $this->cursorY -= 4.0;
+        foreach ($lines as $index => $line) {
+            $this->ensureSpace($lineHeight + 4.0);
+            $this->setFillColor(0.06, 0.09, 0.16);
+            $this->drawText($line, 7.0, $index === 0, $left, $this->cursorY);
+            $this->cursorY -= $lineHeight;
+        }
+        $this->cursorY -= 4.0;
     }
 
     private function ensureSpace(float $neededHeight, ?callable $onNewPage = null): void

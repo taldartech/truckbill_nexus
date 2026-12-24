@@ -85,7 +85,7 @@
         .totals tr.total td { font-weight: 700; border-top: 1px solid #d1d5db; padding-top: 6px; }
         .closing { margin-top: 10px; break-inside: avoid; page-break-inside: avoid; }
         .closing h2 { font-size: 12px; margin: 0 0 3px; }
-        .terms { margin: 0; font-size: 10px; line-height: 1.4; }
+        .terms { margin: 0; font-size: 10px; line-height: 1.4; white-space: pre-wrap; }
         .bank { margin-top: 8px; }
         .screen-footer {
             margin-top: 14px;

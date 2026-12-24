@@ -123,9 +123,13 @@ class PlatformBillingProfileController extends Controller
             'bank_ifsc' => ['nullable', 'string', 'max:24'],
             'website' => ['nullable', 'string', 'max:255'],
             'notes_terms' => ['nullable', 'string', 'max:4000'],
+            'print_invoice_terms' => ['nullable', 'boolean'],
         ]);
 
         try {
+            $validated['print_invoice_terms'] = $request->exists('print_invoice_terms')
+                ? $request->boolean('print_invoice_terms')
+                : true;
             $profile = $this->profiles->create($actor, $validated, $request->file('logo'));
         } catch (SubscriptionDomainException $e) {
             return back()->withErrors(['billing_profile' => $e->getMessage()])->withInput();
@@ -214,10 +218,14 @@ class PlatformBillingProfileController extends Controller
             'bank_ifsc' => ['nullable', 'string', 'max:24'],
             'website' => ['nullable', 'string', 'max:255'],
             'notes_terms' => ['nullable', 'string', 'max:4000'],
+            'print_invoice_terms' => ['nullable', 'boolean'],
             'remark' => ['required', 'string', 'max:500'],
         ]);
 
         try {
+            $validated['print_invoice_terms'] = $request->exists('print_invoice_terms')
+                ? $request->boolean('print_invoice_terms')
+                : true;
             $updated = $this->profiles->update(
                 $actor,
                 $profile,
@@ -330,6 +338,7 @@ class PlatformBillingProfileController extends Controller
             'bank_ifsc' => $profile->bank_ifsc ?? '',
             'website' => $profile->website ?? '',
             'notes_terms' => $profile->notes_terms ?? '',
+            'print_invoice_terms' => (bool) $profile->print_invoice_terms,
             'is_active' => (bool) $profile->is_active,
             'created_at' => $profile->created_at?->toIso8601String(),
             'updated_at' => $profile->updated_at?->toIso8601String(),

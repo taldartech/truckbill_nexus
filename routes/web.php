@@ -348,6 +348,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.print-configuration.reset');
     Route::match(['get', 'post'], '/management/print-configuration/preview', [OwnerPrintTemplatesController::class, 'preview'])
         ->name('owner.print-configuration.preview');
+    Route::post('/management/print-configuration/invoice-terms', [OwnerPrintTemplatesController::class, 'saveInvoiceTerms'])
+        ->name('owner.print-configuration.invoice-terms');
     Route::get('/management/companies/{company}/print-templates', [OwnerPrintTemplatesController::class, 'show'])
         ->name('owner.companies.print-templates');
     Route::post('/management/companies/{company}/print-templates', [OwnerPrintTemplatesController::class, 'store'])
