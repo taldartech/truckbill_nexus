@@ -5,10 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * @property string $id
- * @property string $pre_invoice_id
+ * @property string $subscription_invoice_id
  * @property string $payment_mode
  * @property Carbon $payment_date
  * @property string $amount
@@ -24,7 +25,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $verified_at
  * @property string|null $rejection_reason
  */
-class SubscriptionPreInvoicePayment extends Model
+class SubscriptionInvoicePayment extends Model
 {
     public const STATUS_PENDING_VERIFICATION = 'pending_verification';
 
@@ -40,7 +41,7 @@ class SubscriptionPreInvoicePayment extends Model
 
     protected $fillable = [
         'id',
-        'pre_invoice_id',
+        'subscription_invoice_id',
         'payment_mode',
         'payment_date',
         'amount',
@@ -66,12 +67,21 @@ class SubscriptionPreInvoicePayment extends Model
         ];
     }
 
-    /**
-     * @return BelongsTo<SubscriptionPreInvoice, $this>
-     */
-    public function preInvoice(): BelongsTo
+    protected static function booted(): void
     {
-        return $this->belongsTo(SubscriptionPreInvoice::class, 'pre_invoice_id');
+        static::creating(function (self $model): void {
+            if (! filled($model->getAttribute('id'))) {
+                $model->setAttribute('id', (string) Str::uuid());
+            }
+        });
+    }
+
+    /**
+     * @return BelongsTo<SubscriptionInvoice, $this>
+     */
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(SubscriptionInvoice::class, 'subscription_invoice_id');
     }
 
     /**

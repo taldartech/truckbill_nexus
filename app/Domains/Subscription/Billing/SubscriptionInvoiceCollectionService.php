@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\Subscription\Billing;
 
+use App\Domains\Accounting\Exceptions\AccountingDomainException;
+use App\Domains\Accounting\OperationalAccountingPoster;
 use App\Domains\Crm\LeadLifecycleService;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Payments\DirectSubscriptionPaymentService;
@@ -18,8 +20,7 @@ use App\Models\DirectPaymentReceipt;
 use App\Models\PaymentIntent;
 use App\Models\PlatformBillingProfile;
 use App\Models\SubscriptionInvoice;
-use App\Models\SubscriptionPreInvoice;
-use App\Models\SubscriptionPreInvoicePayment;
+use App\Models\SubscriptionInvoicePayment;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
@@ -34,12 +35,12 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Records and verifies pre-invoice collections. Partial or unverified funds never activate a subscription.
+ * Records and verifies payments against an existing subscription tax invoice.
+ * Partial or unverified funds never activate a subscription.
  */
-final class SubscriptionPreInvoicePaymentService
+final class SubscriptionInvoiceCollectionService
 {
     public function __construct(
-        private readonly SubscriptionPreInvoiceService $preInvoices = new SubscriptionPreInvoiceService,
         private readonly DirectSubscriptionPaymentService $directPayments = new DirectSubscriptionPaymentService,
         private readonly SubscriptionPurchaseService $purchase = new SubscriptionPurchaseService,
         private readonly PaymentEventProcessor $processor = new PaymentEventProcessor(
@@ -49,6 +50,7 @@ final class SubscriptionPreInvoicePaymentService
         private readonly AuditWriter $audit = new AuditWriter,
         private readonly ?PrivateFileService $files = null,
         private readonly ?LeadLifecycleService $leadLifecycle = null,
+        private readonly ?OperationalAccountingPoster $accounting = null,
     ) {}
 
     /**
@@ -72,15 +74,15 @@ final class SubscriptionPreInvoicePaymentService
      */
     public function record(
         User $actor,
-        SubscriptionPreInvoice $preInvoice,
+        SubscriptionInvoice $invoice,
         array $input,
         ?UploadedFile $proof = null,
-    ): SubscriptionPreInvoicePayment {
+    ): SubscriptionInvoicePayment {
         $this->assertInternal($actor);
 
-        return $this->withPlatformTenant(fn (): SubscriptionPreInvoicePayment => $this->tx->run(function () use ($actor, $preInvoice, $input, $proof): SubscriptionPreInvoicePayment {
-            /** @var SubscriptionPreInvoice $locked */
-            $locked = SubscriptionPreInvoice::query()->whereKey($preInvoice->id)->lockForUpdate()->firstOrFail();
+        return $this->withPlatformTenant(fn (): SubscriptionInvoicePayment => $this->tx->run(function () use ($actor, $invoice, $input, $proof): SubscriptionInvoicePayment {
+            /** @var SubscriptionInvoice $locked */
+            $locked = SubscriptionInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
             $this->assertCollectable($locked);
 
             $modes = $this->enabledModes();
@@ -94,13 +96,13 @@ final class SubscriptionPreInvoicePaymentService
                 throw new SubscriptionDomainException('Amount received must be greater than zero.');
             }
             $pendingAndVerified = $this->unrejectedTotal($locked);
-            $remaining = DecimalMath::sub((string) $locked->total_amount, $pendingAndVerified, 2);
+            $remaining = DecimalMath::sub((string) $locked->amount, $pendingAndVerified, 2);
             if (DecimalMath::compare($amount, $remaining, 2) > 0) {
-                throw new SubscriptionDomainException('Amount received cannot exceed the remaining pre-invoice balance.');
+                throw new SubscriptionDomainException('Amount received cannot exceed the remaining invoice balance.');
             }
 
             $profile = PlatformBillingProfile::query()
-                ->whereKey((string) ($input['platform_billing_profile_id'] ?? $locked->platform_billing_profile_id))
+                ->whereKey((string) ($input['platform_billing_profile_id'] ?? $locked->billing_profile_id))
                 ->first();
             if ($profile === null || ! $profile->is_active) {
                 throw new SubscriptionDomainException('Select an active TruckBill receiving bank account.');
@@ -131,9 +133,9 @@ final class SubscriptionPreInvoicePaymentService
                 $proofId = $stored->id;
             }
 
-            $payment = SubscriptionPreInvoicePayment::query()->create([
+            $payment = SubscriptionInvoicePayment::query()->create([
                 'id' => (string) Str::uuid(),
-                'pre_invoice_id' => $locked->id,
+                'subscription_invoice_id' => $locked->id,
                 'payment_mode' => $mode,
                 'payment_date' => $paymentDate->toDateString(),
                 'amount' => $amount,
@@ -143,15 +145,15 @@ final class SubscriptionPreInvoicePaymentService
                 'cheque_cleared_on' => $chequeCleared,
                 'proof_stored_file_id' => $proofId,
                 'remarks' => filled($input['remarks'] ?? null) ? trim((string) $input['remarks']) : null,
-                'verification_status' => SubscriptionPreInvoicePayment::STATUS_PENDING_VERIFICATION,
+                'verification_status' => SubscriptionInvoicePayment::STATUS_PENDING_VERIFICATION,
                 'recorded_by_user_id' => $actor->id,
             ]);
 
             $this->audit->write(
                 action: AuditAction::Created,
-                subjectType: 'subscription_pre_invoice_payment',
+                subjectType: 'subscription_invoice_payment',
                 subjectId: $payment->id,
-                remark: 'Pre-invoice payment recorded pending verification',
+                remark: 'Invoice payment recorded pending verification',
                 before: null,
                 after: $payment->toArray(),
             );
@@ -162,30 +164,28 @@ final class SubscriptionPreInvoicePaymentService
 
     public function verify(
         User $actor,
-        SubscriptionPreInvoicePayment $payment,
+        SubscriptionInvoicePayment $payment,
         bool $confirmFundsReceived,
         ?string $chequeClearedOn = null,
-        ?string $subscriptionStartDate = null,
-        ?string $activationRemark = null,
-    ): SubscriptionPreInvoice {
+    ): SubscriptionInvoice {
         $this->assertInternal($actor);
         if (! $confirmFundsReceived) {
             throw new SubscriptionDomainException('Explicit funds-received confirmation is required.');
         }
 
-        $preInvoice = $this->withPlatformTenant(fn (): SubscriptionPreInvoice => $this->tx->run(function () use ($actor, $payment, $chequeClearedOn): SubscriptionPreInvoice {
-            /** @var SubscriptionPreInvoicePayment $lockedPayment */
-            $lockedPayment = SubscriptionPreInvoicePayment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
-            /** @var SubscriptionPreInvoice $locked */
-            $locked = SubscriptionPreInvoice::query()->whereKey($lockedPayment->pre_invoice_id)->lockForUpdate()->firstOrFail();
+        $invoice = $this->withPlatformTenant(fn (): SubscriptionInvoice => $this->tx->run(function () use ($actor, $payment, $chequeClearedOn): SubscriptionInvoice {
+            /** @var SubscriptionInvoicePayment $lockedPayment */
+            $lockedPayment = SubscriptionInvoicePayment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            /** @var SubscriptionInvoice $locked */
+            $locked = SubscriptionInvoice::query()->whereKey($lockedPayment->subscription_invoice_id)->lockForUpdate()->firstOrFail();
             $this->assertCollectable($locked);
 
-            if ($lockedPayment->verification_status === SubscriptionPreInvoicePayment::STATUS_VERIFIED) {
+            if ($lockedPayment->verification_status === SubscriptionInvoicePayment::STATUS_VERIFIED) {
                 return $this->refreshBalances($locked);
             }
             if (in_array($lockedPayment->verification_status, [
-                SubscriptionPreInvoicePayment::STATUS_REJECTED,
-                SubscriptionPreInvoicePayment::STATUS_CANCELLED,
+                SubscriptionInvoicePayment::STATUS_REJECTED,
+                SubscriptionInvoicePayment::STATUS_CANCELLED,
             ], true)) {
                 throw new SubscriptionDomainException('This payment can no longer be verified.');
             }
@@ -201,27 +201,30 @@ final class SubscriptionPreInvoicePaymentService
             }
 
             $lockedPayment->forceFill([
-                'verification_status' => SubscriptionPreInvoicePayment::STATUS_VERIFIED,
+                'verification_status' => SubscriptionInvoicePayment::STATUS_VERIFIED,
                 'verified_by_user_id' => $actor->id,
                 'verified_at' => now(),
             ])->save();
 
             $this->audit->write(
                 action: AuditAction::Updated,
-                subjectType: 'subscription_pre_invoice_payment',
+                subjectType: 'subscription_invoice_payment',
                 subjectId: $lockedPayment->id,
-                remark: 'Pre-invoice payment verified',
+                remark: 'Invoice payment verified',
                 before: null,
                 after: $lockedPayment->fresh()?->toArray(),
             );
 
+            $freshPayment = $lockedPayment->fresh() ?? $lockedPayment;
+            $this->postReceipt($actor, $locked, $freshPayment);
+
             return $this->refreshBalances($locked);
         }));
 
-        return $this->activateIfReady($actor, $preInvoice, $subscriptionStartDate, $activationRemark);
+        return $this->activateIfReady($actor, $invoice);
     }
 
-    public function reject(User $actor, SubscriptionPreInvoicePayment $payment, string $reason): SubscriptionPreInvoice
+    public function reject(User $actor, SubscriptionInvoicePayment $payment, string $reason): SubscriptionInvoice
     {
         $this->assertInternal($actor);
         $reason = trim($reason);
@@ -229,24 +232,24 @@ final class SubscriptionPreInvoicePaymentService
             throw new SubscriptionDomainException('A rejection reason is required.');
         }
 
-        return $this->withPlatformTenant(fn (): SubscriptionPreInvoice => $this->tx->run(function () use ($actor, $payment, $reason): SubscriptionPreInvoice {
-            /** @var SubscriptionPreInvoicePayment $lockedPayment */
-            $lockedPayment = SubscriptionPreInvoicePayment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
-            /** @var SubscriptionPreInvoice $locked */
-            $locked = SubscriptionPreInvoice::query()->whereKey($lockedPayment->pre_invoice_id)->lockForUpdate()->firstOrFail();
+        return $this->withPlatformTenant(fn (): SubscriptionInvoice => $this->tx->run(function () use ($actor, $payment, $reason): SubscriptionInvoice {
+            /** @var SubscriptionInvoicePayment $lockedPayment */
+            $lockedPayment = SubscriptionInvoicePayment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            /** @var SubscriptionInvoice $locked */
+            $locked = SubscriptionInvoice::query()->whereKey($lockedPayment->subscription_invoice_id)->lockForUpdate()->firstOrFail();
 
-            if ($lockedPayment->verification_status === SubscriptionPreInvoicePayment::STATUS_VERIFIED && $locked->isActivated()) {
-                throw new SubscriptionDomainException('Verified payments on an activated pre-invoice cannot be rejected.');
+            if ($lockedPayment->verification_status === SubscriptionInvoicePayment::STATUS_VERIFIED && $locked->isActivated()) {
+                throw new SubscriptionDomainException('Verified payments on an activated invoice cannot be rejected.');
             }
             if (in_array($lockedPayment->verification_status, [
-                SubscriptionPreInvoicePayment::STATUS_REJECTED,
-                SubscriptionPreInvoicePayment::STATUS_CANCELLED,
+                SubscriptionInvoicePayment::STATUS_REJECTED,
+                SubscriptionInvoicePayment::STATUS_CANCELLED,
             ], true)) {
                 throw new SubscriptionDomainException('This payment has already been rejected.');
             }
 
             $lockedPayment->forceFill([
-                'verification_status' => SubscriptionPreInvoicePayment::STATUS_REJECTED,
+                'verification_status' => SubscriptionInvoicePayment::STATUS_REJECTED,
                 'rejection_reason' => $reason,
                 'verified_by_user_id' => $actor->id,
                 'verified_at' => now(),
@@ -254,9 +257,9 @@ final class SubscriptionPreInvoicePaymentService
 
             $this->audit->write(
                 action: AuditAction::Updated,
-                subjectType: 'subscription_pre_invoice_payment',
+                subjectType: 'subscription_invoice_payment',
                 subjectId: $lockedPayment->id,
-                remark: 'Pre-invoice payment rejected: '.$reason,
+                remark: 'Invoice payment rejected: '.$reason,
                 before: null,
                 after: $lockedPayment->fresh()?->toArray(),
             );
@@ -265,23 +268,22 @@ final class SubscriptionPreInvoicePaymentService
         }));
     }
 
-    public function activateIfReady(
-        User $actor,
-        SubscriptionPreInvoice $preInvoice,
-        ?string $subscriptionStartDate = null,
-        ?string $activationRemark = null,
-    ): SubscriptionPreInvoice {
+    public function activateIfReady(User $actor, SubscriptionInvoice $invoice): SubscriptionInvoice
+    {
         $this->assertInternal($actor);
 
-        return $this->withPlatformTenant(fn (): SubscriptionPreInvoice => $this->tx->run(function () use ($actor, $preInvoice, $subscriptionStartDate, $activationRemark): SubscriptionPreInvoice {
-            /** @var SubscriptionPreInvoice $locked */
-            $locked = SubscriptionPreInvoice::query()->whereKey($preInvoice->id)->lockForUpdate()->firstOrFail();
+        return $this->withPlatformTenant(fn (): SubscriptionInvoice => $this->tx->run(function () use ($actor, $invoice): SubscriptionInvoice {
+            /** @var SubscriptionInvoice $locked */
+            $locked = SubscriptionInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
             $locked = $this->refreshBalances($locked);
 
             if ($locked->isActivated()) {
                 return $locked;
             }
-            if ($locked->status !== SubscriptionPreInvoice::STATUS_PAID) {
+            if (! $locked->isApprovedForCustomer()) {
+                return $locked;
+            }
+            if ($locked->payment_status !== SubscriptionInvoice::PAYMENT_PAID) {
                 return $locked;
             }
 
@@ -293,28 +295,38 @@ final class SubscriptionPreInvoicePaymentService
                 $locked->forceFill(['company_id' => $company->id])->save();
             }
 
-            $completingPayment = SubscriptionPreInvoicePayment::query()
-                ->where('pre_invoice_id', $locked->id)
-                ->where('verification_status', SubscriptionPreInvoicePayment::STATUS_VERIFIED)
+            $completingPayment = SubscriptionInvoicePayment::query()
+                ->where('subscription_invoice_id', $locked->id)
+                ->where('verification_status', SubscriptionInvoicePayment::STATUS_VERIFIED)
                 ->orderByDesc('payment_date')
                 ->orderByDesc('verified_at')
                 ->first();
-            if ($completingPayment === null) {
+            if ($completingPayment === null && ! $locked->isInvoiceFirst()) {
                 return $locked;
             }
 
             $today = CarbonImmutable::now('Asia/Kolkata')->startOfDay();
-            $paymentDate = CarbonImmutable::parse($completingPayment->payment_date->toDateString(), 'Asia/Kolkata')->startOfDay();
-            $startDate = filled($subscriptionStartDate)
-                ? $this->businessDate((string) $subscriptionStartDate, 'Subscription start date')
-                : $paymentDate;
-            if ($startDate->greaterThan($today)) {
-                throw new SubscriptionDomainException('Subscription start date cannot be in the future.');
+            $periodEnd = $locked->service_period_end !== null
+                ? CarbonImmutable::parse($locked->service_period_end->toDateString(), 'Asia/Kolkata')->startOfDay()
+                : null;
+            if ($periodEnd !== null && $today->greaterThan($periodEnd)) {
+                $this->audit->write(
+                    action: AuditAction::Updated,
+                    subjectType: 'subscription_invoice',
+                    subjectId: $locked->id,
+                    remark: 'Payment verified after the invoiced subscription period expired; paid access was not granted',
+                    before: null,
+                    after: $locked->toArray(),
+                );
+
+                return $locked->fresh() ?? $locked;
             }
-            $remark = trim((string) $activationRemark);
-            if ($startDate->lt($today) && mb_strlen($remark) < 5) {
-                throw new SubscriptionDomainException('A remark is required for authorized backdated subscription activation.');
-            }
+
+            $startDate = $locked->service_period_start !== null
+                ? CarbonImmutable::parse($locked->service_period_start->toDateString(), 'Asia/Kolkata')->startOfDay()
+                : ($locked->invoice_date !== null
+                    ? CarbonImmutable::parse($locked->invoice_date->toDateString(), 'Asia/Kolkata')->startOfDay()
+                    : $today);
 
             $quoteInput = [
                 ...(array) $locked->quote_input,
@@ -323,15 +335,11 @@ final class SubscriptionPreInvoicePaymentService
                 'skip_quote_persist' => true,
             ];
             $liveQuote = $this->purchase->quote($company, $quoteInput);
-            $adjustedLive = $this->preInvoices->applyAuthorizedDiscount(
-                $liveQuote,
-                ['authorized_discount_amount' => $locked->authorized_discount_amount],
-                $company,
-                $locked->state_id,
-            );
             $snapshot = is_array($locked->pricing_snapshot) ? $locked->pricing_snapshot : [];
-            if (($adjustedLive['mode'] ?? 'initial') !== 'initial' && $startDate->lt($today) && $startDate->toDateString() !== $paymentDate->toDateString()) {
-                throw new SubscriptionDomainException('Backdated subscription start dates apply to a new subscription period. Renewals and upgrades keep the existing contract dates.');
+            if (($liveQuote['mode'] ?? 'initial') !== ($snapshot['mode'] ?? $liveQuote['mode'] ?? 'initial')
+                && in_array((string) ($snapshot['mode'] ?? ''), ['renewal', 'upgrade'], true)
+            ) {
+                throw new SubscriptionDomainException('The live subscription contract no longer matches this invoice. Correct the invoice through the existing cancellation or credit note workflow.');
             }
 
             $gateway = new DirectPaymentGateway;
@@ -341,74 +349,55 @@ final class SubscriptionPreInvoicePaymentService
             $checkout = $this->purchase->initiateCheckout($actor, $company, $quoteInput, $intents);
             /** @var PaymentIntent $intent */
             $intent = $checkout['intent'];
-            $activationQuote = $this->activationQuoteFromSnapshot($adjustedLive, $snapshot, $locked, $liveQuote);
+            $activationQuote = $this->activationQuoteFromSnapshot($liveQuote, $snapshot, $locked);
 
             $meta = is_array($intent->meta) ? $intent->meta : [];
             $meta['mode'] = 'direct';
             $meta['simulated'] = false;
-            $meta['source'] = 'pre_invoice';
-            $meta['pre_invoice_id'] = $locked->id;
-            $meta['pre_invoice_number'] = $locked->pre_invoice_number;
+            $meta['source'] = 'invoice_first';
+            $meta['subscription_invoice_id'] = $locked->id;
             $meta['quote'] = $activationQuote;
-            $meta['subscription_start_date'] = $startDate->toDateString();
-            $meta['invoice_date'] = $paymentDate->toDateString();
-            $meta['payment_mode'] = $completingPayment->payment_mode;
-            $meta['transaction_reference'] = $completingPayment->transaction_reference;
+            $meta['invoice_date'] = $locked->invoice_date?->toDateString() ?? $startDate->toDateString();
+            $meta['payment_mode'] = $completingPayment?->payment_mode;
+            $meta['transaction_reference'] = $completingPayment?->transaction_reference;
             $intent->forceFill([
-                'amount' => DecimalMath::of((string) $locked->total_amount, 2),
+                'amount' => DecimalMath::of((string) $locked->amount, 2),
                 'gateway' => 'direct_payment',
                 'meta' => $meta,
                 'status' => 'paid',
                 'verification_status' => 'verified',
                 'gateway_payment_id' => $intent->gateway_payment_id
-                    ?? 'pay_preinv_'.strtolower(str_replace('-', '', (string) Str::uuid())),
+                    ?? 'pay_invinv_'.strtolower(str_replace('-', '', (string) Str::uuid())),
             ])->save();
 
-            $this->processor->fulfillPaidIntent($intent->fresh() ?? $intent, 'pre_invoice:'.$locked->id);
-
-            $invoice = SubscriptionInvoice::query()
-                ->where('payment_intent_id', $intent->id)
-                ->where('document_type', 'tax_invoice')
-                ->first();
-            if ($invoice === null) {
-                throw new SubscriptionDomainException('The final subscription invoice could not be generated for this pre-invoice.');
-            }
-            $pricing = is_array($invoice->pricing_snapshot) ? $invoice->pricing_snapshot : [];
-            $pricing['pre_invoice_id'] = $locked->id;
-            $pricing['pre_invoice_number'] = $locked->pre_invoice_number;
-            $pricing['verified_payment_ids'] = SubscriptionPreInvoicePayment::query()
-                ->where('pre_invoice_id', $locked->id)
-                ->where('verification_status', SubscriptionPreInvoicePayment::STATUS_VERIFIED)
-                ->pluck('id')
-                ->all();
-            $invoice->forceFill([
-                'pricing_snapshot' => $pricing,
-                'payment_reference' => $locked->pre_invoice_number,
-            ])->save();
+            $this->processor->fulfillPaidIntent($intent->fresh() ?? $intent, 'invoice:'.$locked->id);
 
             $subscriptionId = $intent->fresh()?->company_subscription_id;
             $locked->forceFill([
                 'company_id' => $company->id,
                 'company_subscription_id' => $subscriptionId,
                 'payment_intent_id' => $intent->id,
-                'final_invoice_id' => $invoice->id,
+                'payment_at' => $completingPayment !== null
+                    ? CarbonImmutable::parse($completingPayment->payment_date->toDateString(), 'Asia/Kolkata')->startOfDay()->utc()
+                    : now(),
+                'payment_reference' => $completingPayment !== null
+                    ? ($completingPayment->transaction_reference ?? $locked->invoice_number)
+                    : $locked->invoice_number,
                 'activated_at' => now(),
-                'updated_by_user_id' => $actor->id,
             ])->save();
 
             $owner = $company->owner;
             if ($owner instanceof User) {
                 ($this->leadLifecycle ?? app(LeadLifecycleService::class))
                     ->syncSubscriptionActivated($owner, $company);
+                $this->postInvoiceAccounting($owner, $locked->fresh() ?? $locked, $company);
             }
 
             $this->audit->write(
                 action: AuditAction::Updated,
-                subjectType: 'subscription_pre_invoice',
+                subjectType: 'subscription_invoice',
                 subjectId: $locked->id,
-                remark: $startDate->lt($today)
-                    ? 'Subscription activated from verified pre-invoice payment: '.$remark
-                    : 'Subscription activated after full verified pre-invoice payment',
+                remark: 'Subscription activated after full verified payment against invoice '.($locked->invoice_number ?? $locked->id),
                 before: null,
                 after: $locked->fresh()?->toArray(),
             );
@@ -417,7 +406,7 @@ final class SubscriptionPreInvoicePaymentService
         }));
     }
 
-    public function downloadProof(SubscriptionPreInvoicePayment $payment): StreamedResponse
+    public function downloadProof(SubscriptionInvoicePayment $payment): StreamedResponse
     {
         if ($payment->proof_stored_file_id === null) {
             abort(404);
@@ -430,77 +419,116 @@ final class SubscriptionPreInvoicePaymentService
         );
     }
 
-    public function refreshBalances(SubscriptionPreInvoice $preInvoice): SubscriptionPreInvoice
+    public function refreshBalances(SubscriptionInvoice $invoice): SubscriptionInvoice
     {
-        if ($preInvoice->isCancelled() || $preInvoice->isDraft()) {
-            return $preInvoice;
+        if ($invoice->isCancelled()) {
+            return $invoice;
         }
 
-        $verified = DecimalMath::of((string) SubscriptionPreInvoicePayment::query()
-            ->where('pre_invoice_id', $preInvoice->id)
-            ->where('verification_status', SubscriptionPreInvoicePayment::STATUS_VERIFIED)
+        $verified = DecimalMath::of((string) SubscriptionInvoicePayment::query()
+            ->where('subscription_invoice_id', $invoice->id)
+            ->where('verification_status', SubscriptionInvoicePayment::STATUS_VERIFIED)
             ->sum('amount'), 2);
-        $total = DecimalMath::of((string) $preInvoice->total_amount, 2);
+        $total = DecimalMath::of((string) $invoice->amount, 2);
         $outstanding = DecimalMath::sub($total, $verified, 2);
         if (DecimalMath::compare($outstanding, '0', 2) < 0) {
             $outstanding = '0.00';
         }
 
-        $status = $preInvoice->status;
+        $status = SubscriptionInvoice::PAYMENT_UNPAID;
         if (DecimalMath::compare($verified, '0', 2) <= 0) {
-            $status = SubscriptionPreInvoice::STATUS_AWAITING_PAYMENT;
+            $status = SubscriptionInvoice::PAYMENT_UNPAID;
         } elseif (DecimalMath::compare($verified, $total, 2) < 0) {
-            $status = SubscriptionPreInvoice::STATUS_PARTIALLY_PAID;
+            $status = SubscriptionInvoice::PAYMENT_PARTIALLY_PAID;
         } else {
-            $status = SubscriptionPreInvoice::STATUS_PAID;
+            $status = SubscriptionInvoice::PAYMENT_PAID;
         }
 
-        $preInvoice->forceFill([
+        $invoice->forceFill([
             'received_amount' => $verified,
             'outstanding_amount' => $outstanding,
-            'status' => $status,
-            'paid_at' => $status === SubscriptionPreInvoice::STATUS_PAID ? ($preInvoice->paid_at ?? now()) : null,
+            'payment_status' => $status,
         ])->save();
 
-        return $preInvoice->fresh() ?? $preInvoice;
+        return $invoice->fresh() ?? $invoice;
     }
 
-    private function unrejectedTotal(SubscriptionPreInvoice $preInvoice): string
+    private function postInvoiceAccounting(User $actor, SubscriptionInvoice $invoice, Company $company): void
     {
-        return DecimalMath::of((string) SubscriptionPreInvoicePayment::query()
-            ->where('pre_invoice_id', $preInvoice->id)
+        if (! $invoice->isApprovedForCustomer()) {
+            return;
+        }
+
+        try {
+            $poster = $this->accounting ?? app(OperationalAccountingPoster::class);
+            $poster->postSubscriptionExpenseForCustomer($invoice, $company, $actor);
+            $invoice->loadMissing('payments');
+            foreach ($invoice->payments as $payment) {
+                if ($payment->isVerifiedFunds()) {
+                    $poster->postSubscriptionReceiptForCustomer($invoice, $payment, $company, $actor);
+                }
+            }
+        } catch (AccountingDomainException $e) {
+            throw new SubscriptionDomainException($e->getMessage());
+        }
+    }
+
+    private function postReceipt(User $actor, SubscriptionInvoice $invoice, SubscriptionInvoicePayment $payment): void
+    {
+        if (! $invoice->isApprovedForCustomer() || $invoice->company_id === null) {
+            return;
+        }
+
+        $company = Company::query()->whereKey($invoice->company_id)->first();
+        $owner = $company !== null ? User::query()->whereKey($company->owner_user_id)->first() : null;
+        if ($company === null || $owner === null) {
+            return;
+        }
+
+        try {
+            ($this->accounting ?? app(OperationalAccountingPoster::class))
+                ->postSubscriptionReceiptForCustomer($invoice, $payment, $company, $owner);
+        } catch (AccountingDomainException $e) {
+            throw new SubscriptionDomainException($e->getMessage());
+        }
+    }
+
+    private function unrejectedTotal(SubscriptionInvoice $invoice): string
+    {
+        return DecimalMath::of((string) SubscriptionInvoicePayment::query()
+            ->where('subscription_invoice_id', $invoice->id)
             ->whereNotIn('verification_status', [
-                SubscriptionPreInvoicePayment::STATUS_REJECTED,
-                SubscriptionPreInvoicePayment::STATUS_CANCELLED,
+                SubscriptionInvoicePayment::STATUS_REJECTED,
+                SubscriptionInvoicePayment::STATUS_CANCELLED,
             ])
             ->sum('amount'), 2);
     }
 
-    private function assertCollectable(SubscriptionPreInvoice $preInvoice): void
+    private function assertCollectable(SubscriptionInvoice $invoice): void
     {
-        if ($preInvoice->isDraft()) {
-            throw new SubscriptionDomainException('Finalize the pre-invoice before recording payment.');
+        if ($invoice->document_type !== 'tax_invoice') {
+            throw new SubscriptionDomainException('Payments can only be recorded against a tax invoice.');
         }
-        if ($preInvoice->isCancelled()) {
-            throw new SubscriptionDomainException('Cancelled pre-invoices cannot receive payments.');
+        if ($invoice->isCancelled()) {
+            throw new SubscriptionDomainException('Cancelled invoices cannot receive payments.');
         }
-        if ($preInvoice->status === SubscriptionPreInvoice::STATUS_PAID && $preInvoice->isActivated()) {
-            throw new SubscriptionDomainException('This pre-invoice is already fully paid.');
+        if ($invoice->payment_status === SubscriptionInvoice::PAYMENT_PAID) {
+            throw new SubscriptionDomainException('This invoice is already fully paid.');
         }
-        if ($preInvoice->status === SubscriptionPreInvoice::STATUS_PAID) {
-            throw new SubscriptionDomainException('This pre-invoice is already fully paid.');
+        if (! $invoice->isInvoiceFirst() && $invoice->collection_mode !== SubscriptionInvoice::COLLECTION_INVOICE_FIRST) {
+            throw new SubscriptionDomainException('Payment-first invoices are collected through the existing verified payment flow.');
         }
     }
 
     private function assertUniqueReference(string $profileId, string $mode, string $reference): void
     {
-        $preInvoiceDuplicate = SubscriptionPreInvoicePayment::query()
+        $invoiceDuplicate = SubscriptionInvoicePayment::query()
             ->where('platform_billing_profile_id', $profileId)
             ->where('payment_mode', $mode)
             ->where('transaction_reference', $reference)
             ->whereNotIn('verification_status', [
-                SubscriptionPreInvoicePayment::STATUS_REJECTED,
-                SubscriptionPreInvoicePayment::STATUS_CANCELLED,
+                SubscriptionInvoicePayment::STATUS_REJECTED,
+                SubscriptionInvoicePayment::STATUS_CANCELLED,
             ])
             ->exists();
         $directDuplicate = DirectPaymentReceipt::query()
@@ -512,18 +540,18 @@ final class SubscriptionPreInvoicePaymentService
                 DirectPaymentReceipt::STATUS_CANCELLED,
             ])
             ->exists();
-        if ($preInvoiceDuplicate || $directDuplicate) {
+        if ($invoiceDuplicate || $directDuplicate) {
             throw new SubscriptionDomainException('A payment with this transaction reference already exists for the selected receiving account.');
         }
     }
 
-    private function resolveCompany(SubscriptionPreInvoice $preInvoice): ?Company
+    private function resolveCompany(SubscriptionInvoice $invoice): ?Company
     {
-        if ($preInvoice->company_id !== null) {
-            return Company::query()->with('owner')->whereKey($preInvoice->company_id)->first();
+        if ($invoice->company_id !== null) {
+            return Company::query()->with('owner')->whereKey($invoice->company_id)->first();
         }
-        $preInvoice->loadMissing('lead');
-        $lead = $preInvoice->lead;
+        $invoice->loadMissing('lead');
+        $lead = $invoice->lead;
         if ($lead !== null && filled($lead->converted_company_id)) {
             return Company::query()->with('owner')->whereKey($lead->converted_company_id)->first();
         }
@@ -534,14 +562,12 @@ final class SubscriptionPreInvoicePaymentService
     /**
      * @param  array<string, mixed>  $liveQuote
      * @param  array<string, mixed>  $snapshot
-     * @param  array<string, mixed>  $rawLiveQuote
      * @return array<string, mixed>
      */
     private function activationQuoteFromSnapshot(
         array $liveQuote,
         array $snapshot,
-        SubscriptionPreInvoice $locked,
-        array $rawLiveQuote,
+        SubscriptionInvoice $locked,
     ): array {
         $quote = $liveQuote;
         foreach ([
@@ -558,10 +584,12 @@ final class SubscriptionPreInvoicePaymentService
                 $quote[$key] = $snapshot[$key];
             }
         }
-        $quote['service_period_start'] = $rawLiveQuote['service_period_start'] ?? $liveQuote['service_period_start'] ?? null;
-        $quote['service_period_end'] = $rawLiveQuote['service_period_end'] ?? $liveQuote['service_period_end'] ?? null;
+        $quote['service_period_start'] = $locked->service_period_start?->toDateString()
+            ?? ($snapshot['service_period_start'] ?? $liveQuote['service_period_start'] ?? null);
+        $quote['service_period_end'] = $locked->service_period_end?->toDateString()
+            ?? ($snapshot['service_period_end'] ?? $liveQuote['service_period_end'] ?? null);
         $quote['customer_snapshot'] = $locked->customer_snapshot ?? ($liveQuote['customer_snapshot'] ?? null);
-        $quote['total_payable'] = DecimalMath::of((string) $locked->total_amount, 2);
+        $quote['total_payable'] = DecimalMath::of((string) $locked->amount, 2);
 
         return $quote;
     }
@@ -588,7 +616,7 @@ final class SubscriptionPreInvoicePaymentService
     private function assertInternal(User $actor): void
     {
         if (! $actor->isInternal() && ! $actor->isSuperAdmin()) {
-            throw new SubscriptionDomainException('Only Internal Team members may manage pre-invoice payments.');
+            throw new SubscriptionDomainException('Only Internal Team members may manage invoice payments.');
         }
     }
 

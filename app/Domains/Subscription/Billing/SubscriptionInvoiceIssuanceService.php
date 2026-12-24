@@ -11,7 +11,7 @@ use App\Models\Company;
 use App\Models\Crm\Lead;
 use App\Models\PlatformBillingProfile;
 use App\Models\State;
-use App\Models\SubscriptionPreInvoice;
+use App\Models\SubscriptionInvoice;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
@@ -22,15 +22,15 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /**
- * Creates, finalizes, edits and cancels subscription pre-invoices.
- * Never initiates checkout or activates a subscription.
+ * Creates invoice-first subscription tax invoices in the existing invoice register.
+ * Generating an invoice never activates paid access.
  */
-final class SubscriptionPreInvoiceService
+final class SubscriptionInvoiceIssuanceService
 {
     public function __construct(
         private readonly SubscriptionPurchaseService $purchase = new SubscriptionPurchaseService,
         private readonly PlatformBillingProfileService $billingProfiles = new PlatformBillingProfileService,
-        private readonly SubscriptionPreInvoiceNumberingService $numbering = new SubscriptionPreInvoiceNumberingService,
+        private readonly SubscriptionInvoiceService $invoices = new SubscriptionInvoiceService,
         private readonly AuditedTransaction $tx = new AuditedTransaction,
         private readonly AuditWriter $audit = new AuditWriter,
     ) {}
@@ -42,6 +42,14 @@ final class SubscriptionPreInvoiceService
     public function quote(array $input, ?Company $company = null, ?string $customerStateId = null): array
     {
         $quoteInput = $this->quoteInput($input);
+        $invoiceDate = $this->optionalBusinessDate((string) ($input['invoice_date'] ?? $input['pre_invoice_date'] ?? ''));
+        if ($invoiceDate !== null) {
+            $today = CarbonImmutable::now('Asia/Kolkata')->startOfDay();
+            $quoteInput['as_of_date'] = $invoiceDate->toDateString();
+            $quoteInput['historical_as_of'] = $invoiceDate->lt($today);
+            $quoteInput['skip_quote_persist'] = true;
+        }
+
         $quote = $company !== null
             ? $this->purchase->quote($company, [...$quoteInput, 'skip_quote_persist' => true])
             : $this->purchase->quoteForProspect($quoteInput, $customerStateId);
@@ -52,150 +60,163 @@ final class SubscriptionPreInvoiceService
     /**
      * @param  array<string, mixed>  $input
      */
-    public function create(User $actor, array $input, bool $finalize = false): SubscriptionPreInvoice
+    public function create(User $actor, array $input): SubscriptionInvoice
     {
         $this->assertInternal($actor);
 
-        return $this->withPlatformTenant(fn (): SubscriptionPreInvoice => $this->tx->run(function () use ($actor, $input, $finalize): SubscriptionPreInvoice {
+        return $this->withPlatformTenant(fn (): SubscriptionInvoice => $this->tx->run(function () use ($input): SubscriptionInvoice {
             $resolved = $this->resolveCustomer($input);
             $profile = $this->requireReceivingAccount((string) ($input['platform_billing_profile_id'] ?? ''));
-            $preInvoiceDate = $this->businessDate((string) ($input['pre_invoice_date'] ?? ''), 'Pre-invoice date');
-            $validUntil = filled($input['valid_until'] ?? null)
-                ? $this->optionalDate((string) $input['valid_until'], 'Valid until')
-                : null;
-            $authorized = DecimalMath::of((string) ($input['authorized_discount_amount'] ?? '0'), 2);
+            $invoiceDate = $this->businessDate((string) ($input['invoice_date'] ?? $input['pre_invoice_date'] ?? ''), 'Invoice date');
+            $today = CarbonImmutable::now('Asia/Kolkata')->startOfDay();
+            if ($invoiceDate->greaterThan($today)) {
+                throw new SubscriptionDomainException('Invoice date cannot be in the future.');
+            }
             $remarks = $this->nullableTrim($input['remarks'] ?? null);
+            if ($invoiceDate->lt($today) && ($remarks === null || mb_strlen($remarks) < 5)) {
+                throw new SubscriptionDomainException('A remark is required when creating a backdated subscription invoice.');
+            }
+
+            $authorized = DecimalMath::of((string) ($input['authorized_discount_amount'] ?? '0'), 2);
             if (DecimalMath::compare($authorized, '0', 2) > 0 && ($remarks === null || mb_strlen($remarks) < 5)) {
                 throw new SubscriptionDomainException('Remarks are required when applying an additional authorized discount.');
             }
 
             $quote = $this->quote($input, $resolved['company'], $resolved['state_id']);
             $this->assertPayableQuote($quote);
+            $this->assertContractDates($quote, $invoiceDate);
+            $this->assertNoOverlappingOpenInvoice($resolved['company'], $resolved['lead'], $quote);
 
-            $financialYear = $this->numbering->financialYear($preInvoiceDate);
-            $number = $this->numbering->allocate($preInvoiceDate);
             $customerSnapshot = $this->customerSnapshot($resolved, $input);
-            $supplierSnapshot = $profile->toImmutableSnapshot();
-            $terms = $this->nullableTrim($input['terms'] ?? null) ?? ($supplierSnapshot['notes_terms'] ?? null);
+            $gst = is_array($quote['gst'] ?? null) ? $quote['gst'] : [];
+            $amount = DecimalMath::of((string) $quote['total_payable'], 2);
+            $financialYear = $this->invoices->financialYear($invoiceDate);
+            $periodStart = filled($quote['service_period_start'] ?? null)
+                ? CarbonImmutable::parse((string) $quote['service_period_start'], 'Asia/Kolkata')->toDateString()
+                : $invoiceDate->toDateString();
+            $periodEnd = filled($quote['service_period_end'] ?? null)
+                ? CarbonImmutable::parse((string) $quote['service_period_end'], 'Asia/Kolkata')->toDateString()
+                : null;
 
-            $preInvoice = SubscriptionPreInvoice::query()->create([
+            $invoice = SubscriptionInvoice::query()->create([
                 'id' => (string) Str::uuid(),
-                'pre_invoice_number' => $number,
-                'financial_year' => $financialYear,
-                'pre_invoice_date' => $preInvoiceDate->toDateString(),
-                'valid_until' => $validUntil?->toDateString(),
-                'status' => SubscriptionPreInvoice::STATUS_DRAFT,
-                'email_status' => SubscriptionPreInvoice::EMAIL_NOT_SENT,
                 'company_id' => $resolved['company']?->id,
                 'lead_id' => $resolved['lead']?->id,
-                'customer_name' => $customerSnapshot['legal_name'],
-                'billing_address' => $customerSnapshot['registered_address'],
-                'gstin' => $customerSnapshot['gstin'],
-                'email' => $customerSnapshot['email'],
-                'contact_number' => $customerSnapshot['contact_number'],
-                'state_id' => $resolved['state_id'],
-                'quote_input' => $this->quoteInput($input),
-                'pricing_snapshot' => $quote,
-                'customer_snapshot' => $customerSnapshot,
-                'supplier_snapshot' => $supplierSnapshot,
-                'billing_period' => (string) ($quote['tenure'] ?? ''),
-                'plan_summary' => $this->planSummary($quote),
+                'payment_intent_id' => null,
+                'company_subscription_id' => null,
+                'billing_profile_id' => $profile->id,
+                'status' => SubscriptionInvoice::STATUS_PENDING_APPROVAL,
+                'document_type' => 'tax_invoice',
+                'financial_year' => $financialYear,
+                'invoice_date' => $invoiceDate->toDateString(),
+                'service_period_start' => $periodStart,
+                'service_period_end' => $periodEnd,
+                'purchase_type' => (string) ($quote['purchase_type'] ?? $quote['mode'] ?? 'initial'),
+                'collection_mode' => SubscriptionInvoice::COLLECTION_INVOICE_FIRST,
+                'payment_status' => SubscriptionInvoice::PAYMENT_UNPAID,
+                'sac_code' => (string) config('subscription.billing.default_sac_code', '998315'),
                 ...$this->amountColumns($quote),
                 'received_amount' => '0.00',
-                'outstanding_amount' => DecimalMath::of((string) $quote['total_payable'], 2),
-                'platform_billing_profile_id' => $profile->id,
-                'terms' => is_string($terms) ? $terms : null,
-                'remarks' => $remarks,
-                'created_by_user_id' => $actor->id,
-                'updated_by_user_id' => $actor->id,
+                'outstanding_amount' => $amount,
+                'currency' => 'INR',
+                'line_items' => is_array($quote['line_items'] ?? null) ? array_values($quote['line_items']) : [],
+                'supplier_snapshot' => $profile->toImmutableSnapshot(),
+                'customer_snapshot' => $customerSnapshot,
+                'pricing_snapshot' => $quote,
+                'quote_input' => $this->quoteInput($input),
+                'place_of_supply_state' => $gst['place_of_supply_state'] ?? null,
+                'place_of_supply_code' => $gst['place_of_supply_code'] ?? null,
+                'is_inter_state' => (bool) ($gst['is_inter_state'] ?? false),
             ]);
 
             $this->audit->write(
                 action: AuditAction::Created,
-                subjectType: 'subscription_pre_invoice',
-                subjectId: $preInvoice->id,
-                remark: 'Subscription pre-invoice created',
+                subjectType: 'subscription_invoice',
+                subjectId: $invoice->id,
+                remark: $invoiceDate->lt($today)
+                    ? 'Invoice-first subscription tax invoice created for a backdated period: '.$remarks
+                    : 'Invoice-first subscription tax invoice created pending approval',
                 before: null,
-                after: $preInvoice->toArray(),
+                after: $invoice->toArray(),
             );
 
-            if ($finalize) {
-                return $this->finalizeLocked($actor, $preInvoice, $remarks);
-            }
-
-            return $preInvoice->fresh() ?? $preInvoice;
+            return $invoice->fresh() ?? $invoice;
         }));
     }
 
     /**
      * @param  array<string, mixed>  $input
      */
-    public function update(User $actor, SubscriptionPreInvoice $preInvoice, array $input): SubscriptionPreInvoice
+    public function update(User $actor, SubscriptionInvoice $invoice, array $input): SubscriptionInvoice
     {
         $this->assertInternal($actor);
 
-        return $this->withPlatformTenant(fn (): SubscriptionPreInvoice => $this->tx->run(function () use ($actor, $preInvoice, $input): SubscriptionPreInvoice {
-            /** @var SubscriptionPreInvoice $locked */
-            $locked = SubscriptionPreInvoice::query()->whereKey($preInvoice->id)->lockForUpdate()->firstOrFail();
-            if (! $locked->canEditCommercials()) {
-                throw new SubscriptionDomainException('This pre-invoice can no longer be edited.');
+        return $this->withPlatformTenant(fn (): SubscriptionInvoice => $this->tx->run(function () use ($invoice, $input): SubscriptionInvoice {
+            /** @var SubscriptionInvoice $locked */
+            $locked = SubscriptionInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->isInvoiceFirst() || ! $locked->canEditCommercials()) {
+                throw new SubscriptionDomainException('This invoice can no longer be edited.');
             }
 
-            $remarks = $this->nullableTrim($input['remarks'] ?? $locked->remarks);
-            if (! $locked->isDraft() && ($remarks === null || mb_strlen($remarks) < 5)) {
-                throw new SubscriptionDomainException('Remarks are required when changing a finalized pre-invoice.');
-            }
-
+            $remarks = $this->nullableTrim($input['remarks'] ?? null);
             $resolved = $this->resolveCustomer([
                 ...$input,
                 'customer_company' => $input['customer_company'] ?? $locked->company_id,
                 'crm_lead' => $input['crm_lead'] ?? $locked->lead_id,
             ]);
-            $profile = $this->requireReceivingAccount((string) ($input['platform_billing_profile_id'] ?? $locked->platform_billing_profile_id));
-            $preInvoiceDate = $this->businessDate((string) ($input['pre_invoice_date'] ?? $locked->pre_invoice_date->toDateString()), 'Pre-invoice date');
-            $validUntil = array_key_exists('valid_until', $input)
-                ? (filled($input['valid_until'] ?? null) ? $this->optionalDate((string) $input['valid_until'], 'Valid until') : null)
-                : ($locked->valid_until !== null ? CarbonImmutable::parse($locked->valid_until->toDateString(), 'Asia/Kolkata') : null);
+            $profile = $this->requireReceivingAccount((string) ($input['platform_billing_profile_id'] ?? $locked->billing_profile_id));
+            $invoiceDate = $this->businessDate(
+                (string) ($input['invoice_date'] ?? $locked->invoice_date?->toDateString() ?? ''),
+                'Invoice date',
+            );
+            $today = CarbonImmutable::now('Asia/Kolkata')->startOfDay();
+            if ($invoiceDate->greaterThan($today)) {
+                throw new SubscriptionDomainException('Invoice date cannot be in the future.');
+            }
+            if ($invoiceDate->lt($today) && ($remarks === null || mb_strlen($remarks) < 5)) {
+                throw new SubscriptionDomainException('A remark is required when creating a backdated subscription invoice.');
+            }
+
             $authorized = DecimalMath::of((string) ($input['authorized_discount_amount'] ?? $locked->authorized_discount_amount), 2);
             if (DecimalMath::compare($authorized, '0', 2) > 0 && ($remarks === null || mb_strlen($remarks) < 5)) {
                 throw new SubscriptionDomainException('Remarks are required when applying an additional authorized discount.');
             }
 
-            $quote = $this->quote($input + ['authorized_discount_amount' => $authorized], $resolved['company'], $resolved['state_id']);
+            $quote = $this->quote($input + ['authorized_discount_amount' => $authorized, 'invoice_date' => $invoiceDate->toDateString()], $resolved['company'], $resolved['state_id']);
             $this->assertPayableQuote($quote);
+            $this->assertContractDates($quote, $invoiceDate);
+            $this->assertNoOverlappingOpenInvoice($resolved['company'], $resolved['lead'], $quote, $locked->id);
             $customerSnapshot = $this->customerSnapshot($resolved, $input);
+            $gst = is_array($quote['gst'] ?? null) ? $quote['gst'] : [];
             $before = $locked->toArray();
+            $amount = DecimalMath::of((string) $quote['total_payable'], 2);
 
             $locked->forceFill([
-                'pre_invoice_date' => $preInvoiceDate->toDateString(),
-                'valid_until' => $validUntil?->toDateString(),
+                'invoice_date' => $invoiceDate->toDateString(),
+                'financial_year' => $this->invoices->financialYear($invoiceDate),
                 'company_id' => $resolved['company']?->id,
                 'lead_id' => $resolved['lead']?->id,
-                'customer_name' => $customerSnapshot['legal_name'],
-                'billing_address' => $customerSnapshot['registered_address'],
-                'gstin' => $customerSnapshot['gstin'],
-                'email' => $customerSnapshot['email'],
-                'contact_number' => $customerSnapshot['contact_number'],
-                'state_id' => $resolved['state_id'],
+                'billing_profile_id' => $profile->id,
+                'service_period_start' => $quote['service_period_start'] ?? $invoiceDate->toDateString(),
+                'service_period_end' => $quote['service_period_end'] ?? null,
+                'purchase_type' => (string) ($quote['purchase_type'] ?? $quote['mode'] ?? 'initial'),
                 'quote_input' => $this->quoteInput($input + (array) $locked->quote_input),
                 'pricing_snapshot' => $quote,
                 'customer_snapshot' => $customerSnapshot,
                 'supplier_snapshot' => $profile->toImmutableSnapshot(),
-                'billing_period' => (string) ($quote['tenure'] ?? ''),
-                'plan_summary' => $this->planSummary($quote),
                 ...$this->amountColumns($quote),
-                'outstanding_amount' => DecimalMath::of((string) $quote['total_payable'], 2),
-                'platform_billing_profile_id' => $profile->id,
-                'terms' => $this->nullableTrim($input['terms'] ?? $locked->terms),
-                'remarks' => $remarks,
-                'updated_by_user_id' => $actor->id,
+                'outstanding_amount' => $amount,
+                'place_of_supply_state' => $gst['place_of_supply_state'] ?? null,
+                'place_of_supply_code' => $gst['place_of_supply_code'] ?? null,
+                'is_inter_state' => (bool) ($gst['is_inter_state'] ?? false),
+                'line_items' => is_array($quote['line_items'] ?? null) ? array_values($quote['line_items']) : [],
             ])->save();
 
             $this->audit->write(
                 action: AuditAction::Updated,
-                subjectType: 'subscription_pre_invoice',
+                subjectType: 'subscription_invoice',
                 subjectId: $locked->id,
-                remark: $remarks ?? 'Subscription pre-invoice updated',
+                remark: $remarks ?? 'Pending invoice-first subscription invoice updated',
                 before: $before,
                 after: $locked->fresh()?->toArray(),
             );
@@ -204,19 +225,7 @@ final class SubscriptionPreInvoiceService
         }));
     }
 
-    public function finalize(User $actor, SubscriptionPreInvoice $preInvoice, ?string $remarks = null): SubscriptionPreInvoice
-    {
-        $this->assertInternal($actor);
-
-        return $this->withPlatformTenant(fn (): SubscriptionPreInvoice => $this->tx->run(function () use ($actor, $preInvoice, $remarks): SubscriptionPreInvoice {
-            /** @var SubscriptionPreInvoice $locked */
-            $locked = SubscriptionPreInvoice::query()->whereKey($preInvoice->id)->lockForUpdate()->firstOrFail();
-
-            return $this->finalizeLocked($actor, $locked, $remarks);
-        }));
-    }
-
-    public function cancel(User $actor, SubscriptionPreInvoice $preInvoice, string $remark): SubscriptionPreInvoice
+    public function cancel(User $actor, SubscriptionInvoice $invoice, string $remark): SubscriptionInvoice
     {
         $this->assertInternal($actor);
         $remark = trim($remark);
@@ -224,28 +233,30 @@ final class SubscriptionPreInvoiceService
             throw new SubscriptionDomainException('A cancellation remark is required.');
         }
 
-        return $this->withPlatformTenant(fn (): SubscriptionPreInvoice => $this->tx->run(function () use ($actor, $preInvoice, $remark): SubscriptionPreInvoice {
-            /** @var SubscriptionPreInvoice $locked */
-            $locked = SubscriptionPreInvoice::query()->whereKey($preInvoice->id)->lockForUpdate()->firstOrFail();
+        return $this->withPlatformTenant(fn (): SubscriptionInvoice => $this->tx->run(function () use ($actor, $invoice, $remark): SubscriptionInvoice {
+            /** @var SubscriptionInvoice $locked */
+            $locked = SubscriptionInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
             if ($locked->isCancelled()) {
                 return $locked;
             }
-            if ($locked->isActivated() || $locked->status === SubscriptionPreInvoice::STATUS_PAID) {
-                throw new SubscriptionDomainException('Paid or activated pre-invoices cannot be cancelled.');
+            if ($locked->isApprovedForCustomer()) {
+                throw new SubscriptionDomainException('Approved invoices cannot be cancelled. Issue a Credit Note instead.');
+            }
+            if ($locked->isActivated() || $locked->payment_status === SubscriptionInvoice::PAYMENT_PAID) {
+                throw new SubscriptionDomainException('Paid or activated invoices cannot be cancelled.');
             }
 
             $before = $locked->toArray();
             $locked->forceFill([
-                'status' => SubscriptionPreInvoice::STATUS_CANCELLED,
+                'status' => SubscriptionInvoice::STATUS_CANCELLED,
                 'cancelled_at' => now(),
                 'cancelled_by_user_id' => $actor->id,
                 'cancellation_remark' => $remark,
-                'updated_by_user_id' => $actor->id,
             ])->save();
 
             $this->audit->write(
                 action: AuditAction::Cancelled,
-                subjectType: 'subscription_pre_invoice',
+                subjectType: 'subscription_invoice',
                 subjectId: $locked->id,
                 remark: $remark,
                 before: $before,
@@ -258,85 +269,34 @@ final class SubscriptionPreInvoiceService
         }));
     }
 
-    public function linkCompany(User $actor, SubscriptionPreInvoice $preInvoice, Company $company): SubscriptionPreInvoice
+    public function linkCompany(User $actor, SubscriptionInvoice $invoice, Company $company): SubscriptionInvoice
     {
         $this->assertInternal($actor);
 
-        return $this->withPlatformTenant(fn (): SubscriptionPreInvoice => $this->tx->run(function () use ($actor, $preInvoice, $company): SubscriptionPreInvoice {
-            /** @var SubscriptionPreInvoice $locked */
-            $locked = SubscriptionPreInvoice::query()->whereKey($preInvoice->id)->lockForUpdate()->firstOrFail();
+        return $this->withPlatformTenant(fn (): SubscriptionInvoice => $this->tx->run(function () use ($invoice, $company): SubscriptionInvoice {
+            /** @var SubscriptionInvoice $locked */
+            $locked = SubscriptionInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
             if ($locked->isCancelled()) {
-                throw new SubscriptionDomainException('Cancelled pre-invoices cannot be linked to a company.');
+                throw new SubscriptionDomainException('Cancelled invoices cannot be linked to a company.');
             }
             if ($locked->company_id !== null && $locked->company_id !== $company->id) {
-                throw new SubscriptionDomainException('This pre-invoice is already linked to another company.');
+                throw new SubscriptionDomainException('This invoice is already linked to another company.');
             }
 
             $before = $locked->toArray();
-            $locked->forceFill([
-                'company_id' => $company->id,
-                'updated_by_user_id' => $actor->id,
-            ])->save();
+            $locked->forceFill(['company_id' => $company->id])->save();
 
             $this->audit->write(
                 action: AuditAction::Updated,
-                subjectType: 'subscription_pre_invoice',
+                subjectType: 'subscription_invoice',
                 subjectId: $locked->id,
-                remark: 'Pre-invoice linked to customer company '.$company->name,
+                remark: 'Invoice linked to customer company '.$company->name,
                 before: $before,
                 after: $locked->fresh()?->toArray(),
             );
 
             return $locked->fresh() ?? $locked;
         }));
-    }
-
-    private function finalizeLocked(User $actor, SubscriptionPreInvoice $locked, ?string $remarks): SubscriptionPreInvoice
-    {
-        if ($locked->isCancelled()) {
-            throw new SubscriptionDomainException('Cancelled pre-invoices cannot be finalized.');
-        }
-        if (! $locked->isDraft() && $locked->finalized_at !== null) {
-            return $locked;
-        }
-
-        $profile = $this->requireReceivingAccount((string) $locked->platform_billing_profile_id);
-        $company = $locked->company_id !== null
-            ? Company::query()->whereKey($locked->company_id)->first()
-            : null;
-        $quote = $this->quote(
-            [...(array) $locked->quote_input, 'authorized_discount_amount' => $locked->authorized_discount_amount],
-            $company,
-            $locked->state_id,
-        );
-        $this->assertPayableQuote($quote);
-
-        $before = $locked->toArray();
-        $locked->forceFill([
-            'status' => SubscriptionPreInvoice::STATUS_AWAITING_PAYMENT,
-            'pricing_snapshot' => $quote,
-            'customer_snapshot' => $locked->customer_snapshot,
-            'supplier_snapshot' => $profile->toImmutableSnapshot(),
-            'billing_period' => (string) ($quote['tenure'] ?? $locked->billing_period),
-            'plan_summary' => $this->planSummary($quote),
-            ...$this->amountColumns($quote),
-            'received_amount' => '0.00',
-            'outstanding_amount' => DecimalMath::of((string) $quote['total_payable'], 2),
-            'finalized_at' => now(),
-            'remarks' => $this->nullableTrim($remarks) ?? $locked->remarks,
-            'updated_by_user_id' => $actor->id,
-        ])->save();
-
-        $this->audit->write(
-            action: AuditAction::Updated,
-            subjectType: 'subscription_pre_invoice',
-            subjectId: $locked->id,
-            remark: 'Subscription pre-invoice finalized; pricing snapshot locked',
-            before: $before,
-            after: $locked->fresh()?->toArray(),
-        );
-
-        return $locked->fresh() ?? $locked;
     }
 
     /**
@@ -437,6 +397,65 @@ final class SubscriptionPreInvoiceService
     }
 
     /**
+     * @param  array<string, mixed>  $quote
+     */
+    private function assertNoOverlappingOpenInvoice(
+        ?Company $company,
+        ?Lead $lead,
+        array $quote,
+        ?string $ignoreInvoiceId = null,
+    ): void {
+        $start = filled($quote['service_period_start'] ?? null) ? (string) $quote['service_period_start'] : null;
+        $end = filled($quote['service_period_end'] ?? null) ? (string) $quote['service_period_end'] : null;
+        if ($start === null || $end === null || ($company === null && $lead === null)) {
+            return;
+        }
+
+        $overlap = SubscriptionInvoice::query()
+            ->where('document_type', 'tax_invoice')
+            ->where('collection_mode', SubscriptionInvoice::COLLECTION_INVOICE_FIRST)
+            ->where('status', '!=', SubscriptionInvoice::STATUS_CANCELLED)
+            ->whereNull('cancelled_at')
+            ->whereNull('activated_at')
+            ->whereNotNull('service_period_start')
+            ->whereNotNull('service_period_end')
+            ->whereDate('service_period_start', '<=', $end)
+            ->whereDate('service_period_end', '>=', $start)
+            ->when($ignoreInvoiceId !== null, fn ($query) => $query->where('id', '!=', $ignoreInvoiceId))
+            ->where(function ($query) use ($company, $lead): void {
+                if ($company !== null) {
+                    $query->where('company_id', $company->id);
+                }
+                if ($lead !== null) {
+                    $company !== null
+                        ? $query->orWhere('lead_id', $lead->id)
+                        : $query->where('lead_id', $lead->id);
+                }
+            })
+            ->exists();
+
+        if ($overlap) {
+            throw new SubscriptionDomainException(
+                'An open tax invoice already covers this subscription period. Collect payment against that invoice or cancel the draft before issuing another.',
+            );
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $quote
+     */
+    private function assertContractDates(array $quote, CarbonImmutable $invoiceDate): void
+    {
+        $mode = (string) ($quote['mode'] ?? $quote['purchase_type'] ?? 'initial');
+        $start = filled($quote['service_period_start'] ?? null)
+            ? CarbonImmutable::parse((string) $quote['service_period_start'], 'Asia/Kolkata')->toDateString()
+            : null;
+        if (in_array($mode, ['initial', 'subscription_activation'], true) && $start !== null && $start !== $invoiceDate->toDateString()) {
+            throw new SubscriptionDomainException('The invoice date must match the subscription start date. Choose an invoice date that keeps the contracted period consistent.');
+        }
+    }
+
+    /**
      * @param  array{company: ?Company, lead: ?Lead, state_id: ?string}  $resolved
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
@@ -490,7 +509,7 @@ final class SubscriptionPreInvoiceService
             throw new SubscriptionDomainException((string) ($quote['validation_message'] ?? 'Select modules or add-ons with a positive payable total to continue.'));
         }
         if (! (bool) ($quote['billing_profile_configured'] ?? false)) {
-            throw new SubscriptionDomainException('Subscription GST configuration is incomplete. Configure the Platform Billing Profile GSTIN and Subscription Tax Rate before issuing a pre-invoice.');
+            throw new SubscriptionDomainException('Subscription GST configuration is incomplete. Configure the Platform Billing Profile GSTIN and Subscription Tax Rate before issuing an invoice.');
         }
     }
 
@@ -512,27 +531,8 @@ final class SubscriptionPreInvoiceService
             'sgst_amount' => DecimalMath::of((string) ($gst['sgst_amount'] ?? '0'), 2),
             'igst_amount' => DecimalMath::of((string) ($gst['igst_amount'] ?? '0'), 2),
             'total_tax_amount' => DecimalMath::of((string) ($gst['total_tax_amount'] ?? '0'), 2),
-            'total_amount' => DecimalMath::of((string) ($quote['total_payable'] ?? '0'), 2),
+            'amount' => DecimalMath::of((string) ($quote['total_payable'] ?? '0'), 2),
         ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $quote
-     */
-    private function planSummary(array $quote): string
-    {
-        $names = [];
-        foreach (($quote['line_items'] ?? []) as $item) {
-            if (! is_array($item)) {
-                continue;
-            }
-            $name = trim((string) ($item['name'] ?? $item['description'] ?? ''));
-            if ($name !== '') {
-                $names[] = $name;
-            }
-        }
-
-        return implode(', ', array_unique($names));
     }
 
     private function requireReceivingAccount(string $profileId): PlatformBillingProfile
@@ -559,9 +559,14 @@ final class SubscriptionPreInvoiceService
         return $date->startOfDay();
     }
 
-    private function optionalDate(string $value, string $label): CarbonImmutable
+    private function optionalBusinessDate(string $value): ?CarbonImmutable
     {
-        return $this->businessDate($value, $label);
+        $raw = trim($value);
+        if ($raw === '') {
+            return null;
+        }
+
+        return $this->businessDate($raw, 'Invoice date');
     }
 
     private function nullableTrim(mixed $value): ?string
@@ -574,7 +579,7 @@ final class SubscriptionPreInvoiceService
     private function assertInternal(User $actor): void
     {
         if (! $actor->isInternal() && ! $actor->isSuperAdmin()) {
-            throw new SubscriptionDomainException('Only Internal Team members may manage subscription pre-invoices.');
+            throw new SubscriptionDomainException('Only Internal Team members may manage subscription invoices.');
         }
     }
 

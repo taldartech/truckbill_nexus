@@ -186,6 +186,8 @@ final class SubscriptionInvoiceService
                         'service_period_start' => $periodStart,
                         'service_period_end' => $periodEnd,
                         'purchase_type' => (string) ($quote['purchase_type'] ?? $intent->purpose),
+                        'collection_mode' => SubscriptionInvoice::COLLECTION_PAYMENT_FIRST,
+                        'payment_status' => SubscriptionInvoice::PAYMENT_PAID,
                         'sac_code' => (string) config('subscription.billing.default_sac_code', '998315'),
                         'subtotal_amount' => $subtotalAmount,
                         'discount_amount' => $discountAmount,
@@ -199,6 +201,8 @@ final class SubscriptionInvoiceService
                         'place_of_supply_code' => $tax['place_of_supply_code'] ?? null,
                         'is_inter_state' => (bool) ($tax['is_inter_state'] ?? false),
                         'amount' => $grandTotal,
+                        'received_amount' => $grandTotal,
+                        'outstanding_amount' => '0.00',
                         'currency' => $intent->currency,
                         'line_items' => array_values($resolvedLines),
                         'supplier_snapshot' => null,
@@ -281,11 +285,19 @@ final class SubscriptionInvoiceService
                     throw new SubscriptionDomainException('This invoice has already been approved and cannot be approved again.');
                 }
 
-                if ($locked->payment_intent_id !== null) {
+                if (! $locked->isInvoiceFirst() && $locked->payment_intent_id !== null) {
                     $intent = PaymentIntent::query()->whereKey($locked->payment_intent_id)->first();
                     if ($intent === null || $intent->status !== 'paid' || $intent->verification_status !== 'verified') {
                         throw new SubscriptionDomainException('Associated payment must be verified and paid before approving an invoice.');
                     }
+                }
+
+                if ($locked->isCancelled()) {
+                    throw new SubscriptionDomainException('Cancelled invoices cannot be approved.');
+                }
+
+                if ($locked->company_id === null) {
+                    throw new SubscriptionDomainException('Link a customer company before approving this invoice.');
                 }
 
                 /** @var PlatformBillingProfile|null $profile */
@@ -305,7 +317,10 @@ final class SubscriptionInvoiceService
                 $paymentAt = $this->paymentTimestamp($locked);
                 $paymentDate = CarbonImmutable::parse($paymentAt->setTimezone('Asia/Kolkata')->toDateString(), 'Asia/Kolkata')->startOfDay();
                 $todayIst = CarbonImmutable::now('Asia/Kolkata')->startOfDay();
-                $deadline = $this->statutoryDeadlineFromPayment($paymentDate);
+                $statutoryAnchor = $locked->isInvoiceFirst() && $locked->invoice_date !== null
+                    ? CarbonImmutable::parse($locked->invoice_date->toDateString(), 'Asia/Kolkata')->startOfDay()
+                    : $paymentDate;
+                $deadline = $this->statutoryDeadlineFromPayment($statutoryAnchor);
 
                 if ($parsedDate->greaterThan($todayIst)) {
                     throw new SubscriptionDomainException(
@@ -315,8 +330,14 @@ final class SubscriptionInvoiceService
                 if ($parsedDate->greaterThan($deadline)) {
                     $windowDays = $this->statutoryWindowDays();
                     throw new SubscriptionDomainException(
-                        'Statutory GST issuance deadline exceeded: Invoice Date cannot be more than '.$windowDays.' days after payment ('.$deadline->toDateString().'). Use controlled statutory compliance handling instead of backdating or late issuance.'
+                        $locked->isInvoiceFirst()
+                            ? 'Statutory GST issuance deadline exceeded: Invoice Date cannot be more than '.$windowDays.' days after the invoiced supply date ('.$deadline->toDateString().'). Use controlled statutory compliance handling instead of backdating or late issuance.'
+                            : 'Statutory GST issuance deadline exceeded: Invoice Date cannot be more than '.$windowDays.' days after payment ('.$deadline->toDateString().'). Use controlled statutory compliance handling instead of backdating or late issuance.'
                     );
+                }
+
+                if ($locked->isInvoiceFirst() && $locked->invoice_date !== null && $parsedDate->toDateString() !== $locked->invoice_date->toDateString()) {
+                    throw new SubscriptionDomainException('The invoice date determines the subscription start date and cannot be changed at approval.');
                 }
                 $approvalRemark = trim((string) $remark);
                 if ($parsedDate->lt($todayIst) && mb_strlen($approvalRemark) < 5) {
@@ -419,8 +440,16 @@ final class SubscriptionInvoiceService
                     $owner = User::query()->whereKey($company->owner_user_id)->first();
                     if ($owner !== null) {
                         try {
-                            app(OperationalAccountingPoster::class)
-                                ->postSubscriptionExpenseForCustomer($fresh, $company, $owner);
+                            $poster = app(OperationalAccountingPoster::class);
+                            $poster->postSubscriptionExpenseForCustomer($fresh, $company, $owner);
+                            if ($fresh->isInvoiceFirst()) {
+                                $fresh->loadMissing('payments');
+                                foreach ($fresh->payments as $payment) {
+                                    if ($payment->isVerifiedFunds()) {
+                                        $poster->postSubscriptionReceiptForCustomer($fresh, $payment, $company, $owner);
+                                    }
+                                }
+                            }
                         } catch (AccountingDomainException $e) {
                             throw new SubscriptionDomainException($e->getMessage());
                         }
@@ -452,7 +481,16 @@ final class SubscriptionInvoiceService
         PlatformBillingProfile $profile,
         ?Company $company = null,
     ): array {
-        $resolvedCompany = $company ?? Company::query()->whereKey($invoice->company_id)->firstOrFail();
+        $resolvedCompany = $company ?? ($invoice->company_id !== null
+            ? Company::query()->whereKey($invoice->company_id)->first()
+            : null);
+        if ($resolvedCompany === null) {
+            return [
+                'compatible' => false,
+                'message' => 'Link a customer company before approving this invoice.',
+                'expected' => [],
+            ];
+        }
         $expected = $this->billingProfiles->computeTaxForCompany(
             $resolvedCompany,
             (string) $invoice->taxable_amount,
@@ -672,14 +710,16 @@ final class SubscriptionInvoiceService
                 throw new SubscriptionDomainException('Invoice must be approved before email dispatch.');
             }
 
-            $company = Company::query()->whereKey($locked->company_id)->firstOrFail();
+            $company = $locked->company_id !== null
+                ? Company::query()->whereKey($locked->company_id)->first()
+                : null;
             $previous = TenantContextHolder::get();
             TenantContextHolder::set(new TenantContext(
-                companyId: $company->id,
+                companyId: $company?->id,
                 branchId: null,
-                ownerId: (string) $company->owner_user_id,
-                isInternal: false,
-                isOwnerScope: true,
+                ownerId: $company !== null ? (string) $company->owner_user_id : null,
+                isInternal: $company === null,
+                isOwnerScope: $company !== null,
             ));
 
             try {
@@ -720,6 +760,9 @@ final class SubscriptionInvoiceService
         }
         if ($invoice->paymentIntent !== null && $invoice->paymentIntent->updated_at !== null) {
             return CarbonImmutable::instance($invoice->paymentIntent->updated_at)->setTimezone('Asia/Kolkata');
+        }
+        if ($invoice->invoice_date !== null) {
+            return CarbonImmutable::parse($invoice->invoice_date->toDateString(), 'Asia/Kolkata')->startOfDay();
         }
 
         return CarbonImmutable::instance($invoice->created_at ?? now())->setTimezone('Asia/Kolkata');

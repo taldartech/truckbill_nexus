@@ -381,6 +381,11 @@ final class PaymentEventProcessor
             $intent->forceFill(['meta' => $intentMeta])->save();
         }
 
+        $existingInvoiceId = trim((string) ($intentMeta['subscription_invoice_id'] ?? ''));
+        if ($existingInvoiceId !== '') {
+            return;
+        }
+
         // Queue Pending Approval subscription invoice record without issuing an approved invoice.
         try {
             $this->invoices->createPendingApprovalFromPayment($intent);

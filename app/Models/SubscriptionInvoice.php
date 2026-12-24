@@ -3,16 +3,19 @@
 namespace App\Models;
 
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
+use App\Models\Crm\Lead;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 /**
  * @property string $id
- * @property string $company_id
+ * @property string|null $company_id
+ * @property string|null $lead_id
  * @property string|null $payment_intent_id
  * @property string|null $company_subscription_id
  * @property string|null $billing_profile_id
@@ -28,9 +31,14 @@ use Illuminate\Support\Str;
  * @property CarbonInterface|null $service_period_start
  * @property CarbonInterface|null $service_period_end
  * @property string|null $purchase_type
+ * @property string $collection_mode
+ * @property string $payment_status
  * @property string|null $sac_code
  * @property string $subtotal_amount
  * @property string $discount_amount
+ * @property string $authorized_discount_amount
+ * @property string $received_amount
+ * @property string $outstanding_amount
  * @property string $taxable_amount
  * @property string $gst_rate_percent
  * @property string $cgst_amount
@@ -50,8 +58,14 @@ use Illuminate\Support\Str;
  * @property array<string, mixed>|null $supplier_snapshot
  * @property array<string, mixed>|null $customer_snapshot
  * @property array<string, mixed>|null $pricing_snapshot
+ * @property array<string, mixed>|null $quote_input
+ * @property string|null $legacy_pre_invoice_id
  * @property string|null $payment_reference
  * @property CarbonInterface|null $payment_at
+ * @property CarbonInterface|null $activated_at
+ * @property CarbonInterface|null $cancelled_at
+ * @property int|null $cancelled_by_user_id
+ * @property string|null $cancellation_remark
  * @property string|null $credit_note_reason
  * @property CarbonInterface|null $approved_at
  * @property CarbonInterface|null $issued_at
@@ -72,6 +86,18 @@ class SubscriptionInvoice extends Model
 
     public const STATUS_EMAILED = 'emailed';
 
+    public const STATUS_CANCELLED = 'cancelled';
+
+    public const COLLECTION_PAYMENT_FIRST = 'payment_first';
+
+    public const COLLECTION_INVOICE_FIRST = 'invoice_first';
+
+    public const PAYMENT_UNPAID = 'unpaid';
+
+    public const PAYMENT_PARTIALLY_PAID = 'partially_paid';
+
+    public const PAYMENT_PAID = 'paid';
+
     public $incrementing = false;
 
     protected $keyType = 'string';
@@ -79,6 +105,7 @@ class SubscriptionInvoice extends Model
     protected $fillable = [
         'id',
         'company_id',
+        'lead_id',
         'payment_intent_id',
         'company_subscription_id',
         'billing_profile_id',
@@ -94,9 +121,12 @@ class SubscriptionInvoice extends Model
         'service_period_start',
         'service_period_end',
         'purchase_type',
+        'collection_mode',
+        'payment_status',
         'sac_code',
         'subtotal_amount',
         'discount_amount',
+        'authorized_discount_amount',
         'taxable_amount',
         'gst_rate_percent',
         'cgst_amount',
@@ -107,13 +137,21 @@ class SubscriptionInvoice extends Model
         'place_of_supply_code',
         'is_inter_state',
         'amount',
+        'received_amount',
+        'outstanding_amount',
         'currency',
         'line_items',
         'supplier_snapshot',
         'customer_snapshot',
         'pricing_snapshot',
+        'quote_input',
+        'legacy_pre_invoice_id',
         'payment_reference',
         'payment_at',
+        'activated_at',
+        'cancelled_at',
+        'cancelled_by_user_id',
+        'cancellation_remark',
         'credit_note_reason',
         'approved_at',
         'issued_at',
@@ -129,6 +167,9 @@ class SubscriptionInvoice extends Model
             'amount' => 'decimal:2',
             'subtotal_amount' => 'decimal:2',
             'discount_amount' => 'decimal:2',
+            'authorized_discount_amount' => 'decimal:2',
+            'received_amount' => 'decimal:2',
+            'outstanding_amount' => 'decimal:2',
             'taxable_amount' => 'decimal:2',
             'gst_rate_percent' => 'decimal:2',
             'cgst_amount' => 'decimal:2',
@@ -143,7 +184,10 @@ class SubscriptionInvoice extends Model
             'supplier_snapshot' => 'array',
             'customer_snapshot' => 'array',
             'pricing_snapshot' => 'array',
+            'quote_input' => 'array',
             'payment_at' => 'datetime',
+            'activated_at' => 'datetime',
+            'cancelled_at' => 'datetime',
             'approved_at' => 'datetime',
             'issued_at' => 'datetime',
             'emailed_at' => 'datetime',
@@ -234,7 +278,36 @@ class SubscriptionInvoice extends Model
 
     public function isPendingApproval(): bool
     {
-        return ! $this->isApprovedForCustomer();
+        return ! $this->isApprovedForCustomer() && ! $this->isCancelled();
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->status === self::STATUS_CANCELLED || $this->cancelled_at !== null;
+    }
+
+    public function isInvoiceFirst(): bool
+    {
+        return $this->collection_mode === self::COLLECTION_INVOICE_FIRST;
+    }
+
+    public function isActivated(): bool
+    {
+        return $this->activated_at !== null;
+    }
+
+    public function canEditCommercials(): bool
+    {
+        if ($this->isCancelled() || $this->isApprovedForCustomer() || $this->isActivated()) {
+            return false;
+        }
+
+        return ! $this->payments()
+            ->whereNotIn('verification_status', [
+                SubscriptionInvoicePayment::STATUS_REJECTED,
+                SubscriptionInvoicePayment::STATUS_CANCELLED,
+            ])
+            ->exists();
     }
 
     /**
@@ -259,6 +332,22 @@ class SubscriptionInvoice extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    /**
+     * @return BelongsTo<Lead, $this>
+     */
+    public function lead(): BelongsTo
+    {
+        return $this->belongsTo(Lead::class, 'lead_id');
+    }
+
+    /**
+     * @return HasMany<SubscriptionInvoicePayment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(SubscriptionInvoicePayment::class, 'subscription_invoice_id');
     }
 
     /**

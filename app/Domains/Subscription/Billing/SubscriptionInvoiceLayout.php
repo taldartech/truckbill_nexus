@@ -121,9 +121,7 @@ final class SubscriptionInvoiceLayout
 
         $kind = $isCreditNote
             ? 'Tax Credit Note'
-            : ($heading === 'PROFORMA INVOICE'
-                ? 'Proforma Invoice'
-                : ($heading === 'TAX INVOICE' ? 'Tax Invoice' : 'Subscription Invoice'));
+            : ($heading === 'TAX INVOICE' ? 'Tax Invoice' : 'Subscription Invoice');
         $validityNote = filled($presentation['validity_note'] ?? null)
             ? (string) $presentation['validity_note']
             : $validity;

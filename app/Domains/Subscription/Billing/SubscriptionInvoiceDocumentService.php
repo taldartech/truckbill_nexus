@@ -31,12 +31,14 @@ final class SubscriptionInvoiceDocumentService
      */
     public function presentation(SubscriptionInvoice $invoice): array
     {
-        $company = Company::query()->whereKey($invoice->company_id)->firstOrFail();
+        $company = $invoice->company_id !== null
+            ? Company::query()->whereKey($invoice->company_id)->first()
+            : null;
 
         $supplier = is_array($invoice->supplier_snapshot) ? $invoice->supplier_snapshot : null;
         $customer = is_array($invoice->customer_snapshot)
             ? $invoice->customer_snapshot
-            : $this->billingProfiles->customerSnapshot($company);
+            : ($company !== null ? $this->billingProfiles->customerSnapshot($company) : []);
 
         $lineItems = is_array($invoice->line_items) ? $invoice->line_items : [];
         if ($lineItems === []) {
@@ -75,8 +77,8 @@ final class SubscriptionInvoiceDocumentService
             'supplier_logo_data_uri' => $logoDataUri,
             'customer' => $customer,
             'company' => [
-                'id' => $company->id,
-                'name' => $customer['legal_name'] ?? $company->name,
+                'id' => $company?->id,
+                'name' => $customer['legal_name'] ?? $company?->name,
             ],
             'invoice' => [
                 'id' => $invoice->id,
@@ -153,10 +155,14 @@ final class SubscriptionInvoiceDocumentService
             throw new SubscriptionDomainException('Invoice must be approved before email dispatch.');
         }
 
-        $company = Company::query()->whereKey($invoice->company_id)->firstOrFail();
-        $owner = $recipient ?? User::query()->whereKey($company->owner_user_id)->first();
-        if ($owner === null || ! filled($owner->email)) {
-            return $this->invoices->recordEmailAttempt($invoice, false, 'Owner email unavailable');
+        $company = $invoice->company_id !== null
+            ? Company::query()->whereKey($invoice->company_id)->first()
+            : null;
+        $customer = is_array($invoice->customer_snapshot) ? $invoice->customer_snapshot : [];
+        $owner = $recipient ?? ($company !== null ? User::query()->whereKey($company->owner_user_id)->first() : null);
+        $recipientEmail = $owner?->email ?: (is_string($customer['email'] ?? null) ? $customer['email'] : null);
+        if (! filled($recipientEmail)) {
+            return $this->invoices->recordEmailAttempt($invoice, false, 'Customer email unavailable');
         }
 
         try {
@@ -164,14 +170,16 @@ final class SubscriptionInvoiceDocumentService
             $presentation = $this->presentation($invoice);
             $productionIssuance = (bool) ($presentation['is_approved'] ?? false)
                 && (bool) ($presentation['configured'] ?? false);
-            $pdf = app(DocumentPrintAttachmentService::class)->buildPdfForDelivery($company->id, [
-                'attachment_subject_type' => 'subscription_invoice',
-                'attachment_subject_id' => $invoice->id,
-                'subject' => (string) ($invoice->invoice_number ?? $invoice->approved_number ?? $invoice->id),
-            ]);
+            $pdf = $company !== null
+                ? app(DocumentPrintAttachmentService::class)->buildPdfForDelivery($company->id, [
+                    'attachment_subject_type' => 'subscription_invoice',
+                    'attachment_subject_id' => $invoice->id,
+                    'subject' => (string) ($invoice->invoice_number ?? $invoice->approved_number ?? $invoice->id),
+                ])
+                : ['filename' => null, 'bytes' => ''];
 
-            Mail::to($owner->email)->send(new SubscriptionInvoiceMail(
-                companyName: $company->name,
+            Mail::to($recipientEmail)->send(new SubscriptionInvoiceMail(
+                companyName: (string) ($customer['legal_name'] ?? $company?->name ?? 'Customer'),
                 invoiceNumber: (string) ($invoice->invoice_number ?? $invoice->approved_number ?? $invoice->id),
                 htmlBody: $html,
                 invoiceId: $invoice->id,

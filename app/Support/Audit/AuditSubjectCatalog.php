@@ -65,6 +65,7 @@ final class AuditSubjectCatalog
         'company_subscription_trial' => ['module' => 'subscription', 'submodule' => 'trial', 'number_keys' => ['id']],
         'subscription_change_proposal' => ['module' => 'subscription', 'submodule' => 'change_proposal', 'number_keys' => ['id']],
         'direct_payment_receipt' => ['module' => 'subscription', 'submodule' => 'direct_payment', 'number_keys' => ['receipt_number', 'number']],
+        'subscription_invoice_payment' => ['module' => 'subscription', 'submodule' => 'invoice_payment', 'number_keys' => ['transaction_reference', 'id']],
         'subscription_pre_invoice' => ['module' => 'subscription', 'submodule' => 'pre_invoice', 'number_keys' => ['pre_invoice_number', 'number']],
         'subscription_pre_invoice_payment' => ['module' => 'subscription', 'submodule' => 'pre_invoice_payment', 'number_keys' => ['transaction_reference', 'id']],
         'support_ticket' => ['module' => 'support', 'submodule' => 'ticket', 'number_keys' => ['ticket_number', 'number']],
