@@ -11,13 +11,25 @@ import {
     Settings2,
     Trash2,
 } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
     AppIndexFilters,
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
 import InputError from '@/components/input-error';
+import {
+    defaultSelectedFields,
+    documentReviewFields,
+    fetchTruckCreateSuggestion,
+    isTelanganaVehicleNumber,
+    isVahanVehicleNumber,
+    reviewNeedsConfirmation,
+    useVahanLookupAvailability,
+    useVahanRequestGuard,
+    VahanReviewPanel,
+    type VahanSuggestion,
+} from '@/components/ulip/vahan-lookup';
 import { MasterAuditRemarkDialog } from '@/components/masters/master-audit-remark-dialog';
 import { TablePagination } from '@/components/table-pagination';
 import { Badge } from '@/components/ui/badge';
@@ -34,6 +46,7 @@ import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
+import { useUlipFeature } from '@/lib/ulip-availability';
 import { formatAmount } from '@/lib/display-format';
 import { cn } from '@/lib/utils';
 
@@ -205,6 +218,21 @@ export default function VehicleDocumentsIndex({
 }: Props) {
     const { flash } = usePage<{ flash?: { success?: string | null } }>().props;
     const [registerOpen, setRegisterOpen] = useState(false);
+    const vahanLookupAvailable = useVahanLookupAvailability();
+    const tgvahanLookupAvailable = useUlipFeature('tgvahan_lookup');
+    const vehicleLookupAvailable =
+        vahanLookupAvailable || tgvahanLookupAvailable;
+    const [fetchFromVahan, setFetchFromVahan] = useState(false);
+    const [vahanLoading, setVahanLoading] = useState(false);
+    const [vahanMessage, setVahanMessage] = useState<string | null>(null);
+    const [vahanSuggestion, setVahanSuggestion] =
+        useState<VahanSuggestion | null>(null);
+    const [vahanReviewOpen, setVahanReviewOpen] = useState(false);
+    const [vahanSelected, setVahanSelected] = useState<Record<string, boolean>>(
+        {},
+    );
+    const vahanRequestId = useVahanRequestGuard();
+    const lastAppliedVahanTypeId = useRef('');
     const [renewTarget, setRenewTarget] = useState<VehicleDocumentRow | null>(
         null,
     );
@@ -270,6 +298,68 @@ export default function VehicleDocumentsIndex({
             ) ?? null,
         [documentTypes, registerForm.data.vehicle_document_type_id],
     );
+
+    const selectedRegisterVehicle = useMemo(
+        () =>
+            vehicles.find(
+                (vehicle) => vehicle.id === registerForm.data.vehicle_id,
+            ) ?? null,
+        [registerForm.data.vehicle_id, vehicles],
+    );
+
+    const vahanDocumentFields = useMemo(
+        () =>
+            vahanSuggestion
+                ? documentReviewFields(
+                      vahanSuggestion,
+                      selectedRegType?.code ?? null,
+                      {
+                          vehicleNumber:
+                              selectedRegisterVehicle?.registration_number ??
+                              '',
+                          documentNumber: registerForm.data.document_number,
+                          issuingAuthority: registerForm.data.issuing_authority,
+                          issueDate:
+                              registerForm.data.issue_date === today
+                                  ? ''
+                                  : registerForm.data.issue_date,
+                          effectiveDate:
+                              registerForm.data.effective_date === today
+                                  ? ''
+                                  : registerForm.data.effective_date,
+                          expiryDate: registerForm.data.expiry_date,
+                          expiryApplicable:
+                              selectedRegType?.is_expiry_applicable !== false,
+                      },
+                  )
+                : [],
+        [
+            registerForm.data.document_number,
+            registerForm.data.effective_date,
+            registerForm.data.expiry_date,
+            registerForm.data.issue_date,
+            registerForm.data.issuing_authority,
+            selectedRegType?.code,
+            selectedRegType?.is_expiry_applicable,
+            selectedRegisterVehicle?.registration_number,
+            vahanSuggestion,
+        ],
+    );
+
+    const registerFormDataRef = useRef(registerForm.data);
+    registerFormDataRef.current = registerForm.data;
+    const registerVahanLookupRef = useRef({
+        typeId: registerForm.data.vehicle_document_type_id,
+        typeCode: selectedRegType?.code ?? null,
+        expiryApplicable: selectedRegType?.is_expiry_applicable !== false,
+        vehicleNumber: selectedRegisterVehicle?.registration_number ?? '',
+    });
+    registerVahanLookupRef.current = {
+        typeId: registerForm.data.vehicle_document_type_id,
+        typeCode: selectedRegType?.code ?? null,
+        expiryApplicable: selectedRegType?.is_expiry_applicable !== false,
+        vehicleNumber: selectedRegisterVehicle?.registration_number ?? '',
+    };
 
     const renewForm = useForm<{
         document_number: string;
@@ -426,6 +516,216 @@ export default function VehicleDocumentsIndex({
         }
     };
 
+    const resetVahanRegisterState = () => {
+        vahanRequestId.current += 1;
+        lastAppliedVahanTypeId.current = '';
+        setFetchFromVahan(false);
+        setVahanLoading(false);
+        setVahanMessage(null);
+        setVahanSuggestion(null);
+        setVahanReviewOpen(false);
+        setVahanSelected({});
+    };
+
+    const registerVahanCurrentValues = (replaceUnmapped: boolean) => {
+        const current = registerFormDataRef.current;
+
+        return {
+            vehicleNumber: registerVahanLookupRef.current.vehicleNumber,
+            documentNumber: replaceUnmapped ? '' : current.document_number,
+            issuingAuthority: replaceUnmapped ? '' : current.issuing_authority,
+            issueDate:
+                replaceUnmapped || current.issue_date === today
+                    ? ''
+                    : current.issue_date,
+            effectiveDate:
+                replaceUnmapped || current.effective_date === today
+                    ? ''
+                    : current.effective_date,
+            expiryDate: replaceUnmapped ? '' : current.expiry_date,
+            expiryApplicable: registerVahanLookupRef.current.expiryApplicable,
+        };
+    };
+
+    const applyVahanDocumentFields = (
+        fields: ReturnType<typeof documentReviewFields>,
+        selected: Record<string, boolean>,
+        replaceUnmapped = false,
+    ) => {
+        const current = registerFormDataRef.current;
+        const next = {
+            document_number: replaceUnmapped ? '' : current.document_number,
+            issuing_authority: replaceUnmapped ? '' : current.issuing_authority,
+            issue_date: replaceUnmapped ? today : current.issue_date,
+            effective_date: replaceUnmapped ? today : current.effective_date,
+            expiry_date: replaceUnmapped ? '' : current.expiry_date,
+        };
+
+        fields.forEach((field) => {
+            if (!selected[field.key] || field.key === 'vehicle_number') {
+                return;
+            }
+            if (
+                field.key === 'document_number' ||
+                field.key === 'issuing_authority' ||
+                field.key === 'issue_date' ||
+                field.key === 'effective_date' ||
+                field.key === 'expiry_date'
+            ) {
+                next[field.key] = field.next;
+            }
+        });
+
+        registerForm.setData({
+            ...registerFormDataRef.current,
+            ...next,
+        });
+        lastAppliedVahanTypeId.current = registerVahanLookupRef.current.typeId;
+        setVahanReviewOpen(false);
+        setVahanSelected({});
+        setVahanMessage(
+            fields.some(
+                (field) =>
+                    field.key !== 'vehicle_number' && selected[field.key],
+            )
+                ? null
+                : 'VAHAN does not provide extra details for this document type. Enter them manually.',
+        );
+    };
+
+    const applyFetchedVahanSuggestion = (
+        suggestion: VahanSuggestion,
+        replaceUnmapped: boolean,
+        reviewIfNeeded: boolean,
+    ) => {
+        const fields = documentReviewFields(
+            suggestion,
+            registerVahanLookupRef.current.typeCode,
+            registerVahanCurrentValues(replaceUnmapped),
+        );
+        const selected = defaultSelectedFields(fields);
+        if (reviewIfNeeded && reviewNeedsConfirmation(fields)) {
+            setVahanSuggestion(suggestion);
+            setVahanSelected(selected);
+            setVahanReviewOpen(true);
+            return;
+        }
+
+        setVahanSuggestion(suggestion);
+        applyVahanDocumentFields(fields, selected, replaceUnmapped);
+    };
+
+    const fetchVahanForRegister = async () => {
+        const vehicle = selectedRegisterVehicle;
+        if (!vehicle) {
+            setVahanMessage(
+                'Select an Own Vehicle before fetching from VAHAN.',
+            );
+            return;
+        }
+        if (!isVahanVehicleNumber(vehicle.registration_number)) {
+            setVahanMessage(
+                'This vehicle number cannot be looked up in VAHAN. Enter the document details manually.',
+            );
+            return;
+        }
+        if (
+            isTelanganaVehicleNumber(vehicle.registration_number) &&
+            !tgvahanLookupAvailable
+        ) {
+            setVahanMessage(
+                'Telangana VAHAN lookup is not available for this account.',
+            );
+            return;
+        }
+        if (
+            !isTelanganaVehicleNumber(vehicle.registration_number) &&
+            !vahanLookupAvailable
+        ) {
+            setVahanMessage('VAHAN lookup is not available for this account.');
+            return;
+        }
+
+        const id = ++vahanRequestId.current;
+        lastAppliedVahanTypeId.current = '';
+        setVahanLoading(true);
+        setVahanMessage(null);
+        setVahanSuggestion(null);
+        setVahanReviewOpen(false);
+
+        try {
+            const result = await fetchTruckCreateSuggestion({
+                vehicleNumber: vehicle.registration_number,
+                vehicleId: vehicle.id,
+            });
+            if (id !== vahanRequestId.current) {
+                return;
+            }
+            if (result.status !== 'success' || !result.suggestion) {
+                setVahanMessage(
+                    result.message || 'VAHAN lookup could not be completed.',
+                );
+                return;
+            }
+
+            applyFetchedVahanSuggestion(result.suggestion, false, true);
+        } catch {
+            if (id === vahanRequestId.current) {
+                setVahanMessage('VAHAN lookup could not be completed.');
+            }
+        } finally {
+            if (id === vahanRequestId.current) {
+                setVahanLoading(false);
+            }
+        }
+    };
+
+    useEffect(() => {
+        if (!registerOpen || !fetchFromVahan) {
+            return;
+        }
+        void fetchVahanForRegister();
+        // Fetch when the checkbox is on and the selected vehicle changes.
+        // Document type remaps from the already fetched suggestion below.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [fetchFromVahan, registerForm.data.vehicle_id, registerOpen]);
+
+    useEffect(() => {
+        if (
+            !registerOpen ||
+            !fetchFromVahan ||
+            vahanLoading ||
+            !vahanSuggestion ||
+            vahanReviewOpen
+        ) {
+            return;
+        }
+
+        const typeId = registerForm.data.vehicle_document_type_id;
+        if (typeId === '' || typeId === lastAppliedVahanTypeId.current) {
+            return;
+        }
+
+        lastAppliedVahanTypeId.current = typeId;
+        applyFetchedVahanSuggestion(vahanSuggestion, true, false);
+        // Reapply mapped VAHAN dates when Document Type changes after fetch.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+        fetchFromVahan,
+        registerForm.data.vehicle_document_type_id,
+        registerOpen,
+        vahanLoading,
+        vahanReviewOpen,
+        vahanSuggestion,
+    ]);
+
+    useEffect(() => {
+        if (!fetchFromVahan || !vahanSuggestion || !vahanReviewOpen) {
+            return;
+        }
+        setVahanSelected(defaultSelectedFields(vahanDocumentFields));
+    }, [fetchFromVahan, vahanDocumentFields, vahanReviewOpen, vahanSuggestion]);
+
     const submitRegister = (event: FormEvent) => {
         event.preventDefault();
         registerForm.post(links.store, {
@@ -433,6 +733,7 @@ export default function VehicleDocumentsIndex({
             onSuccess: () => {
                 setRegisterOpen(false);
                 registerForm.reset();
+                resetVahanRegisterState();
             },
         });
     };
@@ -984,7 +1285,15 @@ export default function VehicleDocumentsIndex({
             </AppIndexPage>
 
             {/* Register Document Modal */}
-            <Dialog open={registerOpen} onOpenChange={setRegisterOpen}>
+            <Dialog
+                open={registerOpen}
+                onOpenChange={(open) => {
+                    setRegisterOpen(open);
+                    if (!open) {
+                        resetVahanRegisterState();
+                    }
+                }}
+            >
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>Register Vehicle Document</DialogTitle>
@@ -1053,6 +1362,58 @@ export default function VehicleDocumentsIndex({
                                 />
                             </div>
                         </div>
+
+                        {vehicleLookupAvailable ? (
+                            <div className="space-y-2 rounded-md border border-border p-3">
+                                <label className="flex items-center gap-2 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={fetchFromVahan}
+                                        onChange={(event) => {
+                                            const checked =
+                                                event.target.checked;
+                                            setFetchFromVahan(checked);
+                                            if (!checked) {
+                                                vahanRequestId.current += 1;
+                                                lastAppliedVahanTypeId.current =
+                                                    '';
+                                                setVahanSuggestion(null);
+                                                setVahanReviewOpen(false);
+                                                setVahanSelected({});
+                                                setVahanMessage(null);
+                                                setVahanLoading(false);
+                                            }
+                                        }}
+                                    />
+                                    Fetch Vehicle Details from VAHAN
+                                </label>
+                                {fetchFromVahan && vahanLoading ? (
+                                    <p className="text-xs text-muted-foreground">
+                                        Fetching vehicle details from VAHAN…
+                                    </p>
+                                ) : null}
+                                {vahanMessage ? (
+                                    <p className="text-xs text-destructive">
+                                        {vahanMessage}
+                                    </p>
+                                ) : null}
+                                {fetchFromVahan &&
+                                vahanSuggestion &&
+                                vahanReviewOpen ? (
+                                    <VahanReviewPanel
+                                        fields={vahanDocumentFields}
+                                        selected={vahanSelected}
+                                        onSelectedChange={setVahanSelected}
+                                        onApply={() =>
+                                            applyVahanDocumentFields(
+                                                vahanDocumentFields,
+                                                vahanSelected,
+                                            )
+                                        }
+                                    />
+                                ) : null}
+                            </div>
+                        ) : null}
 
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-1">

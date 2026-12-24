@@ -27,7 +27,15 @@ final class UlipFeatureAvailability
 
     public const FEATURE_UDYAM_LOOKUP = 'udyam_lookup';
 
+    public const FEATURE_ECHALLAN_LOOKUP = 'echallan_lookup';
+
     public const FEATURE_MCA = 'mca';
+
+    public const FEATURE_VAHAN_LOOKUP = 'vahan_lookup';
+
+    public const FEATURE_VAHAN_CHASSIS_LOOKUP = 'vahan_chassis_lookup';
+
+    public const FEATURE_TGVAHAN_LOOKUP = 'tgvahan_lookup';
 
     /**
      * Stable UI feature keys mapped to catalogue API codes.
@@ -43,7 +51,11 @@ final class UlipFeatureAvailability
         self::FEATURE_SARATHI_DOB_LOOKUP => ['SARATHI_01'],
         self::FEATURE_TGSARATHI_LOOKUP => ['TGSARATHI_01'],
         self::FEATURE_UDYAM_LOOKUP => ['UDYAM_01'],
+        self::FEATURE_ECHALLAN_LOOKUP => ['ECHALLAN_01'],
         self::FEATURE_MCA => ['MCA_03', 'MCA_04', 'MCA_05'],
+        self::FEATURE_VAHAN_LOOKUP => ['VAHAN_04'],
+        self::FEATURE_VAHAN_CHASSIS_LOOKUP => ['VAHAN_05'],
+        self::FEATURE_TGVAHAN_LOOKUP => ['TGVAHAN_01'],
     ];
 
     /** @var array<string, bool>|null */

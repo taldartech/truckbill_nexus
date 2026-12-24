@@ -12,7 +12,7 @@
 | `UlipAuditService`        | Request logs and dispatch tracking                                              |
 | `UlipFeatureAvailability` | `ULIP_ENABLED` visibility and backend block                                     |
 
-Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, `gst01()`, `ewaybill01()`, `sarathi01()`, `sarathi02()`, `tgsarathi01()`, and `udyam01()`. CRM, GST, E-Way Bill, SARATHI/TGSARATHI, and Udyam workflows stay in `UlipLeadIntegrationService`, `GstinLookupService`, `EwaybillLookupService`, `SarathiLookupService`, and `UdyamLookupService`. Those lookup services map a successful provider result onto form fields. They do not open a second ULIP HTTP client.
+Application modules call `UlipService::execute()` or the dedicated methods `mca03()`, `mca04()`, `mca05()`, `gst01()`, `ewaybill01()`, `sarathi01()`, `sarathi02()`, `tgsarathi01()`, `udyam01()`, `echallan01()`, `vahan04()`, `vahan05()`, and `tgvahan01()`. CRM, GST, E-Way Bill, SARATHI/TGSARATHI, Udyam, E-Challan, VAHAN, and Telangana VAHAN workflows stay in `UlipLeadIntegrationService`, `GstinLookupService`, `EwaybillLookupService`, `SarathiLookupService`, `UdyamLookupService`, `EchallanLookupService`, `VahanLookupService`, `TgvahanLookupService`, and `VahanVehicleDocumentRegistrar`. Those lookup services map a successful provider result onto form fields or saved Truck Master records. They do not open a second ULIP HTTP client. Truck Master Fetch Details saves mapped E-Challan rows in `vehicle_echallans` and displays those saved pending/disposed records on the truck detail page. Truck Create Fetch Details fills mapped truck fields automatically and then lets the user select available document types. Truck Create Fetch Details calls TGVAHAN/01 when the truck number starts with `TG` and VAHAN/04 otherwise. A separate Chassis and Engine Fetch Details button calls VAHAN/05 and then shows the same document-type checkboxes as Truck Number Fetch. Selected types are registered as Vehicle Document rows after the truck is saved, using the same lookup source as the create-form fetch. Vehicle Documents fetch uses TGVAHAN/01 for a `TG` truck and VAHAN/04 otherwise, then reviews mapped document fields before save, and changing Document Type after a fetch reapplies the mapped dates for that type. The provider payload is not stored.
 
 ## Environment configuration
 
@@ -34,7 +34,7 @@ Also required for operational gates:
 
 Staging vs production is derived from `APP_ENV` via `UlipEnvironment::fromApp()`. There is **no** runtime environment switch.
 
-Technical defaults (not env-configurable): connect/request timeouts, token TTL (~25 min), TLS verify, audit retention (≥365 days).
+Technical defaults (not env-configurable): connect/request timeouts, token TTL (30 min), TLS verify, audit retention (≥365 days).
 
 ### Transport rules
 
@@ -51,7 +51,7 @@ Technical defaults (not env-configurable): connect/request timeouts, token TTL (
 4. Resolve bearer token (reuse cache key `ulip:{environment}:token`; login lock for concurrent auth).
 5. Mark `dispatch_initiated`, then HTTP POST.
 6. Parse the API response; complete audit (`completed` / `dispatch_uncertain` / etc.).
-7. On provider 401: invalidate token once and retry.
+7. On provider 401 or 403: invalidate token once and retry.
 
 Timeouts after dispatch initiation are recorded as **uncertain** with `was_dispatched=true` (never as undispatched).
 
@@ -59,6 +59,7 @@ Timeouts after dispatch initiation are recorded as **uncertain** with `was_dispa
 
 - `ulip_apis` — catalogue (16 codes; enable/disable for implemented APIs)
 - `ulip_api_requests` — transaction metadata (SOP retention ≥ 1 year)
+- `vehicle_echallans` — saved mapped E-Challan rows per company truck
 
 Dropped from active use (safe migration `2026_12_17_060000_*`): quota reservations, daily usage aggregates, API permission rows, API limit rows.
 

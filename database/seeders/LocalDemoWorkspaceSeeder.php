@@ -139,6 +139,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleDocument;
 use App\Models\VehicleDriverAssignment;
+use App\Models\VehicleEchallan;
 use App\Models\VehicleMaintenanceRecord;
 use App\Models\Workshop;
 use App\Support\Audit\AuditAction;
@@ -661,6 +662,45 @@ class LocalDemoWorkspaceSeeder extends Seeder
             primaryDriverPartyId: $freeVehicleDriver->id,
             truckTypeId: $catalogues['truck']->id,
             tyreLayoutId: $catalogues['tyre']->id,
+        );
+        // Official ULIP ECHALLAN staging sample used by Truck Master Fetch Details.
+        $echallanVehicle = $this->ensureVehicle(
+            $company,
+            $head,
+            'UP93BK9110',
+            ownership: VehicleOwnership::Own,
+            truckTypeId: $catalogues['truck']->id,
+            tyreLayoutId: $catalogues['tyre']->id,
+        );
+        $this->ensureDemoEchallans($company, $echallanVehicle);
+        // Official ULIP VAHAN/04 staging sample used by Truck Master Fetch Details.
+        $this->ensureVehicle(
+            $company,
+            $head,
+            'TN28AQ3165',
+            ownership: VehicleOwnership::Own,
+            truckTypeId: $catalogues['truck']->id,
+            tyreLayoutId: $catalogues['tyre']->id,
+        );
+        // Official ULIP TGVAHAN/01 staging sample used by Truck Create Telangana fetch.
+        $this->ensureVehicle(
+            $company,
+            $head,
+            'TG08T1024',
+            ownership: VehicleOwnership::Own,
+            truckTypeId: $catalogues['truck']->id,
+            tyreLayoutId: $catalogues['tyre']->id,
+        );
+        // Official ULIP VAHAN/05 staging sample used by Truck Create chassis fetch.
+        $this->ensureVehicle(
+            $company,
+            $head,
+            'UP32NY5563',
+            ownership: VehicleOwnership::Own,
+            truckTypeId: $catalogues['truck']->id,
+            tyreLayoutId: $catalogues['tyre']->id,
+            chassisNumber: 'MBJTYKL1SPK188136',
+            engineNumber: '62242',
         );
         $vehicleRoundTrip = $this->ensureVehicle(
             $company,
@@ -2044,6 +2084,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
         ?string $ownerPartyId = null,
         bool $sharedScope = false,
         ?string $registrationDate = null,
+        ?string $chassisNumber = null,
+        ?string $engineNumber = null,
     ): Vehicle {
         $existing = Vehicle::query()
             ->where('company_id', $company->id)
@@ -2061,6 +2103,12 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'is_active' => true,
             'branch_id' => $sharedScope ? null : $branch->id,
         ];
+        if ($chassisNumber !== null) {
+            $attributes['chassis_number'] = $chassisNumber;
+        }
+        if ($engineNumber !== null) {
+            $attributes['engine_number'] = $engineNumber;
+        }
 
         if ($existing !== null) {
             $existing->forceFill($attributes)->save();
@@ -2106,6 +2154,65 @@ class LocalDemoWorkspaceSeeder extends Seeder
         }
 
         return $vehicle;
+    }
+
+    private function ensureDemoEchallans(Company $company, Vehicle $vehicle): void
+    {
+        $fetchedAt = now();
+        $rows = [
+            [
+                'challan_no' => 'UP93DEMO0001',
+                'list_bucket' => VehicleEchallan::BUCKET_PENDING,
+                'challan_status' => 'Pending',
+                'challan_date_time' => '01-09-2023 17:36:00',
+                'challan_place' => 'Lucknow',
+                'state_code' => 'UP',
+                'department' => 'Traffic',
+                'owner_name' => 'Demo Owner',
+                'name_of_violator' => 'Demo Violator',
+                'driver_name' => 'Demo Driver',
+                'dl_no' => 'UP9320230001234',
+                'fine_imposed' => '500',
+                'received_amount' => null,
+                'offence_details' => [[
+                    'act' => 'S130(4)',
+                    'name' => 'Demo pending offence',
+                ]],
+            ],
+            [
+                'challan_no' => 'UP93DEMO0002',
+                'list_bucket' => VehicleEchallan::BUCKET_DISPOSED,
+                'challan_status' => 'Disposed',
+                'challan_date_time' => '11-03-2022 11:38:21',
+                'challan_place' => 'Lucknow',
+                'state_code' => 'UP',
+                'department' => 'Traffic',
+                'owner_name' => 'Demo Owner',
+                'name_of_violator' => 'Demo Violator',
+                'driver_name' => 'Demo Driver',
+                'fine_imposed' => '1',
+                'received_amount' => '1',
+                'remark' => 'NA',
+                'offence_details' => [[
+                    'act' => null,
+                    'name' => 'Demo disposed offence',
+                ]],
+            ],
+        ];
+
+        foreach ($rows as $row) {
+            VehicleEchallan::query()->updateOrCreate(
+                [
+                    'company_id' => $company->id,
+                    'vehicle_id' => $vehicle->id,
+                    'challan_no' => $row['challan_no'],
+                ],
+                [
+                    ...$row,
+                    'last_fetched_at' => $fetchedAt,
+                ],
+            );
+        }
     }
 
     private function ensureOwnFleetDriverHistoryFixtures(

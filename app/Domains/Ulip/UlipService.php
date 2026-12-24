@@ -20,15 +20,21 @@ use App\Domains\Ulip\Enums\UlipResultStatus;
 use App\Domains\Ulip\Support\CinNormalizer;
 use App\Domains\Ulip\Support\DinNormalizer;
 use App\Domains\Ulip\Support\DlNumberNormalizer;
+use App\Domains\Ulip\Support\EchallanResponseSupport;
+use App\Domains\Ulip\Support\EchallanVehicleNumber;
 use App\Domains\Ulip\Support\EwbNormalizer;
 use App\Domains\Ulip\Support\GstAddressFormatter;
 use App\Domains\Ulip\Support\GstinNormalizer;
 use App\Domains\Ulip\Support\McaResponseSupport;
 use App\Domains\Ulip\Support\SarathiDate;
 use App\Domains\Ulip\Support\TgsarathiXml;
+use App\Domains\Ulip\Support\TgvahanResponseSupport;
 use App\Domains\Ulip\Support\UdyamAddressFormatter;
 use App\Domains\Ulip\Support\UdyamNormalizer;
 use App\Domains\Ulip\Support\UlipMaskedValue;
+use App\Domains\Ulip\Support\VahanChassisEngine;
+use App\Domains\Ulip\Support\VahanResponseSupport;
+use App\Domains\Ulip\Support\VahanVehicleNumber;
 use App\Models\Ulip\UlipApi;
 use App\Models\Ulip\UlipApiRequest;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -43,7 +49,7 @@ use Throwable;
 /**
  * Single production entry point for all upstream ULIP API calls.
  *
- * Application modules call {@see execute()} or the dedicated MCA/GST/E-Way Bill/SARATHI/TGSARATHI/Udyam methods.
+ * Application modules call {@see execute()} or the dedicated MCA/GST/E-Way Bill/SARATHI/TGSARATHI/Udyam/E-Challan/VAHAN/TGVAHAN methods.
  * Authentication, token cache, HTTP, proxy, validation, parsing, retry and
  * audit orchestration live in this file. Catalogue metadata remains in `ulip_apis`.
  */
@@ -66,6 +72,10 @@ final class UlipService
         'SARATHI_02' => ['path' => '/ulip/v1.0.0/SARATHI/02', 'method' => 'POST'],
         'TGSARATHI_01' => ['path' => '/ulip/v1.0.0/TGSARATHI/01', 'method' => 'POST'],
         'UDYAM_01' => ['path' => '/ulip/v1.0.0/UDYAM/01', 'method' => 'POST'],
+        'ECHALLAN_01' => ['path' => '/ulip/v1.0.0/ECHALLAN/01', 'method' => 'POST'],
+        'VAHAN_04' => ['path' => '/ulip/v1.0.0/VAHAN/04', 'method' => 'POST'],
+        'VAHAN_05' => ['path' => '/ulip/v1.0.0/VAHAN/05', 'method' => 'POST'],
+        'TGVAHAN_01' => ['path' => '/ulip/v1.0.0/TGVAHAN/01', 'method' => 'POST'],
     ];
 
     public function __construct(
@@ -221,7 +231,7 @@ final class UlipService
             $httpResponse = $this->dispatch($attempt, $path, $token, $payload);
             $httpStatus = $httpResponse->status;
 
-            if ($httpResponse->status === 401) {
+            if (in_array($httpResponse->status, [401, 403], true)) {
                 $this->forgetCachedToken($environment);
                 $token = $this->resolveBearerToken($environment);
                 $retry = $this->auditService->startBusinessAttempt(
@@ -235,9 +245,9 @@ final class UlipService
                 $this->auditService->completeBusinessAttempt(
                     $attempt,
                     UlipResultStatus::AuthenticationFailed,
-                    401,
+                    $httpResponse->status,
                     null,
-                    'ULIP returned 401; retrying once with refreshed token.',
+                    'ULIP returned '.$httpResponse->status.'; retrying once with refreshed token.',
                     errorClassification: 'auth_retry',
                     wasDispatched: true,
                     dispatchState: UlipDispatchState::Completed,
@@ -248,9 +258,9 @@ final class UlipService
                 $httpStatus = $httpResponse->status;
             }
 
-            if ($httpResponse->status === 401) {
+            if (in_array($httpResponse->status, [401, 403], true)) {
                 $this->forgetCachedToken($environment);
-                throw new UlipAuthenticationException('ULIP returned 401 after token refresh.');
+                throw new UlipAuthenticationException('ULIP returned '.$httpResponse->status.' after token refresh.');
             }
 
             $raw = is_array($httpResponse->json) ? $httpResponse->json : [];
@@ -356,6 +366,41 @@ final class UlipService
     public function udyam01(UlipExecutionContext $context, string $udyamNo): UlipResult
     {
         return $this->execute($context, 'UDYAM_01', ['UdyamNo' => $udyamNo]);
+    }
+
+    /**
+     * ECHALLAN_01 — e-Challan traffic violation lookup by vehicle number.
+     */
+    public function echallan01(UlipExecutionContext $context, string $vehicleNumber): UlipResult
+    {
+        return $this->execute($context, 'ECHALLAN_01', ['vehicleNumber' => $vehicleNumber]);
+    }
+
+    /**
+     * VAHAN_04 — goods vehicle RC lookup by vehicle number.
+     */
+    public function vahan04(UlipExecutionContext $context, string $vehicleNumber): UlipResult
+    {
+        return $this->execute($context, 'VAHAN_04', ['vehiclenumber' => $vehicleNumber]);
+    }
+
+    /**
+     * VAHAN_05 — vehicle RC lookup by chassis number and engine number.
+     */
+    public function vahan05(UlipExecutionContext $context, string $chassisNumber, string $engineNumber): UlipResult
+    {
+        return $this->execute($context, 'VAHAN_05', [
+            'chasisnumber' => $chassisNumber,
+            'enginenumber' => $engineNumber,
+        ]);
+    }
+
+    /**
+     * TGVAHAN_01 — Telangana vehicle RC lookup by vehicle number.
+     */
+    public function tgvahan01(UlipExecutionContext $context, string $vehicleNumber): UlipResult
+    {
+        return $this->execute($context, 'TGVAHAN_01', ['vehiclenumber' => $vehicleNumber]);
     }
 
     public function credentialsConfigured(): bool
@@ -571,7 +616,7 @@ final class UlipService
 
     private function tokenTtlSeconds(): int
     {
-        return (int) config('ulip.token_ttl_seconds', 1500);
+        return (int) config('ulip.token_ttl_seconds', 1800);
     }
 
     /*
@@ -961,6 +1006,10 @@ final class UlipService
             'SARATHI_02' => $this->validateSarathi02($input),
             'TGSARATHI_01' => $this->validateTgsarathi01($input),
             'UDYAM_01' => $this->validateUdyamNo($input),
+            'ECHALLAN_01' => $this->validateVehicleNumber($input),
+            'VAHAN_04' => $this->validateVahanVehicleNumber($input),
+            'VAHAN_05' => $this->validateVahanChassisEngine($input),
+            'TGVAHAN_01' => $this->validateTgvahanVehicleNumber($input),
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
@@ -980,6 +1029,13 @@ final class UlipService
             'SARATHI_02' => ['dlnumber' => $validated['dlnumber']],
             'TGSARATHI_01' => ['dlnumber' => $validated['dlnumber']],
             'UDYAM_01' => ['UdyamNo' => $validated['UdyamNo']],
+            'ECHALLAN_01' => ['vehicleNumber' => $validated['vehicle_number']],
+            'VAHAN_04' => ['vehiclenumber' => $validated['vehicle_number']],
+            'VAHAN_05' => [
+                'chasisnumber' => $validated['chassis_number'],
+                'enginenumber' => $validated['engine_number'],
+            ],
+            'TGVAHAN_01' => ['vehiclenumber' => $validated['vehicle_number']],
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
@@ -1000,6 +1056,10 @@ final class UlipService
             'SARATHI_02' => $this->parseSarathi02($raw, $httpStatus, (string) ($validated['dlnumber'] ?? '')),
             'TGSARATHI_01' => $this->parseTgsarathi01($raw, $httpStatus, (string) ($validated['dlnumber'] ?? '')),
             'UDYAM_01' => $this->parseUdyam01($raw, $httpStatus, (string) ($validated['UdyamNo'] ?? '')),
+            'ECHALLAN_01' => $this->parseEchallan01($raw, $httpStatus, (string) ($validated['vehicle_number'] ?? '')),
+            'VAHAN_04' => $this->parseVahan04($raw, $httpStatus, (string) ($validated['vehicle_number'] ?? '')),
+            'VAHAN_05' => $this->parseVahan05($raw, $httpStatus),
+            'TGVAHAN_01' => $this->parseTgvahan01($raw, $httpStatus, (string) ($validated['vehicle_number'] ?? '')),
             default => new UlipAdapterResult(
                 status: UlipResultStatus::NotImplemented,
                 data: null,
@@ -1066,6 +1126,22 @@ final class UlipService
 
     /**
      * @param  array<string, mixed>  $input
+     * @return array{vehicle_number: string}
+     */
+    private function validateVehicleNumber(array $input): array
+    {
+        $vehicleNumber = EchallanVehicleNumber::normalize(
+            $input['vehicleNumber'] ?? $input['vehicle_number'] ?? $input['registration_number'] ?? '',
+        );
+        if (! EchallanVehicleNumber::isValid($vehicleNumber)) {
+            throw new InvalidArgumentException('Enter a vehicle number using 5 to 11 letters or digits.');
+        }
+
+        return ['vehicle_number' => $vehicleNumber];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
      * @return array{dlnumber: string, dob: string}
      */
     private function validateSarathi01(array $input): array
@@ -1085,6 +1161,22 @@ final class UlipService
 
     /**
      * @param  array<string, mixed>  $input
+     * @return array{vehicle_number: string}
+     */
+    private function validateVahanVehicleNumber(array $input): array
+    {
+        $vehicleNumber = VahanVehicleNumber::normalize(
+            $input['vehiclenumber'] ?? $input['vehicleNumber'] ?? $input['vehicle_number'] ?? $input['registration_number'] ?? '',
+        );
+        if (! VahanVehicleNumber::isValid($vehicleNumber)) {
+            throw new InvalidArgumentException('Enter a vehicle number using 5 to 11 letters or digits.');
+        }
+
+        return ['vehicle_number' => $vehicleNumber];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
      * @return array{dlnumber: string}
      */
     private function validateSarathi02(array $input): array
@@ -1095,6 +1187,20 @@ final class UlipService
         }
 
         return ['dlnumber' => $dlNumber];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{vehicle_number: string}
+     */
+    private function validateTgvahanVehicleNumber(array $input): array
+    {
+        $validated = $this->validateVahanVehicleNumber($input);
+        if (! TgvahanResponseSupport::isTelanganaVehicle($validated['vehicle_number'])) {
+            throw new InvalidArgumentException('Telangana VAHAN lookup is only available for vehicle numbers starting with TG.');
+        }
+
+        return $validated;
     }
 
     /**
@@ -1123,6 +1229,33 @@ final class UlipService
         }
 
         return ['UdyamNo' => $udyamNo];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{chassis_number: string, engine_number: string}
+     */
+    private function validateVahanChassisEngine(array $input): array
+    {
+        $chassisNumber = VahanChassisEngine::normalize(
+            $input['chasisnumber'] ?? $input['chassis_number'] ?? $input['chassisnumber'] ?? '',
+        );
+        $engineNumber = VahanChassisEngine::normalize(
+            $input['enginenumber'] ?? $input['engine_number'] ?? '',
+        );
+
+        if (! VahanChassisEngine::isValidChassis($chassisNumber)) {
+            throw new InvalidArgumentException('Enter a chassis number using 5 to 24 characters without spaces.');
+        }
+
+        if (! VahanChassisEngine::isValidEngine($engineNumber)) {
+            throw new InvalidArgumentException('Enter an engine number using 1 to 30 characters without spaces.');
+        }
+
+        return [
+            'chassis_number' => $chassisNumber,
+            'engine_number' => $engineNumber,
+        ];
     }
 
     /**
@@ -2240,6 +2373,405 @@ final class UlipService
         ];
     }
 
+    /**
+     * @param  array<string, mixed>  $raw
+     */
+    private function parseEchallan01(array $raw, int $httpStatus, string $requestedVehicle): UlipAdapterResult
+    {
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            $providerMessage = is_string($raw['message'] ?? null) && trim((string) $raw['message']) !== ''
+                ? trim((string) $raw['message'])
+                : 'E-Challan lookup could not be completed.';
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $httpStatus === 400 ? $providerMessage : 'E-Challan lookup could not be completed.',
+                errorClassification: $httpStatus === 400 ? 'invalid_vehicle_format' : 'http_'.$httpStatus,
+            );
+        }
+
+        $outerError = $raw['error'] ?? null;
+        if (is_string($outerError) && ! in_array(strtolower($outerError), ['false', '0', ''], true)) {
+            $providerMessage = is_string($raw['message'] ?? null) && trim((string) $raw['message']) !== ''
+                ? trim((string) $raw['message'])
+                : 'E-Challan lookup was rejected.';
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $providerMessage,
+                errorClassification: ((string) ($raw['code'] ?? '')) === '400' ? 'invalid_vehicle_format' : 'provider_error',
+            );
+        }
+
+        $item = EchallanResponseSupport::firstGatewayItem($raw) ?? [];
+        $body = EchallanResponseSupport::unwrapBody($raw);
+        $status = strtoupper((string) ($item['responseStatus'] ?? ''));
+
+        if (EchallanResponseSupport::isNoDataEnvelope($raw, $body)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::NoData,
+                data: null,
+                message: 'No e-Challan records were found for this vehicle.',
+                errorClassification: 'no_records_found',
+            );
+        }
+
+        if ($status === 'ERROR' || $status === 'FAILED' || $status === 'FAILURE') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Challan lookup could not be completed.',
+                errorClassification: 'provider_error',
+            );
+        }
+
+        if ($body === null || ! EchallanResponseSupport::looksLikeChallanPayload($body)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Challan lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        if ($status !== '' && $status !== 'SUCCESS') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'E-Challan lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: EchallanResponseSupport::normalize($body, $requestedVehicle),
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     */
+    private function parseVahan04(array $raw, int $httpStatus, string $requestedVehicle): UlipAdapterResult
+    {
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            $providerMessage = is_string($raw['message'] ?? null) && trim((string) $raw['message']) !== ''
+                ? trim((string) $raw['message'])
+                : 'VAHAN lookup could not be completed.';
+            $invalidFormat = $httpStatus === 400
+                || str_starts_with((string) ($raw['code'] ?? ''), '400');
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $invalidFormat ? $providerMessage : 'VAHAN lookup could not be completed.',
+                errorClassification: $invalidFormat ? 'invalid_vehicle_format' : 'http_'.$httpStatus,
+            );
+        }
+
+        $outerError = $raw['error'] ?? null;
+        if (is_string($outerError) && ! in_array(strtolower($outerError), ['false', '0', ''], true)) {
+            $providerMessage = is_string($raw['message'] ?? null) && trim((string) $raw['message']) !== ''
+                ? trim((string) $raw['message'])
+                : 'VAHAN lookup was rejected.';
+            $code = (string) ($raw['code'] ?? '');
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $providerMessage,
+                errorClassification: str_starts_with($code, '400') ? 'invalid_vehicle_format' : 'provider_error',
+            );
+        }
+
+        $item = VahanResponseSupport::firstGatewayItem($raw) ?? [];
+        $body = VahanResponseSupport::unwrapBody($raw);
+        $status = strtoupper((string) ($item['responseStatus'] ?? ''));
+        $xmlPayload = is_string($item['response'] ?? null) ? (string) $item['response'] : '';
+
+        if ($xmlPayload !== '' && str_starts_with(ltrim($xmlPayload), '<')) {
+            $tgBody = TgvahanResponseSupport::unwrapBody($raw);
+            if (TgvahanResponseSupport::isNoDataEnvelope($raw, $tgBody)) {
+                return new UlipAdapterResult(
+                    status: UlipResultStatus::NoData,
+                    data: null,
+                    message: 'No VAHAN vehicle details were found for this vehicle number.',
+                    errorClassification: 'no_data_found',
+                );
+            }
+
+            if (is_array($tgBody) && VahanVehicleNumber::normalize($tgBody['Regn_No'] ?? '') !== '') {
+                $body = self::vahanBodyFromTgvahanXml($tgBody);
+            }
+        }
+
+        if (VahanResponseSupport::isNoDataEnvelope($raw, $body)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::NoData,
+                data: null,
+                message: 'No VAHAN vehicle details were found for this vehicle number.',
+                errorClassification: 'no_data_found',
+            );
+        }
+
+        if ($status === 'ERROR' || $status === 'FAILED' || $status === 'FAILURE') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'VAHAN lookup could not be completed.',
+                errorClassification: 'provider_error',
+            );
+        }
+
+        if ($body === null || ! VahanResponseSupport::looksLikeRcPayload($body)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'VAHAN lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        if ($status !== '' && $status !== 'SUCCESS') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'VAHAN lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        $normalized = VahanResponseSupport::normalize($body, $requestedVehicle);
+        $returned = VahanVehicleNumber::normalize($normalized['vehicle_number'] ?? '');
+        if ($returned !== '' && $returned !== $requestedVehicle) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'VAHAN lookup could not be completed.',
+                errorClassification: 'vehicle_mismatch',
+            );
+        }
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: $normalized,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     */
+    private function parseVahan05(array $raw, int $httpStatus): UlipAdapterResult
+    {
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            $providerMessage = is_string($raw['message'] ?? null) && trim((string) $raw['message']) !== ''
+                ? trim((string) $raw['message'])
+                : 'VAHAN lookup could not be completed.';
+            $invalidFormat = $httpStatus === 400
+                || str_starts_with((string) ($raw['code'] ?? ''), '400');
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $invalidFormat ? $providerMessage : 'VAHAN lookup could not be completed.',
+                errorClassification: $invalidFormat ? 'invalid_chassis_engine_format' : 'http_'.$httpStatus,
+            );
+        }
+
+        $outerError = $raw['error'] ?? null;
+        if (is_string($outerError) && ! in_array(strtolower($outerError), ['false', '0', ''], true)) {
+            $providerMessage = is_string($raw['message'] ?? null) && trim((string) $raw['message']) !== ''
+                ? trim((string) $raw['message'])
+                : 'VAHAN lookup was rejected.';
+            $code = (string) ($raw['code'] ?? '');
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $providerMessage,
+                errorClassification: str_starts_with($code, '400') ? 'invalid_chassis_engine_format' : 'provider_error',
+            );
+        }
+
+        $item = VahanResponseSupport::firstGatewayItem($raw) ?? [];
+        $body = VahanResponseSupport::unwrapBody($raw);
+        $status = strtoupper((string) ($item['responseStatus'] ?? ''));
+
+        if (VahanResponseSupport::isNoDataEnvelope($raw, $body)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::NoData,
+                data: null,
+                message: 'No VAHAN vehicle details were found for this chassis and engine number.',
+                errorClassification: 'no_data_found',
+            );
+        }
+
+        if ($status === 'ERROR' || $status === 'FAILED' || $status === 'FAILURE') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'VAHAN lookup could not be completed.',
+                errorClassification: 'provider_error',
+            );
+        }
+
+        if ($body === null || ! VahanResponseSupport::looksLikeRcPayload($body)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'VAHAN lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        if ($status !== '' && $status !== 'SUCCESS') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'VAHAN lookup returned an unexpected response.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: VahanResponseSupport::normalize($body, ''),
+        );
+    }
+
+    /**
+     * @param  array<string, string|null>  $tgBody
+     * @return array<string, string|null>
+     */
+    private function vahanBodyFromTgvahanXml(array $tgBody): array
+    {
+        $registrationDate = TgvahanResponseSupport::toIsoDate($tgBody['RegistrationDate'] ?? null);
+        $manufactureYear = TgvahanResponseSupport::manufactureYear($tgBody['Make_Yr'] ?? null);
+
+        return [
+            'rcRegnNo' => $tgBody['Regn_No'] ?? null,
+            'rcRegnDt' => $registrationDate,
+            'rcVhClassDesc' => $tgBody['Vehicle_Classdesc'] ?? null,
+            'rcMakerDesc' => $tgBody['Maker_Name'] ?? null,
+            'rcMakerModel' => $tgBody['Model_Desc'] ?? null,
+            'rcManuMonthYr' => $manufactureYear !== null ? (string) $manufactureYear : null,
+            'rcInsurancePolicyNo' => $tgBody['Insurance_No'] ?? null,
+            'rcInsuranceComp' => $tgBody['Insurance_CmpyName'] ?? null,
+            'rcInsuranceUpto' => TgvahanResponseSupport::toIsoDate($tgBody['Insurance_Validity'] ?? null),
+            'rcFitUpto' => TgvahanResponseSupport::toIsoDate($tgBody['FC_Validity'] ?? null),
+            'rcPuccUpto' => TgvahanResponseSupport::toIsoDate($tgBody['PUCCVALIDTO'] ?? null),
+            'rcTaxUpto' => TgvahanResponseSupport::toIsoDate($tgBody['Tax_Validity'] ?? null),
+            'rcRegisteredAt' => $tgBody['IssuePlace'] ?? null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     */
+    private function parseTgvahan01(array $raw, int $httpStatus, string $requestedVehicle): UlipAdapterResult
+    {
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            $providerMessage = is_string($raw['message'] ?? null) && trim((string) $raw['message']) !== ''
+                ? trim((string) $raw['message'])
+                : 'Telangana VAHAN lookup could not be completed.';
+            $invalidJson = $httpStatus === 400
+                || str_starts_with((string) ($raw['code'] ?? ''), '400');
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $this->tgvahanHttpFailureMessage($httpStatus, $invalidJson, $providerMessage),
+                errorClassification: $invalidJson ? 'invalid_json' : 'http_'.$httpStatus,
+            );
+        }
+
+        $outerError = $raw['error'] ?? null;
+        if (is_string($outerError) && ! in_array(strtolower($outerError), ['false', '0', ''], true)) {
+            $providerMessage = is_string($raw['message'] ?? null) && trim((string) $raw['message']) !== ''
+                ? trim((string) $raw['message'])
+                : 'Telangana VAHAN lookup was rejected.';
+            $code = (string) ($raw['code'] ?? '');
+
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: $providerMessage,
+                errorClassification: str_starts_with($code, '400') ? 'invalid_vehicle_format' : 'provider_error',
+            );
+        }
+
+        $item = TgvahanResponseSupport::firstGatewayItem($raw) ?? [];
+        $body = TgvahanResponseSupport::unwrapBody($raw);
+        $status = strtoupper((string) ($item['responseStatus'] ?? ''));
+
+        if (TgvahanResponseSupport::isNoDataEnvelope($raw, $body)) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::NoData,
+                data: null,
+                message: 'No Telangana VAHAN vehicle details were found for this vehicle number.',
+                errorClassification: 'no_data_found',
+            );
+        }
+
+        if ($status === 'ERROR' || $status === 'FAILED' || $status === 'FAILURE') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Telangana VAHAN lookup could not be completed.',
+                errorClassification: 'provider_error',
+            );
+        }
+
+        if ($body === null || VahanVehicleNumber::normalize($body['Regn_No'] ?? '') === '') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Telangana VAHAN lookup could not be completed.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        if ($status !== '' && $status !== 'SUCCESS') {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Telangana VAHAN lookup could not be completed.',
+                errorClassification: 'invalid_response',
+            );
+        }
+
+        $normalized = TgvahanResponseSupport::normalize($body, $requestedVehicle);
+        $returned = VahanVehicleNumber::normalize($normalized['vehicle_number'] ?? '');
+        if ($returned !== '' && $returned !== $requestedVehicle) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::ProviderFailed,
+                data: null,
+                message: 'Telangana VAHAN lookup could not be completed.',
+                errorClassification: 'vehicle_mismatch',
+            );
+        }
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: $normalized,
+        );
+    }
+
+    private function tgvahanHttpFailureMessage(int $httpStatus, bool $invalidJson, string $providerMessage): string
+    {
+        if ($invalidJson) {
+            return $providerMessage !== '' ? $providerMessage : 'Telangana VAHAN rejected the request because the JSON was invalid.';
+        }
+
+        return match ($httpStatus) {
+            500 => 'Telangana VAHAN service encountered an internal server error.',
+            502 => 'Telangana VAHAN server is not responding.',
+            default => 'Telangana VAHAN lookup could not be completed.',
+        };
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Security and error handling
@@ -2379,6 +2911,14 @@ final class UlipService
 
         if (isset($validated['UdyamNo'])) {
             return UlipAuditService::maskIdentifier((string) $validated['UdyamNo']);
+        }
+
+        if (isset($validated['vehicle_number'])) {
+            return UlipAuditService::maskIdentifier((string) $validated['vehicle_number']);
+        }
+
+        if (isset($validated['chassis_number'])) {
+            return UlipAuditService::maskIdentifier((string) $validated['chassis_number']);
         }
 
         return null;

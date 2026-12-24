@@ -118,6 +118,7 @@ use App\Http\Controllers\Branch\VehicleController;
 use App\Http\Controllers\Branch\VehicleDriverController;
 use App\Http\Controllers\Branch\VendorExpensePaymentController;
 use App\Http\Controllers\CommunicationCallbackController;
+use App\Http\Controllers\EchallanLookupController;
 use App\Http\Controllers\EwaybillLookupController;
 use App\Http\Controllers\GstinLookupController;
 use App\Http\Controllers\HealthController;
@@ -141,7 +142,10 @@ use App\Http\Controllers\Owner\OwnerUsersController;
 use App\Http\Controllers\Owner\SupportTicketAttachmentController as OwnerSupportTicketAttachmentController;
 use App\Http\Controllers\Owner\SupportTicketController as OwnerSupportTicketController;
 use App\Http\Controllers\SarathiLookupController;
+use App\Http\Controllers\TgvahanLookupController;
 use App\Http\Controllers\UdyamLookupController;
+use App\Http\Controllers\VahanChassisLookupController;
+use App\Http\Controllers\VahanLookupController;
 use App\Http\Controllers\Webhooks\EnquiryWebhookController;
 use App\Http\Controllers\Webhooks\RazorpayWebhookController;
 use App\Http\Controllers\Workspace\EnterBranchController;
@@ -259,6 +263,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/udyam-lookup', UdyamLookupController::class)
         ->middleware(['ulip.enabled:udyam_lookup', 'throttle:30,1'])
         ->name('udyam.lookup');
+    Route::post('/echallan-lookup', EchallanLookupController::class)
+        ->middleware(['ulip.enabled:echallan_lookup', 'throttle:30,1'])
+        ->name('echallan.lookup');
+    Route::post('/vahan-lookup', VahanLookupController::class)
+        ->middleware(['ulip.enabled:vahan_lookup', 'throttle:30,1'])
+        ->name('vahan.lookup');
+    Route::post('/vahan-chassis-lookup', VahanChassisLookupController::class)
+        ->middleware(['ulip.enabled:vahan_chassis_lookup', 'throttle:30,1'])
+        ->name('vahan.chassis-lookup');
+    Route::post('/tgvahan-lookup', TgvahanLookupController::class)
+        ->middleware(['ulip.enabled:tgvahan_lookup', 'throttle:30,1'])
+        ->name('tgvahan.lookup');
     Route::get('/management/branches', OwnerGlobalBranchesController::class)->name('owner.branches.all');
     // Global Create Branch — explicit Company target via route/query (not WorkspaceSession).
     Route::get('/management/branches/create', [OwnerBranchesController::class, 'createGlobal'])

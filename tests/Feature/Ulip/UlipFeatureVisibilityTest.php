@@ -62,7 +62,11 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
             ->where('ulip.features.sarathi_lookup', false)
             ->where('ulip.features.tgsarathi_lookup', false)
             ->where('ulip.features.udyam_lookup', false)
-            ->where('ulip.features.mca', false));
+            ->where('ulip.features.echallan_lookup', false)
+            ->where('ulip.features.mca', false)
+            ->where('ulip.features.vahan_lookup', false)
+            ->where('ulip.features.vahan_chassis_lookup', false)
+            ->where('ulip.features.tgvahan_lookup', false));
 
     $owner = User::factory()->customer()->create();
     $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Visibility Co');
@@ -86,6 +90,32 @@ test('disabled ulip hides shared features and rejects admin and gst routes', fun
     actAsUlipCustomer($owner);
     seedBranchSession($company, $branch);
     $this->postJson(route('udyam.lookup'), ['udyam_no' => 'UDYAM-AP-01-0019566'])
+        ->assertNotFound();
+
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+    $this->postJson(route('echallan.lookup'), [
+        'vehicle_id' => '00000000-0000-0000-0000-000000000001',
+        'vehicle_number' => 'KL150000',
+    ])
+        ->assertNotFound();
+
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+    $this->postJson(route('vahan.lookup'), ['vehicle_number' => 'TN28AQ3165'])
+        ->assertNotFound();
+
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+    $this->postJson(route('vahan.chassis-lookup'), [
+        'chassis_number' => 'MBJTYKL1SPK188136',
+        'engine_number' => '62242',
+    ])
+        ->assertNotFound();
+
+    actAsUlipCustomer($owner);
+    seedBranchSession($company, $branch);
+    $this->postJson(route('tgvahan.lookup'), ['vehicle_number' => 'TG08T1024'])
         ->assertNotFound();
 
     $result = app(UlipService::class)->gst01(
@@ -124,7 +154,11 @@ test('enabled ulip shares only catalogue-enabled features', function (): void {
             ->where('ulip.features.sarathi_dob_lookup', true)
             ->where('ulip.features.tgsarathi_lookup', true)
             ->where('ulip.features.udyam_lookup', true)
-            ->where('ulip.features.mca', true));
+            ->where('ulip.features.echallan_lookup', true)
+            ->where('ulip.features.mca', true)
+            ->where('ulip.features.vahan_lookup', true)
+            ->where('ulip.features.vahan_chassis_lookup', true)
+            ->where('ulip.features.tgvahan_lookup', true));
 
     $this->actingAs($admin)
         ->get(route('admin.ulip.mca.index'))

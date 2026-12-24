@@ -59,9 +59,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
+import {
+    EchallanLookup,
+    type EchallanLookupResult,
+} from '@/components/ulip/echallan-lookup';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount, formatWeightMt } from '@/lib/display-format';
+import { useUlipFeature } from '@/lib/ulip-availability';
 
 type VehicleDetail = {
     id: string;
@@ -247,8 +252,13 @@ type AssetWorkspace = {
 type Props = {
     company: { id: string; name: string; status: string };
     branch: { id: string; name: string; status: string };
-    permissions: { can_edit: boolean; can_delete: boolean };
+    permissions: {
+        can_create?: boolean;
+        can_edit: boolean;
+        can_delete: boolean;
+    };
     vehicle: VehicleDetail;
+    echallanRecords?: EchallanLookupResult | null;
     assetWorkspace?: AssetWorkspace | null;
     driverManagement?: DriverManagement;
     documentDrawer: Omit<DocumentDrawerProps, 'open' | 'onOpenChange'> | null;
@@ -308,6 +318,7 @@ function ownershipLabel(value: string | null): string {
 export default function VehicleShow({
     permissions,
     vehicle,
+    echallanRecords = null,
     assetWorkspace = null,
     driverManagement = null,
     documentDrawer,
@@ -315,13 +326,24 @@ export default function VehicleShow({
     is_archived = false,
     archived_info = null,
 }: Props) {
-    const { flash } = usePage<{ flash?: { success?: string | null } }>().props;
+    const { flash } = usePage<{
+        flash?: { success?: string | null; warning?: string | null };
+    }>().props;
     const [docsOpen, setDocsOpen] = useState(false);
     const isMarket = vehicle.ownership === 'market';
     const [assignModalOpen, setAssignModalOpen] = useState(false);
     const [removeModalOpen, setRemoveModalOpen] = useState(false);
     const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
     const [odoOpen, setOdoOpen] = useState(false);
+    const echallanLookupAvailable = useUlipFeature('echallan_lookup');
+    const canFetchEchallans =
+        !is_archived &&
+        echallanLookupAvailable &&
+        Boolean(permissions.can_edit || permissions.can_create);
+    const hasSavedEchallans =
+        (echallanRecords?.pending_count ?? 0) +
+            (echallanRecords?.disposed_count ?? 0) >
+        0;
     const today =
         assetWorkspace?.today ?? new Date().toISOString().slice(0, 10);
 
@@ -362,6 +384,14 @@ export default function VehicleShow({
                         className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm"
                     >
                         {flash.success}
+                    </p>
+                ) : null}
+                {flash?.warning ? (
+                    <p
+                        role="status"
+                        className="mb-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm"
+                    >
+                        {flash.warning}
                     </p>
                 ) : null}
 
@@ -720,6 +750,23 @@ export default function VehicleShow({
                                 ) : null}
                             </FbInfoGrid>
                         </FbDetailCard>
+
+                        {canFetchEchallans || hasSavedEchallans ? (
+                            <div className="mt-4">
+                                <FbDetailCard title="E-Challan">
+                                    <div className="px-4 py-3">
+                                        <EchallanLookup
+                                            vehicleId={vehicle.id}
+                                            vehicleNumber={
+                                                vehicle.registration_number
+                                            }
+                                            allowed={canFetchEchallans}
+                                            saved={echallanRecords}
+                                        />
+                                    </div>
+                                </FbDetailCard>
+                            </div>
+                        ) : null}
 
                         {documentDrawer ? (
                             <div className="mt-4">

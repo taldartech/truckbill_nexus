@@ -151,6 +151,14 @@ class Vehicle extends Model
         return $this->hasMany(VehicleOdometerLog::class, 'vehicle_id');
     }
 
+    /**
+     * @return HasMany<VehicleEchallan, $this>
+     */
+    public function echallans(): HasMany
+    {
+        return $this->hasMany(VehicleEchallan::class, 'vehicle_id');
+    }
+
     public function isBlockingMaintenance(): bool
     {
         return $this->operational_status->blocksNewTripAllocation();

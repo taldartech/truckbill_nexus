@@ -100,6 +100,15 @@ final class UlipAccessService
         }
 
         if (
+            $api->category === 'E-Challan'
+            && $purpose === 'business_echallan_lookup'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.echallan_lookup_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
             in_array($api->category, ['SARATHI', 'TGSARATHI'], true)
             && $purpose === 'business_sarathi_verification'
             && $environment === UlipEnvironment::Production
@@ -109,10 +118,28 @@ final class UlipAccessService
         }
 
         if (
+            $api->category === 'VAHAN'
+            && $purpose === 'business_vahan_lookup'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.vahan_lookup_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
             $api->category === 'Udyam'
             && $purpose === 'business_udyam_verification'
             && $environment === UlipEnvironment::Production
             && ! (bool) config('ulip.udyam_verification_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
+            $api->category === 'TGVAHAN'
+            && $purpose === 'business_tgvahan_lookup'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.tgvahan_lookup_purpose_enabled', false)
         ) {
             return false;
         }
@@ -154,6 +181,10 @@ final class UlipAccessService
             return $this->canUseWorkspaceLookup($user, $context, 'business_ewaybill_lookup');
         }
 
+        if ($apiModel->category === 'E-Challan') {
+            return $this->canUseWorkspaceLookup($user, $context, 'business_echallan_lookup');
+        }
+
         if (in_array($apiModel->category, ['SARATHI', 'TGSARATHI'], true)) {
             return $this->canUseWorkspaceLookup($user, $context, 'business_sarathi_verification');
         }
@@ -162,12 +193,37 @@ final class UlipAccessService
             return $this->canUseWorkspaceLookup($user, $context, 'business_udyam_verification');
         }
 
+        if ($apiModel->category === 'VAHAN') {
+            return $this->canUseWorkspaceLookup(
+                $user,
+                $context,
+                'business_vahan_lookup',
+                [PermissionCodes::FLEET_DOCUMENT_MANAGE],
+            );
+        }
+
+        if ($apiModel->category === 'TGVAHAN') {
+            return $this->canUseWorkspaceLookup(
+                $user,
+                $context,
+                'business_tgvahan_lookup',
+                [PermissionCodes::FLEET_DOCUMENT_MANAGE],
+            );
+        }
+
         return $user->isInternal()
             && $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
     }
 
-    private function canUseWorkspaceLookup(User $user, ?UlipExecutionContext $context, string $purpose): bool
-    {
+    /**
+     * @param  list<string>  $extraPermissions
+     */
+    private function canUseWorkspaceLookup(
+        User $user,
+        ?UlipExecutionContext $context,
+        string $purpose,
+        array $extraPermissions = [],
+    ): bool {
         if ($user->isInternal()) {
             return $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
         }
@@ -203,8 +259,20 @@ final class UlipAccessService
             return false;
         }
 
-        return $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_CREATE, $company, $branch)
-            || $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_EDIT, $company, $branch);
+        if (
+            $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_CREATE, $company, $branch)
+            || $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_EDIT, $company, $branch)
+        ) {
+            return true;
+        }
+
+        foreach ($extraPermissions as $permission) {
+            if ($this->permissions->allowsCustomer($user, $permission, $company, $branch)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function accessDeniedStatus(User $user): UlipResultStatus
