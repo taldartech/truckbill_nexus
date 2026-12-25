@@ -154,6 +154,28 @@
             </table>
 
             <table class="of-table">
+                <tr class="of-section-head"><td colspan="4">E-WAY BILL &amp; COMPLIANCE</td></tr>
+                <tr>
+                    <td class="of-grid-label">E-Way Bill No.</td><td class="of-grid-val">{{ $ewbNumber }}</td>
+                    <td class="of-grid-label">E-Way Bill Date</td><td class="of-grid-val">{{ $ewbDate }}</td>
+                </tr>
+                <tr>
+                    <td class="of-grid-label">EWB Validity</td><td class="of-grid-val">{{ $ewbValidUntil }}</td>
+                    <td class="of-grid-label">Invoice Number</td><td class="of-grid-val">{{ $clientInvoiceNumber }}</td>
+                </tr>
+                @if ($lcNumber !== '' || $lcDate !== '')
+                <tr>
+                    @if ($lcNumber !== '')
+                        <td class="of-grid-label">LC Number</td><td class="of-grid-val" @if ($lcDate === '') colspan="3" @endif>{{ $lcNumber }}</td>
+                    @endif
+                    @if ($lcDate !== '')
+                        <td class="of-grid-label">LC Date</td><td class="of-grid-val" @if ($lcNumber === '') colspan="3" @endif>{{ $lcDate }}</td>
+                    @endif
+                </tr>
+                @endif
+            </table>
+
+            <table class="of-table">
                 <tr class="of-section-head"><td colspan="4">SHIPMENT DETAILS</td></tr>
                 <tr>
                     <td class="of-grid-label">Vehicle No.</td><td class="of-grid-val">{{ $vehicleNo }}</td>
@@ -176,28 +198,6 @@
                     <td class="of-grid-label">Freight Charges</td>
                     <td class="of-grid-val"><b>{{ $freightDisplay }}</b></td>
                 </tr>
-            </table>
-
-            <table class="of-table">
-                <tr class="of-section-head"><td colspan="4">E-WAY BILL &amp; COMPLIANCE</td></tr>
-                <tr>
-                    <td class="of-grid-label">E-Way Bill No.</td><td class="of-grid-val">{{ $ewbNumber }}</td>
-                    <td class="of-grid-label">E-Way Bill Date</td><td class="of-grid-val">{{ $ewbDate }}</td>
-                </tr>
-                <tr>
-                    <td class="of-grid-label">EWB Validity</td><td class="of-grid-val">{{ $ewbValidUntil }}</td>
-                    <td class="of-grid-label">Invoice Number</td><td class="of-grid-val">{{ $clientInvoiceNumber }}</td>
-                </tr>
-                @if ($lcNumber !== '' || $lcDate !== '')
-                <tr>
-                    @if ($lcNumber !== '')
-                        <td class="of-grid-label">LC Number</td><td class="of-grid-val" @if ($lcDate === '') colspan="3" @endif>{{ $lcNumber }}</td>
-                    @endif
-                    @if ($lcDate !== '')
-                        <td class="of-grid-label">LC Date</td><td class="of-grid-val" @if ($lcNumber === '') colspan="3" @endif>{{ $lcDate }}</td>
-                    @endif
-                </tr>
-                @endif
             </table>
 
             @if ($gstPayableOptions !== [])
