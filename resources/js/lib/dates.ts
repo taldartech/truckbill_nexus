@@ -5,6 +5,23 @@
  */
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DAY_MONTH_YEAR = /^(\d{2})-(\d{2})-(\d{4})$/;
+const DAY_MONTH_YEAR_SLASH = /^(\d{2})\/(\d{2})\/(\d{4})$/;
+const DAY_MON_YEAR = /^(\d{2})-([A-Za-z]{3})-(\d{4})$/;
+const MONTH_ABBREVIATIONS = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+] as const;
 
 export type DateInput = string | Date | null | undefined;
 
@@ -36,6 +53,81 @@ export function formatDisplayDate(value: DateInput): string {
     }
 
     return `${pad(date.getUTCDate())}-${pad(date.getUTCMonth() + 1)}-${date.getUTCFullYear()}`;
+}
+
+function formatDayMonYearParts(
+    year: string,
+    month: string,
+    day: string,
+): string {
+    const monthIndex = Number(month) - 1;
+    const monthLabel = MONTH_ABBREVIATIONS[monthIndex];
+    if (!monthLabel) {
+        return '';
+    }
+
+    return `${day}-${monthLabel}-${year}`;
+}
+
+/**
+ * Print date as DD-MMM-YYYY (02-Dec-2026). Empty values stay blank.
+ * Date-only values are not shifted by timezone conversion.
+ */
+export function formatDisplayDayMonYear(value: DateInput): string {
+    if (value == null || value === '') {
+        return '';
+    }
+
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (trimmed === '' || trimmed === '—') {
+            return '';
+        }
+
+        const alreadyFormatted = DAY_MON_YEAR.exec(trimmed);
+        if (alreadyFormatted) {
+            const [, day, month, year] = alreadyFormatted;
+            const normalizedMonth =
+                month.charAt(0).toUpperCase() + month.slice(1).toLowerCase();
+            if (
+                MONTH_ABBREVIATIONS.includes(
+                    normalizedMonth as (typeof MONTH_ABBREVIATIONS)[number],
+                )
+            ) {
+                return `${day}-${normalizedMonth}-${year}`;
+            }
+        }
+
+        const iso = DATE_ONLY.exec(trimmed.slice(0, 10));
+        if (
+            iso &&
+            (trimmed.length === 10 ||
+                trimmed[10] === 'T' ||
+                trimmed[10] === ' ')
+        ) {
+            const [, year, month, day] = iso;
+            return formatDayMonYearParts(year, month, day);
+        }
+
+        const dashed = DAY_MONTH_YEAR.exec(trimmed);
+        if (dashed) {
+            const [, day, month, year] = dashed;
+            return formatDayMonYearParts(year, month, day);
+        }
+
+        const slashed = DAY_MONTH_YEAR_SLASH.exec(trimmed);
+        if (slashed) {
+            const [, day, month, year] = slashed;
+            return formatDayMonYearParts(year, month, day);
+        }
+    }
+
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        return '';
+    }
+
+    return `${pad(date.getUTCDate())}-${MONTH_ABBREVIATIONS[date.getUTCMonth()]}-${date.getUTCFullYear()}`;
 }
 
 /**

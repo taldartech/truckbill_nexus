@@ -47,7 +47,7 @@
     $paymentStamp = is_array($page) ? (string) ($page['payment_stamp'] ?? '') : '';
 
     $lrNo = $isReal ? (string) ($d['lr_number'] ?? '—') : 'LR-2026-0042';
-    $lrDate = $isReal ? (string) ($d['lr_date'] ?? '—') : '09-12-2026';
+    $lrDate = \App\Support\Formatting\DisplayDateFormatter::dayMonYear($isReal ? (string) ($d['lr_date'] ?? '') : '2026-12-09');
     $clientInvoiceNumber = $isReal ? (string) ($d['client_invoice_number'] ?? '') : 'INV-OF-001';
     $consignorName = $isReal ? (string) ($d['consignor_name'] ?? '—') : 'Apex Manufacturing Pvt Ltd';
     $consignorAddress = $isReal ? (string) ($d['consignor_address'] ?? '') : 'MIDC Chakan, Pune, Maharashtra';
@@ -57,13 +57,16 @@
     $consigneeGstin = $isReal ? (string) ($d['consignee_gstin'] ?? '') : '27AABCH5678C1Z9';
     $billingCustomerName = $isReal ? (string) ($d['billing_customer_name'] ?? '—') : 'Apex Manufacturing Pvt Ltd';
     $lcNumber = $isReal ? (string) ($d['lc_number'] ?? '') : 'LC-2026-0042';
-    $lcDate = $isReal ? (string) ($d['lc_date'] ?? '') : '09-12-2026';
+    $lcDate = \App\Support\Formatting\DisplayDateFormatter::dayMonYear($isReal ? (string) ($d['lc_date'] ?? '') : '2026-12-09');
     $vehicleNo = $isReal ? (string) ($d['vehicle_no'] ?? '—') : 'MH12AB4567';
     $loadType = $isReal ? (string) ($d['load_type'] ?? 'Full Truck Load') : 'Full Truck Load';
     $origin = $isReal ? (string) ($d['origin'] ?? '—') : 'Mumbai';
     $destination = $isReal ? (string) ($d['destination'] ?? '—') : 'Pune';
     $goodsDescription = $isReal ? (string) ($d['goods_description'] ?? '') : 'Industrial Machinery Parts';
-    $pickupDate = $isReal ? (string) ($d['pickup_date'] ?? $lrDate) : 'December 09, 2026';
+    $pickupSource = $isReal
+        ? (((string) ($d['pickup_date'] ?? '')) !== '' ? (string) $d['pickup_date'] : (string) ($d['lr_date'] ?? ''))
+        : '2026-12-09';
+    $pickupDate = \App\Support\Formatting\DisplayDateFormatter::dayMonYear($pickupSource);
     $totalWeight = $isReal ? (string) ($d['total_weight'] ?? '') : '10 MT';
     $packages = $isReal ? (string) ($d['packages'] ?? '') : '20';
     $declaredValue = $isReal ? (string) ($d['declared_value'] ?? '') : '₹2,50,000.00';
@@ -71,8 +74,8 @@
         ? ($isReal ? (string) ($d['freight_total'] ?? '') : '₹18,500.00')
         : ($paymentStamp !== '' ? $paymentStamp : '( TO BE BILLED )');
     $ewbNumber = $isReal ? (string) ($d['ewb_number'] ?? '') : '331009876543';
-    $ewbDate = $isReal ? (string) ($d['ewb_date'] ?? '') : '09-12-2026';
-    $ewbValidUntil = $isReal ? (string) ($d['ewb_valid_until'] ?? '') : '15-12-2026';
+    $ewbDate = \App\Support\Formatting\DisplayDateFormatter::dayMonYear($isReal ? (string) ($d['ewb_date'] ?? '') : '2026-12-09');
+    $ewbValidUntil = \App\Support\Formatting\DisplayDateFormatter::dayMonYear($isReal ? (string) ($d['ewb_valid_until'] ?? '') : '2026-12-15');
     $gstPayableBy = $isReal
         ? (is_array($d['gst_payable_by'] ?? null) ? $d['gst_payable_by'] : null)
         : [

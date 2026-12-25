@@ -4,7 +4,9 @@ namespace App\Support\Formatting;
 
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Carbon\Exceptions\InvalidFormatException;
 use DateTimeInterface;
+use InvalidArgumentException;
 
 /**
  * Server-side user-facing date formatting (PO: DD-MM-YYYY).
@@ -41,5 +43,73 @@ final class DisplayDateFormatter
             : Carbon::parse($value);
 
         return $carbon->timezone($timezone)->format('d-m-Y h:i A');
+    }
+
+    /**
+     * Print date as DD-MMM-YYYY (02-Dec-2026). Empty values stay blank.
+     */
+    public static function dayMonYear(DateTimeInterface|string|null $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        if ($value instanceof DateTimeInterface) {
+            return Carbon::parse($value)->locale('en')->format('d-M-Y');
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '' || $trimmed === '—') {
+            return '';
+        }
+
+        $parsed = self::parseDayMonYearInput($trimmed);
+
+        return $parsed?->locale('en')->format('d-M-Y') ?? '';
+    }
+
+    private static function parseDayMonYearInput(string $value): ?Carbon
+    {
+        if (preg_match('/^(\d{2})-([A-Za-z]{3})-(\d{4})$/', $value, $matches) === 1) {
+            return self::carbonFromFormat('d-M-Y', $matches[1].'-'.ucfirst(strtolower($matches[2])).'-'.$matches[3]);
+        }
+
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/', $value, $matches) === 1) {
+            return self::carbonFromDateParts((int) $matches[1], (int) $matches[2], (int) $matches[3]);
+        }
+
+        if (preg_match('/^(\d{2})-(\d{2})-(\d{4})$/', $value, $matches) === 1) {
+            return self::carbonFromDateParts((int) $matches[3], (int) $matches[2], (int) $matches[1]);
+        }
+
+        if (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $value, $matches) === 1) {
+            return self::carbonFromDateParts((int) $matches[3], (int) $matches[2], (int) $matches[1]);
+        }
+
+        try {
+            return Carbon::parse($value)->startOfDay();
+        } catch (InvalidFormatException|InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    private static function carbonFromFormat(string $format, string $value): ?Carbon
+    {
+        try {
+            $parsed = Carbon::createFromFormat('!'.$format, $value);
+        } catch (InvalidFormatException) {
+            return null;
+        }
+
+        return $parsed instanceof Carbon ? $parsed : null;
+    }
+
+    private static function carbonFromDateParts(int $year, int $month, int $day): ?Carbon
+    {
+        if (! checkdate($month, $day, $year)) {
+            return null;
+        }
+
+        return Carbon::createFromDate($year, $month, $day)->startOfDay();
     }
 }

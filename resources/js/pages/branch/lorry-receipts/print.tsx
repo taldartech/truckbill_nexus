@@ -19,6 +19,7 @@ import {
 } from '@/lib/display-format';
 import { goodsDescriptionWithHsn } from '@/lib/bilty-goods';
 import { formatPostalAddressLine } from '@/lib/postal-address';
+import { formatDisplayDayMonYear } from '@/lib/dates';
 
 type PrintCopy = {
     key: string;
@@ -979,7 +980,11 @@ function SingleLorryReceiptPrint({
                                               Pickup Date
                                           </td>
                                           <td className="border border-black px-2 py-1">
-                                              {lorryReceipt.lr_date}
+                                              {isOwnFleetBiltyGst
+                                                  ? formatDisplayDayMonYear(
+                                                        lorryReceipt.lr_date,
+                                                    )
+                                                  : lorryReceipt.lr_date}
                                           </td>
                                       </tr>
                                       <tr>
@@ -1046,7 +1051,11 @@ function SingleLorryReceiptPrint({
                                               E-Way Bill Date
                                           </td>
                                           <td className="w-[28%] border border-black px-2 py-1">
-                                              {ewb?.ewb_date ?? ''}
+                                              {isOwnFleetBiltyGst
+                                                  ? formatDisplayDayMonYear(
+                                                        ewb?.ewb_date,
+                                                    )
+                                                  : (ewb?.ewb_date ?? '')}
                                           </td>
                                       </tr>
                                       {isOwnFleetBiltyGst ? (
@@ -1056,9 +1065,10 @@ function SingleLorryReceiptPrint({
                                                       EWB Validity
                                                   </td>
                                                   <td className="border border-black px-2 py-1">
-                                                      {ewb?.valid_until_formatted ??
-                                                          ewb?.valid_until ??
-                                                          ''}
+                                                      {formatDisplayDayMonYear(
+                                                          ewb?.valid_until_formatted ??
+                                                              ewb?.valid_until,
+                                                      )}
                                                   </td>
                                                   <td className="border border-black px-2 py-1 font-bold">
                                                       Invoice Number
@@ -1118,7 +1128,7 @@ function SingleLorryReceiptPrint({
                                                                           : 3
                                                                   }
                                                               >
-                                                                  {formatPrintDate(
+                                                                  {formatDisplayDayMonYear(
                                                                       lorryReceipt.lc_date,
                                                                   )}
                                                               </td>
@@ -1223,7 +1233,12 @@ function SingleLorryReceiptPrint({
                                                   {lorryReceipt.lr_number}
                                               </p>
                                               <p className="text-[10px]">
-                                                  Date: {lorryReceipt.lr_date}
+                                                  Date:{' '}
+                                                  {isOwnFleetBiltyGst
+                                                      ? formatDisplayDayMonYear(
+                                                            lorryReceipt.lr_date,
+                                                        )
+                                                      : lorryReceipt.lr_date}
                                               </p>
                                               <p className="text-[8.5px] font-bold uppercase">
                                                   {copy.label}
