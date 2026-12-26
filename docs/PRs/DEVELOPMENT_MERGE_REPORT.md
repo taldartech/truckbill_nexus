@@ -151,5 +151,6 @@ The original review in sections above is unchanged. PR #27 was later merged loca
 | `a33802e120553b87a47e70372be1f69be6fc2037` | refactor: simplify owner and branch dashboards                   |
 | `aa8719729124ea0a73fb7ed947c68ab01e391eb9` | fix: remove unsafe dashboard demo seeders                        |
 | `2038d14946e3311b1ca8221bb948b36d1e12f3c4` | test: verify dashboard calculations and access restrictions      |
+| `714c7a95ac2975851f45730d09c108d6c987b7e0` | docs: update PR 27 review with corrections and enhancements      |
 
 Targeted Pest, PHPStan, Pint, types, build, audits, and browser QA are recorded in [27.md](./27.md). GitHub PR #27 stays open until the Product Owner publishes `development`. Do not close it manually. After publish, confirm GitHub Actions on the new HEAD.
