@@ -73,7 +73,7 @@ return new class extends Migration
             $table->index(['status', 'pre_invoice_date']);
             $table->index(['company_id', 'status']);
             $table->index(['lead_id', 'status']);
-            $table->index(['financial_year', 'pre_invoice_number']);
+            $table->index(['financial_year', 'pre_invoice_number'], 'spi_fy_number_idx');
         });
 
         Schema::create('subscription_pre_invoice_payments', function (Blueprint $table) {
@@ -96,11 +96,11 @@ return new class extends Migration
             $table->timestamps();
 
             $table->foreign('pre_invoice_id')->references('id')->on('subscription_pre_invoices')->restrictOnDelete();
-            $table->foreign('platform_billing_profile_id')->references('id')->on('platform_billing_profiles')->restrictOnDelete();
+            $table->foreign('platform_billing_profile_id', 'spi_pay_billing_profile_fk')->references('id')->on('platform_billing_profiles')->restrictOnDelete();
             $table->foreign('recorded_by_user_id')->references('id')->on('users')->restrictOnDelete();
             $table->foreign('verified_by_user_id')->references('id')->on('users')->nullOnDelete();
 
-            $table->index(['pre_invoice_id', 'verification_status']);
+            $table->index(['pre_invoice_id', 'verification_status'], 'spi_pay_verify_idx');
             $table->index(
                 ['platform_billing_profile_id', 'payment_mode', 'transaction_reference'],
                 'pre_invoice_payments_ref_lookup',

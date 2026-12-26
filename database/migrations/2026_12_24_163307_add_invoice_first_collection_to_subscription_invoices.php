@@ -13,7 +13,7 @@ return new class extends Migration
         Schema::table('subscription_invoices', function (Blueprint $table): void {
             $table->dropForeign(['company_id']);
         });
-        DB::statement('ALTER TABLE subscription_invoices ALTER COLUMN company_id DROP NOT NULL');
+        $this->setCompanyIdNullable(true);
 
         Schema::table('subscription_invoices', function (Blueprint $table): void {
             $table->foreign('company_id')->references('id')->on('companies')->restrictOnDelete();
@@ -58,10 +58,10 @@ return new class extends Migration
             $table->timestamps();
 
             $table->foreign('subscription_invoice_id')->references('id')->on('subscription_invoices')->restrictOnDelete();
-            $table->foreign('platform_billing_profile_id')->references('id')->on('platform_billing_profiles')->restrictOnDelete();
+            $table->foreign('platform_billing_profile_id', 'si_pay_billing_profile_fk')->references('id')->on('platform_billing_profiles')->restrictOnDelete();
             $table->foreign('recorded_by_user_id')->references('id')->on('users')->restrictOnDelete();
             $table->foreign('verified_by_user_id')->references('id')->on('users')->nullOnDelete();
-            $table->index(['subscription_invoice_id', 'verification_status']);
+            $table->index(['subscription_invoice_id', 'verification_status'], 'si_pay_verify_idx');
             $table->index(
                 ['platform_billing_profile_id', 'payment_mode', 'transaction_reference'],
                 'invoice_payments_ref_lookup',
@@ -116,10 +116,23 @@ return new class extends Migration
         });
 
         DB::table('subscription_invoices')->whereNull('company_id')->delete();
-        DB::statement('ALTER TABLE subscription_invoices ALTER COLUMN company_id SET NOT NULL');
+        $this->setCompanyIdNullable(false);
         Schema::table('subscription_invoices', function (Blueprint $table): void {
             $table->foreign('company_id')->references('id')->on('companies')->restrictOnDelete();
         });
+    }
+
+    private function setCompanyIdNullable(bool $nullable): void
+    {
+        if (Schema::getConnection()->getDriverName() === 'pgsql') {
+            $nullability = $nullable ? 'DROP NOT NULL' : 'SET NOT NULL';
+            DB::statement('ALTER TABLE subscription_invoices ALTER COLUMN company_id '.$nullability);
+
+            return;
+        }
+
+        $nullability = $nullable ? 'NULL' : 'NOT NULL';
+        DB::statement('ALTER TABLE subscription_invoices MODIFY company_id CHAR(36) '.$nullability);
     }
 
     private function migratePreInvoices(): void
