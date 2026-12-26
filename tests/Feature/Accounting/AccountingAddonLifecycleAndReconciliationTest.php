@@ -89,7 +89,6 @@ test('transport modules operate cleanly without accounting addon while accountin
 
     // Accounting routes blocked 403
     acctLogin($ctx['member']);
-    $this->post(route('workspace.companies.enter', $ctx['company']))->assertRedirect();
     $this->post(route('workspace.branches.enter', [$ctx['company'], $ctx['branch']]))->assertRedirect();
     $this->get(route('branch.accounting.vouchers.index'))->assertForbidden();
     $this->get(route('branch.accounting.activation.show'))->assertForbidden();
@@ -175,7 +174,6 @@ test('accounting addon auto-posts transport transactions, keeps platform subscri
 
     // HTTP endpoints for activation & reconciliation render cleanly
     acctLogin($ctx['member']);
-    $this->post(route('workspace.companies.enter', $ctx['company']))->assertRedirect();
     $this->post(route('workspace.branches.enter', [$ctx['company'], $ctx['branch']]))->assertRedirect();
     $this->get(route('branch.accounting.reports.reconciliation'))->assertOk();
     $this->get(route('branch.accounting.activation.show'))->assertOk();

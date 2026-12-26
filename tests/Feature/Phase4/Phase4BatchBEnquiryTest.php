@@ -305,10 +305,10 @@ test('unauthorized viewer wrong branch inactive company and missing enquiry.crea
     $this->postJson(route('branch.enquiries.store'), batchBManualPayload($ws))
         ->assertForbidden();
 
-    // Cross-company branch context must not authorize the member.
+    // Cross-company branch context is cleared; unsafe requests without a valid branch abort.
     batchBActingAs($ws['member'], $ws['otherCompany'], $ws['otherBranch']);
     $this->postJson(route('branch.enquiries.store'), batchBManualPayload($ws))
-        ->assertForbidden();
+        ->assertStatus(409);
 
     app(CompanyWorkspaceService::class)->deactivateCompany(
         User::factory()->superAdmin()->create(),
@@ -317,7 +317,7 @@ test('unauthorized viewer wrong branch inactive company and missing enquiry.crea
     );
     batchBActingAs($ws['member'], $ws['company'], $ws['branch']);
     $this->postJson(route('branch.enquiries.store'), batchBManualPayload($ws))
-        ->assertForbidden();
+        ->assertStatus(409);
 });
 
 test('platform permissions alone do not grant enquiry.create', function () {

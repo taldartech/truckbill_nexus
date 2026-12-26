@@ -117,7 +117,25 @@ test('ewaybill01 classifies documented provider http failures', function (int $s
     $logged = UlipApiRequest::query()->where('attempt_id', $result->attemptId)->first();
     expect($logged?->http_status)->toBe($status)
         ->and($logged?->error_classification)->toBe('http_'.$status);
-})->with([400, 403, 500, 502]);
+})->with([400, 500, 502]);
+
+test('ewaybill01 classifies a persistent provider 403 as authentication failure', function () {
+    $host = parse_url((string) config('ulip.base_url'), PHP_URL_HOST);
+    replaceUlipHttpFake([
+        $host.'/ulip/v1.0.0/user/login' => Http::response(['token' => 'ulip-test-token'], 200),
+        $host.'/ulip/v1.0.0/EWAYBILL/01' => Http::response([
+            'response' => null,
+            'error' => 'true',
+            'code' => '403',
+            'message' => 'Forbidden',
+        ], 403),
+    ]);
+
+    $result = app(UlipService::class)->ewaybill01(ewaybillExecutionContext(), '101000609218');
+
+    expect($result->status)->toBe(UlipResultStatus::AuthenticationFailed)
+        ->and($result->wasDispatched)->toBeTrue();
+});
 
 test('ewaybill01 refreshes the token after a provider 401 and retries once', function () {
     $ewaybillCalls = 0;

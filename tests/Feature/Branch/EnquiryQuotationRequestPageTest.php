@@ -164,5 +164,5 @@ test('unrelated customer cannot open quotation request page', function (): void 
     quotationPageHttpAs($outsider, $ctx['company'], $ctx['branch']);
 
     $this->get(route('branch.enquiries.quotation-requests.create', $ctx['enquiry']))
-        ->assertForbidden();
+        ->assertRedirect(route('workspace.landing'));
 });

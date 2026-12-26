@@ -50,6 +50,7 @@ use App\Models\State;
 use App\Models\User;
 use App\Support\Files\PrivateFileService;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Workspace\WorkspaceSession;
 use Database\Seeders\CommunicationFoundationSeeder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
@@ -681,6 +682,7 @@ test('all 15 operational and subscription document types render valid PDFs with 
     );
 
     unifiedPrintAuth($ctx, $ctx['owner']);
+    session()->forget(WorkspaceSession::BRANCH_KEY);
     $chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
     $chromeAvailable = is_executable($chrome) || is_executable('/usr/bin/google-chrome') || is_executable('/usr/bin/chromium');
     if ($chromeAvailable) {

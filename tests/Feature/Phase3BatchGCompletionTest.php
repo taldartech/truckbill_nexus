@@ -275,6 +275,11 @@ test('invoice html preview download and email do not reverse approval', function
             ->where('document.invoice.approved_number', $issuedNumber)
         );
 
+    $chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    $chromeAvailable = is_executable($chrome) || is_executable('/usr/bin/google-chrome') || is_executable('/usr/bin/chromium');
+    expect($chromeAvailable)->toBeTrue();
+    config(['print.chrome_in_tests' => true]);
+
     Mail::fake();
     $emailed = app(SubscriptionInvoiceDocumentService::class)->dispatchEmail($approved->fresh(), $owner);
     Mail::assertQueued(SubscriptionInvoiceMail::class);
