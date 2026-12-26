@@ -8,12 +8,18 @@ import {
     TriangleAlert,
     Users,
 } from 'lucide-react';
+import {
+    DashboardPeriodFilter,
+    type DashboardPeriod,
+} from '@/components/dashboard/dashboard-period-filter';
+import { DashboardTrendChart } from '@/components/dashboard/dashboard-trend-chart';
 import { OwnerPageHeader } from '@/components/owner/owner-page-header';
 import { WorkspaceContextAction } from '@/components/workspace-context-action';
 import { Button } from '@/components/ui/button';
 import { MetricCard } from '@/components/ui/metric-card';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatLifecycleDisplayDate } from '@/lib/dates';
+import { formatAmount } from '@/lib/display-format';
 
 type CompanyCard = {
     id: string;
@@ -40,6 +46,35 @@ type AttentionItem = {
     href: string | null;
 };
 
+type Insights = {
+    period: DashboardPeriod;
+    overview: { active_users: number; upcoming_renewals: number };
+    performance: {
+        bilties: number;
+        booked_freight: string;
+        invoiced_revenue: string;
+        collected: string;
+        freight_expenses: string;
+        gross_profit: string;
+        outstanding_receivables: string;
+        outstanding_payables: string;
+        pending_invoices: number;
+        active_trips: number;
+        pending_deliveries: number;
+    };
+    companies: Array<{
+        id: string;
+        name: string;
+        bilties: number;
+        booked_freight: string;
+        invoiced_revenue: string;
+        outstanding_receivables: string;
+        pending_invoices: number;
+        branches_href: string;
+    }>;
+    trend: Array<{ month: string; bilties: number; invoiced: string }>;
+};
+
 type Props = {
     owner_name: string;
     totals: {
@@ -51,6 +86,7 @@ type Props = {
     };
     companies: CompanyCard[];
     attention: AttentionItem[];
+    insights: Insights;
     links: {
         companies: string;
         branches: string;
@@ -66,6 +102,7 @@ export default function OwnerHome({
     totals,
     companies,
     attention,
+    insights,
     links,
 }: Props) {
     const hour = new Date().getHours();
@@ -128,6 +165,160 @@ export default function OwnerHome({
                             totals.trial_or_attention > 0 ? 'amber' : 'neutral'
                         }
                     />
+                </section>
+
+                <DashboardPeriodFilter period={insights.period} />
+
+                <section
+                    aria-label="Business overview"
+                    className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+                >
+                    <MetricCard
+                        label="Active users"
+                        value={insights.overview.active_users}
+                        icon={Users}
+                        tone="blue"
+                    />
+                    <MetricCard
+                        label="Upcoming renewals"
+                        value={insights.overview.upcoming_renewals}
+                        icon={CreditCard}
+                        tone="amber"
+                    />
+                    <MetricCard
+                        label="Bilties"
+                        value={insights.performance.bilties}
+                        tone="blue"
+                    />
+                    <MetricCard
+                        label="Invoiced revenue"
+                        value={formatAmount(
+                            insights.performance.invoiced_revenue,
+                        )}
+                        tone="green"
+                    />
+                    <MetricCard
+                        label="Freight expenses"
+                        value={formatAmount(
+                            insights.performance.freight_expenses,
+                        )}
+                        tone="amber"
+                    />
+                    <MetricCard
+                        label="Gross profit"
+                        value={formatAmount(insights.performance.gross_profit)}
+                        tone="green"
+                    />
+                    <MetricCard
+                        label="Receivables"
+                        value={formatAmount(
+                            insights.performance.outstanding_receivables,
+                        )}
+                        tone="amber"
+                    />
+                    <MetricCard
+                        label="Payables"
+                        value={formatAmount(
+                            insights.performance.outstanding_payables,
+                        )}
+                        tone="amber"
+                    />
+                    <MetricCard
+                        label="Pending invoices"
+                        value={insights.performance.pending_invoices}
+                        tone="amber"
+                    />
+                    <MetricCard
+                        label="Active trips"
+                        value={insights.performance.active_trips}
+                        tone="blue"
+                    />
+                    <MetricCard
+                        label="Pending deliveries"
+                        value={insights.performance.pending_deliveries}
+                        tone="amber"
+                    />
+                    <MetricCard
+                        label="Collected"
+                        value={formatAmount(insights.performance.collected)}
+                        tone="blue"
+                    />
+                </section>
+
+                <section aria-label="Company performance" className="space-y-2">
+                    <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+                        Company-wise performance
+                    </h2>
+                    <div className="overflow-x-auto rounded-xl border border-border">
+                        <table className="min-w-full text-sm">
+                            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                                <tr>
+                                    <th className="px-3 py-2">Company</th>
+                                    <th className="px-3 py-2">Bilties</th>
+                                    <th className="px-3 py-2">Invoiced</th>
+                                    <th className="px-3 py-2">Receivables</th>
+                                    <th className="px-3 py-2">
+                                        Pending invoices
+                                    </th>
+                                    <th className="px-3 py-2">Branches</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {insights.companies.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            className="px-3 py-4 text-muted-foreground"
+                                            colSpan={6}
+                                        >
+                                            No companies yet.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    insights.companies.map((row) => (
+                                        <tr
+                                            key={row.id}
+                                            className="border-t border-border"
+                                        >
+                                            <td className="px-3 py-2 font-medium">
+                                                {row.name}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {row.bilties}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {formatAmount(
+                                                    row.invoiced_revenue,
+                                                )}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {formatAmount(
+                                                    row.outstanding_receivables,
+                                                )}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                {row.pending_invoices}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                <Link
+                                                    href={row.branches_href}
+                                                    className="text-[#2D8CFF] hover:underline"
+                                                >
+                                                    Enter branch
+                                                </Link>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section aria-label="Monthly trend" className="space-y-2">
+                    <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+                        Monthly trend
+                    </h2>
+                    <DashboardTrendChart points={insights.trend} />
                 </section>
 
                 <div className="grid gap-4 xl:grid-cols-5">
