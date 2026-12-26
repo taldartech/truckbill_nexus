@@ -1,5 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import { useConfirmationVisit } from '@/components/form-confirmation/use-confirmation-visit';
 import InputError from '@/components/input-error';
 import { FtlBiltyGroups } from '@/components/invoices/ftl/ftl-bilty-groups';
@@ -26,6 +27,14 @@ import {
     LrfPage,
     LrfSection,
 } from '@/pages/branch/lorry-receipts/lr-form-sections';
+import {
+    CREATE_FORM_KEYS,
+    mergeCreateFormDraft,
+} from '@/lib/create-form-draft';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 
 type Props = {
     mode: 'create' | 'edit';
@@ -74,6 +83,14 @@ type Props = {
         show?: string;
     };
     entryCopy?: 'ftl' | 'partload';
+};
+
+type FtlInvoiceCreateDraft = {
+    selected: string[];
+    selectedLegs: string[];
+    details: FtlInvoiceDetails;
+    charges: FtlCharge[];
+    deductions: FtlDeduction[];
 };
 
 /**
@@ -191,27 +208,47 @@ function InvoiceWorkspace({
     const isEdit = mode === 'edit';
     const canViewFreight = permissions.can_view_freight;
     const weightDisplay = entryCopy === 'partload' ? 'kg' : 'mt';
-    const [selected, setSelected] = useState<Set<string>>(
-        () => new Set(selectedLorryReceiptIds),
+    const restored = useRestoredCreateFormDraft<FtlInvoiceCreateDraft>(
+        !isEdit,
+        CREATE_FORM_KEYS.ftlInvoices,
+        customer.id,
     );
-    const [selectedLegs, setSelectedLegs] = useState<Set<string>>(
-        () => new Set(selectedTripRouteLegIds),
+    const [selected, setSelected] = useState<Set<string>>(() =>
+        restored?.selected
+            ? new Set(restored.selected)
+            : new Set(selectedLorryReceiptIds),
     );
-    const [details, setDetails] = useState<FtlInvoiceDetails>(() => ({
-        invoice_date: defaults.invoice_date ?? '',
-        due_date: invoice?.due_date ?? '',
-        invoice_number: defaults.invoice_number,
-        remark: invoice?.remark ?? '',
-        particulars_mode:
-            invoice?.particulars_mode ??
-            particularsOptions[0]?.value ??
-            'separate_lines',
-    }));
+    const [selectedLegs, setSelectedLegs] = useState<Set<string>>(() =>
+        restored?.selectedLegs
+            ? new Set(restored.selectedLegs)
+            : new Set(selectedTripRouteLegIds),
+    );
+    const [details, setDetails] = useState<FtlInvoiceDetails>(() =>
+        mergeCreateFormDraft(
+            {
+                invoice_date: defaults.invoice_date ?? '',
+                due_date: invoice?.due_date ?? '',
+                invoice_number: defaults.invoice_number,
+                remark: invoice?.remark ?? '',
+                particulars_mode:
+                    invoice?.particulars_mode ??
+                    particularsOptions[0]?.value ??
+                    'separate_lines',
+            },
+            restored?.details,
+        ),
+    );
     const [charges, setCharges] = useState<FtlCharge[]>(() =>
-        chargeDefaults.map((charge) => ({ ...charge })),
+        mergeCreateFormDraft(
+            chargeDefaults.map((charge) => ({ ...charge })),
+            restored?.charges,
+        ),
     );
     const [deductions, setDeductions] = useState<FtlDeduction[]>(() =>
-        deductionDefaults.map((deduction) => ({ ...deduction })),
+        mergeCreateFormDraft(
+            deductionDefaults.map((deduction) => ({ ...deduction })),
+            restored?.deductions,
+        ),
     );
     const [clientErrors, setClientErrors] = useState<Record<string, string>>(
         {},
@@ -221,6 +258,27 @@ function InvoiceWorkspace({
 
     const selectedIds = useMemo(() => [...selected], [selected]);
     const selectedLegIds = useMemo(() => [...selectedLegs], [selectedLegs]);
+    const draft = useCreateFormDraftAutosave({
+        enabled: !isEdit,
+        formKey: CREATE_FORM_KEYS.ftlInvoices,
+        contextId: customer.id,
+        formId: 'ftl-invoice-form',
+        watch: {
+            selected: selectedIds,
+            selectedLegs: selectedLegIds,
+            details,
+            charges,
+            deductions,
+        },
+        getSnapshot: () =>
+            ({
+                selected: selectedIds,
+                selectedLegs: selectedLegIds,
+                details,
+                charges,
+                deductions,
+            }) satisfies FtlInvoiceCreateDraft,
+    });
     const chargeRows = useMemo(
         () =>
             charges.filter(
@@ -311,7 +369,12 @@ function InvoiceWorkspace({
             charges: chargeRows,
             deductions: deductionRows,
         };
-        const close = { onSuccess: () => setConfirmOpen(false) };
+        const close = {
+            onSuccess: () => {
+                draft.markSubmittedSuccessfully();
+                setConfirmOpen(false);
+            },
+        };
 
         if (isEdit && urls.update) {
             visit.submit(
@@ -337,7 +400,7 @@ function InvoiceWorkspace({
     };
 
     return (
-        <>
+        <div id="ftl-invoice-form">
             <LrfSection step={2} title="Delivered Bilties" tone="route">
                 {totalCount === 0 ? (
                     <p
@@ -843,6 +906,11 @@ function InvoiceWorkspace({
             ) : null}
 
             <div className="flex flex-wrap justify-end gap-2 pb-6">
+                <CreateFormDraftClearButton
+                    enabled={!isEdit}
+                    disabled={visit.processing}
+                    onClear={draft.clearDraftAndReload}
+                />
                 <Button asChild variant="outline">
                     <Link href={isEdit && urls.show ? urls.show : urls.index}>
                         Cancel
@@ -886,6 +954,6 @@ function InvoiceWorkspace({
                     onConfirm={confirm}
                 />
             ) : null}
-        </>
+        </div>
     );
 }

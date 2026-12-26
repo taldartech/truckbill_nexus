@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import { GoodsHsnField } from '@/components/bilty/goods-hsn-field';
 import {
     GstPayableByFields,
@@ -59,7 +60,19 @@ import {
     FREIGHT_RATE_TYPE_OPTIONS,
     freightRateTypeLabel,
 } from '@/lib/freight-rate-type-options';
+import {
+    CREATE_FORM_KEYS,
+    mergeCreateFormDraft,
+} from '@/lib/create-form-draft';
+import {
+    fetchSelectedPartyOption,
+    fetchSelectedVehicleOption,
+} from '@/lib/create-form-draft-options';
 import { formatInr } from '@/lib/money';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 import { parseNumeric } from '@/lib/operational-weight';
 import {
     LrfActions,
@@ -202,6 +215,21 @@ type CardState = {
     chargedTouched: boolean[];
 };
 
+type LinkedBiltyCreateDraft = {
+    lrDate: string;
+    vehicleId: string;
+    payeeType: PayeeType;
+    payeePartyId: string;
+    referenceByPartyId: string;
+    referenceBy: string;
+    remarks: string;
+    cards: Array<
+        Omit<CardState, 'gst_payable_by_party_name'> & {
+            gst_payable_by_party_name?: string;
+        }
+    >;
+};
+
 const PAY_TO_LABEL: Record<string, string> = {
     owner: 'Truck Owner',
     agency: 'Agency',
@@ -339,40 +367,67 @@ export function LinkedBiltyForm({
         string,
         string | undefined
     >;
+    const restored = useRestoredCreateFormDraft<LinkedBiltyCreateDraft>(
+        !isEdit,
+        CREATE_FORM_KEYS.linkedBilties,
+    );
     const initialCards = useMemo(
         () =>
-            values?.lrs.length
-                ? values.lrs.map(cardFromValues)
-                : Array.from({ length: limits.min_members }, emptyCard),
+            restored?.cards?.length
+                ? mergeCreateFormDraft(
+                      Array.from({ length: limits.min_members }, emptyCard),
+                      restored.cards,
+                  )
+                : values?.lrs.length
+                  ? values.lrs.map(cardFromValues)
+                  : Array.from({ length: limits.min_members }, emptyCard),
         // Initial snapshot only; later prop refreshes must not reset operator edits.
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [],
     );
     const initialVehicle: VehicleSelectOption | null = values?.vehicle
         ? { ...values.vehicle, label: values.vehicle.registration_number }
-        : null;
+        : ((formOptions.vehicles ?? []).find(
+              (option) =>
+                  option.id === (restored?.vehicleId ?? values?.vehicle_id),
+          ) ?? null);
 
-    const [lrDate, setLrDate] = useState(values?.lr_date ?? today);
-    const [vehicleId, setVehicleId] = useState(values?.vehicle_id ?? '');
+    const [lrDate, setLrDate] = useState(
+        restored?.lrDate ?? values?.lr_date ?? today,
+    );
+    const [vehicleId, setVehicleId] = useState(
+        restored?.vehicleId ?? values?.vehicle_id ?? '',
+    );
     const [vehicle, setVehicle] = useState<VehicleSelectOption | null>(
         initialVehicle,
     );
     const [payeeType, setPayeeType] = useState<PayeeType>(
-        (values?.intended_payee_type as PayeeType | null) ?? '',
+        restored?.payeeType ??
+            (values?.intended_payee_type as PayeeType | null) ??
+            '',
     );
     const [payeePartyId, setPayeePartyId] = useState(
-        values?.intended_payee_party_id ?? '',
+        restored?.payeePartyId ?? values?.intended_payee_party_id ?? '',
     );
     const [agencyParty, setAgencyParty] = useState<PartyOption | null>(
         values?.payee_party && values.intended_payee_type === 'agency'
             ? values.payee_party
-            : null,
+            : restored?.payeePartyId
+              ? {
+                    id: restored.payeePartyId,
+                    name: 'Selected party',
+                }
+              : null,
     );
     const [referenceByPartyId, setReferenceByPartyId] = useState(
-        values?.reference_by_party_id ?? '',
+        restored?.referenceByPartyId ?? values?.reference_by_party_id ?? '',
     );
-    const [referenceBy, setReferenceBy] = useState(values?.reference_by ?? '');
-    const [remarks, setRemarks] = useState(values?.remarks ?? '');
+    const [referenceBy, setReferenceBy] = useState(
+        restored?.referenceBy ?? values?.reference_by ?? '',
+    );
+    const [remarks, setRemarks] = useState(
+        restored?.remarks ?? values?.remarks ?? '',
+    );
     const [editRemark, setEditRemark] = useState('');
     const [cards, setCards] = useState<CardState[]>(initialCards);
     const [goodsTypes, setGoodsTypes] = useState(formOptions.goodsTypes);
@@ -402,6 +457,176 @@ export function LinkedBiltyForm({
 
         return names;
     });
+    const referenceByOptions = useMemo(() => {
+        const base = formOptions.billingCustomers ?? [];
+        if (
+            referenceByPartyId !== '' &&
+            !base.some((party) => party.id === referenceByPartyId)
+        ) {
+            const selectedName = partyNames[referenceByPartyId];
+            if (selectedName) {
+                return [
+                    { id: referenceByPartyId, name: selectedName },
+                    ...base,
+                ];
+            }
+        }
+
+        return base;
+    }, [formOptions.billingCustomers, partyNames, referenceByPartyId]);
+
+    useEffect(() => {
+        if (isEdit || vehicleId === '' || vehicle?.id === vehicleId) {
+            return;
+        }
+
+        const local = (formOptions.vehicles ?? []).find(
+            (option) => option.id === vehicleId,
+        );
+        if (local) {
+            setVehicle(local);
+            return;
+        }
+
+        let cancelled = false;
+        void fetchSelectedVehicleOption(urls.vehicles_options, vehicleId).then(
+            (option) => {
+                if (!cancelled && option) {
+                    setVehicle(option);
+                }
+            },
+        );
+
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        formOptions.vehicles,
+        isEdit,
+        urls.vehicles_options,
+        vehicle?.id,
+        vehicleId,
+    ]);
+
+    useEffect(() => {
+        if (isEdit || payeeType !== 'agency' || payeePartyId === '') {
+            return;
+        }
+        if (
+            agencyParty?.id === payeePartyId &&
+            agencyParty.name !== 'Selected party'
+        ) {
+            return;
+        }
+
+        let cancelled = false;
+        void fetchSelectedPartyOption(
+            urls.parties_options,
+            payeePartyId,
+            'customer',
+        ).then((party) => {
+            if (!cancelled && party) {
+                setAgencyParty(party);
+                setPartyNames((current) =>
+                    current[party.id] === party.name
+                        ? current
+                        : { ...current, [party.id]: party.name },
+                );
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        agencyParty?.id,
+        agencyParty?.name,
+        isEdit,
+        payeePartyId,
+        payeeType,
+        urls.parties_options,
+    ]);
+
+    useEffect(() => {
+        if (isEdit) {
+            return;
+        }
+
+        const missingIds = [
+            ...new Set(
+                cards.flatMap((card) =>
+                    [
+                        card.billing_customer_party_id,
+                        card.consignor_party_id,
+                        card.consignee_party_id,
+                        card.gst_payable_by_party_id,
+                        referenceByPartyId,
+                    ].filter(
+                        (id) =>
+                            id !== '' &&
+                            !partyNames[id] &&
+                            !requestedPartyIds.current.has(id),
+                    ),
+                ),
+            ),
+        ];
+        missingIds.forEach((partyId) => {
+            requestedPartyIds.current.add(partyId);
+        });
+        if (missingIds.length === 0) {
+            const namedCards = cards.map((card) => {
+                const gstName =
+                    card.gst_payable_by_party_id === ''
+                        ? ''
+                        : (partyNames[card.gst_payable_by_party_id] ??
+                          card.gst_payable_by_party_name);
+                return gstName === card.gst_payable_by_party_name
+                    ? card
+                    : { ...card, gst_payable_by_party_name: gstName };
+            });
+            if (
+                namedCards.some(
+                    (card, index) =>
+                        card.gst_payable_by_party_name !==
+                        cards[index]?.gst_payable_by_party_name,
+                )
+            ) {
+                setCards(namedCards);
+            }
+            return;
+        }
+
+        let cancelled = false;
+        void Promise.all(
+            missingIds.map((partyId) =>
+                fetchSelectedPartyOption(
+                    urls.parties_options,
+                    partyId,
+                    'customer',
+                ),
+            ),
+        ).then((parties) => {
+            if (cancelled) {
+                return;
+            }
+            setPartyNames((current) => {
+                const next = { ...current };
+                for (const party of parties) {
+                    if (party) {
+                        next[party.id] = party.name;
+                    }
+                }
+                return next;
+            });
+        });
+
+        return () => {
+            cancelled = true;
+        };
+        // Restore party labels from stored IDs after draft load.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cards, isEdit, partyNames, referenceByPartyId, urls.parties_options]);
+
     const [catalogueTarget, setCatalogueTarget] = useState<{
         card: number;
         row: number;
@@ -412,6 +637,7 @@ export function LinkedBiltyForm({
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
     const [processing, setProcessing] = useState(false);
     const creationKey = useRef(newKey());
+    const requestedPartyIds = useRef(new Set<string>());
 
     const payeeLocked = isEdit && group?.payee_locked_reason != null;
     const ownerPartyId = vehicle?.owner_party_id ?? '';
@@ -436,6 +662,37 @@ export function LinkedBiltyForm({
     const [confirmedPayeeKey, setConfirmedPayeeKey] = useState<string | null>(
         isEdit ? payeeKey : null,
     );
+    const draft = useCreateFormDraftAutosave({
+        enabled: !isEdit,
+        formKey: CREATE_FORM_KEYS.linkedBilties,
+        formId: 'linked-bilty-form',
+        watch: {
+            lrDate,
+            vehicleId,
+            payeeType,
+            payeePartyId,
+            referenceByPartyId,
+            referenceBy,
+            remarks,
+            cards,
+        },
+        getSnapshot: () =>
+            ({
+                lrDate,
+                vehicleId,
+                payeeType,
+                payeePartyId,
+                referenceByPartyId,
+                referenceBy,
+                remarks,
+                cards: cards.map(
+                    ({
+                        gst_payable_by_party_name: _gstPayableByPartyName,
+                        ...card
+                    }) => card,
+                ),
+            }) satisfies LinkedBiltyCreateDraft,
+    });
 
     const rememberParty = (party: PartyOption | null) => {
         if (party) {
@@ -985,7 +1242,10 @@ export function LinkedBiltyForm({
                 setConfirmErrors([]);
             },
             onFinish: () => setProcessing(false),
-            onSuccess: () => setConfirmOpen(false),
+            onSuccess: () => {
+                draft.markSubmittedSuccessfully();
+                setConfirmOpen(false);
+            },
             onError: (errors) =>
                 setConfirmErrors([...new Set(Object.values(errors))]),
         });
@@ -1025,6 +1285,7 @@ export function LinkedBiltyForm({
             <Head title={title} />
             <LrfPage title={title} backHref={urls.cancel}>
                 <form
+                    id="linked-bilty-form"
                     noValidate
                     data-testid="linked-bilty-form"
                     onSubmit={(event) => {
@@ -1080,9 +1341,9 @@ export function LinkedBiltyForm({
                                 title="Shared Transport Details"
                                 tone="receipt"
                             >
-                                <div className="grid gap-3 lg:grid-cols-2">
+                                <div className="lrf-receipt-grid">
                                     <LrfReceiptCard title="Bilty Information">
-                                        <div className="grid gap-3 sm:grid-cols-2">
+                                        <div className="lrf-receipt-card__row grid gap-3 sm:grid-cols-2">
                                             <div className="space-y-1.5">
                                                 <Label
                                                     htmlFor="lr_date"
@@ -1112,7 +1373,7 @@ export function LinkedBiltyForm({
                                                     id="reference_by_party_id"
                                                     name="reference_by_party_id"
                                                     label="Reference By"
-                                                    options={[]}
+                                                    options={referenceByOptions}
                                                     value={referenceByPartyId}
                                                     onValueChange={(next) => {
                                                         setReferenceByPartyId(
@@ -1128,12 +1389,7 @@ export function LinkedBiltyForm({
                                                     searchUrl={
                                                         urls.parties_options
                                                     }
-                                                    role="general_vendor"
-                                                    roles={[
-                                                        'general_vendor',
-                                                        'customer',
-                                                        'transporter',
-                                                    ]}
+                                                    role="customer"
                                                     createStoreUrl={
                                                         urls.parties_store
                                                     }
@@ -1142,7 +1398,7 @@ export function LinkedBiltyForm({
                                                     }
                                                     createLabel="Add"
                                                     createRole="customer"
-                                                    emptyMessage="No eligible reference parties in this branch."
+                                                    emptyMessage="No eligible Customers in this branch."
                                                 />
                                                 {referenceBy &&
                                                 !referenceByPartyId ? (
@@ -1153,7 +1409,7 @@ export function LinkedBiltyForm({
                                                 ) : null}
                                             </div>
                                         </div>
-                                        <div className="space-y-1.5">
+                                        <div className="lrf-receipt-card__row space-y-1.5">
                                             <Label htmlFor="linked_remarks">
                                                 Remarks
                                             </Label>
@@ -1171,120 +1427,106 @@ export function LinkedBiltyForm({
                                     </LrfReceiptCard>
 
                                     <LrfReceiptCard title="Vehicle & Payee">
-                                        <div className="lrf-receipt-card__row space-y-3">
-                                            <div className="grid gap-3 sm:grid-cols-2">
+                                        <div className="lrf-receipt-card__row grid gap-3 sm:grid-cols-2">
+                                            <div className="space-y-1.5">
+                                                <SearchableVehicleSelect
+                                                    id="vehicle_id"
+                                                    name="vehicle_id"
+                                                    label="Market Vehicle"
+                                                    options={
+                                                        initialVehicle
+                                                            ? [initialVehicle]
+                                                            : (formOptions.vehicles ??
+                                                              [])
+                                                    }
+                                                    searchUrl={
+                                                        urls.vehicles_options
+                                                    }
+                                                    ownership="market"
+                                                    value={vehicleId}
+                                                    onValueChange={
+                                                        handleVehicleSelection
+                                                    }
+                                                    required={!isEdit}
+                                                    disabled={isEdit}
+                                                    createStoreUrl={
+                                                        urls.vehicles_store
+                                                    }
+                                                    createHref={
+                                                        urls.vehicles_create
+                                                    }
+                                                    createLabel="Add"
+                                                    partiesOptionsUrl={
+                                                        urls.parties_options
+                                                    }
+                                                    partiesStoreUrl={
+                                                        urls.parties_store
+                                                    }
+                                                    defaultOwnership="market"
+                                                    allowOwnQuickCreate={false}
+                                                    allowMarketQuickCreate
+                                                    emptyMessage="No Market vehicles in this branch."
+                                                    error={errorFor(
+                                                        'vehicle_id',
+                                                    )}
+                                                />
+                                            </div>
+                                            {vehicleId !== '' ? (
                                                 <div className="space-y-1.5">
-                                                    <SearchableVehicleSelect
-                                                        id="vehicle_id"
-                                                        name="vehicle_id"
-                                                        label="Market Vehicle"
-                                                        options={
-                                                            initialVehicle
-                                                                ? [
-                                                                      initialVehicle,
-                                                                  ]
-                                                                : (formOptions.vehicles ??
-                                                                  [])
+                                                    <Label
+                                                        required={!payeeLocked}
+                                                    >
+                                                        Pay To
+                                                    </Label>
+                                                    <LrfPayPills
+                                                        value={payeeType}
+                                                        disabled={payeeLocked}
+                                                        ownerUnavailable={
+                                                            ownerPartyId === ''
                                                         }
-                                                        searchUrl={
-                                                            urls.vehicles_options
-                                                        }
-                                                        ownership="market"
-                                                        value={vehicleId}
-                                                        onValueChange={
-                                                            handleVehicleSelection
-                                                        }
-                                                        required={!isEdit}
-                                                        disabled={isEdit}
-                                                        createStoreUrl={
-                                                            urls.vehicles_store
-                                                        }
-                                                        createHref={
-                                                            urls.vehicles_create
-                                                        }
-                                                        createLabel="Add"
-                                                        partiesOptionsUrl={
-                                                            urls.parties_options
-                                                        }
-                                                        partiesStoreUrl={
-                                                            urls.parties_store
-                                                        }
-                                                        defaultOwnership="market"
-                                                        allowOwnQuickCreate={
-                                                            false
-                                                        }
-                                                        allowMarketQuickCreate
-                                                        emptyMessage="No Market vehicles in this branch."
-                                                        error={errorFor(
-                                                            'vehicle_id',
+                                                        onChange={(next) => {
+                                                            setConfirmedPayeeKey(
+                                                                null,
+                                                            );
+                                                            setPayeeType(next);
+                                                            if (
+                                                                next ===
+                                                                'agency'
+                                                            ) {
+                                                                setPayeePartyId(
+                                                                    '',
+                                                                );
+                                                                setAgencyParty(
+                                                                    null,
+                                                                );
+                                                            }
+                                                        }}
+                                                    />
+                                                    {ownerPartyId === '' ? (
+                                                        <p className="text-xs text-muted-foreground">
+                                                            This truck has no
+                                                            owner on record, so
+                                                            payment goes to an
+                                                            Agency.
+                                                        </p>
+                                                    ) : null}
+                                                    {payeeLocked ? (
+                                                        <p className="text-xs text-muted-foreground">
+                                                            {
+                                                                group?.payee_locked_reason
+                                                            }
+                                                        </p>
+                                                    ) : null}
+                                                    <InputError
+                                                        message={errorFor(
+                                                            'intended_payee_type',
                                                         )}
                                                     />
                                                 </div>
-                                                {vehicleId !== '' ? (
-                                                    <div className="space-y-1.5">
-                                                        <Label
-                                                            required={
-                                                                !payeeLocked
-                                                            }
-                                                        >
-                                                            Pay To
-                                                        </Label>
-                                                        <LrfPayPills
-                                                            value={payeeType}
-                                                            disabled={
-                                                                payeeLocked
-                                                            }
-                                                            ownerUnavailable={
-                                                                ownerPartyId ===
-                                                                ''
-                                                            }
-                                                            onChange={(
-                                                                next,
-                                                            ) => {
-                                                                setConfirmedPayeeKey(
-                                                                    null,
-                                                                );
-                                                                setPayeeType(
-                                                                    next,
-                                                                );
-                                                                if (
-                                                                    next ===
-                                                                    'agency'
-                                                                ) {
-                                                                    setPayeePartyId(
-                                                                        '',
-                                                                    );
-                                                                    setAgencyParty(
-                                                                        null,
-                                                                    );
-                                                                }
-                                                            }}
-                                                        />
-                                                        {ownerPartyId === '' ? (
-                                                            <p className="text-xs text-muted-foreground">
-                                                                This truck has
-                                                                no owner on
-                                                                record, so
-                                                                payment goes to
-                                                                an Agency.
-                                                            </p>
-                                                        ) : null}
-                                                        {payeeLocked ? (
-                                                            <p className="text-xs text-muted-foreground">
-                                                                {
-                                                                    group?.payee_locked_reason
-                                                                }
-                                                            </p>
-                                                        ) : null}
-                                                        <InputError
-                                                            message={errorFor(
-                                                                'intended_payee_type',
-                                                            )}
-                                                        />
-                                                    </div>
-                                                ) : null}
-                                            </div>
+                                            ) : null}
+                                        </div>
 
+                                        <div className="lrf-receipt-card__row space-y-3">
                                             {vehicleId !== '' &&
                                             payeeType !== '' ? (
                                                 <div className="grid gap-3 sm:grid-cols-2">
@@ -1562,6 +1804,11 @@ export function LinkedBiltyForm({
                             </LrfSection>
 
                             <LrfActions>
+                                <CreateFormDraftClearButton
+                                    enabled={!isEdit}
+                                    disabled={processing}
+                                    onClear={draft.clearDraftAndReload}
+                                />
                                 <Button
                                     variant="outline"
                                     asChild

@@ -1,7 +1,10 @@
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
-import { SearchablePartySelect } from '@/components/searchable-party-select';
+import {
+    SearchablePartySelect,
+    type PartyOption,
+} from '@/components/searchable-party-select';
 import {
     normalizeEditableDecimal,
     sanitizeDecimalDraft,
@@ -25,6 +28,7 @@ type Props = {
     referenceByText: string;
     onReferencePartyChange: (nextId: string, nextText?: string) => void;
     partiesOptionsUrl?: string | null;
+    partyOptions?: PartyOption[];
     partiesStoreUrl?: string | null;
     partiesCreateUrl?: string | null;
     errors: Record<string, string | undefined>;
@@ -46,6 +50,7 @@ export function OwnFleetAdvancedSection({
     referenceByText,
     onReferencePartyChange,
     partiesOptionsUrl,
+    partyOptions = [],
     partiesStoreUrl,
     partiesCreateUrl,
     errors,
@@ -227,7 +232,10 @@ export function OwnFleetAdvancedSection({
                             name="reference_by_party_id"
                             label="Reference"
                             options={
-                                referenceByPartyId
+                                referenceByPartyId &&
+                                !partyOptions.some(
+                                    (party) => party.id === referenceByPartyId,
+                                )
                                     ? [
                                           {
                                               id: referenceByPartyId,
@@ -235,8 +243,9 @@ export function OwnFleetAdvancedSection({
                                                   referenceByPartyName ??
                                                   referenceByPartyId,
                                           },
+                                          ...partyOptions,
                                       ]
-                                    : []
+                                    : partyOptions
                             }
                             value={referenceByPartyId}
                             onValueChange={(next) => {
@@ -254,17 +263,12 @@ export function OwnFleetAdvancedSection({
                                 }
                             }}
                             searchUrl={partiesOptionsUrl}
-                            role="general_vendor"
-                            roles={[
-                                'general_vendor',
-                                'customer',
-                                'transporter',
-                            ]}
+                            role="customer"
                             createStoreUrl={partiesStoreUrl}
                             createHref={partiesCreateUrl}
                             createLabel="Add"
                             createRole="customer"
-                            emptyMessage="Select reference"
+                            emptyMessage="No eligible Customers in this branch."
                         />
                         {referenceByText && !referenceByPartyId ? (
                             <p className="text-[11px] text-slate-500">

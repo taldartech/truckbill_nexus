@@ -1,7 +1,13 @@
 import type { FormComponentRef } from '@inertiajs/core';
 import { Form, Head, Link } from '@inertiajs/react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
+import { CREATE_FORM_KEYS } from '@/lib/create-form-draft';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 import {
     QuickCreateBankCashSheet,
     type QuickCreatedBankCashAccount,
@@ -38,6 +44,31 @@ type PartyOption = {
     city?: string | null;
     state?: string | null;
     contact_number?: string | null;
+};
+
+type DeliveryReceiptCreateDraft = {
+    selectedLrId: string;
+    inwardLineId: string;
+    consigneePartyId: string;
+    freight: string;
+    handlingCharge: string;
+    deliveryCharge: string;
+    stationeryCharge: string;
+    demurrage: string;
+    cartageCharge: string;
+    otherCharge: string;
+    gstOn: string;
+    gstPayBy: string;
+    lessAmount: string;
+    drDate: string;
+    haste: string;
+    freightCollectable: boolean;
+    collectionTiming: string;
+    dueFromName: string;
+    paymentMode: string;
+    bankCashAccountId: string;
+    dueFromPartyId: string;
+    grSourceKey: string;
 };
 
 type GrSource = PartloadDeliveryReceiptBiltyContext & {
@@ -97,35 +128,74 @@ export default function PartloadDeliveryReceiptCreate({
     permissions,
     urls,
 }: Props) {
-    const [selectedLrId, setSelectedLrId] = useState(lorryReceipt?.id ?? '');
-    const [inwardLineId, setInwardLineId] = useState(initialInwardLineId ?? '');
-    const [consigneePartyId, setConsigneePartyId] = useState('');
+    const draftContext = `${lorryReceipt?.id ?? ''}:${initialInwardLineId ?? ''}`;
+    const restored = useRestoredCreateFormDraft<DeliveryReceiptCreateDraft>(
+        true,
+        CREATE_FORM_KEYS.partloadDeliveryReceipts,
+        draftContext,
+    );
+    const [selectedLrId, setSelectedLrId] = useState(
+        restored?.selectedLrId ?? lorryReceipt?.id ?? '',
+    );
+    const [inwardLineId, setInwardLineId] = useState(
+        restored?.inwardLineId ?? initialInwardLineId ?? '',
+    );
+    const [consigneePartyId, setConsigneePartyId] = useState(
+        restored?.consigneePartyId ?? '',
+    );
     const initialCollectable =
         initialBiltyContext?.freight_collectable !== false;
     const [freight, setFreight] = useState(
-        initialCollectable ? (lorryReceipt?.freight_total ?? '0.00') : '0.00',
+        restored?.freight ??
+            (initialCollectable
+                ? (lorryReceipt?.freight_total ?? '0.00')
+                : '0.00'),
     );
-    const [handlingCharge, setHandlingCharge] = useState('0');
-    const [deliveryCharge, setDeliveryCharge] = useState('0');
-    const [stationeryCharge, setStationeryCharge] = useState('0');
-    const [demurrage, setDemurrage] = useState('0');
-    const [cartageCharge, setCartageCharge] = useState('0');
-    const [otherCharge, setOtherCharge] = useState('0');
-    const [gstOn, setGstOn] = useState('total_charge');
-    const [gstPayBy, setGstPayBy] = useState('Consignee');
-    const [lessAmount, setLessAmount] = useState('0');
-    const [drDate, setDrDate] = useState('');
+    const [handlingCharge, setHandlingCharge] = useState(
+        restored?.handlingCharge ?? '0',
+    );
+    const [deliveryCharge, setDeliveryCharge] = useState(
+        restored?.deliveryCharge ?? '0',
+    );
+    const [stationeryCharge, setStationeryCharge] = useState(
+        restored?.stationeryCharge ?? '0',
+    );
+    const [demurrage, setDemurrage] = useState(restored?.demurrage ?? '0');
+    const [cartageCharge, setCartageCharge] = useState(
+        restored?.cartageCharge ?? '0',
+    );
+    const [otherCharge, setOtherCharge] = useState(
+        restored?.otherCharge ?? '0',
+    );
+    const [gstOn, setGstOn] = useState(restored?.gstOn ?? 'total_charge');
+    const [gstPayBy, setGstPayBy] = useState(restored?.gstPayBy ?? 'Consignee');
+    const [lessAmount, setLessAmount] = useState(restored?.lessAmount ?? '0');
+    const [drDate, setDrDate] = useState(restored?.drDate ?? '');
     const [haste, setHaste] = useState(
-        initialBiltyContext?.consignee_name ??
+        restored?.haste ??
+            initialBiltyContext?.consignee_name ??
             lorryReceipt?.consignee_name ??
             '',
     );
-    const [freightCollectable, setFreightCollectable] =
-        useState(initialCollectable);
-    const [collectionTiming, setCollectionTiming] = useState(
-        initialBiltyContext?.collection_timing ?? '',
+    const [freightCollectable, setFreightCollectable] = useState(
+        restored?.freightCollectable ?? initialCollectable,
     );
-    const [dueFromName, setDueFromName] = useState('');
+    const [collectionTiming, setCollectionTiming] = useState(
+        restored?.collectionTiming ??
+            initialBiltyContext?.collection_timing ??
+            '',
+    );
+    const [dueFromName, setDueFromName] = useState(() => {
+        if (restored?.dueFromPartyId) {
+            return (
+                dueFromParties.find(
+                    (party) => party.id === restored.dueFromPartyId,
+                )?.name ?? ''
+            );
+        }
+
+        return restored?.dueFromName ?? '';
+    });
 
     const formRef = useRef<FormComponentRef>(null);
     const submitAllowed = useRef(false);
@@ -135,20 +205,125 @@ export default function PartloadDeliveryReceiptCreate({
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
 
     const [paymentMode, setPaymentMode] = useState(
-        paymentModeOptions[0]?.value ?? 'due',
+        restored?.paymentMode ?? paymentModeOptions[0]?.value ?? 'due',
     );
     const [bankCashAccounts, setBankCashAccounts] = useState(
         initialBankCashAccounts,
     );
-    const [bankCashAccountId, setBankCashAccountId] = useState('');
-    const [dueFromPartyId, setDueFromPartyId] = useState('');
+    const [bankCashAccountId, setBankCashAccountId] = useState(
+        restored?.bankCashAccountId ?? '',
+    );
+    const [dueFromPartyId, setDueFromPartyId] = useState(
+        restored?.dueFromPartyId ?? '',
+    );
     const [bankCashQuickCreateOpen, setBankCashQuickCreateOpen] =
         useState(false);
-    const [grSourceKey, setGrSourceKey] = useState('');
+    const [grSourceKey, setGrSourceKey] = useState(restored?.grSourceKey ?? '');
     const [biltyContext, setBiltyContext] =
-        useState<PartloadDeliveryReceiptBiltyContext | null>(
-            initialBiltyContext,
-        );
+        useState<PartloadDeliveryReceiptBiltyContext | null>(() => {
+            if (initialBiltyContext) {
+                return initialBiltyContext;
+            }
+            const restoredKey = restored?.grSourceKey ?? '';
+            return (
+                gr_sources.find((source) => source.key === restoredKey) ?? null
+            );
+        });
+    const draft = useCreateFormDraftAutosave({
+        enabled: true,
+        formKey: CREATE_FORM_KEYS.partloadDeliveryReceipts,
+        contextId: draftContext,
+        formId: 'partload-delivery-receipt-form',
+        watch: {
+            selectedLrId,
+            inwardLineId,
+            consigneePartyId,
+            freight,
+            handlingCharge,
+            deliveryCharge,
+            stationeryCharge,
+            demurrage,
+            cartageCharge,
+            otherCharge,
+            gstOn,
+            gstPayBy,
+            lessAmount,
+            drDate,
+            haste,
+            freightCollectable,
+            collectionTiming,
+            dueFromName,
+            paymentMode,
+            bankCashAccountId,
+            dueFromPartyId,
+            grSourceKey,
+            biltyContext,
+        },
+        getSnapshot: () =>
+            ({
+                selectedLrId,
+                inwardLineId,
+                consigneePartyId,
+                freight,
+                handlingCharge,
+                deliveryCharge,
+                stationeryCharge,
+                demurrage,
+                cartageCharge,
+                otherCharge,
+                gstOn,
+                gstPayBy,
+                lessAmount,
+                drDate,
+                haste,
+                freightCollectable,
+                collectionTiming,
+                dueFromName: dueFromPartyId === '' ? dueFromName : '',
+                paymentMode,
+                bankCashAccountId,
+                dueFromPartyId,
+                grSourceKey,
+            }) satisfies DeliveryReceiptCreateDraft,
+    });
+
+    useEffect(() => {
+        const restoredKey = restored?.grSourceKey ?? '';
+        if (restoredKey === '' || biltyContext !== null) {
+            return;
+        }
+        const matched = gr_sources.find((source) => source.key === restoredKey);
+        if (matched) {
+            setBiltyContext(matched);
+            return;
+        }
+        if (!urls.gr_lookup) {
+            return;
+        }
+
+        let cancelled = false;
+        void fetch(`${urls.gr_lookup}?key=${encodeURIComponent(restoredKey)}`, {
+            headers: { Accept: 'application/json' },
+        })
+            .then(async (response) => {
+                if (!response.ok) {
+                    return;
+                }
+                const body = (await response.json()) as {
+                    data?: PartloadDeliveryReceiptBiltyContext & {
+                        lorry_receipt_id?: string;
+                        partload_inward_line_id?: string | null;
+                    };
+                };
+                if (!cancelled && body.data) {
+                    setBiltyContext(body.data);
+                }
+            })
+            .catch(() => undefined);
+
+        return () => {
+            cancelled = true;
+        };
+    }, [biltyContext, gr_sources, restored?.grSourceKey, urls.gr_lookup]);
 
     const grOptions: ComboboxOption[] = useMemo(
         () =>
@@ -419,7 +594,10 @@ export default function PartloadDeliveryReceiptCreate({
                             submitAllowed.current = false;
                             setSubmitting(false);
                         }}
-                        onSuccess={() => setConfirmOpen(false)}
+                        onSuccess={() => {
+                            draft.markSubmittedSuccessfully();
+                            setConfirmOpen(false);
+                        }}
                         onError={(errors) =>
                             setConfirmErrors([
                                 ...new Set(Object.values(errors)),
@@ -905,6 +1083,11 @@ export default function PartloadDeliveryReceiptCreate({
                                     </p>
                                 ) : null}
                                 <div className="flex flex-wrap gap-2">
+                                    <CreateFormDraftClearButton
+                                        enabled
+                                        disabled={processing}
+                                        onClear={draft.clearDraftAndReload}
+                                    />
                                     {urls.index ? (
                                         <Button
                                             asChild

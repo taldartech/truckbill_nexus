@@ -1,6 +1,15 @@
 import { Head, Link, router, useForm, useHttp } from '@inertiajs/react';
 import { useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
+import {
+    CREATE_FORM_KEYS,
+    mergeCreateFormDraft,
+} from '@/lib/create-form-draft';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 import {
     LorryHireConfirmationDialog,
     type LorryHireConfirmationReview,
@@ -404,14 +413,40 @@ export default function LorryHireForm({
     urls,
 }: LorryHireFormProps & { mode: 'create' | 'edit' }) {
     const isEdit = mode === 'edit' && hire !== undefined;
+    const restored = useRestoredCreateFormDraft<HireFormData>(
+        !isEdit,
+        CREATE_FORM_KEYS.lorryHires,
+        lorryReceipt.id,
+    );
     const form = useForm<HireFormData>({
-        remarks: hire?.remarks ?? '',
+        remarks: restored?.remarks ?? hire?.remarks ?? '',
         edit_remark: '',
-        goods_lines: initialLines(goodsRows, defaults.rate_type, hire),
-        custom_amounts: initialCustomAmounts(hire),
-        fixed_adjustments: isEdit
-            ? { ...hire.fixed_adjustments }
-            : emptyFixedAdjustments(),
+        goods_lines: mergeCreateFormDraft(
+            initialLines(goodsRows, defaults.rate_type, hire),
+            restored?.goods_lines,
+        ),
+        custom_amounts: mergeCreateFormDraft(
+            initialCustomAmounts(hire),
+            restored?.custom_amounts,
+        ),
+        fixed_adjustments: mergeCreateFormDraft(
+            isEdit ? { ...hire.fixed_adjustments } : emptyFixedAdjustments(),
+            restored?.fixed_adjustments,
+        ),
+    });
+    const draft = useCreateFormDraftAutosave({
+        enabled: !isEdit,
+        formKey: CREATE_FORM_KEYS.lorryHires,
+        contextId: lorryReceipt.id,
+        formId: 'lorry-hire-form',
+        watch: form.data,
+        getSnapshot: () => ({
+            remarks: form.data.remarks,
+            edit_remark: '',
+            goods_lines: form.data.goods_lines,
+            custom_amounts: form.data.custom_amounts,
+            fixed_adjustments: form.data.fixed_adjustments,
+        }),
     });
     const previewRequest = useHttp<Record<string, never>, RevisionPlan>({});
     const submitting = useRef(false);
@@ -745,7 +780,10 @@ export default function LorryHireForm({
         setConfirmErrors([]);
         const options = {
             preserveScroll: true,
-            onSuccess: () => setConfirmOpen(false),
+            onSuccess: () => {
+                draft.markSubmittedSuccessfully();
+                setConfirmOpen(false);
+            },
             onError: (errors: Record<string, string>) =>
                 setConfirmErrors([...new Set(Object.values(errors))]),
             onFinish: () => {
@@ -1170,6 +1208,11 @@ export default function LorryHireForm({
                         ) : null}
 
                         <LrfActions>
+                            <CreateFormDraftClearButton
+                                enabled={!isEdit}
+                                disabled={busy}
+                                onClear={draft.clearDraftAndReload}
+                            />
                             <Button
                                 asChild
                                 type="button"
