@@ -294,3 +294,10 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Browser print, preview, PDF, email, and WhatsApp attachments use the shared resolver. The Terms & Conditions block appears below invoice totals in a compact font, preserves line breaks, and is omitted when printing is disabled or the terms are empty.
 - Subscription invoices use Platform Billing Profile Notes/Terms and a Print Terms toggle. Issued subscription snapshots keep the profile terms captured at approval. Historical snapshots without the print flag keep the previous hardcoded Terms text.
 - Verification: `InvoicePrintTermsTest` 13/13, `SubscriptionInvoiceLayoutTest` 12/12, `BillingProfilesApprovalAndAuthRoutingTest` 3/3. Owner settings, print preview, issued invoice print, classic/modern/compact layouts, and downloaded PDF were checked in the browser. Amounts, GST, accounting, and numbering are unchanged. Commit: `87d1f4c1`. No push.
+
+## 2026-12-26 — Session-based Owner and Branch panels
+
+- Owner Panel and Branch Panel are mutually exclusive session contexts. The selected branch ID is the only operational session authority; company is resolved from the branch.
+- Both panels use `/dashboard`. Canonical Owner URLs are unprefixed. `/management` and `/operations` remain compatibility redirects and still hit panel middleware.
+- `owner.panel` denies Owner routes while a valid branch session exists. `branch.workspace` requires a valid session branch. Exit Branch is Owner-only.
+- Verification: focused Pest including `PanelSessionArchitectureTest` 15/15, entitlement and legacy parity suites listed in `SESSION_BASED_OWNER_BRANCH_PANEL_ARCHITECTURE.md`, `npm run types:check`, `npm run check`, `npm run build`, and PHPStan on affected application files. Commits: `754de304`, `12ffd0b7`. No push.
