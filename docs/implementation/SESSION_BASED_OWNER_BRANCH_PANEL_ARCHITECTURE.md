@@ -184,8 +184,9 @@ Earlier local browser QA on the already-authenticated QA Deactivation Guard owne
 | ------------------------------------------ | -------------------------------------------------- |
 | `754de3043fd2a53debf46f63d959bbfddf649702` | `refactor: unify owner and branch session context` |
 | `12ffd0b72ad8979041d0a5b9c4a64e0bd107981b` | `test: cover owner and branch panel transitions`   |
+| `44545c321a412d0c2b8ffdab76f311e0f0470634` | `docs: update workspace architecture`              |
 
-Documentation commit SHA is recorded in Memory after the docs commit. No push.
+No push.
 
 ## Deployment considerations
 
