@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Domains\Company\BranchDashboardService;
+use App\Domains\Company\DashboardPeriod;
 use App\Domains\Partload\PartloadOperationalOverview;
 use App\Support\Tenant\TenantContextHolder;
+use Illuminate\Http\Request;
 
 require_once dirname(__DIR__).'/Support/PartloadHelpers.php';
 require_once dirname(__DIR__).'/Support/OwnFleetTripHelpers.php';
@@ -34,36 +36,43 @@ test('partload live operations expose inward pending as forward plus delivery pe
         ->and($overview['links']['inwards'])->toBeString();
 });
 
-test('branch dashboard analytics trends partload inwards and returns fleet utilization details', function () {
+test('branch dashboard payload includes module snapshots and a six month trend', function () {
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
 
-    $analytics = app(BranchDashboardService::class)->buildAnalytics(
+    $payload = app(BranchDashboardService::class)->forBranch(
         $ctx['company'],
         $ctx['branch'],
         $ctx['owner'],
-        ['key' => 'this_month', 'label' => 'This Month', 'from' => now()->startOfMonth()->toDateString(), 'to' => now()->toDateString()],
+        DashboardPeriod::fromRequest(Request::create('/dashboard')),
     );
 
-    expect($analytics['fleet_utilization'])->toBeArray()
-        ->and($analytics['fleet_utilization']['utilization'])->toHaveKeys([
-            'rate',
-            'total_fleet',
-            'available_days',
-            'running_days',
-            'idle_days',
-            'period_days',
+    expect($payload['ownFleet'])->not->toBeNull()
+        ->and($payload['ownFleet']['metrics'])->toHaveKeys([
+            'own_vehicles',
+            'available_vehicles',
+            'vehicles_on_trip',
+            'trips_pending',
+            'trips_completed',
         ])
-        ->and($analytics['fleet_utilization']['idle_trucks'])->toBeArray()
-        ->and($analytics['fleet_utilization']['idle_thresholds']['default_filter_days'])->toBe(7);
+        ->and($payload['trend'])->toHaveCount(6)
+        ->and($payload['trend'][0])->toHaveKeys(['month', 'bilties', 'invoiced']);
 
     $partload = partloadWorkspace();
-    $partloadAnalytics = app(BranchDashboardService::class)->buildAnalytics(
+    $partloadPayload = app(BranchDashboardService::class)->forBranch(
         $partload['company'],
         $partload['branch'],
         $partload['owner'],
+        DashboardPeriod::fromRequest(Request::create('/dashboard')),
     );
 
-    expect($partloadAnalytics['partload']['trend'][0])->toHaveKeys(['month', 'bilties', 'inwards'])
-        ->and($partloadAnalytics['partload']['trend'][0])->not->toHaveKey('challans');
+    expect($partloadPayload['partload'])->not->toBeNull()
+        ->and($partloadPayload['partload']['metrics'])->toHaveKeys([
+            'total_bilties',
+            'bilties_pending_loading',
+            'open_challans',
+            'in_transit',
+            'pending_forward',
+            'pending_deliveries',
+        ]);
 });
