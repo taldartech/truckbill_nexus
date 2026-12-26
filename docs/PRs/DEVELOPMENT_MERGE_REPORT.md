@@ -4,7 +4,7 @@
 **Target branch:** `development` only  
 **Local `main`:** `c61fbc6df4ffe2cb93ffe80c1563d9efd34e3a8a` (unchanged)  
 **Remote `origin/development` at review start/end:** `da7d7bddf43e3e362b1c29246cd853c4f7320641`  
-**Push:** none. GitHub PRs remain open until the Product Owner publishes.
+**Push:** none from this review. After the Product Owner published `development`, GitHub records PR #25 and PR #26 as **MERGED**. PR #27 remains **OPEN** and `CONFLICTING`.
 
 ## Open PR census
 
@@ -75,9 +75,10 @@ PR #26 only changed the GitHub Actions `setup-php` pin to `shivammathur/setup-ph
 ## Pending issues
 
 - PR #27 remains unmerged pending Product Owner decisions and a rewrite onto current architecture. See [27.md](./27.md).
-- GitHub PRs #25, #26, and #27 stay **open** until `development` is published.
-- Remote GitHub Actions on the new local HEAD are unverified because this workflow does not push.
-- Create-form drafts still store ordinary operational fields in `localStorage`. Sensitive identity and bank fields are no longer stored.
+- GitHub PR #27 stays **open**. PRs #25 and #26 are merged on GitHub after the Product Owner published `development`.
+- Published `origin/development` is `57c13b97`. Local `development` has later docs commits that are not published.
+- Remote GitHub Actions run `51953962009` on published HEAD `57c13b97` was in progress during the PR #25 follow-up.
+- Create-form drafts still store ordinary operational fields in `localStorage`. Sensitive identity and bank fields are no longer stored. Restored master IDs that can no longer be resolved stay selected until server validation.
 - Full Pest suite was not re-run after every merge, per the assignment. Targeted module tests and CI smoke journeys were run.
 
 ## CI status
@@ -115,6 +116,8 @@ Local commits created for this assignment, oldest first:
 | `c8ef51487091f511ce1a43029995b60955526699` | fix: resolve remaining CI failures after PR integration                     |
 | `58a517a9ddb177f2c8ddd5934ce3fb6ff823b183` | docs: document review of PR #27                                             |
 | `c1b030f9eb426b63d86833ee1a9268b7b5593079` | docs: record development merge report                                       |
+| `57c13b97d7e86ebffc11daba2cc7ebca1e8c45d9` | docs: record merge report commit references                                 |
+| `26e8cc60a932b415ef06f6a8e6df7224f8339f70` | docs: correct PR #27 review findings                                        |
 
 PR review documents:
 
