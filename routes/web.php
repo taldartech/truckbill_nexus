@@ -57,7 +57,6 @@ use App\Http\Controllers\Branch\Accounting\AccountingWorkspaceController;
 use App\Http\Controllers\Branch\Accounting\TallyExportController;
 use App\Http\Controllers\Branch\Accounting\TdsPeriodController;
 use App\Http\Controllers\Branch\BankCashAccountController;
-use App\Http\Controllers\Branch\BranchDashboardController;
 use App\Http\Controllers\Branch\BranchSettingsController;
 use App\Http\Controllers\Branch\BrokerAdjustmentController;
 use App\Http\Controllers\Branch\BrokerDailyPaymentsController;
@@ -119,11 +118,13 @@ use App\Http\Controllers\Branch\VehicleController;
 use App\Http\Controllers\Branch\VehicleDriverController;
 use App\Http\Controllers\Branch\VendorExpensePaymentController;
 use App\Http\Controllers\CommunicationCallbackController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EchallanLookupController;
 use App\Http\Controllers\EwaybillLookupController;
 use App\Http\Controllers\GstinLookupController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\LegacyPanelUrlController;
 use App\Http\Controllers\NotificationCentreController;
 use App\Http\Controllers\Owner\OwnerAuditController;
 use App\Http\Controllers\Owner\OwnerBranchesController;
@@ -133,7 +134,6 @@ use App\Http\Controllers\Owner\OwnerDocumentNumberConfigurationController;
 use App\Http\Controllers\Owner\OwnerGlobalAuditController;
 use App\Http\Controllers\Owner\OwnerGlobalBranchesController;
 use App\Http\Controllers\Owner\OwnerGlobalUsersController;
-use App\Http\Controllers\Owner\OwnerHomeController;
 use App\Http\Controllers\Owner\OwnerPrintTemplatesController;
 use App\Http\Controllers\Owner\OwnerSettingsController;
 use App\Http\Controllers\Owner\OwnerStationeryLayoutsController;
@@ -202,8 +202,8 @@ Route::middleware([LeadOnboardingCors::class])->prefix('api/v1/public/onboarding
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    // Technical shell for Internal Team (Customer workspace is under /workspace).
-    Route::inertia('dashboard', 'dashboard')->name('dashboard');
+    // Single dashboard URL — Internal, Owner, or Branch panel from session.
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
     Route::get('/notifications', [NotificationCentreController::class, 'index'])->name('notifications.index');
     Route::post('/notifications/{notification}/read', [NotificationCentreController::class, 'markRead'])
@@ -243,15 +243,223 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/workspace/context/leave-branch', [WorkspaceContextController::class, 'leaveBranch'])
         ->name('workspace.context.leave-branch');
 
-    /*
-    |--------------------------------------------------------------------------
-    | Management (Owner) — canonical /management URLs (route names remain owner.*)
-    |--------------------------------------------------------------------------
-    */
-    Route::get('/management', OwnerHomeController::class)->name('owner.home');
-    Route::get('/management/companies', [OwnerCompaniesController::class, 'index'])->name('owner.companies.index');
-    Route::get('/management/companies/create', [OwnerCompaniesController::class, 'create'])->name('owner.companies.create');
-    Route::post('/management/companies', [OwnerCompaniesController::class, 'store'])->name('owner.companies.store');
+    // Any active Customer may create a company, including members already in a branch.
+    Route::get('/companies/create', [OwnerCompaniesController::class, 'create'])->name('owner.companies.create');
+    Route::post('/companies', [OwnerCompaniesController::class, 'store'])->name('owner.companies.store');
+
+    Route::middleware('owner.panel')->group(function () {
+        /*
+        |--------------------------------------------------------------------------
+        | Owner Panel — session has no branch. Route names remain owner.*
+        |--------------------------------------------------------------------------
+        */
+        Route::get('/companies', [OwnerCompaniesController::class, 'index'])->name('owner.companies.index');
+        Route::get('/branches', OwnerGlobalBranchesController::class)->name('owner.branches.all');
+        // Global Create Branch — explicit Company target via route/query (not WorkspaceSession).
+        Route::get('/branches/create', [OwnerBranchesController::class, 'createGlobal'])
+            ->name('owner.branches.create.global');
+        Route::get('/companies/{company}/branches/create', [OwnerBranchesController::class, 'createForCompany'])
+            ->name('owner.companies.branches.create');
+        Route::post('/companies/{company}/branches', [OwnerBranchesController::class, 'storeForCompany'])
+            ->name('owner.companies.branches.store');
+        Route::get('/users', [OwnerGlobalUsersController::class, 'index'])->name('owner.users.all');
+        Route::get('/users/create', [OwnerGlobalUsersController::class, 'createGlobal'])->name('owner.users.create.global');
+        Route::post('/users', [OwnerGlobalUsersController::class, 'storeGlobal'])->name('owner.users.store.global');
+        Route::get('/users/{user}', [OwnerGlobalUsersController::class, 'manage'])->name('owner.users.manage');
+        Route::get('/users/{user}/assign-company', [OwnerGlobalUsersController::class, 'assignCompanyForm'])->name('owner.users.assign-company');
+        Route::post('/users/{user}/assign-company', [OwnerGlobalUsersController::class, 'storeCompanyAssignment'])->name('owner.users.assign-company.store');
+        Route::post('/users/{user}/profile', [OwnerGlobalUsersController::class, 'updateProfile'])->name('owner.users.manage.profile');
+        Route::post('/users/{user}/deactivate', [OwnerGlobalUsersController::class, 'deactivateAccount'])->name('owner.users.manage.deactivate');
+        Route::post('/users/{user}/reactivate', [OwnerGlobalUsersController::class, 'reactivateAccount'])->name('owner.users.manage.reactivate');
+        Route::post('/users/{user}/invalidate-sessions', [OwnerGlobalUsersController::class, 'invalidateSessions'])->name('owner.users.manage.invalidate-sessions');
+        Route::get('/subscriptions', [OwnerSubscriptionsController::class, 'index'])->name('owner.subscriptions.index');
+        // Simplified single-screen Subscription Purchase / Upgrade / Renewal (explicit Company; never session-dependent).
+        Route::get('/subscriptions/purchase', [OwnerSubscriptionController::class, 'purchaseGlobal'])
+            ->name('owner.subscription.purchase');
+        Route::get('/companies/{company}/subscription/purchase', [OwnerSubscriptionController::class, 'purchaseForCompany'])
+            ->name('owner.companies.subscription.purchase');
+        Route::post('/companies/{company}/subscription/quote', [OwnerSubscriptionController::class, 'quote'])
+            ->name('owner.companies.subscription.quote');
+        Route::post('/companies/{company}/subscription/purchase', [OwnerSubscriptionController::class, 'storePurchase'])
+            ->name('owner.companies.subscription.store');
+        Route::get('/companies/{company}/subscription/checkout/{intent}', [OwnerSubscriptionController::class, 'checkoutIntent'])
+            ->name('owner.companies.subscription.checkout');
+        Route::post('/companies/{company}/subscription/checkout/{intent}/verify', [OwnerSubscriptionController::class, 'verifyCheckoutIntent'])
+            ->name('owner.companies.subscription.checkout.verify');
+        Route::get('/audit-logs', [OwnerGlobalAuditController::class, 'index'])->name('owner.audit.all');
+        Route::get('/audit-logs/export', [OwnerGlobalAuditController::class, 'export'])->name('owner.audit.export');
+        Route::get('/audit-logs/{uuid}', [OwnerGlobalAuditController::class, 'show'])->name('owner.audit.show');
+
+        Route::get('/help/tickets', [OwnerSupportTicketController::class, 'index'])->name('owner.support.tickets.index');
+        Route::get('/help/tickets/create', [OwnerSupportTicketController::class, 'create'])->name('owner.support.tickets.create');
+        Route::post('/help/tickets', [OwnerSupportTicketController::class, 'store'])->name('owner.support.tickets.store');
+        Route::get('/help/tickets/{ticket}', [OwnerSupportTicketController::class, 'show'])->name('owner.support.tickets.show');
+        Route::post('/help/tickets/{ticket}/reply', [OwnerSupportTicketController::class, 'reply'])->name('owner.support.tickets.reply');
+        Route::get('/help/attachments/{attachment}', [OwnerSupportTicketAttachmentController::class, 'download'])
+            ->name('owner.support.attachments.download');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Owner Panel — explicit company context (no WorkspaceSession company)
+        |--------------------------------------------------------------------------
+        */
+        Route::get('/companies/{company}/settings', [OwnerSettingsController::class, 'show'])
+            ->name('owner.companies.settings');
+        Route::post('/companies/{company}/settings', [OwnerSettingsController::class, 'update'])
+            ->name('owner.companies.settings.update');
+        Route::get('/companies/{company}/settings/signature', [OwnerSettingsController::class, 'signature'])
+            ->name('owner.companies.settings.signature');
+        Route::get('/companies/{company}/settings/logo', [OwnerSettingsController::class, 'logo'])
+            ->name('owner.companies.settings.logo');
+        Route::get('/companies/{company}/document-number-configuration', [OwnerDocumentNumberConfigurationController::class, 'show'])
+            ->name('owner.companies.document-number-configuration');
+        Route::post('/companies/{company}/document-number-configuration', [OwnerDocumentNumberConfigurationController::class, 'update'])
+            ->name('owner.companies.document-number-configuration.update');
+        Route::get('/print-configuration', [OwnerPrintTemplatesController::class, 'index'])
+            ->name('owner.print-configuration.index');
+        Route::post('/print-configuration', [OwnerPrintTemplatesController::class, 'storeGlobal'])
+            ->name('owner.print-configuration.store');
+        Route::post('/print-configuration/save-all', [OwnerPrintTemplatesController::class, 'saveAll'])
+            ->name('owner.print-configuration.save-all');
+        Route::post('/print-configuration/set-all-default', [OwnerPrintTemplatesController::class, 'setAllDefault'])
+            ->name('owner.print-configuration.set-all-default');
+        Route::post('/print-configuration/reset', [OwnerPrintTemplatesController::class, 'reset'])
+            ->name('owner.print-configuration.reset');
+        Route::match(['get', 'post'], '/print-configuration/preview', [OwnerPrintTemplatesController::class, 'preview'])
+            ->name('owner.print-configuration.preview');
+        Route::post('/print-configuration/invoice-terms', [OwnerPrintTemplatesController::class, 'saveInvoiceTerms'])
+            ->name('owner.print-configuration.invoice-terms');
+        Route::get('/companies/{company}/print-templates', [OwnerPrintTemplatesController::class, 'show'])
+            ->name('owner.companies.print-templates');
+        Route::post('/companies/{company}/print-templates', [OwnerPrintTemplatesController::class, 'store'])
+            ->name('owner.companies.print-templates.store');
+        Route::post('/companies/{company}/print-templates/reset', [OwnerPrintTemplatesController::class, 'resetForCompany'])
+            ->name('owner.companies.print-templates.reset');
+
+        Route::get('/stationery-layouts', [OwnerStationeryLayoutsController::class, 'index'])
+            ->name('owner.stationery-layouts.index');
+        Route::get('/companies/{company}/stationery-layouts/create', [OwnerStationeryLayoutsController::class, 'create'])
+            ->name('owner.stationery-layouts.create');
+        Route::post('/companies/{company}/stationery-layouts', [OwnerStationeryLayoutsController::class, 'store'])
+            ->name('owner.stationery-layouts.store');
+        Route::post('/companies/{company}/stationery-layouts/import', [OwnerStationeryLayoutsController::class, 'import'])
+            ->name('owner.stationery-layouts.import');
+        Route::post('/companies/{company}/stationery-layouts/calibration', [OwnerStationeryLayoutsController::class, 'storeCalibration'])
+            ->name('owner.stationery-layouts.calibration.store');
+        Route::post('/companies/{company}/stationery-layouts/calibration/{calibration}/delete', [OwnerStationeryLayoutsController::class, 'destroyCalibration'])
+            ->name('owner.stationery-layouts.calibration.destroy');
+        Route::get('/companies/{company}/stationery-layouts/{layout}/edit', [OwnerStationeryLayoutsController::class, 'edit'])
+            ->name('owner.stationery-layouts.edit');
+        Route::post('/companies/{company}/stationery-layouts/{layout}', [OwnerStationeryLayoutsController::class, 'update'])
+            ->name('owner.stationery-layouts.update');
+        Route::post('/companies/{company}/stationery-layouts/{layout}/duplicate', [OwnerStationeryLayoutsController::class, 'duplicate'])
+            ->name('owner.stationery-layouts.duplicate');
+        Route::post('/companies/{company}/stationery-layouts/{layout}/archive', [OwnerStationeryLayoutsController::class, 'archive'])
+            ->name('owner.stationery-layouts.archive');
+        Route::post('/companies/{company}/stationery-layouts/{layout}/assign-default', [OwnerStationeryLayoutsController::class, 'assignDefault'])
+            ->name('owner.stationery-layouts.assign-default');
+        Route::get('/companies/{company}/stationery-layouts/{layout}/export', [OwnerStationeryLayoutsController::class, 'export'])
+            ->name('owner.stationery-layouts.export');
+        Route::post('/companies/{company}/stationery-layouts/{layout}/background', [OwnerStationeryLayoutsController::class, 'uploadBackground'])
+            ->name('owner.stationery-layouts.upload-background');
+        Route::post('/companies/{company}/stationery-layouts/{layout}/background/clear', [OwnerStationeryLayoutsController::class, 'clearBackground'])
+            ->name('owner.stationery-layouts.clear-background');
+        Route::get('/companies/{company}/stationery-layouts/{layout}/test-print', [OwnerStationeryLayoutsController::class, 'testPrint'])
+            ->name('owner.stationery-layouts.test-print');
+
+        Route::get('/companies/{company}/communication-settings', [OwnerCommunicationSettingsController::class, 'index'])
+            ->name('owner.communication-settings.index');
+        Route::post('/companies/{company}/communication-settings/preferences', [OwnerCommunicationSettingsController::class, 'savePreferences'])
+            ->name('owner.communication-settings.preferences');
+        Route::post('/companies/{company}/communication-settings/deliveries/{deliveryRequest}/retry', [OwnerCommunicationSettingsController::class, 'retryDelivery'])
+            ->name('owner.communication-settings.deliveries.retry');
+
+        Route::get('/companies/{company}/users/{membership}', [OwnerUsersController::class, 'show'])
+            ->name('owner.companies.users.show');
+        Route::post('/companies/{company}/users/{membership}/deactivate', [OwnerUsersController::class, 'deactivateMembership'])
+            ->name('owner.companies.users.deactivate');
+        Route::post('/companies/{company}/users/{membership}/branches/{branch}/assign', [OwnerUsersController::class, 'assignBranch'])
+            ->name('owner.companies.users.assign-branch');
+        Route::post('/companies/{company}/users/{membership}/branches/{branch}/roles', [OwnerUsersController::class, 'assignRole'])
+            ->name('owner.companies.users.assign-role');
+        Route::post('/companies/{company}/users/roles/{roleAssignment}/revoke', [OwnerUsersController::class, 'revokeRole'])
+            ->name('owner.companies.users.roles.revoke');
+
+        Route::get('/companies/{company}/branches', [OwnerBranchesController::class, 'index'])
+            ->name('owner.companies.branches.index');
+        Route::get('/companies/{company}/branches/{branch}', [OwnerBranchesController::class, 'show'])
+            ->name('owner.companies.branches.show');
+        Route::get('/companies/{company}/branches/{branch}/logo', [OwnerBranchesController::class, 'logo'])
+            ->name('owner.companies.branches.logo');
+        Route::post('/companies/{company}/branches/{branch}', [OwnerBranchesController::class, 'update'])
+            ->name('owner.companies.branches.update');
+        Route::post('/companies/{company}/branches/{branch}/deactivate', [OwnerBranchesController::class, 'deactivate'])
+            ->name('owner.companies.branches.deactivate');
+        Route::post('/companies/{company}/branches/{branch}/reactivate', [OwnerBranchesController::class, 'reactivate'])
+            ->name('owner.companies.branches.reactivate');
+
+        Route::get('/companies/{company}/subscription', [OwnerSubscriptionController::class, 'overview'])
+            ->name('owner.companies.subscription');
+        Route::get('/companies/{company}/subscription/credits', [OwnerSubscriptionController::class, 'credits'])
+            ->name('owner.companies.subscription.credits');
+        Route::get('/companies/{company}/subscription/payments', [OwnerSubscriptionController::class, 'payments'])
+            ->name('owner.companies.subscription.payments');
+        Route::get('/companies/{company}/subscription/invoices', [OwnerSubscriptionController::class, 'invoices'])
+            ->name('owner.companies.subscription.invoices');
+        Route::get('/companies/{company}/subscription/invoices/{invoice}', [OwnerSubscriptionController::class, 'invoiceShow'])
+            ->name('owner.companies.subscription.invoices.show');
+        Route::get('/companies/{company}/subscription/invoices/{invoice}/download', [OwnerSubscriptionController::class, 'invoiceDownload'])
+            ->name('owner.companies.subscription.invoices.download');
+        Route::post('/companies/{company}/subscription/invoices/{invoice}/email', [OwnerSubscriptionController::class, 'invoiceEmail'])
+            ->name('owner.companies.subscription.invoices.email');
+        Route::post('/companies/{company}/subscription/cancel', [OwnerSubscriptionController::class, 'requestCancellation'])
+            ->name('owner.companies.subscription.cancel');
+        Route::post('/companies/{company}/subscription/cancel/withdraw', [OwnerSubscriptionController::class, 'withdrawCancellation'])
+            ->name('owner.companies.subscription.cancel.withdraw');
+        Route::get('/companies/{company}/subscription/checkout/{subscription}', [OwnerSubscriptionController::class, 'checkout'])
+            ->name('owner.companies.subscription.legacy-checkout');
+        Route::post('/companies/{company}/subscription/checkout/{subscription}/verify', [OwnerSubscriptionController::class, 'verifyCheckout'])
+            ->name('owner.companies.subscription.legacy-checkout.verify');
+        Route::post('/companies/{company}/subscription/renew', [OwnerSubscriptionController::class, 'renew'])
+            ->name('owner.companies.subscription.renew');
+
+        Route::get('/companies/{company}/audit', OwnerAuditController::class)
+            ->name('owner.companies.audit');
+
+        // Legacy session-scoped Owner route names now resolve to explicit Owner Panel lists.
+        Route::redirect('/legacy/owner/settings', '/companies')->name('owner.settings');
+        Route::post('/legacy/owner/settings', fn () => redirect('/companies'))->name('owner.settings.update');
+        Route::get('/legacy/owner/signature', fn () => redirect('/companies'))->name('owner.settings.signature');
+        Route::get('/legacy/owner/logo', fn () => redirect('/companies'))->name('owner.settings.logo');
+        Route::get('/legacy/owner/audit', fn () => redirect('/audit-logs'))->name('owner.audit');
+        Route::get('/legacy/owner/branches', fn () => redirect('/branches'))->name('owner.branches');
+        Route::get('/legacy/owner/branches/create', fn () => redirect('/branches/create'))->name('owner.branches.create');
+        Route::post('/legacy/owner/branches', fn () => redirect('/branches'))->name('owner.branches.store');
+        Route::get('/legacy/owner/branches/{branch}', fn () => redirect('/branches'))->name('owner.branches.show');
+        Route::get('/legacy/owner/branches/{branch}/logo', fn () => redirect('/branches'))->name('owner.branches.logo');
+        Route::post('/legacy/owner/branches/{branch}', fn () => redirect('/branches'))->name('owner.branches.update');
+        Route::post('/legacy/owner/branches/{branch}/deactivate', fn () => redirect('/branches'))->name('owner.branches.deactivate');
+        Route::get('/legacy/owner/users', fn () => redirect('/users'))->name('owner.users');
+        Route::get('/legacy/owner/users/{membership}', fn () => redirect('/users'))->name('owner.users.show');
+        Route::post('/legacy/owner/users/{membership}/deactivate', fn () => redirect('/users'))->name('owner.users.deactivate');
+        Route::post('/legacy/owner/users/{membership}/branches/{branch}/assign', fn () => redirect('/users'))->name('owner.users.assign-branch');
+        Route::post('/legacy/owner/users/{membership}/branches/{branch}/roles', fn () => redirect('/users'))->name('owner.users.assign-role');
+        Route::post('/legacy/owner/users/roles/{roleAssignment}/revoke', fn () => redirect('/users'))->name('owner.users.roles.revoke');
+        Route::get('/subscriptions/legacy', fn () => redirect('/subscriptions'))->name('owner.subscription');
+        Route::get('/subscriptions/legacy/credits', fn () => redirect('/subscriptions'))->name('owner.subscription.credits');
+        Route::get('/subscriptions/legacy/payments', fn () => redirect('/subscriptions'))->name('owner.subscription.payments');
+        Route::get('/subscriptions/legacy/invoices', fn () => redirect('/subscriptions'))->name('owner.subscription.invoices');
+        Route::get('/subscriptions/legacy/invoices/{invoice}', fn () => redirect('/subscriptions'))->name('owner.subscription.invoices.show');
+        Route::get('/subscriptions/legacy/invoices/{invoice}/download', fn () => redirect('/subscriptions'))->name('owner.subscription.invoices.download');
+        Route::post('/subscriptions/legacy/invoices/{invoice}/email', fn () => redirect('/subscriptions'))->name('owner.subscription.invoices.email');
+        Route::post('/subscriptions/legacy/cancel', fn () => redirect('/subscriptions'))->name('owner.subscription.cancel');
+        Route::post('/subscriptions/legacy/cancel/withdraw', fn () => redirect('/subscriptions'))->name('owner.subscription.cancel.withdraw');
+        Route::get('/subscriptions/legacy/checkout/{subscription}', fn () => redirect('/subscriptions'))->name('owner.subscription.checkout');
+        Route::post('/subscriptions/legacy/checkout/{subscription}/verify', fn () => redirect('/subscriptions'))->name('owner.subscription.checkout.verify');
+        Route::post('/subscriptions/legacy/renew', fn () => redirect('/subscriptions'))->name('owner.subscription.renew');
+
+    });
+
     Route::post('/gstin-lookup', GstinLookupController::class)
         ->middleware(['ulip.enabled:gstin_lookup', 'throttle:30,1'])
         ->name('gstin.lookup');
@@ -276,235 +484,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/tgvahan-lookup', TgvahanLookupController::class)
         ->middleware(['ulip.enabled:tgvahan_lookup', 'throttle:30,1'])
         ->name('tgvahan.lookup');
-    Route::get('/management/branches', OwnerGlobalBranchesController::class)->name('owner.branches.all');
-    // Global Create Branch — explicit Company target via route/query (not WorkspaceSession).
-    Route::get('/management/branches/create', [OwnerBranchesController::class, 'createGlobal'])
-        ->name('owner.branches.create.global');
-    Route::get('/management/companies/{company}/branches/create', [OwnerBranchesController::class, 'createForCompany'])
-        ->name('owner.companies.branches.create');
-    Route::post('/management/companies/{company}/branches', [OwnerBranchesController::class, 'storeForCompany'])
-        ->name('owner.companies.branches.store');
-    Route::get('/management/users', [OwnerGlobalUsersController::class, 'index'])->name('owner.users.all');
-    Route::get('/management/users/create', [OwnerGlobalUsersController::class, 'createGlobal'])->name('owner.users.create.global');
-    Route::post('/management/users', [OwnerGlobalUsersController::class, 'storeGlobal'])->name('owner.users.store.global');
-    Route::get('/management/users/{user}', [OwnerGlobalUsersController::class, 'manage'])->name('owner.users.manage');
-    Route::get('/management/users/{user}/assign-company', [OwnerGlobalUsersController::class, 'assignCompanyForm'])->name('owner.users.assign-company');
-    Route::post('/management/users/{user}/assign-company', [OwnerGlobalUsersController::class, 'storeCompanyAssignment'])->name('owner.users.assign-company.store');
-    Route::post('/management/users/{user}/profile', [OwnerGlobalUsersController::class, 'updateProfile'])->name('owner.users.manage.profile');
-    Route::post('/management/users/{user}/deactivate', [OwnerGlobalUsersController::class, 'deactivateAccount'])->name('owner.users.manage.deactivate');
-    Route::post('/management/users/{user}/reactivate', [OwnerGlobalUsersController::class, 'reactivateAccount'])->name('owner.users.manage.reactivate');
-    Route::post('/management/users/{user}/invalidate-sessions', [OwnerGlobalUsersController::class, 'invalidateSessions'])->name('owner.users.manage.invalidate-sessions');
-    Route::get('/management/subscriptions', [OwnerSubscriptionsController::class, 'index'])->name('owner.subscriptions.index');
-    // Simplified single-screen Subscription Purchase / Upgrade / Renewal (explicit Company; never session-dependent).
-    Route::get('/management/subscription/purchase', [OwnerSubscriptionController::class, 'purchaseGlobal'])
-        ->name('owner.subscription.purchase');
-    Route::get('/management/companies/{company}/subscription/purchase', [OwnerSubscriptionController::class, 'purchaseForCompany'])
-        ->name('owner.companies.subscription.purchase');
-    Route::post('/management/companies/{company}/subscription/quote', [OwnerSubscriptionController::class, 'quote'])
-        ->name('owner.companies.subscription.quote');
-    Route::post('/management/companies/{company}/subscription/purchase', [OwnerSubscriptionController::class, 'storePurchase'])
-        ->name('owner.companies.subscription.store');
-    Route::get('/management/companies/{company}/subscription/checkout/{intent}', [OwnerSubscriptionController::class, 'checkoutIntent'])
-        ->name('owner.companies.subscription.checkout');
-    Route::post('/management/companies/{company}/subscription/checkout/{intent}/verify', [OwnerSubscriptionController::class, 'verifyCheckoutIntent'])
-        ->name('owner.companies.subscription.checkout.verify');
-    Route::get('/management/audit', [OwnerGlobalAuditController::class, 'index'])->name('owner.audit.all');
-    Route::get('/management/audit/export', [OwnerGlobalAuditController::class, 'export'])->name('owner.audit.export');
-    Route::get('/management/audit/{uuid}', [OwnerGlobalAuditController::class, 'show'])->name('owner.audit.show');
-
-    Route::get('/management/support/tickets', [OwnerSupportTicketController::class, 'index'])->name('owner.support.tickets.index');
-    Route::get('/management/support/tickets/create', [OwnerSupportTicketController::class, 'create'])->name('owner.support.tickets.create');
-    Route::post('/management/support/tickets', [OwnerSupportTicketController::class, 'store'])->name('owner.support.tickets.store');
-    Route::get('/management/support/tickets/{ticket}', [OwnerSupportTicketController::class, 'show'])->name('owner.support.tickets.show');
-    Route::post('/management/support/tickets/{ticket}/reply', [OwnerSupportTicketController::class, 'reply'])->name('owner.support.tickets.reply');
-    Route::get('/management/support/attachments/{attachment}', [OwnerSupportTicketAttachmentController::class, 'download'])
-        ->name('owner.support.attachments.download');
-
-    /*
-    |--------------------------------------------------------------------------
-    | Owner Panel — explicit company context (no WorkspaceSession company)
-    |--------------------------------------------------------------------------
-    */
-    Route::get('/management/companies/{company}/settings', [OwnerSettingsController::class, 'show'])
-        ->name('owner.companies.settings');
-    Route::post('/management/companies/{company}/settings', [OwnerSettingsController::class, 'update'])
-        ->name('owner.companies.settings.update');
-    Route::get('/management/companies/{company}/settings/signature', [OwnerSettingsController::class, 'signature'])
-        ->name('owner.companies.settings.signature');
-    Route::get('/management/companies/{company}/settings/logo', [OwnerSettingsController::class, 'logo'])
-        ->name('owner.companies.settings.logo');
-    Route::get('/management/companies/{company}/document-number-configuration', [OwnerDocumentNumberConfigurationController::class, 'show'])
-        ->name('owner.companies.document-number-configuration');
-    Route::post('/management/companies/{company}/document-number-configuration', [OwnerDocumentNumberConfigurationController::class, 'update'])
-        ->name('owner.companies.document-number-configuration.update');
-    Route::get('/management/print-configuration', [OwnerPrintTemplatesController::class, 'index'])
-        ->name('owner.print-configuration.index');
-    Route::post('/management/print-configuration', [OwnerPrintTemplatesController::class, 'storeGlobal'])
-        ->name('owner.print-configuration.store');
-    Route::post('/management/print-configuration/save-all', [OwnerPrintTemplatesController::class, 'saveAll'])
-        ->name('owner.print-configuration.save-all');
-    Route::post('/management/print-configuration/set-all-default', [OwnerPrintTemplatesController::class, 'setAllDefault'])
-        ->name('owner.print-configuration.set-all-default');
-    Route::post('/management/print-configuration/reset', [OwnerPrintTemplatesController::class, 'reset'])
-        ->name('owner.print-configuration.reset');
-    Route::match(['get', 'post'], '/management/print-configuration/preview', [OwnerPrintTemplatesController::class, 'preview'])
-        ->name('owner.print-configuration.preview');
-    Route::post('/management/print-configuration/invoice-terms', [OwnerPrintTemplatesController::class, 'saveInvoiceTerms'])
-        ->name('owner.print-configuration.invoice-terms');
-    Route::get('/management/companies/{company}/print-templates', [OwnerPrintTemplatesController::class, 'show'])
-        ->name('owner.companies.print-templates');
-    Route::post('/management/companies/{company}/print-templates', [OwnerPrintTemplatesController::class, 'store'])
-        ->name('owner.companies.print-templates.store');
-    Route::post('/management/companies/{company}/print-templates/reset', [OwnerPrintTemplatesController::class, 'resetForCompany'])
-        ->name('owner.companies.print-templates.reset');
-
-    Route::get('/management/stationery-layouts', [OwnerStationeryLayoutsController::class, 'index'])
-        ->name('owner.stationery-layouts.index');
-    Route::get('/management/companies/{company}/stationery-layouts/create', [OwnerStationeryLayoutsController::class, 'create'])
-        ->name('owner.stationery-layouts.create');
-    Route::post('/management/companies/{company}/stationery-layouts', [OwnerStationeryLayoutsController::class, 'store'])
-        ->name('owner.stationery-layouts.store');
-    Route::post('/management/companies/{company}/stationery-layouts/import', [OwnerStationeryLayoutsController::class, 'import'])
-        ->name('owner.stationery-layouts.import');
-    Route::post('/management/companies/{company}/stationery-layouts/calibration', [OwnerStationeryLayoutsController::class, 'storeCalibration'])
-        ->name('owner.stationery-layouts.calibration.store');
-    Route::post('/management/companies/{company}/stationery-layouts/calibration/{calibration}/delete', [OwnerStationeryLayoutsController::class, 'destroyCalibration'])
-        ->name('owner.stationery-layouts.calibration.destroy');
-    Route::get('/management/companies/{company}/stationery-layouts/{layout}/edit', [OwnerStationeryLayoutsController::class, 'edit'])
-        ->name('owner.stationery-layouts.edit');
-    Route::post('/management/companies/{company}/stationery-layouts/{layout}', [OwnerStationeryLayoutsController::class, 'update'])
-        ->name('owner.stationery-layouts.update');
-    Route::post('/management/companies/{company}/stationery-layouts/{layout}/duplicate', [OwnerStationeryLayoutsController::class, 'duplicate'])
-        ->name('owner.stationery-layouts.duplicate');
-    Route::post('/management/companies/{company}/stationery-layouts/{layout}/archive', [OwnerStationeryLayoutsController::class, 'archive'])
-        ->name('owner.stationery-layouts.archive');
-    Route::post('/management/companies/{company}/stationery-layouts/{layout}/assign-default', [OwnerStationeryLayoutsController::class, 'assignDefault'])
-        ->name('owner.stationery-layouts.assign-default');
-    Route::get('/management/companies/{company}/stationery-layouts/{layout}/export', [OwnerStationeryLayoutsController::class, 'export'])
-        ->name('owner.stationery-layouts.export');
-    Route::post('/management/companies/{company}/stationery-layouts/{layout}/background', [OwnerStationeryLayoutsController::class, 'uploadBackground'])
-        ->name('owner.stationery-layouts.upload-background');
-    Route::post('/management/companies/{company}/stationery-layouts/{layout}/background/clear', [OwnerStationeryLayoutsController::class, 'clearBackground'])
-        ->name('owner.stationery-layouts.clear-background');
-    Route::get('/management/companies/{company}/stationery-layouts/{layout}/test-print', [OwnerStationeryLayoutsController::class, 'testPrint'])
-        ->name('owner.stationery-layouts.test-print');
-
-    Route::get('/management/companies/{company}/communication-settings', [OwnerCommunicationSettingsController::class, 'index'])
-        ->name('owner.communication-settings.index');
-    Route::post('/management/companies/{company}/communication-settings/preferences', [OwnerCommunicationSettingsController::class, 'savePreferences'])
-        ->name('owner.communication-settings.preferences');
-    Route::post('/management/companies/{company}/communication-settings/deliveries/{deliveryRequest}/retry', [OwnerCommunicationSettingsController::class, 'retryDelivery'])
-        ->name('owner.communication-settings.deliveries.retry');
-
-    Route::get('/management/companies/{company}/users/{membership}', [OwnerUsersController::class, 'show'])
-        ->name('owner.companies.users.show');
-    Route::post('/management/companies/{company}/users/{membership}/deactivate', [OwnerUsersController::class, 'deactivateMembership'])
-        ->name('owner.companies.users.deactivate');
-    Route::post('/management/companies/{company}/users/{membership}/branches/{branch}/assign', [OwnerUsersController::class, 'assignBranch'])
-        ->name('owner.companies.users.assign-branch');
-    Route::post('/management/companies/{company}/users/{membership}/branches/{branch}/roles', [OwnerUsersController::class, 'assignRole'])
-        ->name('owner.companies.users.assign-role');
-    Route::post('/management/companies/{company}/users/roles/{roleAssignment}/revoke', [OwnerUsersController::class, 'revokeRole'])
-        ->name('owner.companies.users.roles.revoke');
-
-    Route::get('/management/companies/{company}/branches', [OwnerBranchesController::class, 'index'])
-        ->name('owner.companies.branches.index');
-    Route::get('/management/companies/{company}/branches/{branch}', [OwnerBranchesController::class, 'show'])
-        ->name('owner.companies.branches.show');
-    Route::get('/management/companies/{company}/branches/{branch}/logo', [OwnerBranchesController::class, 'logo'])
-        ->name('owner.companies.branches.logo');
-    Route::post('/management/companies/{company}/branches/{branch}', [OwnerBranchesController::class, 'update'])
-        ->name('owner.companies.branches.update');
-    Route::post('/management/companies/{company}/branches/{branch}/deactivate', [OwnerBranchesController::class, 'deactivate'])
-        ->name('owner.companies.branches.deactivate');
-    Route::post('/management/companies/{company}/branches/{branch}/reactivate', [OwnerBranchesController::class, 'reactivate'])
-        ->name('owner.companies.branches.reactivate');
-
-    Route::get('/management/companies/{company}/subscription', [OwnerSubscriptionController::class, 'overview'])
-        ->name('owner.companies.subscription');
-    Route::get('/management/companies/{company}/subscription/credits', [OwnerSubscriptionController::class, 'credits'])
-        ->name('owner.companies.subscription.credits');
-    Route::get('/management/companies/{company}/subscription/payments', [OwnerSubscriptionController::class, 'payments'])
-        ->name('owner.companies.subscription.payments');
-    Route::get('/management/companies/{company}/subscription/invoices', [OwnerSubscriptionController::class, 'invoices'])
-        ->name('owner.companies.subscription.invoices');
-    Route::get('/management/companies/{company}/subscription/invoices/{invoice}', [OwnerSubscriptionController::class, 'invoiceShow'])
-        ->name('owner.companies.subscription.invoices.show');
-    Route::get('/management/companies/{company}/subscription/invoices/{invoice}/download', [OwnerSubscriptionController::class, 'invoiceDownload'])
-        ->name('owner.companies.subscription.invoices.download');
-    Route::post('/management/companies/{company}/subscription/invoices/{invoice}/email', [OwnerSubscriptionController::class, 'invoiceEmail'])
-        ->name('owner.companies.subscription.invoices.email');
-    Route::post('/management/companies/{company}/subscription/cancel', [OwnerSubscriptionController::class, 'requestCancellation'])
-        ->name('owner.companies.subscription.cancel');
-    Route::post('/management/companies/{company}/subscription/cancel/withdraw', [OwnerSubscriptionController::class, 'withdrawCancellation'])
-        ->name('owner.companies.subscription.cancel.withdraw');
-    Route::get('/management/companies/{company}/subscription/checkout/{subscription}', [OwnerSubscriptionController::class, 'checkout'])
-        ->name('owner.companies.subscription.legacy-checkout');
-    Route::post('/management/companies/{company}/subscription/checkout/{subscription}/verify', [OwnerSubscriptionController::class, 'verifyCheckout'])
-        ->name('owner.companies.subscription.legacy-checkout.verify');
-    Route::post('/management/companies/{company}/subscription/renew', [OwnerSubscriptionController::class, 'renew'])
-        ->name('owner.companies.subscription.renew');
-
-    Route::get('/management/companies/{company}/audit', OwnerAuditController::class)
-        ->name('owner.companies.audit');
-
-    // Company-scoped management — company resolved from session (management.company).
-    // Prefer explicit /management/companies/{company}/… routes for mutations when available.
-    Route::middleware('management.company')->group(function () {
-        Route::get('/management/subscription', [OwnerSubscriptionController::class, 'overview'])->name('owner.subscription');
-        Route::get('/management/subscription/credits', [OwnerSubscriptionController::class, 'credits'])->name('owner.subscription.credits');
-        Route::get('/management/subscription/payments', [OwnerSubscriptionController::class, 'payments'])->name('owner.subscription.payments');
-        Route::get('/management/subscription/invoices', [OwnerSubscriptionController::class, 'invoices'])->name('owner.subscription.invoices');
-        Route::get('/management/subscription/invoices/{invoice}', [OwnerSubscriptionController::class, 'invoiceShow'])->name('owner.subscription.invoices.show');
-        Route::get('/management/subscription/invoices/{invoice}/download', [OwnerSubscriptionController::class, 'invoiceDownload'])->name('owner.subscription.invoices.download');
-        Route::post('/management/subscription/invoices/{invoice}/email', [OwnerSubscriptionController::class, 'invoiceEmail'])->name('owner.subscription.invoices.email');
-        Route::post('/management/subscription/cancel', [OwnerSubscriptionController::class, 'requestCancellation'])->name('owner.subscription.cancel');
-        Route::post('/management/subscription/cancel/withdraw', [OwnerSubscriptionController::class, 'withdrawCancellation'])->name('owner.subscription.cancel.withdraw');
-        Route::get('/management/subscription/checkout/{subscription}', [OwnerSubscriptionController::class, 'checkout'])
-            ->name('owner.subscription.checkout');
-        Route::post('/management/subscription/checkout/{subscription}/verify', [OwnerSubscriptionController::class, 'verifyCheckout'])
-            ->name('owner.subscription.checkout.verify');
-        Route::post('/management/subscription/renew', [OwnerSubscriptionController::class, 'renew'])
-            ->name('owner.subscription.renew');
-
-        Route::get('/management/company/branches', [OwnerBranchesController::class, 'index'])->name('owner.branches');
-        Route::get('/management/company/branches/create', [OwnerBranchesController::class, 'create'])->name('owner.branches.create');
-        Route::post('/management/company/branches', [OwnerBranchesController::class, 'store'])->name('owner.branches.store');
-        Route::get('/management/company/branches/{branch}', [OwnerBranchesController::class, 'show'])
-            ->name('owner.branches.show');
-        Route::get('/management/company/branches/{branch}/logo', [OwnerBranchesController::class, 'logo'])
-            ->name('owner.branches.logo');
-        Route::post('/management/company/branches/{branch}', [OwnerBranchesController::class, 'update'])
-            ->name('owner.branches.update');
-        Route::post('/management/company/branches/{branch}/deactivate', [OwnerBranchesController::class, 'deactivate'])
-            ->name('owner.branches.deactivate');
-
-        Route::get('/management/company/users', [OwnerUsersController::class, 'index'])->name('owner.users');
-        Route::get('/management/company/users/{membership}', [OwnerUsersController::class, 'show'])
-            ->name('owner.users.show');
-        Route::post('/management/company/users/{membership}/deactivate', [OwnerUsersController::class, 'deactivateMembership'])
-            ->name('owner.users.deactivate');
-        Route::post('/management/company/users/{membership}/branches/{branch}/assign', [OwnerUsersController::class, 'assignBranch'])
-            ->name('owner.users.assign-branch');
-        Route::post('/management/company/users/{membership}/branches/{branch}/roles', [OwnerUsersController::class, 'assignRole'])
-            ->name('owner.users.assign-role');
-        Route::post('/management/company/users/roles/{roleAssignment}/revoke', [OwnerUsersController::class, 'revokeRole'])
-            ->name('owner.users.roles.revoke');
-
-        Route::get('/management/company/settings', [OwnerSettingsController::class, 'show'])->name('owner.settings');
-        Route::post('/management/company/settings', [OwnerSettingsController::class, 'update'])->name('owner.settings.update');
-        Route::get('/management/company/signature', [OwnerSettingsController::class, 'signature'])->name('owner.settings.signature');
-        Route::get('/management/company/logo', [OwnerSettingsController::class, 'logo'])->name('owner.settings.logo');
-        Route::get('/management/company/audit', OwnerAuditController::class)->name('owner.audit');
-    });
 
     /*
     |--------------------------------------------------------------------------
     | Operations Panel — session company/branch; clean URLs (no /branch prefix)
     |--------------------------------------------------------------------------
     */
+    Route::get('/operations', fn () => redirect()->route('dashboard'))->name('branch.dashboard');
+
     Route::middleware(['branch.workspace', 'branch.new-operations'])->group(function () {
-        Route::get('/operations', BranchDashboardController::class)->name('branch.dashboard');
         Route::get('/settings/branch', BranchSettingsController::class)->name('branch.settings');
         Route::get('/company/logo', [BranchSettingsController::class, 'logo'])->name('branch.company.logo');
         Route::get('/company/signature', [BranchSettingsController::class, 'signature'])->name('branch.company.signature');
@@ -1149,23 +1137,25 @@ Route::middleware(['auth', 'verified'])->group(function () {
         });
     });
 
-    // Legacy Owner URLs → management (no silent company switch).
-    Route::redirect('/owner', '/management', 301);
+    Route::get('/management/{any?}', LegacyPanelUrlController::class)->where('any', '.*')->name('owner.home');
+    Route::match(['post', 'put', 'patch', 'delete'], '/management/{any?}', LegacyPanelUrlController::class)->where('any', '.*');
+
+    // Legacy Owner URLs → current Owner Panel paths (no silent company switch).
+    Route::redirect('/owner', '/dashboard', 301);
     Route::get('/owner/{any?}', function (?string $any = null) {
-        $target = '/management'.($any ? '/'.$any : '');
-        // Map old company-prefixed paths that no longer exist to the companies list.
+        $target = '/'.ltrim((string) $any, '/');
         if ($any !== null && preg_match('#^companies/[0-9a-f-]{36}(/|$)#i', $any)) {
-            return redirect('/management/companies', 302);
+            return redirect('/companies', 302);
         }
 
-        return redirect($target, 301);
+        return redirect($target === '/' ? '/dashboard' : $target, 301);
     })->where('any', '.*');
 
     // Legacy Branch UUID URLs — do not silently switch session context.
     Route::get('/branch/companies/{company}/branches/{branch}/{any?}', function () {
         return redirect()
             ->route('workspace.landing')
-            ->with('error', 'Open the branch from Management or Workspace to continue. Context is not changed from legacy links.');
+            ->with('error', 'Open the branch from the Owner Panel or Workspace to continue. Context is not changed from legacy links.');
     })->where('any', '.*');
 
     // Legacy /branch/* operational URLs → clean session paths (context unchanged).
@@ -1173,7 +1163,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         $path = trim((string) $any, '/');
 
         if ($path === '') {
-            return redirect('/operations', 301);
+            return redirect('/dashboard', 301);
         }
 
         if ($path === 'settings') {
@@ -1201,7 +1191,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             return redirect('/'.$path, 301);
         }
 
-        return redirect('/operations', 301);
+        return redirect('/dashboard', 301);
     })->where('any', '.*');
 
     Route::get('/admin/companies', [CompanyLifecycleController::class, 'index'])

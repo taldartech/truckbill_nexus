@@ -247,7 +247,7 @@ export default function SubscriptionOverview({
                     { label: 'Owner Panel', href: links.dashboard },
                     {
                         label: 'Subscriptions',
-                        href: '/management/subscriptions',
+                        href: '/subscriptions',
                     },
                     { label: company.name },
                 ]}
@@ -258,14 +258,12 @@ export default function SubscriptionOverview({
                             {lifecycle.status.replaceAll('_', ' ')}
                         </span>
                         <Button asChild variant="outline" size="sm">
-                            <Link href="/management/subscriptions">
+                            <Link href="/subscriptions">
                                 Back to Subscriptions
                             </Link>
                         </Button>
                         <Button asChild variant="outline" size="sm">
-                            <Link
-                                href={`/management/companies/${company.id}/settings`}
-                            >
+                            <Link href={`/companies/${company.id}/settings`}>
                                 View Company
                             </Link>
                         </Button>

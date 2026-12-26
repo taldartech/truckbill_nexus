@@ -108,7 +108,7 @@ class OwnerSettingsController extends Controller
             'canEditProfile' => $scope === CompanyAccessService::OWNER_PANEL_FULL,
             'deferredSections' => [],
             'links' => [
-                'dashboard' => route('owner.home'),
+                'dashboard' => route('dashboard'),
                 'update' => route('owner.companies.settings.update', ['company' => $company]),
                 'signature' => route('owner.companies.settings.signature', ['company' => $company]),
                 'logo' => route('owner.companies.settings.logo', ['company' => $company]),

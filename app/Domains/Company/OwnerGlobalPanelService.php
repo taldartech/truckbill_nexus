@@ -495,7 +495,7 @@ final class OwnerGlobalPanelService
                     ? route('workspace.context.branch', ['company' => $company, 'branch' => $branch])
                     : null,
                 'enter_branch' => ($company !== null && $companyActive && $branch->isActive())
-                    ? SafeInternalRedirect::route('branch.dashboard')
+                    ? SafeInternalRedirect::route('dashboard')
                     : null,
                 'create_for_company' => ($company !== null && $companyActive)
                     ? SafeInternalRedirect::route('owner.companies.branches.create', ['company' => $company])

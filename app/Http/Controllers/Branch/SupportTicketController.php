@@ -250,7 +250,7 @@ class SupportTicketController extends Controller
             abort(409, 'Workspace context changed in another tab. Reload and try again.');
         }
 
-        WorkspaceSession::sync($request, $company->id, $branch->id);
+        WorkspaceSession::syncBranch($request, $branch->id);
 
         return $user;
     }

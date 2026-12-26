@@ -2,11 +2,15 @@
 
 namespace App\Support\Workspace;
 
+use App\Models\Branch;
 use Illuminate\Http\Request;
 
 /**
- * Server-managed workspace context keys. Never accept client-supplied tenant IDs
- * as authority — only store values after CompanyAccessService validation.
+ * Server-managed branch workspace context.
+ *
+ * The selected branch ID is the only operational tenant key. Company is always
+ * resolved from that branch. Owner Panel administration does not store a company
+ * in session. Never accept client-supplied tenant IDs as authority.
  *
  * CONTEXT_VERSION supports multi-tab stale-context rejection on mutations.
  */
@@ -18,35 +22,36 @@ final class WorkspaceSession
 
     public const VERSION_KEY = 'workspace.context_version';
 
-    public static function put(Request $request, string $companyId, ?string $branchId = null): void
+    /**
+     * Enter Branch Panel. Company is derived from the branch; it is not stored
+     * as an independent session authority.
+     */
+    public static function enterBranch(Request $request, string $branchId): void
     {
-        $request->session()->put(self::COMPANY_KEY, $companyId);
-        if ($branchId === null) {
-            $request->session()->forget(self::BRANCH_KEY);
-        } else {
-            $request->session()->put(self::BRANCH_KEY, $branchId);
-        }
+        $request->session()->forget(self::COMPANY_KEY);
+        $request->session()->put(self::BRANCH_KEY, $branchId);
+        $request->attributes->remove('workspace.resolved_branch');
         self::bumpVersion($request);
     }
 
     /**
-     * Persist company/branch only when the active context actually changes.
+     * Persist branch only when the active context actually changes.
      * Ordinary GET navigation must not bump context_version.
      */
-    public static function sync(Request $request, string $companyId, ?string $branchId = null): void
+    public static function syncBranch(Request $request, string $branchId): void
     {
-        if (self::companyId($request) === $companyId && self::branchId($request) === $branchId) {
+        if (self::branchId($request) === $branchId) {
+            $request->session()->forget(self::COMPANY_KEY);
+
             return;
         }
 
-        self::put($request, $companyId, $branchId);
+        self::enterBranch($request, $branchId);
     }
 
     public static function companyId(Request $request): ?string
     {
-        $value = $request->session()->get(self::COMPANY_KEY);
-
-        return is_string($value) && $value !== '' ? $value : null;
+        return self::branch($request)?->company_id;
     }
 
     public static function branchId(Request $request): ?string
@@ -54,6 +59,31 @@ final class WorkspaceSession
         $value = $request->session()->get(self::BRANCH_KEY);
 
         return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    public static function branch(Request $request): ?Branch
+    {
+        $branchId = self::branchId($request);
+        if ($branchId === null) {
+            return null;
+        }
+
+        $cached = $request->attributes->get('workspace.resolved_branch');
+        if ($cached instanceof Branch && $cached->id === $branchId) {
+            return $cached;
+        }
+
+        $branch = Branch::query()->whereKey($branchId)->whereNull('deleted_at')->first();
+        if ($branch instanceof Branch) {
+            $request->attributes->set('workspace.resolved_branch', $branch);
+        }
+
+        return $branch;
+    }
+
+    public static function hasBranch(Request $request): bool
+    {
+        return self::branchId($request) !== null;
     }
 
     public static function version(Request $request): int
@@ -69,33 +99,8 @@ final class WorkspaceSession
     public static function clear(Request $request): void
     {
         $request->session()->forget([self::COMPANY_KEY, self::BRANCH_KEY]);
+        $request->attributes->remove('workspace.resolved_branch');
         self::bumpVersion($request);
-    }
-
-    /**
-     * Leave Branch Panel while retaining company for Owner management.
-     */
-    public static function clearBranch(Request $request): void
-    {
-        if (! $request->session()->has(self::BRANCH_KEY)) {
-            return;
-        }
-
-        $request->session()->forget(self::BRANCH_KEY);
-        self::bumpVersion($request);
-    }
-
-    /**
-     * Ensure company is selected. When the company is unchanged, preserve branch.
-     * When the company changes, clear branch (caller must re-select).
-     */
-    public static function ensureCompany(Request $request, string $companyId): void
-    {
-        if (self::companyId($request) === $companyId) {
-            return;
-        }
-
-        self::put($request, $companyId, null);
     }
 
     /**

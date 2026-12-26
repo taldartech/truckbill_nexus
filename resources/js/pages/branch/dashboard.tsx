@@ -1,18 +1,10 @@
 import { Head, Link } from '@inertiajs/react';
-import {
-    ArrowRightLeft,
-    Fuel,
-    LayoutGrid,
-    Settings,
-    Truck,
-    Wallet,
-} from 'lucide-react';
+import { Fuel, LayoutGrid, Settings, Truck, Wallet } from 'lucide-react';
 import { AppIconAction } from '@/components/app-icon-action';
 import { PageShell } from '@/components/page-shell';
 import ShellEmptyState from '@/components/shell-empty-state';
 import { Button } from '@/components/ui/button';
 import { MetricCard } from '@/components/ui/metric-card';
-import type { WorkspaceBranch } from '@/types/workspace';
 
 type ModuleShortcut = {
     key: string;
@@ -67,13 +59,11 @@ type BranchDashboardProps = {
     modules: ModuleShortcut[];
     ownFleet?: OwnFleetOverview | null;
     broker?: BrokerOverview | null;
-    siblingBranches: WorkspaceBranch[];
     dashboardDescription?: string;
     links: {
         dashboard: string;
         settings: string;
         owner_panel: string | null;
-        select_branch: string | null;
         bilty_register?: string;
         create_bilty?: string;
     };
@@ -144,14 +134,6 @@ export default function BranchDashboard({
                                 Settings
                             </span>
                         </AppIconAction>
-                        {links.select_branch ? (
-                            <Button asChild size="sm" variant="secondary">
-                                <Link href={links.select_branch}>
-                                    <ArrowRightLeft className="size-4" />
-                                    Switch branch
-                                </Link>
-                            </Button>
-                        ) : null}
                     </>
                 }
             >

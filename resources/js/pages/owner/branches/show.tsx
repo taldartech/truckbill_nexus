@@ -2,7 +2,6 @@ import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { BranchContextEnterControl } from '@/components/workspace/branch-context-enter-control';
 import { useMemo, useState } from 'react';
 import OwnerBranchesController from '@/actions/App/Http/Controllers/Owner/OwnerBranchesController';
-import { ownerCompanyBranchUpdate } from '@/lib/owner-explicit-routes';
 import InputError from '@/components/input-error';
 import { FormSection } from '@/components/form-section';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
@@ -397,7 +396,7 @@ export default function OwnerBranchesShow({
                         <BranchContextEnterControl
                             company={company}
                             branch={branch}
-                            redirect="/operations"
+                            redirect="/dashboard"
                             label={
                                 branch.status === 'Deactivated'
                                     ? 'Resolve existing work'
@@ -465,9 +464,7 @@ export default function OwnerBranchesShow({
                 {canManage ? (
                     <Form
                         id="owner-branch-edit-form"
-                        {...OwnerBranchesController.update[
-                            ownerCompanyBranchUpdate
-                        ].form({
+                        {...OwnerBranchesController.update.form({
                             company: company.id,
                             branch: branch.id,
                         })}

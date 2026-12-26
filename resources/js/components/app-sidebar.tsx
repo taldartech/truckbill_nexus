@@ -41,11 +41,10 @@ export function AppSidebar() {
                                 }
                                 href={
                                     isCustomer
-                                        ? resolved.inBranchPanel
-                                            ? '/operations'
-                                            : ownsAnyCompany
-                                              ? '/management'
-                                              : '/workspace'
+                                        ? resolved.inBranchPanel ||
+                                          ownsAnyCompany
+                                            ? '/dashboard'
+                                            : '/workspace'
                                         : dashboard()
                                 }
                                 // Never prefetch Owner routes from Branch Panel —
@@ -75,13 +74,13 @@ export function AppSidebar() {
                     <SidebarMenu>
                         <SidebarMenuItem>
                             <SidebarMenuButton
-                                tooltip="Return to Owner Portal"
+                                tooltip="Exit Branch"
                                 onClick={() => {
                                     router.post(leaveBranchContext.url());
                                 }}
                             >
                                 <ArrowLeftFromLine />
-                                <span>Return to Owner Portal</span>
+                                <span>Exit Branch</span>
                             </SidebarMenuButton>
                         </SidebarMenuItem>
                     </SidebarMenu>

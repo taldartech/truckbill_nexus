@@ -77,8 +77,8 @@ export function buildBranchNavigation(
                 label: 'Dashboard',
                 pinned: true,
                 items: [
-                    item('Dashboard', '/operations', LayoutDashboard, {
-                        match: ['/operations', '/branch'],
+                    item('Dashboard', '/dashboard', LayoutDashboard, {
+                        match: ['/dashboard', '/branch'],
                     }),
                 ],
             },
@@ -543,8 +543,8 @@ export function buildBranchNavigation(
             label: 'Dashboard',
             pinned: true,
             items: filterItems([
-                item('Dashboard', '/operations', LayoutDashboard, {
-                    match: ['/operations', '/branch'],
+                item('Dashboard', '/dashboard', LayoutDashboard, {
+                    match: ['/dashboard', '/branch'],
                 }),
                 nav.quick_bilty_search &&
                     item(

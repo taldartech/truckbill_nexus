@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Branch;
 use App\Domains\Broker\BrokerOperationalOverview;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Company\Exceptions\CompanyAccessException;
-use App\Domains\Company\WorkspaceNavigationService;
 use App\Domains\OwnFleet\Trip\OwnFleetOperationalOverview;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
@@ -22,7 +21,6 @@ class BranchDashboardController extends Controller
 {
     public function __construct(
         private readonly CompanyAccessService $access,
-        private readonly WorkspaceNavigationService $navigation,
         private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
         private readonly ?CompanyCapabilityResolver $capabilities = null,
         private readonly OwnFleetOperationalOverview $ownFleetOverview = new OwnFleetOperationalOverview,
@@ -55,8 +53,7 @@ class BranchDashboardController extends Controller
             abort(403, 'Not authorized to view Branch Panel.');
         }
 
-        WorkspaceSession::sync($request, $company->id, $branch->id);
-        $siblingBranches = $this->navigation->accessibleBranches($user, $company);
+        WorkspaceSession::syncBranch($request, $branch->id);
 
         $ownFleet = $this->ownFleetOverview->forBranch($company, $branch, $user);
         $broker = $this->brokerOverview->forBranch($company, $branch, $user);
@@ -81,15 +78,11 @@ class BranchDashboardController extends Controller
             'dashboardDescription' => $description,
             'ownFleet' => $ownFleet,
             'broker' => $broker,
-            'siblingBranches' => $siblingBranches,
             'links' => [
-                'dashboard' => route('branch.dashboard', absolute: false),
+                'dashboard' => route('dashboard', absolute: false),
                 'settings' => route('branch.settings', absolute: false),
                 'owner_panel' => $isOwner
-                    ? route('owner.home', absolute: false)
-                    : null,
-                'select_branch' => $siblingBranches->count() > 1
-                    ? route('workspace.branches.select', ['company' => $company], absolute: false)
+                    ? route('workspace.context.leave-branch', absolute: false)
                     : null,
                 'bilty_register' => $nav['bilty_register']
                     ? route('branch.lorry-receipts.index', absolute: false)

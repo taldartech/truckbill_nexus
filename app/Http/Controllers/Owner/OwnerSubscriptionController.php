@@ -1557,7 +1557,7 @@ class OwnerSubscriptionController extends Controller
     private function subscriptionManagementLinks(Company $company, ?CompanySubscription $activeOrDraft = null): array
     {
         return [
-            'dashboard' => route('owner.home'),
+            'dashboard' => route('dashboard'),
             'purchase' => route('owner.companies.subscription.purchase', $company),
             'renew_page' => route('owner.companies.subscription.purchase', ['company' => $company, 'mode' => 'renewal']),
             'credits' => route('owner.companies.subscription.credits', $company),

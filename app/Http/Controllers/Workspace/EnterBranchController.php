@@ -30,14 +30,19 @@ class EnterBranchController extends Controller
         /** @var User $user */
         $user = $request->user();
 
+        $activeBranchId = WorkspaceSession::branchId($request);
+        if ($activeBranchId !== null && $activeBranchId !== $branch->id) {
+            abort(409, 'Exit the current branch before entering another.');
+        }
+
         try {
             $this->access->activateContext($user, $company, $branch);
         } catch (CompanyAccessException) {
             abort(403, 'Branch access denied.');
         }
 
-        WorkspaceSession::put($request, $company->id, $branch->id);
+        WorkspaceSession::enterBranch($request, $branch->id);
 
-        return redirect()->route('branch.dashboard');
+        return redirect()->route('dashboard');
     }
 }

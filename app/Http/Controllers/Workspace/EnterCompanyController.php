@@ -35,11 +35,14 @@ class EnterCompanyController extends Controller
             abort(403, 'Company access denied.');
         }
 
+        if (WorkspaceSession::hasBranch($request)) {
+            abort(409, 'Exit the current branch before changing company context.');
+        }
+
         if ($this->access->isCompanyOwner($user, $company)) {
             $this->navigation->rememberOwnedCompany($user, $company);
-            WorkspaceSession::put($request, $company->id, null);
 
-            return redirect()->route('owner.home');
+            return redirect()->route('dashboard');
         }
 
         if (! $this->access->canAccessBranchPanel($user, $company)) {
@@ -59,12 +62,10 @@ class EnterCompanyController extends Controller
             } catch (CompanyAccessException) {
                 abort(403, 'Branch access denied.');
             }
-            WorkspaceSession::put($request, $company->id, $branch->id);
+            WorkspaceSession::enterBranch($request, $branch->id);
 
-            return redirect()->route('branch.dashboard');
+            return redirect()->route('dashboard');
         }
-
-        WorkspaceSession::put($request, $company->id, null);
 
         return redirect()->route('workspace.branches.select', ['company' => $company]);
     }

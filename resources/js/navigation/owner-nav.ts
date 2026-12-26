@@ -54,22 +54,18 @@ export function buildOwnerNavigation(options: {
     }
 
     const companyId = options.scopedCompanyId ?? null;
-    const companyPrefix = companyId
-        ? `/management/companies/${companyId}`
-        : null;
+    const companyPrefix = companyId ? `/companies/${companyId}` : null;
 
     const subscriptionItems = filterItems([
-        item('Subscriptions', '/management/subscriptions', CreditCard, [
-            '/management/subscriptions',
-        ]),
+        item('Subscriptions', '/subscriptions', CreditCard, ['/subscriptions']),
         item(
             'Modules & Add-ons',
             companyPrefix
                 ? `${companyPrefix}/subscription/purchase`
-                : '/management/subscription/purchase',
+                : '/subscriptions/purchase',
             Package,
             [
-                '/management/subscription/purchase',
+                '/subscriptions/purchase',
                 ...(companyPrefix
                     ? [
                           `${companyPrefix}/subscription/purchase`,
@@ -85,7 +81,7 @@ export function buildOwnerNavigation(options: {
                   Coins,
                   [
                       `${companyPrefix}/subscription/credits`,
-                      '/management/subscription/credits',
+                      '/subscriptions/credits',
                   ],
               )
             : null,
@@ -96,7 +92,7 @@ export function buildOwnerNavigation(options: {
                   Receipt,
                   [
                       `${companyPrefix}/subscription/payments`,
-                      '/management/subscription/payments',
+                      '/subscriptions/payments',
                   ],
               )
             : null,
@@ -107,7 +103,7 @@ export function buildOwnerNavigation(options: {
                   FileText,
                   [
                       `${companyPrefix}/subscription/invoices`,
-                      '/management/subscription/invoices',
+                      '/subscriptions/invoices',
                   ],
               )
             : null,
@@ -117,7 +113,7 @@ export function buildOwnerNavigation(options: {
         companyPrefix !== null
             ? item('Company Settings', `${companyPrefix}/settings`, Settings, [
                   `${companyPrefix}/settings`,
-                  '/management/company/settings',
+                  '/companies',
               ])
             : null,
         companyPrefix !== null
@@ -128,17 +124,12 @@ export function buildOwnerNavigation(options: {
                   [`${companyPrefix}/document-number-configuration`],
               )
             : null,
-        item(
-            'Print Configuration',
-            '/management/print-configuration',
-            FileText,
-            [
-                '/management/print-configuration',
-                ...(companyPrefix ? [`${companyPrefix}/print-templates`] : []),
-            ],
-        ),
-        item('Stationery Layouts', '/management/stationery-layouts', FileText, [
-            '/management/stationery-layouts',
+        item('Print Configuration', '/print-configuration', FileText, [
+            '/print-configuration',
+            ...(companyPrefix ? [`${companyPrefix}/print-templates`] : []),
+        ]),
+        item('Stationery Layouts', '/stationery-layouts', FileText, [
+            '/stationery-layouts',
             ...(companyPrefix ? [`${companyPrefix}/stationery-layouts`] : []),
         ]),
         companyPrefix !== null
@@ -156,22 +147,20 @@ export function buildOwnerNavigation(options: {
             id: 'overview',
             label: 'Overview',
             pinned: true,
-            items: [item('Dashboard', '/management', LayoutDashboard)],
+            items: [item('Dashboard', '/dashboard', LayoutDashboard)],
         },
         {
             id: 'organization',
             label: 'Organization',
             icon: Building2,
             items: [
-                item('Companies', '/management/companies', Building2, [
-                    '/management/companies',
-                ]),
-                item('Branches', '/management/branches', GitBranch, [
-                    '/management/branches',
+                item('Companies', '/companies', Building2, ['/companies']),
+                item('Branches', '/branches', GitBranch, [
+                    '/branches',
                     ...(companyPrefix ? [`${companyPrefix}/branches`] : []),
                 ]),
-                item('Users', '/management/users', Users, [
-                    '/management/users',
+                item('Users', '/users', Users, [
+                    '/users',
                     ...(companyPrefix ? [`${companyPrefix}/users`] : []),
                 ]),
             ],
@@ -198,8 +187,8 @@ export function buildOwnerNavigation(options: {
         label: 'Reports & Audit',
         icon: FileSearch,
         items: [
-            item('Audit History', '/management/audit', FileSearch, [
-                '/management/audit',
+            item('Audit History', '/audit-logs', FileSearch, [
+                '/audit-logs',
                 ...(companyPrefix ? [`${companyPrefix}/audit`] : []),
             ]),
         ],
@@ -210,15 +199,10 @@ export function buildOwnerNavigation(options: {
         label: 'Help & Support',
         icon: LifeBuoy,
         items: [
-            item('My Tickets', '/management/support/tickets', LifeBuoy, [
-                '/management/support/tickets',
+            item('My Tickets', '/help/tickets', LifeBuoy, ['/help/tickets']),
+            item('Raise Ticket', '/help/tickets/create', MessageSquare, [
+                '/help/tickets/create',
             ]),
-            item(
-                'Raise Ticket',
-                '/management/support/tickets/create',
-                MessageSquare,
-                ['/management/support/tickets/create'],
-            ),
         ],
     });
 

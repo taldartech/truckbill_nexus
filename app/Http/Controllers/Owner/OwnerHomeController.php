@@ -25,8 +25,8 @@ class OwnerHomeController extends Controller
         // Designated Owners only — branch members must not open /owner via direct URL.
         $this->panel->assertOwnsAtLeastOneCompany($user);
 
-        // Do not WorkspaceSession::clear() here — Inertia prefetch of /management
-        // must not destroy an active Branch Panel. Explicit leave-branch clears it.
+        // Owner dashboard must not clear an active branch session.
+        // Branch Panel access is denied by owner.panel until the user exits.
 
         $payload = $this->panel->dashboardPayload($user);
 
