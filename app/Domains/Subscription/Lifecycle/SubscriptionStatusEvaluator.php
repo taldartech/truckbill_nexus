@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\CompanySubscription;
 use App\Models\CompanySubscriptionTrial;
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Support\Collection;
 
 /**
@@ -75,6 +76,7 @@ final class SubscriptionStatusEvaluator
 
         if ($activeSubscription !== null) {
             $activeDecision = $this->evaluateActiveSubscription(
+                $company,
                 $activeSubscription,
                 $now,
                 $company->isActive(),
@@ -251,6 +253,7 @@ final class SubscriptionStatusEvaluator
 
         if ($activeSubscription !== null) {
             $activeDecision = $this->evaluateActiveSubscription(
+                $company,
                 $activeSubscription,
                 $now,
                 $adminActive,
@@ -330,6 +333,7 @@ final class SubscriptionStatusEvaluator
      * }
      */
     private function evaluateActiveSubscription(
+        Company $company,
         CompanySubscription $subscription,
         CarbonImmutable $now,
         bool $adminActive,
@@ -337,8 +341,10 @@ final class SubscriptionStatusEvaluator
         array $notes,
         bool $hasActivatedPaid,
     ): array {
+        $today = $this->businessDay($now, $company);
+
         if ($subscription->cancellation_effective_on !== null
-            && ! $now->startOfDay()->lessThan(CarbonImmutable::parse($subscription->cancellation_effective_on)->startOfDay())
+            && ! $today->lessThan($this->calendarDay($subscription->cancellation_effective_on, $company))
         ) {
             $notes[] = 'Cancellation effective on common renewal date.';
 
@@ -346,18 +352,18 @@ final class SubscriptionStatusEvaluator
         }
 
         $paidThrough = $subscription->paid_through_date !== null
-            ? CarbonImmutable::parse($subscription->paid_through_date)->startOfDay()
+            ? $this->calendarDay($subscription->paid_through_date, $company)
             : null;
 
-        if ($paidThrough !== null && $now->startOfDay()->lessThanOrEqualTo($paidThrough)) {
+        if ($paidThrough !== null && $today->lessThanOrEqualTo($paidThrough)) {
             return $this->payload(SubscriptionLifecycleStatus::Active, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
         }
 
         $graceEnds = $subscription->grace_ends_on !== null
-            ? CarbonImmutable::parse($subscription->grace_ends_on)->startOfDay()
+            ? $this->calendarDay($subscription->grace_ends_on, $company)
             : null;
 
-        if ($graceEnds !== null && $now->startOfDay()->lessThanOrEqualTo($graceEnds)) {
+        if ($graceEnds !== null && $today->lessThanOrEqualTo($graceEnds)) {
             $notes[] = 'Paid grace is conceptually view-only; action matrix Pending (AUD-CON-006).';
 
             return $this->payload(SubscriptionLifecycleStatus::PaidGrace, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
@@ -366,6 +372,23 @@ final class SubscriptionStatusEvaluator
         $notes[] = 'Past paid-through and grace; restricted/expired. Exact Branch action blocks Pending (AUD-CON-006).';
 
         return $this->payload(SubscriptionLifecycleStatus::Restricted, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
+    }
+
+    private function businessTimezone(Company $company): string
+    {
+        return filled($company->timezone) ? (string) $company->timezone : 'Asia/Kolkata';
+    }
+
+    private function businessDay(CarbonImmutable $instant, Company $company): CarbonImmutable
+    {
+        return $instant->timezone($this->businessTimezone($company))->startOfDay();
+    }
+
+    private function calendarDay(mixed $date, Company $company): CarbonImmutable
+    {
+        $raw = $date instanceof DateTimeInterface ? $date->format('Y-m-d') : (string) $date;
+
+        return CarbonImmutable::parse($raw, $this->businessTimezone($company))->startOfDay();
     }
 
     /**
