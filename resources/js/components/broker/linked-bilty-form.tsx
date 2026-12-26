@@ -1389,7 +1389,12 @@ export function LinkedBiltyForm({
                                                     searchUrl={
                                                         urls.parties_options
                                                     }
-                                                    role="customer"
+                                                    role="general_vendor"
+                                                    roles={[
+                                                        'general_vendor',
+                                                        'customer',
+                                                        'transporter',
+                                                    ]}
                                                     createStoreUrl={
                                                         urls.parties_store
                                                     }
@@ -1398,7 +1403,7 @@ export function LinkedBiltyForm({
                                                     }
                                                     createLabel="Add"
                                                     createRole="customer"
-                                                    emptyMessage="No eligible Customers in this branch."
+                                                    emptyMessage="No eligible reference parties in this branch."
                                                 />
                                                 {referenceBy &&
                                                 !referenceByPartyId ? (

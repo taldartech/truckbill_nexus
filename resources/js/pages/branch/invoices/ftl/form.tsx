@@ -223,8 +223,8 @@ function InvoiceWorkspace({
             ? new Set(restored.selectedLegs)
             : new Set(selectedTripRouteLegIds),
     );
-    const [details, setDetails] = useState<FtlInvoiceDetails>(() =>
-        mergeCreateFormDraft(
+    const [details, setDetails] = useState<FtlInvoiceDetails>(() => {
+        const merged = mergeCreateFormDraft(
             {
                 invoice_date: defaults.invoice_date ?? '',
                 due_date: invoice?.due_date ?? '',
@@ -236,8 +236,14 @@ function InvoiceWorkspace({
                     'separate_lines',
             },
             restored?.details,
-        ),
-    );
+        );
+
+        if (!isEdit) {
+            merged.invoice_number = defaults.invoice_number;
+        }
+
+        return merged;
+    });
     const [charges, setCharges] = useState<FtlCharge[]>(() =>
         mergeCreateFormDraft(
             chargeDefaults.map((charge) => ({ ...charge })),

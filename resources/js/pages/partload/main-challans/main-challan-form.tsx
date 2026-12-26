@@ -243,9 +243,11 @@ export default function PartloadMainChallanForm({
     permissions,
     urls,
 }: PartloadMainChallanFormProps) {
+    const draftContext = (selectedChallanIds ?? []).slice().sort().join(',');
     const restored = useRestoredCreateFormDraft<PartloadMainChallanCreateDraft>(
         mode === 'create',
         CREATE_FORM_KEYS.partloadMainChallans,
+        draftContext,
     );
     const initialRows = eligibleChallans.filter((row) =>
         (selectedChallanIds ?? []).includes(row.id),
@@ -254,9 +256,13 @@ export default function PartloadMainChallanForm({
         key: keyof EligibleChallan,
         saved: string | null | undefined,
     ) => (mode === 'edit' ? (saved ?? '0') : sumCharge(initialRows, key));
-    const [selected, setSelected] = useState<string[]>(
-        restored?.selected ?? selectedChallanIds ?? [],
-    );
+    const [selected, setSelected] = useState<string[]>(() => {
+        if ((selectedChallanIds ?? []).length > 0) {
+            return selectedChallanIds ?? [];
+        }
+
+        return restored?.selected ?? [];
+    });
     const [stations, setStations] = useState(initialStations);
     const [mainChallanDate, setMainChallanDate] = useState(
         restored?.mainChallanDate ??
@@ -312,6 +318,7 @@ export default function PartloadMainChallanForm({
     const draft = useCreateFormDraftAutosave({
         enabled: mode === 'create',
         formKey: CREATE_FORM_KEYS.partloadMainChallans,
+        contextId: draftContext,
         formId: FORM_ID,
         watch: {
             selected,

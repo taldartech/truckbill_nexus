@@ -275,10 +275,7 @@ export default function BankCashForm({ mode, account, links }: Props) {
                                                         ''
                                                     }
                                                     autoComplete="off"
-                                                    defaultValue={namedFormText(
-                                                        restored?.fields,
-                                                        'account_number',
-                                                    )}
+                                                    defaultValue=""
                                                 />
                                                 <InputError
                                                     message={
@@ -302,11 +299,9 @@ export default function BankCashForm({ mode, account, links }: Props) {
                                                 <Input
                                                     id="ifsc"
                                                     name="ifsc"
-                                                    defaultValue={namedFormText(
-                                                        restored?.fields,
-                                                        'ifsc',
-                                                        account?.ifsc ?? '',
-                                                    )}
+                                                    defaultValue={
+                                                        account?.ifsc ?? ''
+                                                    }
                                                 />
                                             </div>
                                             <div className="space-y-2">

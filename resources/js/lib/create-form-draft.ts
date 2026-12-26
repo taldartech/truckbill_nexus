@@ -45,12 +45,23 @@ const CREATE_FORM_DRAFT_BASELINE_SUFFIX = ':baseline';
 
 const DRAFT_IDENTITY_KEYS = new Set(['_key', 'pickup_key']);
 
+const CREATE_FORM_DRAFT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
 const SKIPPED_FIELD_NAMES = new Set([
     '_token',
     '_method',
     'password',
     'password_confirmation',
     'current_password',
+    'account_number',
+    'bank_account_number',
+    'bank_ifsc',
+    'ifsc',
+    'aadhaar',
+    'aadhaar_number',
+    'pan',
+    'license_number',
+    'gstin',
 ]);
 
 function canUseLocalStorage(): boolean {
@@ -291,6 +302,15 @@ function parseCreateFormDraftRecord<T>(
             return null;
         }
 
+        const savedAt = Date.parse(parsed.savedAt);
+        if (
+            Number.isNaN(savedAt) ||
+            Date.now() - savedAt > CREATE_FORM_DRAFT_MAX_AGE_MS
+        ) {
+            removeCreateFormDraft(key);
+            return null;
+        }
+
         return parsed;
     } catch {
         return null;
@@ -379,6 +399,25 @@ export function removeCreateFormDraft(key: string): void {
     }
 }
 
+export function clearAllCreateFormDrafts(): void {
+    if (!canUseLocalStorage()) {
+        return;
+    }
+
+    try {
+        const keys: string[] = [];
+        for (let index = 0; index < localStorage.length; index += 1) {
+            const key = localStorage.key(index);
+            if (key !== null && key.startsWith(CREATE_FORM_DRAFT_PREFIX)) {
+                keys.push(key);
+            }
+        }
+        keys.forEach((key) => localStorage.removeItem(key));
+    } catch {
+        // Ignore storage access failures.
+    }
+}
+
 function formElement(
     form: HTMLFormElement | string | null | undefined,
 ): HTMLFormElement | null {
@@ -422,13 +461,11 @@ export function snapshotNamedForm(
     const elements = Array.from(element.elements);
 
     for (const node of elements) {
-        if (
-            !(
-                node instanceof HTMLInputElement ||
-                node instanceof HTMLSelectElement ||
-                node instanceof HTMLTextAreaElement
-            )
-        ) {
+        if (!(
+            node instanceof HTMLInputElement ||
+            node instanceof HTMLSelectElement ||
+            node instanceof HTMLTextAreaElement
+        )) {
             continue;
         }
 

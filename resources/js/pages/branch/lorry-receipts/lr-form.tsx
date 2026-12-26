@@ -410,6 +410,7 @@ type Props = {
     workflowContext: string | null;
     contextLabel: string;
     lorryReceipt: LorryReceiptDetail | null;
+    suggestedLrNumber?: string | null;
     formOptions: {
         rateTypeOptions: Option[];
         consignors: PartyOption[];
@@ -684,6 +685,7 @@ export default function LrForm({
     workflowContext,
     contextLabel: _contextLabel,
     lorryReceipt,
+    suggestedLrNumber,
     formOptions,
     urls,
     permissions,
@@ -3887,7 +3889,18 @@ export default function LrForm({
                         setConfirmOpen(false);
                     }}
                     onError={(errors) =>
-                        setConfirmErrors([...new Set(Object.values(errors))])
+                        setConfirmErrors([
+                            ...new Set(
+                                Object.entries(errors)
+                                    .filter(
+                                        ([key]) =>
+                                            key !==
+                                                'vehicle_conflict_bilty_url' &&
+                                            key !== 'vehicle_conflict_trip_url',
+                                    )
+                                    .map(([, message]) => message),
+                            ),
+                        ])
                     }
                 >
                     {({ errors, processing }) => (
@@ -3944,7 +3957,11 @@ export default function LrForm({
                                                                 e.target.value,
                                                             )
                                                         }
-                                                        placeholder="Auto-generated if left blank"
+                                                        placeholder={
+                                                            suggestedLrNumber
+                                                                ? `Suggested ${suggestedLrNumber}`
+                                                                : 'Auto-generated if left blank'
+                                                        }
                                                     />
                                                     <InputError
                                                         message={
@@ -4126,6 +4143,43 @@ export default function LrForm({
                                                             errors.vehicle_id
                                                         }
                                                     />
+                                                    {errors.vehicle_conflict_bilty_url ||
+                                                    errors.vehicle_conflict_trip_url ? (
+                                                        <div className="flex flex-wrap gap-2">
+                                                            {errors.vehicle_conflict_bilty_url ? (
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    asChild
+                                                                >
+                                                                    <Link
+                                                                        href={
+                                                                            errors.vehicle_conflict_bilty_url
+                                                                        }
+                                                                    >
+                                                                        View
+                                                                        Bilty
+                                                                    </Link>
+                                                                </Button>
+                                                            ) : null}
+                                                            {errors.vehicle_conflict_trip_url ? (
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    asChild
+                                                                >
+                                                                    <Link
+                                                                        href={
+                                                                            errors.vehicle_conflict_trip_url
+                                                                        }
+                                                                    >
+                                                                        View
+                                                                        Trip
+                                                                    </Link>
+                                                                </Button>
+                                                            ) : null}
+                                                        </div>
+                                                    ) : null}
                                                     {ownershipBadge ? (
                                                         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                                                             <span>
@@ -6272,7 +6326,12 @@ export default function LrForm({
                                                         searchUrl={
                                                             urls.parties_options
                                                         }
-                                                        role="customer"
+                                                        role="general_vendor"
+                                                        roles={[
+                                                            'general_vendor',
+                                                            'customer',
+                                                            'transporter',
+                                                        ]}
                                                         createStoreUrl={
                                                             urls.parties_store
                                                         }
@@ -6281,7 +6340,7 @@ export default function LrForm({
                                                         }
                                                         createLabel="Add"
                                                         createRole="customer"
-                                                        emptyMessage="No eligible Customers in this branch."
+                                                        emptyMessage="No eligible reference parties in this branch."
                                                     />
                                                     {referenceBy &&
                                                     !referenceByPartyId ? (
@@ -6327,6 +6386,66 @@ export default function LrForm({
                                         Cancel
                                     </Link>
                                 </Button>
+                                {!isTruckFirstGate &&
+                                isOwnVehicle &&
+                                mode === 'create' ? (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="lrf-btn lrf-btn--outline"
+                                        onClick={() => {
+                                            const todayDate =
+                                                lrDate || todayIsoLocal();
+                                            const fresh =
+                                                emptyOwnFleetPlanningState(
+                                                    todayDate,
+                                                );
+                                            fresh.trip_type =
+                                                ownFleetPlanning.trip_type;
+                                            if (
+                                                selectedVehicle?.last_odometer_km
+                                            ) {
+                                                fresh.planned_starting_odometer =
+                                                    normalizeEditableDecimal(
+                                                        selectedVehicle.last_odometer_km,
+                                                        1,
+                                                    );
+                                            }
+                                            if (
+                                                selectedVehicle?.default_mileage_km_per_liter
+                                            ) {
+                                                fresh.planned_mileage_km_per_liter =
+                                                    normalizeEditableDecimal(
+                                                        selectedVehicle.default_mileage_km_per_liter,
+                                                        2,
+                                                    );
+                                            }
+                                            setOwnFleetPlanning(fresh);
+                                            setRoundTripLegs(
+                                                fresh.trip_type === 'round_trip'
+                                                    ? createInitialRoundTripLegs(
+                                                          todayDate,
+                                                      )
+                                                    : createInitialOneWayLegs(
+                                                          todayDate,
+                                                      ),
+                                            );
+                                            const freshMp =
+                                                createInitialMultiPointDraft(
+                                                    todayDate,
+                                                );
+                                            setMultiPointPickups(
+                                                freshMp.pickups,
+                                            );
+                                            setMultiPointDrops(freshMp.drops);
+                                            setReferenceByPartyId('');
+                                            setReferenceBy('');
+                                            setTripValidationError(null);
+                                        }}
+                                    >
+                                        Clear trip
+                                    </Button>
+                                ) : null}
                                 {!isTruckFirstGate ? (
                                     <Button
                                         type="submit"

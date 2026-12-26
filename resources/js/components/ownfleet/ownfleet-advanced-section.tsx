@@ -263,12 +263,17 @@ export function OwnFleetAdvancedSection({
                                 }
                             }}
                             searchUrl={partiesOptionsUrl}
-                            role="customer"
+                            role="general_vendor"
+                            roles={[
+                                'general_vendor',
+                                'customer',
+                                'transporter',
+                            ]}
                             createStoreUrl={partiesStoreUrl}
                             createHref={partiesCreateUrl}
                             createLabel="Add"
                             createRole="customer"
-                            emptyMessage="No eligible Customers in this branch."
+                            emptyMessage="Select reference"
                         />
                         {referenceByText && !referenceByPartyId ? (
                             <p className="text-[11px] text-slate-500">

@@ -207,6 +207,7 @@ type BiltyDetail = {
 export type PartloadBiltyFormProps = {
     mode: 'create' | 'edit';
     bilty: BiltyDetail | null;
+    suggestedLrNumber?: string | null;
     formOptions: {
         rateTypeOptions: Option[];
         consignors: PartyOption[];
@@ -470,6 +471,7 @@ function PartloadEwayBillRow({
 export default function PartloadBiltyForm({
     mode,
     bilty,
+    suggestedLrNumber,
     formOptions,
     gstSettings,
     paymentTermOptions,
@@ -533,7 +535,9 @@ export default function PartloadBiltyForm({
         restored?.numberMode ?? 'auto',
     );
     const [lrNumber, setLrNumber] = useState(
-        restored?.lrNumber ?? bilty?.lr_number ?? '',
+        restored?.numberMode === 'manual'
+            ? (restored.lrNumber ?? '')
+            : (bilty?.lr_number ?? ''),
     );
     const [lrDate, setLrDate] = useState(
         restored?.lrDate ??
@@ -1567,7 +1571,11 @@ export default function PartloadBiltyForm({
                                                 />
                                             ) : (
                                                 <Input
-                                                    value="Auto"
+                                                    value={
+                                                        suggestedLrNumber
+                                                            ? `Suggested ${suggestedLrNumber}`
+                                                            : 'Auto'
+                                                    }
                                                     readOnly
                                                     disabled
                                                     className="h-9"

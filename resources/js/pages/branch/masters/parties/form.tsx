@@ -118,10 +118,41 @@ type PartyCreateDraft = {
     basic: PartyBasicValues;
     transporter: TransporterAttrs;
     driver: DriverAttrs;
-    pan: string;
     stateId: string;
     cityId: string;
 };
+
+function partyDraftContext(defaultRoles?: string[] | null): string | null {
+    const roles = (defaultRoles ?? [])
+        .map((role) => role.trim())
+        .filter((role) => role !== '')
+        .sort();
+
+    return roles.length > 0 ? roles.join(',') : null;
+}
+
+function sanitizePartyDraftBasic(basic: PartyBasicValues): PartyBasicValues {
+    return {
+        ...basic,
+        contact_number: '',
+        email: '',
+        address: '',
+        gstin: '',
+        pan: '',
+        bank_account_number: '',
+        bank_ifsc: '',
+    };
+}
+
+function sanitizePartyDraftDriver(driver: DriverAttrs): DriverAttrs {
+    return {
+        ...driver,
+        license_number: '',
+        aadhaar: '',
+        pan: '',
+        emergency_contact_mobile: '',
+    };
+}
 
 function partyDraftChargeFields(formId: string): NamedFormFields {
     const snapshot = snapshotNamedForm(formId);
@@ -200,11 +231,16 @@ export default function PartyForm({
     const canQuickCreateGeography = readCanQuickCreateGeography(
         usePage().props,
     );
+    const draftFormKey = driverMasterContext
+        ? CREATE_FORM_KEYS.drivers
+        : CREATE_FORM_KEYS.parties;
+    const draftContext = driverMasterContext
+        ? null
+        : partyDraftContext(defaultRoles);
     const restored = useRestoredCreateFormDraft<PartyCreateDraft>(
         mode === 'create',
-        driverMasterContext
-            ? CREATE_FORM_KEYS.drivers
-            : CREATE_FORM_KEYS.parties,
+        draftFormKey,
+        draftContext,
     );
     const submitAllowed = useRef(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -216,7 +252,10 @@ export default function PartyForm({
             restored?.selectedRoles ?? initialRoles(mode, party, defaultRoles),
     );
     const [basic, setBasic] = useState<PartyBasicValues>(() =>
-        mergeCreateFormDraft(initialBasic(party), restored?.basic),
+        mergeCreateFormDraft(
+            initialBasic(party),
+            restored?.basic ? sanitizePartyDraftBasic(restored.basic) : null,
+        ),
     );
     const [transporter, setTransporter] = useState<TransporterAttrs>(() =>
         mergeCreateFormDraft(
@@ -230,9 +269,12 @@ export default function PartyForm({
             mode === 'create'
                 ? { ...initial, driver_type: defaultDriverType }
                 : initial;
-        return mergeCreateFormDraft(fallback, restored?.driver);
+        return mergeCreateFormDraft(
+            fallback,
+            restored?.driver ? sanitizePartyDraftDriver(restored.driver) : null,
+        );
     });
-    const [pan, setPan] = useState(restored?.pan ?? party?.pan ?? '');
+    const [pan, setPan] = useState(party?.pan ?? '');
     const [stateId, setStateId] = useState(
         restored?.stateId ?? party?.state_id ?? '',
     );
@@ -341,16 +383,14 @@ export default function PartyForm({
 
     const draft = useCreateFormDraftAutosave({
         enabled: mode === 'create',
-        formKey: driverMasterContext
-            ? CREATE_FORM_KEYS.drivers
-            : CREATE_FORM_KEYS.parties,
+        formKey: draftFormKey,
+        contextId: draftContext,
         formId: PARTY_FORM_ID,
         watch: {
             selectedRoles,
             basic,
             transporter,
             driver,
-            pan,
             stateId,
             cityId,
         },
@@ -358,10 +398,9 @@ export default function PartyForm({
             ({
                 fields: partyDraftChargeFields(PARTY_FORM_ID),
                 selectedRoles,
-                basic,
+                basic: sanitizePartyDraftBasic(basic),
                 transporter,
-                driver,
-                pan,
+                driver: sanitizePartyDraftDriver(driver),
                 stateId,
                 cityId,
             }) satisfies PartyCreateDraft,
