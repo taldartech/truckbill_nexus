@@ -93,7 +93,6 @@ return [
      */
     'tgvahan_lookup_purpose_enabled' => false,
 
-
     'purposes' => [
         'internal_lead_identification' => 'Internal lead identification and verification',
         'internal_staging_test' => 'Authorized Internal Team staging test',
