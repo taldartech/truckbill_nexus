@@ -155,14 +155,6 @@ final class SubscriptionStatusEvaluator
             ->get()
             ->keyBy('company_id');
 
-        $paidActivatedIds = CompanySubscription::query()
-            ->whereIn('company_id', $companyIds)
-            ->whereNotNull('activated_at')
-            ->whereNull('deleted_at')
-            ->distinct()
-            ->pluck('company_id')
-            ->flip();
-
         $activeByCompany = CompanySubscription::query()
             ->whereIn('company_id', $companyIds)
             ->where('status', 'active')
@@ -184,6 +176,21 @@ final class SubscriptionStatusEvaluator
             ->orderByDesc('id')
             ->get()
             ->groupBy('company_id');
+
+        // Status values are draft|pending_payment|active|cancelled, so paid-activation
+        // can be derived from the rows already loaded for lifecycle evaluation.
+        $paidActivatedIds = $activeByCompany
+            ->filter(fn (?CompanySubscription $subscription): bool => $subscription?->activated_at !== null)
+            ->keys()
+            ->merge(
+                $nonActivesByCompany
+                    ->filter(fn (Collection $group): bool => $group->contains(
+                        fn (CompanySubscription $subscription): bool => $subscription->activated_at !== null,
+                    ))
+                    ->keys(),
+            )
+            ->unique()
+            ->flip();
 
         $results = [];
         foreach ($companies as $company) {

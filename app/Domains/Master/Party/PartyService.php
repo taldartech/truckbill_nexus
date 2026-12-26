@@ -861,6 +861,7 @@ final class PartyService
 
     private function assertCanCreate(User $actor, Company $company, ?Branch $branch): void
     {
+        $this->assertBranchWritable($branch);
         $this->assertBranchOrCompanyPermission(
             $actor,
             $company,
@@ -872,6 +873,7 @@ final class PartyService
 
     private function assertCanEdit(User $actor, Company $company, ?Branch $branch): void
     {
+        $this->assertBranchWritable($branch);
         $this->assertBranchOrCompanyPermission(
             $actor,
             $company,
@@ -938,6 +940,7 @@ final class PartyService
 
     private function assertCanDelete(User $actor, Company $company, ?Branch $branch): void
     {
+        $this->assertBranchWritable($branch);
         $this->assertBranchOrCompanyPermission(
             $actor,
             $company,
@@ -945,6 +948,13 @@ final class PartyService
             [PermissionCodes::PLATFORM_DELETE],
             'Not authorized to delete parties.',
         );
+    }
+
+    private function assertBranchWritable(?Branch $branch): void
+    {
+        if ($branch !== null && ! $branch->isActive()) {
+            throw new PartyDomainException('This branch is deactivated. Party records cannot be changed.');
+        }
     }
 
     private function assertSubscriptionWritable(Company $company): void
