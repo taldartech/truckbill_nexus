@@ -295,7 +295,7 @@ test('subscription approval separation, visibility restriction, gst conflict blo
     $catalogue = SubscriptionCatalogueVersion::query()->where('code', 'v2026-initial')->firstOrFail();
     $brokerPlan = SubscriptionPlan::query()->where('catalogue_version_id', $catalogue->id)->where('module', 'broker')->firstOrFail();
 
-    bpLogin($owner)->assertRedirect(route('owner.home'));
+    bpLogin($owner)->assertRedirect(route('dashboard'));
     $checkout = app(SubscriptionPurchaseService::class)->initiateCheckout(
         actor: $owner,
         company: $company,
@@ -319,7 +319,7 @@ test('subscription approval separation, visibility restriction, gst conflict blo
 
     // Step 5: Customer sees "Invoice Pending Approval" in Payment History & Invoices, but direct URLs are 403.
     enterManagementCompany($company)->assertRedirect();
-    $this->get(route('owner.subscription.payments'))
+    $this->get(route('owner.companies.subscription.payments', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('payments.0.invoice_status', 'pending_approval')
@@ -327,21 +327,21 @@ test('subscription approval separation, visibility restriction, gst conflict blo
             ->where('payments.0.invoice_url', null)
             ->where('payments.0.invoice_download_url', null)
         );
-    $this->get(route('owner.subscription.invoices'))
+    $this->get(route('owner.companies.subscription.invoices', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('invoices.0.status_label', 'Invoice Pending Approval')
             ->where('invoices.0.preview_url', null)
             ->where('invoices.0.download_url', null)
         );
-    $this->get(route('owner.subscription.invoices.show', $invoice))->assertForbidden();
-    $this->get(route('owner.subscription.invoices.download', $invoice))->assertForbidden();
-    $this->post(route('owner.subscription.invoices.email', $invoice))->assertForbidden();
+    $this->get(route('owner.companies.subscription.invoices.show', [$company, $invoice]))->assertForbidden();
+    $this->get(route('owner.companies.subscription.invoices.download', [$company, $invoice]))->assertForbidden();
+    $this->post(route('owner.companies.subscription.invoices.email', [$company, $invoice]))->assertForbidden();
 
     // Cross-company access must be denied (404).
     bpLogin($otherOwner);
     enterManagementCompany($otherCompany)->assertRedirect();
-    $this->get(route('owner.subscription.invoices.show', $invoice))->assertNotFound();
+    $this->get(route('owner.companies.subscription.invoices.show', [$otherCompany, $invoice]))->assertNotFound();
 
     // Step 4: Create additional profiles (shared GSTIN, GJ inter-state mismatch) & verify approval guards.
     bpLogin($superAdmin);
@@ -534,8 +534,8 @@ test('subscription approval separation, visibility restriction, gst conflict blo
     // Step 5: Customer can now view and download the approved invoice from Owner Panel.
     bpLogin($owner);
     enterManagementCompany($company)->assertRedirect();
-    $this->get(route('owner.subscription.invoices.show', $snapCheck))->assertOk();
-    $this->get(route('owner.subscription.invoices.download', $snapCheck))
+    $this->get(route('owner.companies.subscription.invoices.show', [$company, $snapCheck]))->assertOk();
+    $this->get(route('owner.companies.subscription.invoices.download', [$company, $snapCheck]))
         ->assertOk()
         ->assertSee('TruckBill MH 18% Profile')
         ->assertSee('MH-26-0001');
@@ -602,7 +602,7 @@ test('authoritative authentication routing eliminates crm login branch redirect 
     $this->post(route('logout'));
     $this->flushSession();
     auth()->guard('web')->logout();
-    $this->get(route('branch.dashboard'))->assertRedirect(route('login'));
+    $this->get(route('dashboard'))->assertRedirect(route('login'));
 
     $intendedBranchResp = $this->post(route('login.store'), [
         'email' => $internalAdmin->email,
@@ -644,11 +644,11 @@ test('authoritative authentication routing eliminates crm login branch redirect 
         'email' => $owner->email,
         'password' => 'secret123',
     ]);
-    $ownerResp->assertRedirect(route('owner.home'));
+    $ownerResp->assertRedirect(route('dashboard'));
 
     // 6. Single-branch Customer User lands on /operations; multi-branch Customer User lands on branch selection.
-    bpLogin($singleBranchUser)->assertRedirect(route('branch.dashboard'));
-    $this->get(route('branch.dashboard'))->assertOk();
+    bpLogin($singleBranchUser)->assertRedirect(route('dashboard'));
+    $this->get(route('dashboard'))->assertOk();
 
     bpLogin($multiBranchUser)->assertRedirect(route('workspace.branches.select', ['company' => $company]));
 });

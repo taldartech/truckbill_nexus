@@ -379,7 +379,7 @@ async function enterCompanyBranch(
     page: Page,
     companyName: string,
 ): Promise<void> {
-    await page.goto('/management/branches', { waitUntil: 'networkidle' });
+    await page.goto('/branches', { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Branches' })).toBeVisible({
         timeout: 20_000,
     });
@@ -393,7 +393,7 @@ async function enterCompanyBranch(
     await expect(targetRow).toBeVisible({ timeout: 20_000 });
     await targetRow.getByRole('button', { name: 'Enter Branch Panel' }).click();
     await confirmBranchEntryDialog(page);
-    await expect(page).toHaveURL(/\/operations\/?$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 20_000 });
 }
 
 async function selectComboboxItem(
@@ -425,7 +425,7 @@ test.describe
         test.setTimeout(180_000);
 
         await loginAs(page, E2E_OWNER_EMAIL, E2E_PASSWORD);
-        await expect(page).toHaveURL(/\/management/, { timeout: 15_000 });
+        await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
 
         // 1. Activate Broker + hire/invoice add-ons via CRM Direct Payment (no simulate UI).
         await activateSubscriptionViaDirectPayment(page, {
@@ -441,10 +441,9 @@ test.describe
         await loginAs(page, E2E_OWNER_EMAIL, E2E_PASSWORD, {
             forceFreshLogin: true,
         });
-        await page.goto(
-            `/management/companies/${brokerCoId}/subscription/purchase`,
-            { waitUntil: 'networkidle' },
-        );
+        await page.goto(`/companies/${brokerCoId}/subscription/purchase`, {
+            waitUntil: 'networkidle',
+        });
         await expect(page.getByText(/Status:\s*active/i)).toBeVisible({
             timeout: 15_000,
         });
@@ -770,7 +769,7 @@ test.describe
         const restrictedCtx = await browser.newContext();
         const restrictedPage = await restrictedCtx.newPage();
         await loginAs(restrictedPage, E2E_RESTRICTED_EMAIL, E2E_PASSWORD);
-        await expect(restrictedPage).toHaveURL(/\/operations\/?$/, {
+        await expect(restrictedPage).toHaveURL(/\/dashboard\/?$/, {
             timeout: 15_000,
         });
 
@@ -792,7 +791,7 @@ test.describe
         const operatorCtx = await browser.newContext();
         const operatorPage = await operatorCtx.newPage();
         await loginAs(operatorPage, E2E_OPERATOR_EMAIL, E2E_PASSWORD);
-        await expect(operatorPage).toHaveURL(/\/operations\/?$/, {
+        await expect(operatorPage).toHaveURL(/\/dashboard\/?$/, {
             timeout: 15_000,
         });
 
@@ -837,7 +836,7 @@ test.describe
         test.setTimeout(90_000);
 
         await loginAs(page, E2E_OWNER_EMAIL, E2E_PASSWORD);
-        await page.goto('/management/companies', { waitUntil: 'networkidle' });
+        await page.goto('/companies', { waitUntil: 'networkidle' });
         await expect(
             page.getByRole('heading', { name: /Companies|Workspace/i }).first(),
         ).toBeVisible({ timeout: 20_000 });

@@ -30,16 +30,16 @@ test.describe('Owner Create Branch session independence', () => {
         await postWorkspaceContext(
             page,
             companyContextUrl(fixture.shared.company_id),
-            '/management',
+            '/dashboard',
         );
 
-        await page.goto('/management/branches');
+        await page.goto('/branches');
         await expect(
             page.getByRole('heading', { name: 'Branches' }),
         ).toBeVisible();
 
         await page.getByRole('link', { name: /Create branch/i }).click();
-        await expect(page).toHaveURL(/\/management\/branches\/create/);
+        await expect(page).toHaveURL(/\/branches\/create/);
 
         // Company selector should be present on the global form.
         await expect(
@@ -48,7 +48,7 @@ test.describe('Owner Create Branch session independence', () => {
 
         // Prefer company-addressed create for the restricted (still active) company.
         await page.goto(
-            `/management/companies/${fixture.restricted.company_id}/branches/create`,
+            `/companies/${fixture.restricted.company_id}/branches/create`,
         );
         await expect(
             page.getByRole('heading', { name: /Create branch/i }),
@@ -67,7 +67,7 @@ test.describe('Owner Create Branch session independence', () => {
         ).toBeVisible();
         await confirm.getByTestId('confirmation-confirm').click();
 
-        await expect(page).toHaveURL(/\/management\/branches/);
+        await expect(page).toHaveURL(/\/branches/);
         await expect(page.getByText(branchName).first()).toBeVisible();
     });
 });

@@ -313,7 +313,7 @@ test.describe
         const ctx5 = await browser.newContext();
         const p5 = await ctx5.newPage();
         await loginAs(p5, EMAILS.branchUser, PASSWORD);
-        await expect(p5).toHaveURL(/\/operations\/?$/, { timeout: 15_000 });
+        await expect(p5).toHaveURL(/\/dashboard\/?$/, { timeout: 15_000 });
         await logoutViaUi(p5);
         await p5.locator('#email').fill(EMAILS.superAdmin);
         await p5.locator('#password').fill(PASSWORD);
@@ -324,18 +324,18 @@ test.describe
         ).toHaveCount(0);
         await ctx5.close();
 
-        // 6. Customer Owner login lands on Owner Panel (/management)
+        // 6. Customer Owner login lands on Owner Panel (/dashboard)
         const ctx6 = await browser.newContext();
         const p6 = await ctx6.newPage();
         await loginAs(p6, EMAILS.owner, PASSWORD);
-        await expect(p6).toHaveURL(/\/management/, { timeout: 15_000 });
+        await expect(p6).toHaveURL(/\/dashboard/, { timeout: 15_000 });
         await ctx6.close();
 
         // 7. Customer User login lands on Branch Panel (/operations)
         const ctx7 = await browser.newContext();
         const p7 = await ctx7.newPage();
         await loginAs(p7, EMAILS.branchUser, PASSWORD);
-        await expect(p7).toHaveURL(/\/operations\/?$/, { timeout: 15_000 });
+        await expect(p7).toHaveURL(/\/dashboard\/?$/, { timeout: 15_000 });
         await ctx7.close();
     });
 
@@ -445,14 +445,14 @@ test.describe
         const ownerCtx = await browser.newContext();
         const ownerPage = await ownerCtx.newPage();
         await loginAs(ownerPage, EMAILS.owner, PASSWORD);
-        await ownerPage.goto('/management/subscription/purchase', {
+        await ownerPage.goto('/subscriptions/purchase', {
             waitUntil: 'networkidle',
         });
         await expect(ownerPage.getByText(/Status:\s*active/i)).toBeVisible({
             timeout: 15_000,
         });
 
-        await ownerPage.goto('/management/subscription/payments', {
+        await ownerPage.goto('/subscriptions/payments', {
             waitUntil: 'networkidle',
         });
         await expect(
@@ -462,7 +462,7 @@ test.describe
             ownerPage.getByRole('link', { name: /Download invoice/i }),
         ).toHaveCount(0);
 
-        await ownerPage.goto('/management/subscription/invoices', {
+        await ownerPage.goto('/subscriptions/invoices', {
             waitUntil: 'networkidle',
         });
         await expect(
@@ -476,11 +476,11 @@ test.describe
         expect(pendingId.length).toBeGreaterThan(10);
 
         const directShowResp = await ownerPage.goto(
-            `/management/subscription/invoices/${pendingId}`,
+            `/subscriptions/invoices/${pendingId}`,
         );
         expect(directShowResp?.status()).toBe(403);
         const directDownloadResp = await ownerPage.goto(
-            `/management/subscription/invoices/${pendingId}/download`,
+            `/subscriptions/invoices/${pendingId}/download`,
         );
         expect(directDownloadResp?.status()).toBe(403);
 
@@ -560,14 +560,14 @@ test.describe
         ).toHaveCount(0);
 
         // Step 4: Customer Owner can now view & download approved invoice from Owner Panel -> Payment History.
-        await ownerPage.goto('/management/subscription/payments', {
+        await ownerPage.goto('/subscriptions/payments', {
             waitUntil: 'networkidle',
         });
         await expect(
             ownerPage.getByText('E2E-INV-2026-001').first(),
         ).toBeVisible({ timeout: 10_000 });
         const approvedShowResp = await ownerPage.goto(
-            `/management/subscription/invoices/${pendingId}`,
+            `/subscriptions/invoices/${pendingId}`,
             { waitUntil: 'networkidle' },
         );
         expect(approvedShowResp?.status()).toBe(200);
@@ -577,7 +577,7 @@ test.describe
         ).toBeVisible();
 
         const downloadResp = await ownerPage.request.get(
-            `/management/subscription/invoices/${pendingId}/download`,
+            `/subscriptions/invoices/${pendingId}/download`,
         );
         expect(downloadResp.status()).toBe(200);
         const downloadedHtml = await downloadResp.text();
@@ -616,7 +616,7 @@ test.describe
 
         // Step 6: Verify historical approved invoice snapshot remains completely UNCHANGED!
         const postEditDownload = await ownerPage.request.get(
-            `/management/subscription/invoices/${pendingId}/download`,
+            `/subscriptions/invoices/${pendingId}/download`,
         );
         expect(postEditDownload.status()).toBe(200);
         const postEditHtml = await postEditDownload.text();
@@ -633,7 +633,7 @@ test.describe
             moduleLabel: 'OwnFleet',
             transactionReference: `E2E-OWNFLEET-${Date.now()}`,
         });
-        await ownerPage.goto('/management/subscription/purchase', {
+        await ownerPage.goto('/subscriptions/purchase', {
             waitUntil: 'networkidle',
         });
         await expect(ownerPage.getByText(/Status:\s*active/i)).toBeVisible({

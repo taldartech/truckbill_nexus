@@ -65,15 +65,15 @@ test('owner profile update rejects empty remark and member cannot update', funct
     loginOwnerPanelCustomer($owner);
     enterManagementCompany($company)->assertRedirect();
 
-    $this->from(route('owner.settings'))
-        ->post(route('owner.settings.update'), [
+    $this->from(route('owner.companies.settings', $company))
+        ->post(route('owner.companies.settings.update', $company), [
             'name' => 'Nope',
             'remark' => '',
         ])
         ->assertSessionHasErrors('remark');
 
     loginOwnerPanelCustomer($member, 'member-secret');
-    $this->post(route('owner.settings.update'), [
+    $this->post(route('owner.companies.settings.update', $company), [
         'name' => 'Hijack',
         'remark' => 'Attempt',
     ])->assertForbidden();
@@ -89,14 +89,14 @@ test('deactivated company profile is read-only for owner', function () {
     loginOwnerPanelCustomer($owner);
     enterManagementCompany($company)->assertRedirect();
 
-    $this->get(route('owner.settings'))
+    $this->get(route('owner.companies.settings', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/settings')
             ->where('canEditProfile', false)
             ->where('ownerPanelScope', CompanyAccessService::OWNER_PANEL_ADMIN_BILLING_ONLY));
 
-    $this->post(route('owner.settings.update'), [
+    $this->post(route('owner.companies.settings.update', $company), [
         'name' => 'Should Fail',
         'remark' => 'Write while deactivated',
     ])->assertForbidden();
@@ -121,14 +121,18 @@ test('owner can create member deactivate membership and assign branch role', fun
     $membership = ownerPanelWorkspace()->addMembership($company, $memberUser, 'Join');
     ownerPanelWorkspace()->assignBranch($membership, $headOffice, 'Assign branch');
 
-    $this->get(route('owner.users.show', ['membership' => $membership]))
+    $this->get(route('owner.companies.users.show', [
+        'company' => $company,
+        'membership' => $membership,
+    ]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/users/show')
             ->where('membership.is_owner', false)
             ->where('canManage', true));
 
-    $this->post(route('owner.users.assign-role', [
+    $this->post(route('owner.companies.users.assign-role', [
+        'company' => $company,
         'membership' => $membership,
         'branch' => $headOffice,
     ]), [
@@ -145,13 +149,19 @@ test('owner can create member deactivate membership and assign branch role', fun
 
     expect($roleAssignment->role_id)->toBe($role->id);
 
-    $this->post(route('owner.users.roles.revoke', ['roleAssignment' => $roleAssignment]), [
+    $this->post(route('owner.companies.users.roles.revoke', [
+        'company' => $company,
+        'roleAssignment' => $roleAssignment,
+    ]), [
         'remark' => 'Revoke clerk',
     ])->assertRedirect();
 
     expect($roleAssignment->fresh()->isActive())->toBeFalse();
 
-    $this->post(route('owner.users.deactivate', ['membership' => $membership]), [
+    $this->post(route('owner.companies.users.deactivate', [
+        'company' => $company,
+        'membership' => $membership,
+    ]), [
         'remark' => 'Left company',
     ])->assertRedirect(route('owner.users.manage', ['user' => $memberUser]));
 
@@ -208,11 +218,14 @@ test('owner cannot manage another company memberships and audit is company scope
     loginOwnerPanelCustomer($ownerA);
     enterManagementCompany($companyA)->assertRedirect();
 
-    $this->get(route('owner.users.show', ['membership' => $membershipB]))->assertNotFound();
+    $this->get(route('owner.companies.users.show', [
+        'company' => $companyA,
+        'membership' => $membershipB,
+    ]))->assertNotFound();
 
     $this->post(route('workspace.context.company', ['company' => $companyB]))->assertForbidden();
 
-    $this->get(route('owner.audit'))
+    $this->get(route('owner.companies.audit', $companyA))
         ->assertRedirect(route('owner.audit.all', ['company' => $companyA->id]));
 
     $foreignCount = AuditEntry::query()->where('company_id', $companyB->id)->count();

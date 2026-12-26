@@ -7,19 +7,19 @@ use Illuminate\Validation\ValidationException;
 uses()->group('no-db');
 
 test('relative paths are accepted unchanged', function () {
-    expect(SafeInternalRedirect::normalize('/management/company/settings', '/management'))
-        ->toBe('/management/company/settings');
+    expect(SafeInternalRedirect::normalize('/companies', '/dashboard'))
+        ->toBe('/companies');
 
-    expect(SafeInternalRedirect::normalize('/parties?q=acme', '/operations'))
+    expect(SafeInternalRedirect::normalize('/parties?q=acme', '/dashboard'))
         ->toBe('/parties?q=acme');
 });
 
 test('same-origin absolute urls are normalized to relative paths', function () {
     URL::forceRootUrl('http://localhost');
 
-    $absolute = 'http://localhost/management/company/settings';
-    expect(SafeInternalRedirect::normalize($absolute, '/management'))
-        ->toBe('/management/company/settings');
+    $absolute = 'http://localhost/companies';
+    expect(SafeInternalRedirect::normalize($absolute, '/dashboard'))
+        ->toBe('/companies');
 });
 
 test('external and protocol-relative redirects are rejected', function () {
@@ -33,11 +33,11 @@ test('external and protocol-relative redirects are rejected', function () {
 });
 
 test('null redirect uses relative fallback', function () {
-    expect(SafeInternalRedirect::normalize(null, '/management/companies'))
-        ->toBe('/management/companies');
+    expect(SafeInternalRedirect::normalize(null, '/companies'))
+        ->toBe('/companies');
 });
 
 test('route helper returns relative paths', function () {
-    expect(SafeInternalRedirect::route('owner.settings'))->toStartWith('/');
-    expect(SafeInternalRedirect::route('owner.settings'))->not->toContain('://');
+    expect(SafeInternalRedirect::route('owner.companies.index'))->toStartWith('/');
+    expect(SafeInternalRedirect::route('owner.companies.index'))->not->toContain('://');
 });

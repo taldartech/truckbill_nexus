@@ -15,6 +15,7 @@ use App\Models\LorryReceipt;
 use App\Models\Trip;
 use App\Models\User;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Workspace\WorkspaceSession;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Support\Facades\Cache;
@@ -167,7 +168,9 @@ test('members cannot enter a deactivated branch or view its leftover transaction
         ->assertForbidden();
 
     guardHttpAs($ctx['member'], $ctx['branch']->fresh());
-    $this->get(route('branch.lorry-receipts.show', $lr))->assertForbidden();
+    $this->get(route('branch.lorry-receipts.show', $lr))
+        ->assertRedirect(route('workspace.landing'));
+    expect(session(WorkspaceSession::BRANCH_KEY))->toBeNull();
 });
 
 test('new bilties cannot be created in a deactivated branch', function () {

@@ -119,22 +119,19 @@ async function createOwnerSupportTicket(
     subject: string,
     description: string,
 ) {
-    await page.goto('/management/support/tickets/create');
+    await page.goto('/help/tickets/create');
     await page.locator('#category_id').selectOption({ index: 1 });
     await page.locator('#subject').fill(subject);
     await page.locator('#description').fill(description);
     await Promise.all([
-        page.waitForURL(
-            /\/management\/support\/tickets\/(?!create)[0-9a-f-]{36}/i,
-            { timeout: 30_000 },
-        ),
+        page.waitForURL(/\/help\/tickets\/(?!create)[0-9a-f-]{36}/i, {
+            timeout: 30_000,
+        }),
         page.getByRole('button', { name: /submit ticket/i }).click(),
     ]);
 
     const ticketUrl = page.url();
-    const ticketId = ticketUrl.match(
-        /\/management\/support\/tickets\/([0-9a-f-]{36})/i,
-    )?.[1];
+    const ticketId = ticketUrl.match(/\/help\/tickets\/([0-9a-f-]{36})/i)?.[1];
     expect(ticketId).toBeTruthy();
     const ticketNumber = (
         await page.getByRole('heading', { name: /TB-SUP-\d{6}/i }).textContent()
@@ -233,23 +230,22 @@ test.describe.serial('platform support tickets', () => {
             forceFreshLogin: true,
         });
 
-        await page.goto('/management/support/tickets');
+        await page.goto('/help/tickets');
         await expect(
             page.getByText(/my support tickets/i).first(),
         ).toBeVisible();
         await capture(page, 'sup-01-my-tickets');
 
-        await page.goto('/management/support/tickets/create');
+        await page.goto('/help/tickets/create');
         await page.locator('#category_id').selectOption({ index: 1 });
         await page.locator('#subject').fill('E2E owner support ticket');
         await page
             .locator('#description')
             .fill('Playwright certification ticket for owner support flow.');
         await Promise.all([
-            page.waitForURL(
-                /\/management\/support\/tickets\/(?!create)[0-9a-f-]{36}/i,
-                { timeout: 30_000 },
-            ),
+            page.waitForURL(/\/help\/tickets\/(?!create)[0-9a-f-]{36}/i, {
+                timeout: 30_000,
+            }),
             page.getByRole('button', { name: /submit ticket/i }).click(),
         ]);
 
@@ -306,7 +302,7 @@ test.describe.serial('platform support tickets', () => {
         await loginAs(page, fixture.owner_email, fixture.password, {
             forceFreshLogin: true,
         });
-        await page.goto('/management/support/tickets/create');
+        await page.goto('/help/tickets/create');
         await page.locator('#category_id').selectOption({ index: 1 });
         const subject = `E2E internal workspace ${Date.now()}`;
         await page.locator('#subject').fill(subject);
@@ -316,15 +312,14 @@ test.describe.serial('platform support tickets', () => {
                 'Ticket prepared for internal support workspace certification.',
             );
         await Promise.all([
-            page.waitForURL(
-                /\/management\/support\/tickets\/(?!create)[0-9a-f-]{36}/i,
-                { timeout: 30_000 },
-            ),
+            page.waitForURL(/\/help\/tickets\/(?!create)[0-9a-f-]{36}/i, {
+                timeout: 30_000,
+            }),
             page.getByRole('button', { name: /submit ticket/i }).click(),
         ]);
         const ticketUrl = page.url();
         const ticketId = ticketUrl.match(
-            /\/management\/support\/tickets\/([0-9a-f-]{36})/i,
+            /\/help\/tickets\/([0-9a-f-]{36})/i,
         )?.[1];
         expect(ticketId).toBeTruthy();
         const ticketNumber = (
@@ -447,7 +442,7 @@ test.describe.serial('platform support tickets', () => {
         await capture(page, 'sup-04-customer-isolation');
 
         await page.request
-            .get(meta.ticketUrl.replace('/management/', '/admin/'))
+            .get(meta.ticketUrl.replace('/help/', '/admin/'))
             .then(async (response) => {
                 expect(response.status()).toBeGreaterThanOrEqual(400);
             })
@@ -484,7 +479,7 @@ test.describe
         ).toBeVisible();
         await capture(page, 'sup-05-expired-mutate-blocked');
 
-        await page.goto('/management/support/tickets');
+        await page.goto('/help/tickets');
         await expect(
             page.getByText(/my support tickets/i).first(),
         ).toBeVisible();
@@ -756,7 +751,7 @@ test.describe
         expect(crossOwner.status()).toBeGreaterThanOrEqual(400);
 
         const crossBranch = await page.request.get(
-            alpha.ticketUrl.replace('/management/', '/support/'),
+            alpha.ticketUrl.replace('/help/', '/support/'),
         );
         expect(crossBranch.status()).toBeGreaterThanOrEqual(400);
         await capture(page, 'sup-08-cross-tenant-denied');
@@ -863,7 +858,7 @@ test.describe
             forceFreshLogin: true,
         });
 
-        await page.goto('/management/support/tickets/create');
+        await page.goto('/help/tickets/create');
         await page.locator('#category_id').selectOption({ index: 1 });
         await page.locator('#subject').fill(`E2E attachment ${Date.now()}`);
         await page
@@ -883,10 +878,9 @@ test.describe
         await expect(page.getByText('sup-10-upload.pdf')).toBeVisible();
 
         await Promise.all([
-            page.waitForURL(
-                /\/management\/support\/tickets\/(?!create)[0-9a-f-]{36}/i,
-                { timeout: 30_000 },
-            ),
+            page.waitForURL(/\/help\/tickets\/(?!create)[0-9a-f-]{36}/i, {
+                timeout: 30_000,
+            }),
             page.getByRole('button', { name: /submit ticket/i }).click(),
         ]);
 

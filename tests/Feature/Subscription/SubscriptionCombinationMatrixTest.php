@@ -158,7 +158,7 @@ test('subscription combination matrix aligns navigation flags and blocks cross-m
     }
 
     $this->followingRedirects()
-        ->get(route('branch.dashboard'))
+        ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(function ($page) use ($expected): void {
             $nav = $page->toArray()['props']['workspace']['navigation'];

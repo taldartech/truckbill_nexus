@@ -51,24 +51,21 @@ test('owner home and management list GETs do not clear active branch session (pr
     enterBranchWorkspace($company, $branch)->assertRedirect();
     expect(session(WorkspaceSession::BRANCH_KEY))->toBe($branch->id);
 
-    // Simulate Inertia prefetch of Owner logo / Return link targets.
-    $this->get(route('owner.home'))->assertOk();
-    $this->get(route('owner.companies.index'))->assertOk();
-    $this->get(route('owner.branches.all'))->assertOk();
+    // Owner Panel GETs while a branch is active are denied and must not clear session.
+    $this->get('/management')->assertRedirect(route('dashboard'));
+    $this->get(route('owner.companies.index'))->assertForbidden();
+    $this->get(route('owner.branches.all'))->assertForbidden();
 
-    expect(session(WorkspaceSession::COMPANY_KEY))->toBe($company->id)
-        ->and(session(WorkspaceSession::BRANCH_KEY))->toBe($branch->id);
+    expect(session(WorkspaceSession::BRANCH_KEY))->toBe($branch->id);
 
-    $dashboard = $this->get(route('branch.dashboard'));
+    $dashboard = $this->get(route('dashboard'));
     expect([
         'status' => $dashboard->status(),
-        'session_company' => session(WorkspaceSession::COMPANY_KEY),
         'session_branch' => session(WorkspaceSession::BRANCH_KEY),
         'auth' => auth()->id(),
         'exception' => $dashboard->exception?->getMessage(),
     ])->toMatchArray([
         'status' => 200,
-        'session_company' => $company->id,
         'session_branch' => $branch->id,
         'auth' => $owner->id,
         'exception' => null,
@@ -86,13 +83,13 @@ test('branch context survives permission cache flush within a valid session', fu
 
     Cache::flush();
 
-    $this->get(route('branch.dashboard'))->assertOk();
+    $this->get(route('dashboard'))->assertOk();
     expect(auth()->check())->toBeTrue()
         ->and(session(WorkspaceSession::BRANCH_KEY))->toBe($branch->id);
 
     Cache::flush();
 
-    $this->get(route('branch.dashboard'))->assertOk();
+    $this->get(route('dashboard'))->assertOk();
     expect(session(WorkspaceSession::BRANCH_KEY))->toBe($branch->id);
 });
 
@@ -102,13 +99,13 @@ test('explicit leave-branch clears operational workspace and lands on owner home
     enterBranchWorkspace($company, $branch)->assertRedirect();
 
     $this->post(route('workspace.context.leave-branch'))
-        ->assertRedirect(route('owner.home'));
+        ->assertRedirect(route('dashboard'));
 
     expect(session(WorkspaceSession::BRANCH_KEY))->toBeNull()
         ->and(session(WorkspaceSession::COMPANY_KEY))->toBeNull();
 
-    $this->get(route('branch.dashboard'))
-        ->assertRedirect(route('workspace.landing'));
+    $this->get(route('branch.lorry-receipts.index'))
+        ->assertRedirect(route('dashboard'));
 });
 
 test('company-scoped management GET does not wipe branch session', function () {
@@ -116,9 +113,9 @@ test('company-scoped management GET does not wipe branch session', function () {
     persistLogin($owner);
     enterBranchWorkspace($company, $branch)->assertRedirect();
 
-    $this->get(route('owner.settings'))->assertOk();
+    $this->get(route('owner.companies.settings', $company))->assertForbidden();
 
     expect(session(WorkspaceSession::BRANCH_KEY))->toBe($branch->id);
 
-    $this->get(route('branch.dashboard'))->assertOk();
+    $this->get(route('dashboard'))->assertOk();
 });

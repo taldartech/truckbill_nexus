@@ -87,7 +87,7 @@ test.describe('Browser evidence capture', () => {
         });
         await saveShot(page, 'accounting/trial-balance.png');
 
-        await page.goto('/management/subscription');
+        await page.goto('/subscriptions');
         await expect(page.getByText(/Subscription/i).first()).toBeVisible({
             timeout: 20_000,
         });

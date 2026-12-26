@@ -219,9 +219,9 @@ test('broker plan only activates base bilty workflow without lorry hire voucher 
 
     // Before purchase: second company has no active subscription -> operations nav hidden.
     $this->post(route('workspace.context.branch', ['company' => $company, 'branch' => $branch]))
-        ->assertRedirect(route('branch.dashboard', absolute: false));
+        ->assertRedirect(route('dashboard', absolute: false));
 
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.capabilities.active_modules', [])
@@ -271,9 +271,9 @@ test('broker plan only activates base bilty workflow without lorry hire voucher 
 
     // Re-enter Branch Panel immediately in the same session (no logout / no Cache::flush).
     $this->post(route('workspace.context.branch', ['company' => $company, 'branch' => $branch]))
-        ->assertRedirect(route('branch.dashboard', absolute: false));
+        ->assertRedirect(route('dashboard', absolute: false));
 
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.capabilities.lifecycle_status', SubscriptionLifecycleStatus::Active->value)
@@ -505,9 +505,9 @@ test('broker with purchased lorry hire voucher and invoice add-ons unlocks hire 
     fulfillHarnessOwnerCheckout($owner, $company, $checkout['intent']);
 
     $this->post(route('workspace.context.branch', ['company' => $company, 'branch' => $branch]))
-        ->assertRedirect(route('branch.dashboard', absolute: false));
+        ->assertRedirect(route('dashboard', absolute: false));
 
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.capabilities.active_modules', ['broker'])
@@ -919,6 +919,7 @@ test('subscription combination matrix enforces exact navigation and route access
             ->and($viewerNav['bilty_register'])->toBeFalse("{$label}: viewer without LR_VIEW");
 
         matrixLoginAs($owner);
+        test()->post(route('workspace.context.leave-branch'));
         enterBranchWorkspace($ctx['company'], $ctx['branch'])->assertRedirect();
 
         if ($spec['broker'] || $spec['ownfleet']) {
@@ -951,8 +952,9 @@ test('subscription combination matrix enforces exact navigation and route access
     $trialBranch = $trialCompany->branches()->firstOrFail();
 
     $trialRecord = CompanySubscriptionTrial::query()->where('company_id', $trialCompany->id)->firstOrFail();
+    $trialEndsAt = $clock->now()->timezone((string) config('app.timezone'))->addHours(2);
     $trialRecord->forceFill([
-        'ends_at' => CarbonImmutable::parse('2026-11-27 12:00:00', 'UTC'),
+        'ends_at' => $trialEndsAt,
     ])->save();
     CompanyCapabilityResolver::invalidate($trialCompany);
 
@@ -964,7 +966,7 @@ test('subscription combination matrix enforces exact navigation and route access
         ->and($trialNav['partload_challans'])->toBeTrue();
 
     // Advance frozen clock past same-day trial expiry WITHOUT manual invalidation.
-    $clock->freeze(CarbonImmutable::parse('2026-11-27 12:05:00', 'UTC'));
+    $clock->freeze($trialEndsAt->addMinutes(5));
     $expiredTrialState = $resolver->resolve($trialCompany);
     expect($expiredTrialState['lifecycle_status'])->toBe(SubscriptionLifecycleStatus::Restricted->value)
         ->and($expiredTrialState['mutations_allowed'])->toBeFalse();
@@ -992,16 +994,17 @@ test('company switching and mid-term upgrade refresh capabilities and navigation
 
     // Enter Company A -> restricted.
     $this->post(route('workspace.context.branch', ['company' => $companyA, 'branch' => $branchA]))->assertRedirect();
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.active_company_id', $companyA->id)
             ->where('workspace.capabilities.mutations_allowed', false)
         );
 
-    // Switch directly to Company B in the same web session -> Broker active immediately.
+    // Exit the current branch before entering another company branch.
+    $this->post(route('workspace.context.leave-branch'))->assertRedirect(route('dashboard'));
     $this->post(route('workspace.context.branch', ['company' => $companyB, 'branch' => $branchB]))->assertRedirect();
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.active_company_id', $companyB->id)
@@ -1052,7 +1055,7 @@ test('company switching and mid-term upgrade refresh capabilities and navigation
     (new PaymentEventProcessor($gateway))->processRawWebhook($rawPayload, $signature);
 
     // Next Inertia request in the same session sees OwnFleet + Accounting immediately without logout or Cache::flush.
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.capabilities.active_modules', ['broker', 'ownfleet'])

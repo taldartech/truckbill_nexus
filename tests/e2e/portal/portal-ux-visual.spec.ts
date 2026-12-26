@@ -35,7 +35,7 @@ test.describe('Portal UX visual certification', () => {
         const { email, password } = demoCredentials();
         await loginAs(page, email, password);
 
-        await page.goto('/management/companies');
+        await page.goto('/companies');
         await expect(
             page.getByRole('heading', { name: 'Companies' }),
         ).toBeVisible();
@@ -55,7 +55,7 @@ test.describe('Portal UX visual certification', () => {
             page.getByRole('button', { name: 'Show row details' }),
         ).toHaveCount(0);
 
-        await page.goto('/management/users');
+        await page.goto('/users');
         await expect(
             page.getByRole('heading', { name: 'Users' }),
         ).toBeVisible();
@@ -67,7 +67,7 @@ test.describe('Portal UX visual certification', () => {
         );
         await capture(page, 'global-users-desktop');
 
-        await page.goto('/management/audit');
+        await page.goto('/audit-logs');
         await expect(
             page.getByRole('heading', { name: 'Audit' }),
         ).toBeVisible();

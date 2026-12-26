@@ -79,11 +79,11 @@ test('branch page with full navigation retrieves each capability and permission 
     $user = $ctx[$persona];
 
     rbacHttpAs($user, $ctx);
-    $this->get(route('branch.dashboard'))->assertOk();
+    $this->get(route('dashboard'))->assertOk();
 
     rbacHttpAs($user, $ctx);
     $counts = capabilityCacheRetrievalsDuring(function (): void {
-        $this->get(route('branch.dashboard'))
+        $this->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('workspace.navigation.bilty_register', true)
@@ -157,7 +157,7 @@ test('company switching within one request scope resolves each company capabilit
         ->and($resolver->allowsRead($ownFleet['company'], CompanyCapabilities::OWNFLEET_LR))->toBeTrue();
 
     rbacHttpAs($broker['owner'], $broker);
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.capabilities.active_modules', [SubscriptionModule::Broker->value])
@@ -165,7 +165,7 @@ test('company switching within one request scope resolves each company capabilit
             ->where('workspace.navigation.ownfleet_vehicle_drivers', false));
 
     rbacHttpAs($ownFleet['owner'], $ownFleet);
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.capabilities.active_modules', [SubscriptionModule::OwnFleet->value])

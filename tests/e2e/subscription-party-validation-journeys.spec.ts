@@ -378,7 +378,7 @@ test.describe('Subscription administration, Party Master and validation UX', () 
                         ?.split('=')[1] ?? '',
                 );
                 const response = await fetch(
-                    `/management/companies/${companyId}/subscription/quote`,
+                    `/companies/${companyId}/subscription/quote`,
                     {
                         method: 'POST',
                         headers: {

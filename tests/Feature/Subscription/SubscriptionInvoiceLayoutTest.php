@@ -366,7 +366,7 @@ test('owner preview and html download expose the sample invoice layout', functio
     }
     enterManagementCompany($fixture['company'])->assertRedirect();
 
-    $this->get(route('owner.subscription.invoices.show', ['invoice' => $invoice]))
+    $this->get(route('owner.companies.subscription.invoices.show', ['company' => $fixture['company'], 'invoice' => $invoice]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/subscription/invoice-preview')
@@ -375,7 +375,7 @@ test('owner preview and html download expose the sample invoice layout', functio
             ->has('document.layout.items', 1)
         );
 
-    $download = $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice]));
+    $download = $this->get(route('owner.companies.subscription.invoices.download', ['company' => $fixture['company'], 'invoice' => $invoice]));
     $download->assertOk()
         ->assertSee('BILL TO', false)
         ->assertSee('LAY-OWNER-1', false)
@@ -391,18 +391,18 @@ test('owner preview and html download expose the sample invoice layout', functio
         ->assertDontSee('Payment on', false)
         ->assertDontSee('https://layout.truckbill.test', false);
 
-    $print = $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice, 'print' => 1]));
+    $print = $this->get(route('owner.companies.subscription.invoices.download', ['company' => $fixture['company'], 'invoice' => $invoice, 'print' => 1]));
     $print->assertOk()->assertSee('window.print()', false);
 
     if (! enableSubscriptionInvoiceChromeInTests()) {
-        $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice, 'format' => 'pdf']))
+        $this->get(route('owner.companies.subscription.invoices.download', ['company' => $fixture['company'], 'invoice' => $invoice, 'format' => 'pdf']))
             ->assertStatus(503)
             ->assertSee('The subscription invoice PDF could not be generated.', false);
 
         return;
     }
 
-    $pdf = $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice, 'format' => 'pdf']));
+    $pdf = $this->get(route('owner.companies.subscription.invoices.download', ['company' => $fixture['company'], 'invoice' => $invoice, 'format' => 'pdf']));
     $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect((string) $pdf->headers->get('content-disposition'))
         ->toContain('attachment')

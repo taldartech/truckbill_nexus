@@ -76,7 +76,7 @@ export async function fillCompanyCreateForm(
 }
 
 export async function expectOwnerHome(page: Page): Promise<void> {
-    await expect(page).toHaveURL(/\/management\/?$/, {
+    await expect(page).toHaveURL(/\/dashboard\/?$/, {
         timeout: 20_000,
     });
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({

@@ -88,7 +88,7 @@ test.describe('Official TruckBill favicon verification', () => {
         await loginAs(page, DEMO_OWNER_EMAIL, DEMO_PASSWORD, {
             forceFreshLogin: true,
         });
-        await page.goto('/management', { waitUntil: 'networkidle' });
+        await page.goto('/dashboard', { waitUntil: 'networkidle' });
         await assertFaviconDom('owner');
 
         await enterDemoAlphaBranch(page);

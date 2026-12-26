@@ -311,7 +311,7 @@ test('[LEG-BRO-00196..00197, 00200..00201] nexus decision dashboards and role li
     brokerGroupCLogin($ctx['member'], 'member-secret');
     $this->post(route('workspace.context.branch', ['company' => $ctx['company'], 'branch' => $ctx['branch']]))->assertRedirect();
 
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('branch/dashboard')
@@ -327,7 +327,7 @@ test('[LEG-BRO-00196..00197, 00200..00201] nexus decision dashboards and role li
     // Without accounting view permission, accounting link is hidden from dashboard modules & navigation
     brokerGroupCLogin($ctx['viewer'], 'viewer-secret');
     $this->post(route('workspace.context.branch', ['company' => $ctx['company'], 'branch' => $ctx['branch']]))->assertRedirect();
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(function (AssertableInertia $page): void {
             $props = $page->toArray()['props'];
@@ -341,7 +341,7 @@ test('[LEG-BRO-00196..00197, 00200..00201] nexus decision dashboards and role li
     app(CompanyWorkspaceService::class)->createCompany($otherOwner, 'Foreign Owner Co');
 
     brokerGroupCLogin($ctx['owner'], 'owner-secret');
-    $this->get(route('owner.home'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('owner/home')

@@ -104,7 +104,7 @@ echo json_encode(['company_id' => $company->id]);
 }
 
 async function enterBranch(page: Page, companyName: string): Promise<void> {
-    await page.goto('/management/branches', { waitUntil: 'networkidle' });
+    await page.goto('/branches', { waitUntil: 'networkidle' });
     await page.locator('#company').selectOption({ label: companyName });
     await page.getByRole('button', { name: /apply/i }).click();
     await page
@@ -122,7 +122,7 @@ async function enterBranch(page: Page, companyName: string): Promise<void> {
             .click()
             .catch(() => undefined);
     }
-    await expect(page).toHaveURL(/\/operations\/?$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 20_000 });
 }
 
 test.describe('Broker Micro without feature add-ons', () => {
@@ -140,7 +140,7 @@ test.describe('Broker Micro without feature add-ons', () => {
             forceFreshLogin: true,
         });
 
-        await page.goto(`/management/companies/${companyId}/subscription`);
+        await page.goto(`/companies/${companyId}/subscription`);
         await expect(
             page.getByRole('heading', { name: 'Features & Add-ons' }),
         ).toBeVisible();

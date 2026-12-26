@@ -18,7 +18,7 @@ export async function enterBranchPanelFromOwnerBranches(
     page: Page,
     companyName: string,
 ): Promise<void> {
-    await page.goto('/management/branches');
+    await page.goto('/branches');
     await expect(page.getByRole('heading', { name: 'Branches' })).toBeVisible({
         timeout: 20_000,
     });
@@ -38,7 +38,7 @@ export async function enterBranchPanelFromOwnerBranches(
     await enter.click();
     await confirmBranchEntryDialog(page);
 
-    await expect(page).toHaveURL(/\/operations\/?$/, { timeout: 30_000 });
+    await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 30_000 });
     await expect(
         page.getByText(new RegExp(companyName, 'i')).first(),
     ).toBeVisible({

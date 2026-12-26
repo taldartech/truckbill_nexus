@@ -96,10 +96,10 @@ test('owner cannot mutate or audit another company via owner panel routes', func
 
     certLogin($ownerA);
 
-    $this->post(route('owner.settings.update'), [
+    $this->post(route('owner.companies.settings.update', ['company' => $companyB]), [
         'name' => 'Hijacked Name',
         'remark' => 'Cross-company write',
-    ])->assertStatus(409);
+    ])->assertForbidden();
 
     $this->post(route('workspace.context.company', ['company' => $companyB]))->assertForbidden();
 
@@ -112,7 +112,7 @@ test('owner cannot mutate or audit another company via owner panel routes', func
 
     enterManagementCompany($companyA)->assertRedirect();
 
-    $this->post(route('owner.settings.update'), [
+    $this->post(route('owner.companies.settings.update', ['company' => $companyA]), [
         'name' => 'Cert Alpha Renamed',
         'remark' => 'Own company write',
     ])->assertRedirect(route('owner.companies.settings', ['company' => $companyA]));
@@ -121,19 +121,25 @@ test('owner cannot mutate or audit another company via owner panel routes', func
 
     $this->get(route('owner.companies.settings', ['company' => $companyA]))->assertOk();
 
-    $this->get(route('owner.users.show', ['membership' => $membershipB]))->assertNotFound();
+    $this->get(route('owner.companies.users.show', [
+        'company' => $companyA,
+        'membership' => $membershipB,
+    ]))->assertNotFound();
 
     $this->get(route('owner.audit'))
-        ->assertRedirect(route('owner.audit.all', ['company' => $companyA->id]));
+        ->assertRedirect('/audit-logs');
 
     $this->get(route('owner.audit.all', ['company' => $companyA->id]))->assertOk();
 
-    $this->post(route('owner.users.deactivate', ['membership' => $membershipB]), [
+    $this->post(route('owner.companies.users.deactivate', [
+        'company' => $companyA,
+        'membership' => $membershipB,
+    ]), [
         'remark' => 'Cross deactivate',
     ])->assertNotFound();
     expect($membershipB->fresh()->isActive())->toBeTrue();
 
-    $this->get(route('owner.settings'))->assertOk();
+    $this->get(route('owner.companies.settings', ['company' => $companyA]))->assertOk();
     expect($ownerB->id)->not->toBe($ownerA->id);
 });
 
@@ -143,10 +149,10 @@ test('owner panel rejects client-supplied tenant identifiers on management route
     certLogin($owner);
     enterManagementCompany($company)->assertRedirect();
 
-    $this->get(route('owner.settings').'?company_id='.$company->id)
+    $this->get(route('owner.companies.settings', $company).'?company_id='.$company->id)
         ->assertForbidden();
 
-    $this->post(route('owner.settings.update'), [
+    $this->post(route('owner.companies.settings.update', $company), [
         'name' => 'Still Alpha',
         'remark' => 'Valid rename blocked by tenant key',
         'company_id' => $company->id,
@@ -160,11 +166,11 @@ test('owner panel rejects client-supplied tenant identifiers on management route
         'branch_id' => '00000000-0000-0000-0000-000000000001',
     ])->assertForbidden();
 
-    $this->get(route('owner.audit').'?owner_id='.$owner->id)
+    $this->get(route('owner.audit.all').'?owner_id='.$owner->id)
         ->assertForbidden();
 
     $this->withHeaders(['X-Company-Id' => $company->id])
-        ->get(route('owner.users'))
+        ->get(route('owner.users.all'))
         ->assertForbidden();
 });
 
@@ -196,9 +202,9 @@ test('stale mru owned company cannot authorize owner panel after ownership trans
 
     // PO-OWNER-GLOBAL-MANAGEMENT: owners land on the global Owner dashboard.
     $this->get(route('workspace.landing'))
-        ->assertRedirect(route('owner.home'));
+        ->assertRedirect(route('dashboard'));
 
-    $this->get(route('owner.home'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/home')
@@ -225,7 +231,8 @@ test('customer branch role revoke takes effect immediately for permission checks
     certLogin($owner);
     enterManagementCompany($company)->assertRedirect();
 
-    $this->post(route('owner.users.assign-role', [
+    $this->post(route('owner.companies.users.assign-role', [
+        'company' => $company,
         'membership' => $membership,
         'branch' => $branch,
     ]), [
@@ -242,7 +249,10 @@ test('customer branch role revoke takes effect immediately for permission checks
         ->whereNull('deactivated_at')
         ->firstOrFail();
 
-    $this->post(route('owner.users.roles.revoke', ['roleAssignment' => $roleAssignment]), [
+    $this->post(route('owner.companies.users.roles.revoke', [
+        'company' => $company,
+        'roleAssignment' => $roleAssignment,
+    ]), [
         'remark' => 'Revoke operator',
     ])->assertRedirect();
 
@@ -343,18 +353,19 @@ test('deactivated company blocks branch panel and owner write routes while audit
 
     enterManagementCompany($company)->assertRedirect();
 
-    $this->get(route('owner.settings'))
+    $this->get(route('owner.companies.settings', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('ownerPanelScope', CompanyAccessService::OWNER_PANEL_ADMIN_BILLING_ONLY));
 
-    $this->post(route('owner.settings.update'), [
+    $this->post(route('owner.companies.settings.update', $company), [
         'name' => 'Should Fail',
         'remark' => 'Write while deactivated',
     ])->assertForbidden();
 
-    $this->post(route('owner.branches.store'), [
+    $this->post(route('owner.companies.branches.store', $company), [
         'name' => 'Blocked Branch',
+        'remark' => 'Write while deactivated',
     ])->assertForbidden();
 
     $this->from(route('owner.users.create.global'))
@@ -384,16 +395,16 @@ test('deactivated company blocks branch panel and owner write routes while audit
         'branch' => $branch,
     ]))->assertForbidden();
 
-    $this->get(route('branch.dashboard'))->assertRedirect(route('workspace.landing'));
+    $this->get(route('dashboard'))->assertOk();
 
     $this->get(route('owner.audit'))
-        ->assertRedirect(route('owner.audit.all', ['company' => $company->id]));
+        ->assertRedirect('/audit-logs');
 
     $this->get(route('owner.audit.all', ['company' => $company->id]))->assertOk();
 
     enterManagementCompany($company)->assertRedirect();
 
-    $this->get(route('owner.subscription'))
+    $this->get(route('owner.companies.subscription', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/subscription/overview')
@@ -412,11 +423,11 @@ test('member cannot escalate to owner panel or assign customer roles', function 
     certLogin($member, 'member-secret');
 
     foreach ([
-        route('owner.home'),
-        route('owner.users'),
-        route('owner.settings'),
-        route('owner.audit'),
-        route('owner.subscription'),
+        route('owner.companies.index'),
+        route('owner.users.all'),
+        route('owner.companies.settings', $company),
+        route('owner.audit.all'),
+        route('owner.subscriptions.index'),
     ] as $url) {
         $this->get($url)->assertForbidden();
     }

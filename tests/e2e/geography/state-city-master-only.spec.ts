@@ -34,7 +34,7 @@ test.describe('geographic searchable combobox', () => {
     }) => {
         const { email, password } = demoCredentials();
         await loginAs(page, email, password);
-        await page.goto('/management/companies/create');
+        await page.goto('/companies/create');
         await expect(
             page.getByRole('heading', { name: /new company/i }),
         ).toBeVisible({ timeout: 15_000 });

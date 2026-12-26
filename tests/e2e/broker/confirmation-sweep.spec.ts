@@ -330,7 +330,7 @@ test.describe('Admin and owner confirmation sweep', () => {
 
     test('owner user access grant review', async ({ page }) => {
         await loginAs(page, DEMO_OWNER_EMAIL, password());
-        await page.goto('/management/users/create');
+        await page.goto('/users/create');
         await page.waitForLoadState('networkidle');
         const company = page.locator('#company-0');
         if ((await company.inputValue()) === '') {
@@ -378,7 +378,7 @@ test.describe('Admin and owner confirmation sweep', () => {
         await dismiss(page);
 
         await loginAs(page, DEMO_OWNER_EMAIL, password());
-        await page.goto('/management/companies/create');
+        await page.goto('/companies/create');
         await page.locator('#name').fill('Sweep Review Company');
         await page.locator('#pan').fill('ABCDE1234F');
         await page

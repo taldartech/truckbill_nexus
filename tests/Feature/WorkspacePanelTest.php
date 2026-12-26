@@ -65,12 +65,12 @@ function loginCustomer(User $user, string $password = 'owner-secret'): TestRespo
 test('customer with one owned company lands on global owner dashboard', function () {
     ['owner' => $owner, 'company' => $company] = createOwnerWorkspace();
 
-    loginCustomer($owner)->assertRedirect(route('owner.home'));
+    loginCustomer($owner)->assertRedirect(route('dashboard'));
 
     $this->get(route('workspace.landing'))
-        ->assertRedirect(route('owner.home'));
+        ->assertRedirect(route('dashboard'));
 
-    $this->get(route('owner.home'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/home')
@@ -78,7 +78,7 @@ test('customer with one owned company lands on global owner dashboard', function
 
     enterManagementCompany($company)->assertRedirect();
 
-    $this->get(route('owner.settings'))
+    $this->get(route('owner.companies.settings', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/settings')
@@ -96,15 +96,15 @@ test('customer with multiple owned companies lands on global owner dashboard', f
     loginCustomer($owner);
 
     $this->get(route('workspace.landing'))
-        ->assertRedirect(route('owner.home'));
+        ->assertRedirect(route('dashboard'));
 
     $this->post(route('workspace.companies.enter', ['company' => $companyB]))
-        ->assertRedirect(route('owner.home'));
+        ->assertRedirect(route('dashboard'));
 
     expect($owner->fresh()->mru_owned_company_id)->toBe($companyB->id);
 
     $this->get(route('workspace.landing'))
-        ->assertRedirect(route('owner.home'));
+        ->assertRedirect(route('dashboard'));
 
     expect($companyA->isOwnedBy($owner))->toBeTrue();
 });
@@ -129,13 +129,13 @@ test('member-only customer lands on branch panel for sole assignment', function 
 
     $landing = $this->get(route('workspace.landing'));
     $landing->assertRedirect();
-    expect(parse_url($landing->headers->get('Location'), PHP_URL_PATH))->toBe('/operations');
+    expect(parse_url($landing->headers->get('Location'), PHP_URL_PATH))->toBe('/dashboard');
 
     enterBranchWorkspace($company, $headOffice)->assertRedirect();
 
-    $this->get(route('branch.dashboard'))->assertOk();
+    $this->get(route('dashboard'))->assertOk();
 
-    $this->get(route('owner.home'))
+    $this->get(route('owner.companies.index'))
         ->assertForbidden();
 });
 
@@ -154,7 +154,7 @@ test('branch assignment without role cannot view branch operations dashboard', f
 
     enterBranchWorkspace($company, $headOffice)->assertRedirect();
 
-    $this->get(route('branch.dashboard'))->assertForbidden();
+    $this->get(route('dashboard'))->assertForbidden();
 });
 
 test('customer with no accessible companies sees dedicated no-access screen', function () {
@@ -188,10 +188,10 @@ test('mixed owner and member access preserves owner landing and member branch pa
     loginCustomer($user);
 
     $this->get(route('workspace.landing'))
-        ->assertRedirect(route('owner.home'));
+        ->assertRedirect(route('dashboard'));
 
     $this->post(route('workspace.companies.enter', ['company' => $memberCompany]))
-        ->assertRedirect(route('branch.dashboard'));
+        ->assertRedirect(route('dashboard'));
 });
 
 test('invalid company context is forbidden', function () {
@@ -200,7 +200,7 @@ test('invalid company context is forbidden', function () {
 
     loginCustomer($owner);
 
-    $this->get(route('owner.home'))->assertOk();
+    $this->get(route('dashboard'))->assertOk();
 
     $this->post(route('workspace.companies.enter', ['company' => $strangerCompany]))
         ->assertForbidden();
@@ -230,7 +230,7 @@ test('deactivated company limits owner panel and blocks branch panel', function 
 
     enterManagementCompany($company)->assertRedirect();
 
-    $this->get(route('owner.settings'))
+    $this->get(route('owner.companies.settings', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('ownerPanelScope', CompanyAccessService::OWNER_PANEL_ADMIN_BILLING_ONLY));
@@ -240,7 +240,7 @@ test('deactivated company limits owner panel and blocks branch panel', function 
         'branch' => $headOffice,
     ]))->assertForbidden();
 
-    $this->get(route('branch.dashboard'))->assertRedirect(route('workspace.landing'));
+    $this->get(route('branch.lorry-receipts.index'))->assertRedirect(route('dashboard'));
 });
 
 test('client supplied tenant identifiers are rejected on workspace routes', function () {
@@ -248,7 +248,7 @@ test('client supplied tenant identifiers are rejected on workspace routes', func
 
     loginCustomer($owner);
 
-    $this->get(route('owner.home').'?company_id='.$company->id)
+    $this->get(route('dashboard').'?company_id='.$company->id)
         ->assertForbidden();
 });
 
@@ -263,7 +263,7 @@ test('revoked membership denies branch panel', function () {
 
     loginCustomer($member, 'member-secret');
 
-    $this->get(route('branch.dashboard'))->assertRedirect(route('workspace.landing'));
+    $this->get(route('branch.lorry-receipts.index'))->assertRedirect(route('workspace.landing'));
 });
 
 test('subscription presentation does not invent entitlement actions', function () {
@@ -272,7 +272,7 @@ test('subscription presentation does not invent entitlement actions', function (
     loginCustomer($owner);
     enterManagementCompany($company)->assertRedirect();
 
-    $this->get(route('owner.subscription'))
+    $this->get(route('owner.companies.subscription', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/subscription/overview')
@@ -287,16 +287,16 @@ test('owner dashboard exposes Region B management entry points', function () {
     enterManagementCompany($company)->assertRedirect();
 
     $this->get(route('owner.users'))
-        ->assertRedirect(route('owner.users.all', ['company' => $company->id]));
+        ->assertRedirect('/users');
 
-    $this->get(route('owner.settings'))
+    $this->get(route('owner.companies.settings', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/settings')
             ->where('canEditProfile', true));
 
     $this->get(route('owner.audit'))
-        ->assertRedirect(route('owner.audit.all', ['company' => $company->id]));
+        ->assertRedirect('/audit-logs');
 });
 
 test('member cannot open owner management entry points', function () {
@@ -335,7 +335,7 @@ test('unavailable modules are not exposed on branch dashboard', function () {
     loginCustomer($owner);
     enterBranchWorkspace($unsubscribedCompany, $unsubscribedBranch)->assertRedirect();
 
-    $this->get(route('branch.dashboard'))->assertOk()
+    $this->get(route('dashboard'))->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('branch/dashboard')
             ->where('modules', []));
@@ -347,18 +347,17 @@ test('returning to owner panel clears active branch chrome after branch visit', 
     loginCustomer($owner);
     enterBranchWorkspace($company, $headOffice)->assertRedirect();
 
-    $this->get(route('branch.dashboard'))->assertOk()
+    $this->get(route('dashboard'))->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.active_branch_id', $headOffice->id));
 
-    // Explicit leave clears company + branch; Owner Panel is session-independent.
     $this->post(route('workspace.context.leave-branch'))
-        ->assertRedirect(route('owner.home'));
+        ->assertRedirect(route('dashboard'));
 
     expect(session(WorkspaceSession::BRANCH_KEY))->toBeNull()
         ->and(session(WorkspaceSession::COMPANY_KEY))->toBeNull();
 
-    $this->get(route('owner.home'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/home')
@@ -372,7 +371,7 @@ test('login redirects customers to workspace landing', function () {
     $this->post(route('login.store'), [
         'email' => $owner->email,
         'password' => 'owner-secret',
-    ])->assertRedirect(route('owner.home'));
+    ])->assertRedirect(route('dashboard'));
 });
 
 test('internal users remain on technical dashboard from workspace landing', function () {

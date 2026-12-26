@@ -307,7 +307,7 @@ test('LEG-BRO-00126 change password requires correct current password', function
 test('LEG-BRO-00127 guest is redirected to login from protected routes', function (): void {
     $this->get(route('workspace.landing'))->assertRedirect(route('login'));
     $this->get(route('owner.companies.index'))->assertRedirect(route('login'));
-    $this->get(route('branch.dashboard'))->assertRedirect(route('login'));
+    $this->get(route('dashboard'))->assertRedirect(route('login'));
     $this->assertGuest();
 });
 
@@ -532,7 +532,10 @@ test('LEG-BRO-00255 owner can deactivate membership inside owned company with au
     authUserParityLogin($owner);
     enterManagementCompany($company)->assertRedirect();
 
-    $response = $this->post(route('owner.users.deactivate', ['membership' => $membership]), [
+    $response = $this->post(route('owner.companies.users.deactivate', [
+        'company' => $company,
+        'membership' => $membership,
+    ]), [
         'remark' => 'User left company',
     ]);
 
@@ -555,7 +558,10 @@ test('LEG-BRO-00256 owner cannot deactivate membership of foreign company', func
     authUserParityLogin($ownerA['owner']);
     enterManagementCompany($ownerA['company'])->assertRedirect();
 
-    $this->post(route('owner.users.deactivate', ['membership' => $ownerB['membership']]), [
+    $this->post(route('owner.companies.users.deactivate', [
+        'company' => $ownerA['company'],
+        'membership' => $ownerB['membership'],
+    ]), [
         'remark' => 'Cross tenant attempt',
     ])->assertNotFound();
 
@@ -572,7 +578,11 @@ test('LEG-BRO-00257 owner updates member branch role and security controller upd
 
     $manageUrl = route('owner.users.manage', ['user' => $member]);
 
-    $this->post(route('owner.users.assign-branch', ['membership' => $membership, 'branch' => $secondBranch]), [
+    $this->post(route('owner.companies.users.assign-branch', [
+        'company' => $company,
+        'membership' => $membership,
+        'branch' => $secondBranch,
+    ]), [
         'remark' => 'Assign secondary branch',
     ])->assertRedirect($manageUrl);
 
@@ -582,7 +592,11 @@ test('LEG-BRO-00257 owner updates member branch role and security controller upd
             ->component('owner/users/manage')
             ->where('user.id', $member->id));
 
-    $this->post(route('owner.users.assign-role', ['membership' => $membership, 'branch' => $secondBranch]), [
+    $this->post(route('owner.companies.users.assign-role', [
+        'company' => $company,
+        'membership' => $membership,
+        'branch' => $secondBranch,
+    ]), [
         'role_id' => $viewerRole->id,
         'remark' => 'Assign viewer role on secondary branch',
     ])->assertRedirect($manageUrl);

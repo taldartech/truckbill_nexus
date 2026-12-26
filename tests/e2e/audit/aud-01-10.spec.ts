@@ -41,7 +41,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
     test('AUD-01 Owner applies company and date filters', async ({ page }) => {
         test.setTimeout(180_000);
         await loginAs(page, OWNER_A, demoPassword(), { forceFreshLogin: true });
-        await page.goto('/management/audit');
+        await page.goto('/audit-logs');
         await expect(
             page.getByRole('heading', { name: /^Audit$/i }),
         ).toBeVisible({
@@ -81,7 +81,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
     }) => {
         test.setTimeout(180_000);
         await loginAs(page, OWNER_A, demoPassword(), { forceFreshLogin: true });
-        await page.goto('/management/audit');
+        await page.goto('/audit-logs');
         await expect(
             page.getByRole('heading', { name: /^Audit$/i }),
         ).toBeVisible({
@@ -92,7 +92,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
             .first();
         await expect(details).toBeVisible({ timeout: 20_000 });
         await details.click();
-        await expect(page).toHaveURL(/\/management\/audit\/[0-9a-f-]+/i);
+        await expect(page).toHaveURL(/\/audit-logs\/[0-9a-f-]+/i);
         await expect(
             page.getByRole('columnheader', { name: /^Field$/i }),
         ).toBeVisible({
@@ -111,7 +111,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
     test('AUD-03 Owner Reset filters clears query state', async ({ page }) => {
         test.setTimeout(120_000);
         await loginAs(page, OWNER_A, demoPassword(), { forceFreshLogin: true });
-        await page.goto('/management/audit?q=AUD-10');
+        await page.goto('/audit-logs?q=AUD-10');
         await expect(page.locator('#q')).toHaveValue(/AUD-10/);
         await page.getByRole('button', { name: /Reset filters/i }).click();
         await expect(page).not.toHaveURL(/q=/);
@@ -124,7 +124,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
     }) => {
         test.setTimeout(180_000);
         await loginAs(page, OWNER_A, demoPassword(), { forceFreshLogin: true });
-        await page.goto('/management/audit');
+        await page.goto('/audit-logs');
         await expect(
             page.getByRole('heading', { name: /^Audit$/i }),
         ).toBeVisible({
@@ -154,7 +154,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
         test.setTimeout(180_000);
         await loginAs(page, OWNER_B, demoPassword(), { forceFreshLogin: true });
         await page.goto(
-            `/management/audit?q=${encodeURIComponent(REDACTION_REMARK)}`,
+            `/audit-logs?q=${encodeURIComponent(REDACTION_REMARK)}`,
         );
         await expect(
             page.getByRole('heading', { name: /^Audit$/i }),
@@ -225,7 +225,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
         const history = page.getByRole('link', { name: /View Audit History/i });
         await expect(history).toBeVisible({ timeout: 20_000 });
         await history.click();
-        await expect(page).toHaveURL(/\/management\/audit/);
+        await expect(page).toHaveURL(/\/audit-logs/);
         await expect(page).toHaveURL(/subject_type=|q=|company=/);
         await screenshot(page, 'aud-09-party-deeplink');
 
@@ -239,7 +239,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
             });
             if ((await lrHistory.count()) > 0) {
                 await lrHistory.click();
-                await expect(page).toHaveURL(/\/management\/audit/);
+                await expect(page).toHaveURL(/\/audit-logs/);
                 await screenshot(page, 'aud-09-bilty-deeplink');
             }
         }
@@ -254,7 +254,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
             });
             if ((await voucherHistory.count()) > 0) {
                 await voucherHistory.click();
-                await expect(page).toHaveURL(/\/management\/audit/);
+                await expect(page).toHaveURL(/\/audit-logs/);
                 await screenshot(page, 'aud-09-voucher-deeplink');
             }
         }
@@ -266,7 +266,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
         test.setTimeout(180_000);
         await loginAs(page, OWNER_A, demoPassword(), { forceFreshLogin: true });
         await page.goto(
-            `/management/audit?q=${encodeURIComponent(REDACTION_REMARK)}`,
+            `/audit-logs?q=${encodeURIComponent(REDACTION_REMARK)}`,
         );
         await expect(page.getByText(REDACTION_REMARK).first()).toBeVisible({
             timeout: 20_000,
@@ -287,7 +287,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
         await screenshot(page, 'aud-10-detail-redacted');
 
         await page.goto(
-            `/management/audit?q=${encodeURIComponent(REDACTION_REMARK)}`,
+            `/audit-logs?q=${encodeURIComponent(REDACTION_REMARK)}`,
         );
         const downloadPromise = page.waitForEvent('download', {
             timeout: 30_000,
@@ -385,7 +385,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
         await expect(page.getByText(partyName).first()).toBeVisible();
         await screenshot(page, 'aud-ops-cancel-delete');
 
-        await page.goto(`/management/audit?q=${encodeURIComponent(partyName)}`);
+        await page.goto(`/audit-logs?q=${encodeURIComponent(partyName)}`);
         await expect(
             page.getByRole('heading', { name: /^Audit$/i }),
         ).toBeVisible({

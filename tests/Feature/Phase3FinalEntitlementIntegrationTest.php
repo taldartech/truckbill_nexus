@@ -97,7 +97,7 @@ test('owner subscription overview exposes lifecycle capacity and payment gate no
     finalPhase3LoginAs($owner);
     enterManagementCompany($company)->assertRedirect();
 
-    $this->get(route('owner.subscription'))
+    $this->get(route('owner.companies.subscription', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/subscription/overview')
@@ -108,11 +108,11 @@ test('owner subscription overview exposes lifecycle capacity and payment gate no
             ->has('links.payments')
             ->has('links.invoices'));
 
-    $this->get(route('owner.subscription.payments'))
+    $this->get(route('owner.companies.subscription.payments', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('owner/subscription/payments'));
 
-    $this->get(route('owner.subscription.invoices'))
+    $this->get(route('owner.companies.subscription.invoices', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('owner/subscription/invoices'));
 });

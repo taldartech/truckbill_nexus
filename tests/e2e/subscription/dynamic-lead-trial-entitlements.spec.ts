@@ -271,10 +271,9 @@ test.describe('dynamic CRM lead-based trial entitlements', () => {
             'E2E add OwnFleet during trial',
         );
 
-        await customer.goto(
-            `/management/companies/${seed.company_id}/subscription`,
-            { waitUntil: 'networkidle' },
-        );
+        await customer.goto(`/companies/${seed.company_id}/subscription`, {
+            waitUntil: 'networkidle',
+        });
         await expect(customer.getByText(/Broker, OwnFleet/)).toBeVisible({
             timeout: 20_000,
         });
@@ -313,10 +312,9 @@ test.describe('dynamic CRM lead-based trial entitlements', () => {
         await enterBranchPanelFromOwnerBranches(customer, COMPANY_NAME);
         expect((await customer.goto('/partload/bilties'))?.status()).toBe(403);
 
-        await customer.goto(
-            `/management/companies/${seed.company_id}/subscription`,
-            { waitUntil: 'networkidle' },
-        );
+        await customer.goto(`/companies/${seed.company_id}/subscription`, {
+            waitUntil: 'networkidle',
+        });
         await expect(customer.getByText(/Trial/i).first()).toBeVisible();
 
         const endsAtStill = runPhp(`

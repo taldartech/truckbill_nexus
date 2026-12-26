@@ -285,7 +285,7 @@ test('ownfleet_trips navigation flag is enabled only when ownfleet trips capabil
     tripActivate($ownFleetCtx['company'], $ownFleetCtx['branch']);
 
     archivedActAs($ownFleetCtx, $ownFleetCtx['owner']);
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.navigation.ownfleet_trips', true)
@@ -297,7 +297,7 @@ test('ownfleet_trips navigation flag is enabled only when ownfleet trips capabil
     tripActivate($brokerCtx['company'], $brokerCtx['branch']);
 
     archivedActAs($brokerCtx, $brokerCtx['owner']);
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.navigation.ownfleet_trips', false)

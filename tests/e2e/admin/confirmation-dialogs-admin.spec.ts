@@ -262,21 +262,15 @@ test.describe('Owner portal confirmation dialogs', () => {
     test('branch deactivation and membership deactivation', async ({
         page,
     }) => {
-        await page.goto('/management/company/branches');
-        await openFirstLink(
-            page,
-            /\/management\/company\/branches\/[0-9a-z-]{20,}$/,
-        );
+        await page.goto('/branches');
+        await openFirstLink(page, /\/branches\/[0-9a-z-]{20,}$/);
         await page.getByRole('button', { name: 'Deactivate…' }).click();
         await expect(page.getByTestId('branch-affected-users')).toBeVisible();
         await certifyConfirmation(page, 'admin', 'owner-branch-deactivate');
         await dismiss(page);
 
-        await page.goto('/management/company/users');
-        await openFirstLink(
-            page,
-            /\/management\/company\/users\/[0-9a-z-]{20,}$/,
-        );
+        await page.goto('/users');
+        await openFirstLink(page, /\/users\/[0-9a-z-]{20,}$/);
         const deactivate = page.locator('[data-test="deactivate-membership"]');
         if ((await deactivate.count()) > 0) {
             await deactivate.click();
@@ -290,7 +284,7 @@ test.describe('Owner portal confirmation dialogs', () => {
     });
 
     test('subscription cancellation', async ({ page }) => {
-        await page.goto('/management/subscription');
+        await page.goto('/subscriptions');
         const trigger = page.getByRole('button', {
             name: /^(Schedule|Withdraw) cancellation$/,
         });
@@ -308,7 +302,7 @@ test.describe('Owner portal confirmation dialogs', () => {
     });
 
     test('branch entry', async ({ page }) => {
-        await page.goto('/management/branches');
+        await page.goto('/branches');
         const enter = page.getByRole('button', { name: /^Enter branch/i });
         test.skip((await enter.count()) === 0, 'No enterable branch');
         await enter.first().click();

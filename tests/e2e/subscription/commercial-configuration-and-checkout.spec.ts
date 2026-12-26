@@ -260,10 +260,9 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
     }) => {
         expect(freshCompanyId).not.toBe('');
         const page = await sessionPage(browser, OWNER);
-        await page.goto(
-            `/management/companies/${freshCompanyId}/subscription/purchase`,
-            { waitUntil: 'networkidle' },
-        );
+        await page.goto(`/companies/${freshCompanyId}/subscription/purchase`, {
+            waitUntil: 'networkidle',
+        });
 
         await expect(
             page.getByRole('heading', { name: '1. Select Modules' }),
@@ -318,7 +317,7 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
 
         const ownerRecheck = await sessionPage(browser, OWNER);
         await ownerRecheck.goto(
-            `/management/companies/${freshCompanyId}/subscription/purchase`,
+            `/companies/${freshCompanyId}/subscription/purchase`,
             { waitUntil: 'networkidle' },
         );
         await expect(ownerRecheck.getByText(/Status:\s*active/i)).toBeVisible({
@@ -333,7 +332,7 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
         expect(customPeriodCompanyId).not.toBe('');
         const page = await sessionPage(browser, OWNER);
         await page.goto(
-            `/management/companies/${customPeriodCompanyId}/subscription/purchase`,
+            `/companies/${customPeriodCompanyId}/subscription/purchase`,
             { waitUntil: 'networkidle' },
         );
 

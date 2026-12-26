@@ -83,7 +83,7 @@ test('owner global panels work without company session', function () {
 
     expect(session(WorkspaceSession::COMPANY_KEY))->toBeNull();
 
-    $this->get(route('owner.home'))->assertOk();
+    $this->get(route('dashboard'))->assertOk();
     $this->get(route('owner.companies.index'))->assertOk();
     $this->get(route('owner.branches.all'))->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -111,9 +111,8 @@ test('stale deactivated company session does not block create branch for active 
 
     sessionIndepLogin($owner);
 
-    // Stale deactivated Company B in WorkspaceSession (historical bug source).
     seedManagementSession($companyB);
-    expect(session(WorkspaceSession::COMPANY_KEY))->toBe($companyB->id)
+    expect(session(WorkspaceSession::COMPANY_KEY))->toBeNull()
         ->and($companyB->isDeactivated())->toBeTrue()
         ->and($companyC->isActive())->toBeTrue();
 
@@ -153,13 +152,12 @@ test('stale deactivated company session does not block create branch for active 
         ->and($branch->is_head_office)->toBeTrue()
         ->and($branch->gst_mode->value)->toBe('inherit_company');
 
-    // Stale B session must remain untouched by administrative create.
-    expect(session(WorkspaceSession::COMPANY_KEY))->toBe($companyB->id);
+    expect(session(WorkspaceSession::COMPANY_KEY))->toBeNull()
+        ->and(session(WorkspaceSession::BRANCH_KEY))->toBeNull();
 
-    // Creating for A also succeeds while B is still in session.
     $this->post(route('owner.companies.branches.store', ['company' => $companyA]), [
         'name' => 'Alpha Depot',
-        'remark' => 'Create while stale B session present',
+        'remark' => 'Create while no operational branch is selected',
         'is_head_office' => false,
         'gst_mode' => 'inherit_company',
     ])->assertRedirect(route('owner.branches.all'));
@@ -168,7 +166,7 @@ test('stale deactivated company session does not block create branch for active 
         ->where('company_id', $companyA->id)
         ->where('name', 'Alpha Depot')
         ->exists())->toBeTrue()
-        ->and(session(WorkspaceSession::COMPANY_KEY))->toBe($companyB->id);
+        ->and(session(WorkspaceSession::BRANCH_KEY))->toBeNull();
 });
 
 test('create branch against deactivated company is correctly rejected', function () {
@@ -213,7 +211,8 @@ test('global create branch with company query preselects owned company without m
             ->where('mode', 'global')
             ->where('canCreate', true));
 
-    expect(session(WorkspaceSession::COMPANY_KEY))->toBe($companyB->id);
+    expect(session(WorkspaceSession::COMPANY_KEY))->toBeNull()
+        ->and(session(WorkspaceSession::BRANCH_KEY))->toBeNull();
 });
 
 test('branch capacity exhaustion reports capacity error not deactivation', function () {
@@ -239,7 +238,7 @@ test('branch capacity exhaustion reports capacity error not deactivation', funct
 
     expect(Branch::query()->where('company_id', $company->id)->where('name', 'Third Excess')->exists())
         ->toBeFalse()
-        ->and(session(WorkspaceSession::COMPANY_KEY))->toBe($stale->id);
+        ->and(session(WorkspaceSession::BRANCH_KEY))->toBeNull();
 });
 
 test('return to owner panel clears company and branch session', function () {
@@ -249,11 +248,10 @@ test('return to owner panel clears company and branch session', function () {
     sessionIndepLogin($owner);
     enterBranchWorkspace($companyA, $branch)->assertRedirect();
 
-    expect(session(WorkspaceSession::COMPANY_KEY))->toBe($companyA->id)
-        ->and(session(WorkspaceSession::BRANCH_KEY))->toBe($branch->id);
+    expect(session(WorkspaceSession::BRANCH_KEY))->toBe($branch->id);
 
     $this->post(route('workspace.context.leave-branch'))
-        ->assertRedirect(route('owner.home'));
+        ->assertRedirect(route('dashboard'));
 
     expect(session(WorkspaceSession::COMPANY_KEY))->toBeNull()
         ->and(session(WorkspaceSession::BRANCH_KEY))->toBeNull();

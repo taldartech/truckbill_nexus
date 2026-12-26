@@ -54,7 +54,7 @@ it('includes consistent TruckBill favicon links across guest and authenticated s
     Company::factory()->create(['owner_user_id' => $customer->id]);
 
     $this->actingAs($customer)
-        ->get('/management')
+        ->get('/dashboard')
         ->assertOk()
         ->assertSee('/favicon.svg?v=2', false);
 });

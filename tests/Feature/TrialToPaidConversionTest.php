@@ -216,7 +216,7 @@ test('owner portal exposes paid renewal date after trial conversion', function (
             ->where('companies.data.0.display_date_label', 'Renewal Date')
             ->where('companies.data.0.display_date', '2027-03-22'));
 
-    $this->get(route('owner.home'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/home')

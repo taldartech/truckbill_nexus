@@ -83,7 +83,7 @@ test('branch dashboard exposes clickable broker attention deep links', function 
     seedBranchSession($ctx['company'], $ctx['branch']);
     $this->actingAs($ctx['member']);
 
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('branch/dashboard')

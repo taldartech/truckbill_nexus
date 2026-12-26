@@ -178,7 +178,7 @@ test.describe('Driver Type is module specific on a single Driver Master', () => 
         await page.setViewportSize({ width: 1366, height: 900 });
         const { password } = demoCredentials();
         await loginAs(page, 'owner.broker@demo.test', password);
-        await page.goto('/management/branches');
+        await page.goto('/branches');
         await page
             .locator('#company')
             .selectOption({ label: 'Demo Broker Express' });
@@ -193,7 +193,7 @@ test.describe('Driver Type is module specific on a single Driver Master', () => 
             .getByRole('dialog')
             .getByRole('button', { name: /^Enter branch$/i })
             .click();
-        await expect(page).toHaveURL(/\/operations\/?$/, { timeout: 20_000 });
+        await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 20_000 });
 
         const name = `E2E Broker Only ${Date.now().toString().slice(-6)}`;
         await page.goto('/drivers/create');

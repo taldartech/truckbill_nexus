@@ -361,7 +361,7 @@ const CAPTURES: CaptureSpec[] = [
         assertFinalizedInvoice: true,
         url: ({ company_id, sub_invoice }) =>
             company_id && sub_invoice
-                ? `/management/companies/${company_id}/subscription/invoices/${sub_invoice}/download`
+                ? `/companies/${company_id}/subscription/invoices/${sub_invoice}/download`
                 : null,
     },
     {

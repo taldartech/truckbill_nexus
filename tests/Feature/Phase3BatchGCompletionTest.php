@@ -128,7 +128,7 @@ test('owner subscription overview exposes capacity storage and quotas from servi
     seedManagementSession($company);
 
     $this->actingAs($owner)
-        ->get(route('owner.subscription'))
+        ->get(route('owner.companies.subscription', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/subscription/overview')
@@ -248,7 +248,7 @@ test('invoice html preview download and email do not reverse approval', function
         $this->withUnencryptedCookie($cookie->getName(), $cookie->getValue());
     }
     enterManagementCompany($company)->assertRedirect();
-    $this->get(route('owner.subscription.invoices.show', ['invoice' => $invoice]))
+    $this->get(route('owner.companies.subscription.invoices.show', ['company' => $company, 'invoice' => $invoice]))
         ->assertForbidden();
 
     $issuedNumber = 'TB/2026-2027/G001';
@@ -268,7 +268,7 @@ test('invoice html preview download and email do not reverse approval', function
     expect($html)->toContain('TruckBill Batch G Pvt Ltd')
         ->and($html)->toContain($issuedNumber);
 
-    $this->get(route('owner.subscription.invoices.show', ['invoice' => $approved]))
+    $this->get(route('owner.companies.subscription.invoices.show', ['company' => $company, 'invoice' => $approved]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/subscription/invoice-preview')

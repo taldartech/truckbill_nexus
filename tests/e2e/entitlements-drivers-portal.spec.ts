@@ -407,7 +407,7 @@ async function enterCompanyBranch(
     page: Page,
     companyName: string,
 ): Promise<void> {
-    await page.goto('/management/branches', { waitUntil: 'networkidle' });
+    await page.goto('/branches', { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Branches' })).toBeVisible({
         timeout: 20_000,
     });
@@ -421,7 +421,7 @@ async function enterCompanyBranch(
     await expect(targetRow).toBeVisible({ timeout: 20_000 });
     await targetRow.getByRole('button', { name: 'Enter Branch Panel' }).click();
     await confirmBranchEntryDialog(page);
-    await expect(page).toHaveURL(/\/operations\/?$/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 20_000 });
 }
 
 async function selectComboboxItem(

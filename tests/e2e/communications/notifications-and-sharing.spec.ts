@@ -67,10 +67,9 @@ test.describe('Phase 9 Notification Centre, Document Sharing & Communication Set
         await expect(page).toHaveURL(/read=all/);
 
         // 2. Owner Communication Settings (session-independent)
-        await page.goto(
-            `/management/companies/${companyId}/communication-settings`,
-            { waitUntil: 'networkidle' },
-        );
+        await page.goto(`/companies/${companyId}/communication-settings`, {
+            waitUntil: 'networkidle',
+        });
         await expect(
             page.getByRole('heading', {
                 name: 'Notification & Communication Settings',

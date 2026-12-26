@@ -259,6 +259,7 @@ test('LEG-BRO-00327 broker invoice and bilty print expose configured signature u
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('company.signature_url', null));
 
+    $this->post(route('workspace.context.leave-branch'))->assertRedirect(route('dashboard'));
     enterManagementCompany($ctx['company'])->assertRedirect();
     $stored = app(PrivateFileService::class)->storeCompanyImage(
         UploadedFile::fake()->image('owner-sig.png', 160, 50),
@@ -297,7 +298,7 @@ test('LEG-BRO-00328 owner can create company opening bank account and update via
 
     companyParityLogin($owner);
     $this->post(route('owner.companies.store'), $payload)
-        ->assertRedirect(route('owner.home'));
+        ->assertRedirect(route('dashboard'));
 
     $company = Company::query()->where('name', 'Bank Detail Co')->firstOrFail();
     $account = BankCashAccount::query()->where('company_id', $company->id)->firstOrFail();
@@ -598,18 +599,18 @@ test('LEG-BRO-00357..00370 workspace context enter switch block leave and isolat
 
     // LEG-BRO-00367 & LEG-BRO-00368: Owner sees global home with full owned company name
     companyParityLogin($wsA['owner']);
-    $this->get(route('owner.home'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/home')
             ->where('companies.0.name', 'Very Long Transport And Logistics Company Private Limited'));
 
     // LEG-BRO-00370: Without branch context, branch resources redirect to workspace landing
-    $this->get(route('branch.lorry-receipts.index'))->assertRedirect(route('workspace.landing'));
-    $this->get(route('branch.parties.index'))->assertRedirect(route('workspace.landing'));
+    $this->get(route('branch.lorry-receipts.index'))->assertRedirect(route('dashboard'));
+    $this->get(route('branch.parties.index'))->assertRedirect(route('dashboard'));
 
     // LEG-BRO-00357 & LEG-BRO-00363 & LEG-BRO-00364 & LEG-BRO-00365 & LEG-BRO-00369: Enter company & branch context
-    enterBranchWorkspace($wsA['company'], $wsA['branch'])->assertRedirect(route('branch.dashboard'));
+    enterBranchWorkspace($wsA['company'], $wsA['branch'])->assertRedirect(route('dashboard'));
     $this->get(route('branch.lorry-receipts.index'))->assertOk();
     $this->get(route('branch.parties.index'))->assertOk();
     $this->get(route('branch.broker.lorry-hires.index'))->assertOk();
@@ -619,8 +620,8 @@ test('LEG-BRO-00357..00370 workspace context enter switch block leave and isolat
     $this->get(route('branch.broker.vouchers.index'))->assertOk();
 
     // LEG-BRO-00362 & LEG-BRO-00366: Leave branch / clear context returns to owner/workspace and denies branch endpoints
-    $this->post(route('workspace.context.leave-branch'))->assertRedirect(route('owner.home'));
-    $this->get(route('branch.lorry-receipts.index'))->assertRedirect(route('workspace.landing'));
+    $this->post(route('workspace.context.leave-branch'))->assertRedirect(route('dashboard'));
+    $this->get(route('branch.lorry-receipts.index'))->assertRedirect(route('dashboard'));
 
     // LEG-BRO-00358: Cannot enter foreign company
     $this->post(route('workspace.context.company', ['company' => $wsB['company']]))->assertForbidden();
