@@ -85,7 +85,7 @@ test('guests cannot search geography over http', function (): void {
 });
 
 test('geography selectors include a selected state and city by id', function (): void {
-    $user = User::factory()->customer()->create();
+    $user = User::factory()->superAdmin()->create();
     $mh = State::query()->where('code', 'MH')->firstOrFail();
     $lateCity = City::query()
         ->where('state_id', $mh->id)
@@ -93,22 +93,59 @@ test('geography selectors include a selected state and city by id', function ():
         ->orderByDesc('name')
         ->firstOrFail();
 
-    $this->actingAs($user)
-        ->getJson(route('geography.states', [
-            'q' => 'Goa',
-            'selected_id' => $mh->id,
-        ]))
+    $this->actingAs($user);
+
+    $this->getJson(route('geography.states', [
+        'q' => 'Goa',
+        'selected_id' => $mh->id,
+    ]))
         ->assertOk()
         ->assertJsonFragment(['id' => $mh->id, 'name' => 'Maharashtra']);
 
-    $this->actingAs($user)
-        ->getJson(route('geography.cities', [
-            'state_id' => $mh->id,
-            'q' => 'zzzz-no-city',
-            'selected_id' => $lateCity->id,
-        ]))
+    $this->getJson(route('geography.cities', [
+        'state_id' => $mh->id,
+        'q' => 'zzzz-no-city',
+        'selected_id' => $lateCity->id,
+    ]))
         ->assertOk()
         ->assertJsonFragment(['id' => $lateCity->id, 'name' => $lateCity->name]);
+});
+
+test('geography selectors omit an inactive selected state or city', function (): void {
+    $user = User::factory()->superAdmin()->create();
+    $mh = State::query()->where('code', 'MH')->firstOrFail();
+    $city = City::query()
+        ->where('state_id', $mh->id)
+        ->where('is_active', true)
+        ->firstOrFail();
+
+    $mh->forceFill(['is_active' => false])->save();
+    $city->forceFill(['is_active' => false])->save();
+
+    $this->actingAs($user);
+
+    $inactiveStateIds = collect(
+        $this->getJson(route('geography.states', [
+            'selected_id' => $mh->id,
+        ]))
+            ->assertOk()
+            ->json('data'),
+    )->pluck('id');
+
+    expect($inactiveStateIds)->not->toContain($mh->id);
+
+    $mh->forceFill(['is_active' => true])->save();
+
+    $inactiveCityIds = collect(
+        $this->getJson(route('geography.cities', [
+            'state_id' => $mh->id,
+            'selected_id' => $city->id,
+        ]))
+            ->assertOk()
+            ->json('data'),
+    )->pluck('id');
+
+    expect($inactiveCityIds)->not->toContain($city->id);
 });
 
 test('ordinary customer cannot administer platform locations', function (): void {

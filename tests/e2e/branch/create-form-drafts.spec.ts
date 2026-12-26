@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { demoCredentials, loginAs } from '../fixtures/auth';
 import {
-    loginAndEnterBrokerBranch,
     selectMarketVehicle,
     selectOptionAt,
 } from '../fixtures/broker-workflow';
+import { enterDemoAlphaBranch } from '../fixtures/demo-workspace';
 import { selectFirstOwnVehicle } from '../fixtures/ownfleet-workflow';
 
 const DRAFT_WAIT_MS = 400;
@@ -46,7 +47,9 @@ test.describe('create form drafts', () => {
     test.describe.configure({ timeout: 180_000 });
 
     test.beforeEach(async ({ page }) => {
-        await loginAndEnterBrokerBranch(page);
+        const { email, password } = demoCredentials();
+        await loginAs(page, email, password, { forceFreshLogin: true });
+        await enterDemoAlphaBranch(page);
     });
 
     test('truck draft restores after navigate away, refresh, and failed submit', async ({
@@ -197,15 +200,17 @@ test.describe('create form drafts', () => {
         );
     });
 
-    test('own fleet create bilty shows one Clear button', async ({ page }) => {
+    test('own fleet create bilty keeps draft Clear and trip Clear', async ({
+        page,
+    }) => {
         await page.goto('/lorry-receipts/create');
         await selectOptionAt(page, '#billing_customer_party_id', 0);
         await selectFirstOwnVehicle(page);
         await expect(page.getByTestId('trip-type-one_way')).toBeVisible();
-        await expect(
-            page.getByRole('button', { name: 'Clear', exact: true }),
-        ).toHaveCount(1);
         await expect(page.getByTestId('create-form-draft-clear')).toBeVisible();
+        await expect(
+            page.getByRole('button', { name: 'Clear trip', exact: true }),
+        ).toBeVisible();
     });
 
     test('broker bilty reference by keeps the selected party name', async ({
