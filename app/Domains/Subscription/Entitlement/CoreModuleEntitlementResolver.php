@@ -254,10 +254,6 @@ final class CoreModuleEntitlementResolver
 
     /**
      * @param  list<string>  $statuses
-     * @return array<string, SubscriptionModule>
-     */
-    /**
-     * @param  list<string>  $statuses
      * @return Collection<int, CompanySubscription>
      */
     private function fetchSubscriptions(

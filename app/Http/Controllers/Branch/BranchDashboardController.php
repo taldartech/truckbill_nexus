@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Branch;
 
-use App\Domains\Broker\BrokerOperationalOverview;
+use App\Domains\Company\BranchDashboardService;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Company\DashboardPeriod;
 use App\Domains\Company\Exceptions\CompanyAccessException;
-use App\Domains\OwnFleet\Trip\OwnFleetOperationalOverview;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Http\Controllers\Controller;
@@ -23,8 +23,7 @@ class BranchDashboardController extends Controller
         private readonly CompanyAccessService $access,
         private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
         private readonly ?CompanyCapabilityResolver $capabilities = null,
-        private readonly OwnFleetOperationalOverview $ownFleetOverview = new OwnFleetOperationalOverview,
-        private readonly BrokerOperationalOverview $brokerOverview = new BrokerOperationalOverview,
+        private readonly BranchDashboardService $dashboard = new BranchDashboardService,
     ) {}
 
     private function capabilities(): CompanyCapabilityResolver
@@ -55,11 +54,11 @@ class BranchDashboardController extends Controller
 
         WorkspaceSession::syncBranch($request, $branch->id);
 
-        $ownFleet = $this->ownFleetOverview->forBranch($company, $branch, $user);
-        $broker = $this->brokerOverview->forBranch($company, $branch, $user);
+        $period = DashboardPeriod::fromRequest($request, $company);
+        $insights = $this->dashboard->forBranch($company, $branch, $user, $period);
         $nav = $this->capabilities()->navigationForUser($user, $company, $branch, $this->authorizer, $this->access);
 
-        $modules = $this->moduleShortcuts($nav, $broker, $branch);
+        $modules = $this->moduleShortcuts($nav, $insights['broker'] ?? null, $branch);
         $description = $this->dashboardDescription($nav);
 
         return Inertia::render('branch/dashboard', [
@@ -76,8 +75,10 @@ class BranchDashboardController extends Controller
             'isOwner' => $isOwner,
             'modules' => $modules,
             'dashboardDescription' => $description,
-            'ownFleet' => $ownFleet,
-            'broker' => $broker,
+            'insights' => $insights,
+            'ownFleet' => $insights['ownFleet'],
+            'broker' => $insights['broker'],
+            'partload' => $insights['partload'],
             'links' => [
                 'dashboard' => route('dashboard', absolute: false),
                 'settings' => route('branch.settings', absolute: false),
@@ -173,12 +174,9 @@ class BranchDashboardController extends Controller
         }
 
         if ($labels === []) {
-            return 'Branch workspace — open a subscribed module from the sidebar.';
+            return 'Branch workspace';
         }
 
-        return sprintf(
-            '%s — attention metrics reflect your Company subscription.',
-            implode(' · ', $labels),
-        );
+        return implode(' · ', $labels);
     }
 }

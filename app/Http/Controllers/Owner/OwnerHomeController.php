@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Owner;
 
+use App\Domains\Company\DashboardPeriod;
+use App\Domains\Company\OwnerDashboardService;
 use App\Domains\Company\OwnerGlobalPanelService;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -16,6 +18,7 @@ class OwnerHomeController extends Controller
 {
     public function __construct(
         private readonly OwnerGlobalPanelService $panel,
+        private readonly OwnerDashboardService $dashboard,
     ) {}
 
     public function __invoke(Request $request): Response
@@ -29,9 +32,11 @@ class OwnerHomeController extends Controller
         // Branch Panel access is denied by owner.panel until the user exits.
 
         $payload = $this->panel->dashboardPayload($user);
+        $period = DashboardPeriod::fromRequest($request);
 
         return Inertia::render('owner/home', [
             ...$payload,
+            'insights' => $this->dashboard->forOwner($user, $period),
             'links' => [
                 'companies' => route('owner.companies.index'),
                 'branches' => route('owner.branches.all'),

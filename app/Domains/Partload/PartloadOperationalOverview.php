@@ -138,9 +138,10 @@ final class PartloadOperationalOverview
                 ->count();
         }
 
-        $inwardPending = ($canViewInwards && $canViewDeliveries && $pendingForward !== null && $pendingDeliveries !== null)
-            ? $pendingForward + $pendingDeliveries
-            : null;
+        $inwardPending = null;
+        if ($canViewInwards && $canViewDeliveries) {
+            $inwardPending = (int) $pendingForward + (int) $pendingDeliveries;
+        }
 
         return [
             'entitled' => true,
