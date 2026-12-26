@@ -135,3 +135,21 @@ No force-push, history rewrite, source-branch deletion, or `main` change occurre
 - Do not run `LocalDemoWorkspaceSeeder` or Playwright demo journeys against production.
 - Do not enable live Razorpay, production tax-invoice issuance, or PDF package changes as part of this merge.
 - PR #27 must not be merged until Owner dashboard design, Recharts, session-panel routing, entitlement, demo-data, and financial-permission issues are resolved under an explicit Product Owner decision.
+
+## Follow-up: authorized PR #27 integration
+
+**Date:** 26 December 2026  
+**Authorization:** Product Owner rewrite-and-merge of PR #27 onto current session-panel architecture.  
+**Push:** none. Local `main` remains `c61fbc6df4ffe2cb93ffe80c1563d9efd34e3a8a`.
+
+The original review in sections above is unchanged. PR #27 was later merged locally with `--no-ff` so `9afc7fdbd7e92555862b340f99d62e16ad55de7e` remains an ancestor of `development`. Incoming `/management` dashboards, company dashboard panel, float money, hire-permission gaps, and unsafe demo seeders were not kept.
+
+| Commit                                     | Message                                                          |
+| ------------------------------------------ | ---------------------------------------------------------------- |
+| `ceb73a0b9b413b1b9ea3de5ec54ddb8a7ce844b5` | merge: integrate dashboard PR #27 into development               |
+| `d0f7178728fa6155d5deaf82ac6de621a0adb025` | refactor: align dashboards with session-based panel architecture |
+| `a33802e120553b87a47e70372be1f69be6fc2037` | refactor: simplify owner and branch dashboards                   |
+| `aa8719729124ea0a73fb7ed947c68ab01e391eb9` | fix: remove unsafe dashboard demo seeders                        |
+| `2038d14946e3311b1ca8221bb948b36d1e12f3c4` | test: verify dashboard calculations and access restrictions      |
+
+Targeted Pest, PHPStan, Pint, types, build, audits, and browser QA are recorded in [27.md](./27.md). GitHub PR #27 stays open until the Product Owner publishes `development`. Do not close it manually. After publish, confirm GitHub Actions on the new HEAD.
