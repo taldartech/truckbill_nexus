@@ -15,10 +15,10 @@ test('authenticated internal users can visit the technical dashboard', function 
     $response->assertOk();
 });
 
-test('authenticated customers can visit the technical dashboard route', function () {
+test('authenticated customers without workspace access are redirected from the dashboard', function () {
     $user = User::factory()->customer()->create();
     $this->actingAs($user);
 
     $response = $this->get(route('dashboard'));
-    $response->assertOk();
+    $response->assertRedirect(route('workspace.no-access'));
 });

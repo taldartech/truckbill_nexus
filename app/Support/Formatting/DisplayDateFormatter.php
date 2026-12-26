@@ -55,7 +55,10 @@ final class DisplayDateFormatter
         }
 
         if ($value instanceof DateTimeInterface) {
-            return Carbon::parse($value)->locale('en')->format('d-M-Y');
+            $carbon = Carbon::parse($value);
+            $carbon->locale('en');
+
+            return $carbon->format('d-M-Y');
         }
 
         $trimmed = trim($value);
@@ -64,8 +67,13 @@ final class DisplayDateFormatter
         }
 
         $parsed = self::parseDayMonYearInput($trimmed);
+        if ($parsed === null) {
+            return '';
+        }
 
-        return $parsed?->locale('en')->format('d-M-Y') ?? '';
+        $parsed->locale('en');
+
+        return $parsed->format('d-M-Y');
     }
 
     private static function parseDayMonYearInput(string $value): ?Carbon

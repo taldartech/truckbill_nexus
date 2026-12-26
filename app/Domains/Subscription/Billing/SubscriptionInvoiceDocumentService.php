@@ -178,8 +178,10 @@ final class SubscriptionInvoiceDocumentService
                 ])
                 : ['filename' => null, 'bytes' => ''];
 
+            $fallbackCompanyName = $company instanceof Company ? $company->name : 'Customer';
+
             Mail::to($recipientEmail)->send(new SubscriptionInvoiceMail(
-                companyName: (string) ($customer['legal_name'] ?? $company?->name ?? 'Customer'),
+                companyName: (string) ($customer['legal_name'] ?? $fallbackCompanyName),
                 invoiceNumber: (string) ($invoice->invoice_number ?? $invoice->approved_number ?? $invoice->id),
                 htmlBody: $html,
                 invoiceId: $invoice->id,

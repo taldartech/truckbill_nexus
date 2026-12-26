@@ -309,7 +309,7 @@ final class BrokerInvoiceService
                             documentType: DocumentNumberType::BrokerInvoice,
                             scopeType: DocumentNumberScopeType::Company,
                             branchId: $branch->id,
-                            documentDate: is_string($invoiceDate) ? $invoiceDate : null,
+                            documentDate: $invoiceDate,
                         );
                     } catch (DocumentNumberConflictException $e) {
                         throw new BrokerConflictException($e->getMessage(), previous: $e);
@@ -598,7 +598,7 @@ final class BrokerInvoiceService
                             documentType: DocumentNumberType::BrokerInvoice,
                             scopeType: DocumentNumberScopeType::Company,
                             branchId: $branch->id,
-                            documentDate: is_string($invoiceDate) ? $invoiceDate : null,
+                            documentDate: $invoiceDate,
                         );
                     } catch (DocumentNumberConflictException $e) {
                         throw new BrokerConflictException($e->getMessage(), previous: $e);

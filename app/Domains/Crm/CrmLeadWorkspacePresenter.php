@@ -292,12 +292,15 @@ final class CrmLeadWorkspacePresenter
             ->get()
             ->map(function (SubscriptionInvoice $invoice): array {
                 $customer = is_array($invoice->customer_snapshot) ? $invoice->customer_snapshot : [];
+                $companyName = $invoice->company instanceof Company
+                    ? (string) $invoice->company->name
+                    : '';
 
                 return [
                     'id' => $invoice->id,
                     'invoice_number' => $invoice->invoice_number ?? $invoice->approved_number,
                     'invoice_date' => $invoice->invoice_date?->toDateString(),
-                    'customer_name' => (string) ($customer['legal_name'] ?? $invoice->company?->name ?? ''),
+                    'customer_name' => (string) ($customer['legal_name'] ?? $companyName),
                     'status' => $invoice->status,
                     'payment_status' => $invoice->payment_status,
                     'total_amount' => (string) $invoice->amount,
