@@ -5,6 +5,8 @@ namespace App\Domains\Consignment;
 use App\Domains\Accounting\OperationalAccountingPoster;
 use App\Domains\Broker\Enums\LorryHireStatus;
 use App\Domains\Communications\OperationalNotificationBridge;
+use App\Domains\Company\BranchOperationalDependencyInspector;
+use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Company\MasterDataVisibilityResolver;
 use App\Domains\Consignment\Dependency\CompositeLrDependencyGuard;
 use App\Domains\Consignment\Enums\FreightRateSemantics;
@@ -83,6 +85,7 @@ final class LorryReceiptService
         private readonly LrFinancialImmutabilityService $financialImmutability = new LrFinancialImmutabilityService,
         private readonly OperationalAccountingPoster $accounting = new OperationalAccountingPoster,
         private readonly BiltyGstPayableBy $gstPayableBy = new BiltyGstPayableBy(new EffectiveGstConfigurationResolver),
+        private readonly BranchOperationalDependencyInspector $operationalDependencies = new BranchOperationalDependencyInspector,
     ) {}
 
     private function dependencyGuard(): CompositeLrDependencyGuard
@@ -394,6 +397,7 @@ final class LorryReceiptService
 
         $this->ensureTenantMatches($company, $branch);
         $this->assertLifecycleAllowsMutation($company);
+        $this->assertBranchAcceptsNewOperations($branch);
 
         $normalized = $this->normalizePayload($company, $branch, $payload, forUpdate: false, lockedContext: null);
         $this->assertContextEntitled($company, $normalized['workflow_context']);
@@ -417,6 +421,7 @@ final class LorryReceiptService
 
         $lorryReceipt = $this->auditedTransaction->run(function () use ($company, $branch, $actor, $normalized): LorryReceipt {
             return $this->withTenant($company, $branch, function () use ($company, $branch, $actor, $normalized): LorryReceipt {
+                $this->assertBranchAcceptsNewOperations($branch);
                 [$lrNumber, $allocation] = $this->allocateNumber($company, $branch, $normalized);
 
                 $lr = new LorryReceipt;
@@ -1434,6 +1439,17 @@ final class LorryReceiptService
             throw new LorryReceiptAuthorizationException(
                 $decision['restriction_reason'] ?? 'Branch mutations are not permitted for the current subscription lifecycle status.'
             );
+        }
+    }
+
+    private function assertBranchAcceptsNewOperations(Branch $branch): void
+    {
+        try {
+            $this->operationalDependencies->lockAndAssertAcceptsNewOperations($branch);
+        } catch (CompanyDomainException $e) {
+            throw ValidationException::withMessages([
+                'branch' => $e->getMessage(),
+            ]);
         }
     }
 

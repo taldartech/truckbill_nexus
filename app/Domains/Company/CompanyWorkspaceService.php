@@ -46,6 +46,7 @@ final class CompanyWorkspaceService
         private readonly MasterDataVisibilityResolver $masterVisibility = new MasterDataVisibilityResolver,
         private readonly GeographyLookupService $geography = new GeographyLookupService,
         private readonly DefaultExpenseCategoryCatalogue $expenseCategories = new DefaultExpenseCategoryCatalogue,
+        private readonly BranchOperationalDependencyInspector $operationalDependencies = new BranchOperationalDependencyInspector,
     ) {}
 
     /**
@@ -408,6 +409,9 @@ final class CompanyWorkspaceService
 
         return $this->auditedTransaction->run(function () use ($company, $remark): Company {
             return $this->withCompanyAuditContext($company, true, function () use ($company, $remark): Company {
+                Company::query()->whereKey($company->id)->lockForUpdate()->firstOrFail();
+                $this->operationalDependencies->assertCompanyCanBeDeactivated($company);
+
                 $before = $this->companySnapshot($company);
                 $company->forceFill(['deactivated_at' => now()])->save();
 
@@ -475,19 +479,87 @@ final class CompanyWorkspaceService
 
         return $this->auditedTransaction->run(function () use ($company, $branch, $remark): Branch {
             return $this->withCompanyAuditContext($company, true, function () use ($company, $branch, $remark): Branch {
-                $before = $this->branchSnapshot($branch);
-                $branch->forceFill(['deactivated_at' => now()])->save();
+                $locked = Branch::query()
+                    ->whereKey($branch->id)
+                    ->where('company_id', $company->id)
+                    ->whereNull('deleted_at')
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-                app(CostCentreProvisioningService::class)->syncBranchIfEnabled($company, $branch);
+                if ($locked->deactivated_at !== null) {
+                    throw new CompanyDomainException('Branch is already deactivated.');
+                }
+
+                $this->operationalDependencies->assertBranchCanBeDeactivated($locked);
+
+                $before = $this->branchSnapshot($locked);
+                $locked->forceFill(['deactivated_at' => now()])->save();
+
+                app(CostCentreProvisioningService::class)->syncBranchIfEnabled($company, $locked);
 
                 $this->auditWriter->write(
                     AuditAction::Updated,
                     Branch::class,
-                    $branch->id,
+                    $locked->id,
                     remark: $remark,
                     before: $before,
-                    after: $this->branchSnapshot($branch->refresh()),
+                    after: $this->branchSnapshot($locked->refresh()),
                 );
+
+                $branch->refresh();
+
+                return $branch;
+            });
+        });
+    }
+
+    /**
+     * Explicit branch reactivation — not restore/undelete.
+     */
+    public function reactivateBranch(Branch $branch, string $remark): Branch
+    {
+        if (trim($remark) === '') {
+            throw new InvalidArgumentException('A remark is required for branch reactivation.');
+        }
+
+        $company = Company::query()->findOrFail($branch->company_id);
+
+        if ($branch->trashed()) {
+            throw new CompanyDomainException('Soft-deleted branches cannot be reactivated via deactivation lifecycle.');
+        }
+
+        if ($branch->isActive()) {
+            throw new CompanyDomainException('Branch is not deactivated.');
+        }
+
+        return $this->auditedTransaction->run(function () use ($company, $branch, $remark): Branch {
+            return $this->withCompanyAuditContext($company, true, function () use ($company, $branch, $remark): Branch {
+                $locked = Branch::query()
+                    ->whereKey($branch->id)
+                    ->where('company_id', $company->id)
+                    ->whereNull('deleted_at')
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($locked->isActive()) {
+                    throw new CompanyDomainException('Branch is not deactivated.');
+                }
+
+                $before = $this->branchSnapshot($locked);
+                $locked->forceFill(['deactivated_at' => null])->save();
+
+                app(CostCentreProvisioningService::class)->syncBranchIfEnabled($company, $locked);
+
+                $this->auditWriter->write(
+                    AuditAction::Updated,
+                    Branch::class,
+                    $locked->id,
+                    remark: $remark,
+                    before: $before,
+                    after: $this->branchSnapshot($locked->refresh()),
+                );
+
+                $branch->refresh();
 
                 return $branch;
             });

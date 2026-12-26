@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Owner;
 
+use App\Domains\Company\BranchOperationalDependencyInspector;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Company\Enums\GstRegistrationType;
 use App\Domains\Company\Enums\TaxLiability;
@@ -50,6 +51,7 @@ class OwnerBranchesController extends Controller
         private readonly EffectiveGstConfigurationResolver $gstResolver = new EffectiveGstConfigurationResolver,
         private readonly GstRateService $gstRates = new GstRateService,
         private readonly ?PrivateFileService $files = null,
+        private readonly BranchOperationalDependencyInspector $operationalDependencies = new BranchOperationalDependencyInspector,
     ) {}
 
     public function index(Request $request, Company $company): RedirectResponse
@@ -169,12 +171,14 @@ class OwnerBranchesController extends Controller
     {
         $company = $this->routeCompany($request);
         $branch = $this->routeBranch($request);
-        ['scope' => $scope] = $this->authorizeOwnerPanel($request, $company, $this->access);
+        ['scope' => $scope, 'user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access);
         $this->assertBranchBelongsToCompany($company, $branch);
 
-        $canManage = $company->isActive()
-            && $scope === CompanyAccessService::OWNER_PANEL_FULL
-            && $branch->isActive();
+        $ownerMayAdminister = $company->isActive()
+            && $scope === CompanyAccessService::OWNER_PANEL_FULL;
+        $canManage = $ownerMayAdminister && $branch->isActive();
+        $unresolved = $this->operationalDependencies->inspectBranch($branch, $user);
+        $capacity = $this->branches->capacitySnapshot($company);
 
         $activeBranchCount = Branch::query()
             ->where('company_id', $company->id)
@@ -210,8 +214,12 @@ class OwnerBranchesController extends Controller
             'company' => $this->companyPayload($company),
             'ownerPanelScope' => $scope,
             'canManage' => $canManage,
-            'canEnterBranch' => $canManage,
+            'canEnterBranch' => $ownerMayAdminister && $this->access->canAccessBranch($user, $company, $branch),
             'canDeactivate' => $canManage && $activeBranchCount > 1,
+            'canReactivate' => $ownerMayAdminister
+                && ! $branch->isActive()
+                && ($capacity['branches_unlimited'] || $capacity['available_branch_slots'] > 0),
+            'unresolved' => $unresolved,
             'branch' => $this->branchDetailPayload($company, $branch),
             'effective_gst' => $this->gstResolver->resolve($company, $branch)->toArray(),
             'company_gst' => $this->companyGstFormPayload($company),
@@ -249,6 +257,7 @@ class OwnerBranchesController extends Controller
                 'index' => route('owner.branches.all', ['company' => $company->id]),
                 'update' => route('owner.companies.branches.update', ['company' => $company, 'branch' => $branch]),
                 'deactivate' => route('owner.companies.branches.deactivate', ['company' => $company, 'branch' => $branch]),
+                'reactivate' => route('owner.companies.branches.reactivate', ['company' => $company, 'branch' => $branch]),
                 'enter' => route('workspace.branches.enter', ['company' => $company, 'branch' => $branch]),
                 'users' => route('owner.users.all', ['company' => $company->id]),
             ],
@@ -373,6 +382,28 @@ class OwnerBranchesController extends Controller
         return redirect()
             ->route('owner.branches.all', ['company' => $company->id])
             ->with('success', 'Branch deactivated.');
+    }
+
+    public function reactivate(Request $request): RedirectResponse
+    {
+        $company = $this->routeCompany($request);
+        $branch = $this->routeBranch($request);
+        ['user' => $user] = $this->authorizeOwnerPanel($request, $company, $this->access, requireFullScope: true);
+        $this->assertBranchBelongsToCompany($company, $branch);
+
+        $validated = $request->validate([
+            'remark' => ['required', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $this->branches->reactivateBranch($user, $branch, $validated['remark']);
+        } catch (CompanyDomainException|InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['remark' => $e->getMessage()]);
+        }
+
+        return redirect()
+            ->route('owner.companies.branches.show', ['company' => $company, 'branch' => $branch])
+            ->with('success', 'Branch reactivated.');
     }
 
     private function assertBranchBelongsToCompany(Company $company, Branch $branch): void

@@ -113,7 +113,32 @@ final class OwnerBranchAdministrationService
             throw new CompanyDomainException('Cannot deactivate the last active branch.');
         }
 
-        return $this->workspace->deactivateBranch($branch, $remark);
+        return $this->auditedTransaction->run(function () use ($branch, $remark, $company): Branch {
+            Company::query()->whereKey($company->id)->lockForUpdate()->firstOrFail();
+
+            return $this->workspace->deactivateBranch($branch, $remark);
+        });
+    }
+
+    public function reactivateBranch(User $actor, Branch $branch, string $remark): Branch
+    {
+        $company = Company::query()->findOrFail($branch->company_id);
+        $this->assertOwnerMayMutate($actor, $company);
+
+        if ($branch->trashed()) {
+            throw new CompanyDomainException('Soft-deleted branches cannot be reactivated.');
+        }
+
+        if ($branch->isActive()) {
+            throw new CompanyDomainException('Branch is not deactivated.');
+        }
+
+        return $this->auditedTransaction->run(function () use ($company, $branch, $remark): Branch {
+            Company::query()->whereKey($company->id)->lockForUpdate()->firstOrFail();
+            $this->assertBranchCapacityAvailable($company);
+
+            return $this->workspace->reactivateBranch($branch, $remark);
+        });
     }
 
     /**

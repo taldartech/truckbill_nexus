@@ -269,11 +269,89 @@ export function OwnerBranchDeactivateDialog({
                 tone="danger"
                 title="What happens next"
                 items={[
-                    'The branch leaves branch selection, so listed users can no longer enter it.',
+                    'The branch leaves active branch selection. Members can no longer enter it.',
+                    'The Company Owner can still enter the branch to complete, cancel, or delete leftover work.',
+                    'New bilties and other new transactions cannot be created while the branch is deactivated.',
+                    'Unresolved operational work must be completed or cancelled before deactivation.',
                     'Branch records, assignments and audit history are kept.',
                     'The last active branch of a company cannot be deactivated.',
                 ]}
                 testId="confirmation-consequences"
+            />
+        </ConfirmationDialog>
+    );
+}
+
+/** Owner Panel branch reactivation with a mandatory remark. */
+export function OwnerBranchReactivateDialog({
+    open,
+    onOpenChange,
+    url,
+    branch,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    url: string;
+    branch: ConfirmationInfoItem[];
+}) {
+    const visit = useConfirmationVisit();
+    const otherErrors = errorMessages(visit.errors, ['remark']);
+
+    return (
+        <ConfirmationDialog
+            open={open}
+            onOpenChange={(next) => {
+                visit.clearErrors();
+                onOpenChange(next);
+            }}
+            tone="status"
+            size="medium"
+            title="Reactivate Branch"
+            confirmLabel="Confirm Reactivation"
+            processing={visit.processing}
+            error={
+                otherErrors.length > 0 ? (
+                    <ConfirmationErrorSummary
+                        subject="The branch"
+                        errors={otherErrors}
+                        outcome="reactivated"
+                        hint={null}
+                    />
+                ) : undefined
+            }
+            reason={{
+                label: 'Remark',
+                placeholder: 'Why is this branch being reactivated?',
+                error: visit.errors.remark,
+            }}
+            onConfirm={(remark) =>
+                visit.submit(
+                    'post',
+                    url,
+                    { remark: remark ?? '' },
+                    { onSuccess: () => onOpenChange(false) },
+                )
+            }
+        >
+            <BranchIdentitySection items={branch} />
+            <ConfirmationStatusChange
+                current={
+                    <ConfirmationBadge tone="danger">
+                        Deactivated
+                    </ConfirmationBadge>
+                }
+                next={
+                    <ConfirmationBadge tone="success">Active</ConfirmationBadge>
+                }
+            />
+            <ConfirmationNotice
+                tone="info"
+                title="What happens next"
+                items={[
+                    'The branch returns to active branch selection if subscription capacity allows.',
+                    'New operational transactions can be created again.',
+                    'Historical records and audit history stay unchanged.',
+                ]}
             />
         </ConfirmationDialog>
     );

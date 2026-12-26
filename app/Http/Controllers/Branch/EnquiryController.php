@@ -406,7 +406,8 @@ class EnquiryController extends Controller
                 ->all(),
             'customers' => $customers,
             'assignable_users' => $this->assignableUsers($company, $branch),
-            'can_create' => $this->authorizer->allowsCustomer($actor, PermissionCodes::ENQUIRY_CREATE, $company, $branch),
+            'can_create' => $branch->isActive()
+                && $this->authorizer->allowsCustomer($actor, PermissionCodes::ENQUIRY_CREATE, $company, $branch),
             'can_include_unassigned' => $this->authorizer->allowsCustomer($actor, PermissionCodes::ENQUIRY_ASSIGN, $company, $branch),
             'can_view_freight' => $maySeeFreight,
             'enquiries' => $payload,

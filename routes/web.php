@@ -417,6 +417,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('owner.companies.branches.update');
     Route::post('/management/companies/{company}/branches/{branch}/deactivate', [OwnerBranchesController::class, 'deactivate'])
         ->name('owner.companies.branches.deactivate');
+    Route::post('/management/companies/{company}/branches/{branch}/reactivate', [OwnerBranchesController::class, 'reactivate'])
+        ->name('owner.companies.branches.reactivate');
 
     Route::get('/management/companies/{company}/subscription', [OwnerSubscriptionController::class, 'overview'])
         ->name('owner.companies.subscription');
@@ -501,7 +503,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     | Operations Panel — session company/branch; clean URLs (no /branch prefix)
     |--------------------------------------------------------------------------
     */
-    Route::middleware('branch.workspace')->group(function () {
+    Route::middleware(['branch.workspace', 'branch.new-operations'])->group(function () {
         Route::get('/operations', BranchDashboardController::class)->name('branch.dashboard');
         Route::get('/settings/branch', BranchSettingsController::class)->name('branch.settings');
         Route::get('/company/logo', [BranchSettingsController::class, 'logo'])->name('branch.company.logo');

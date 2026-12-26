@@ -3396,7 +3396,18 @@ export default function LrForm({
                     onBefore={handleBeforeSubmit}
                     onSuccess={() => setConfirmOpen(false)}
                     onError={(errors) =>
-                        setConfirmErrors([...new Set(Object.values(errors))])
+                        setConfirmErrors([
+                            ...new Set(
+                                Object.entries(errors)
+                                    .filter(
+                                        ([key]) =>
+                                            key !==
+                                                'vehicle_conflict_bilty_url' &&
+                                            key !== 'vehicle_conflict_trip_url',
+                                    )
+                                    .map(([, message]) => message),
+                            ),
+                        ])
                     }
                 >
                     {({ errors, processing }) => (
@@ -3639,6 +3650,43 @@ export default function LrForm({
                                                             errors.vehicle_id
                                                         }
                                                     />
+                                                    {errors.vehicle_conflict_bilty_url ||
+                                                    errors.vehicle_conflict_trip_url ? (
+                                                        <div className="flex flex-wrap gap-2">
+                                                            {errors.vehicle_conflict_bilty_url ? (
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    asChild
+                                                                >
+                                                                    <Link
+                                                                        href={
+                                                                            errors.vehicle_conflict_bilty_url
+                                                                        }
+                                                                    >
+                                                                        View
+                                                                        Bilty
+                                                                    </Link>
+                                                                </Button>
+                                                            ) : null}
+                                                            {errors.vehicle_conflict_trip_url ? (
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    asChild
+                                                                >
+                                                                    <Link
+                                                                        href={
+                                                                            errors.vehicle_conflict_trip_url
+                                                                        }
+                                                                    >
+                                                                        View
+                                                                        Trip
+                                                                    </Link>
+                                                                </Button>
+                                                            ) : null}
+                                                        </div>
+                                                    ) : null}
                                                     {ownershipBadge ? (
                                                         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                                                             <span>

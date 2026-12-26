@@ -62,7 +62,7 @@ class BranchDashboardController extends Controller
         $broker = $this->brokerOverview->forBranch($company, $branch, $user);
         $nav = $this->capabilities()->navigationForUser($user, $company, $branch, $this->authorizer, $this->access);
 
-        $modules = $this->moduleShortcuts($nav, $broker);
+        $modules = $this->moduleShortcuts($nav, $broker, $branch);
         $description = $this->dashboardDescription($nav);
 
         return Inertia::render('branch/dashboard', [
@@ -94,7 +94,7 @@ class BranchDashboardController extends Controller
                 'bilty_register' => $nav['bilty_register']
                     ? route('branch.lorry-receipts.index', absolute: false)
                     : null,
-                'create_bilty' => $nav['create_bilty']
+                'create_bilty' => $nav['create_bilty'] && $branch->isActive()
                     ? route('branch.lorry-receipts.create', absolute: false)
                     : null,
             ],
@@ -109,6 +109,7 @@ class BranchDashboardController extends Controller
     private function moduleShortcuts(
         array $nav,
         ?array $broker,
+        Branch $branch,
     ): array {
 
         $modules = [];
@@ -122,7 +123,7 @@ class BranchDashboardController extends Controller
             ];
         }
 
-        if ($nav['create_bilty']) {
+        if ($nav['create_bilty'] && $branch->isActive()) {
             $modules[] = [
                 'key' => 'create_bilty',
                 'label' => 'Create Bilty',

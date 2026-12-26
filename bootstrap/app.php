@@ -2,6 +2,7 @@
 
 use App\Domains\Auth\PostLoginLandingResolver;
 use App\Http\Middleware\AssignCorrelationId;
+use App\Http\Middleware\DenyNewOperationsOnDeactivatedBranch;
 use App\Http\Middleware\EnforceWebSessionPolicy;
 use App\Http\Middleware\EnsureCompanyCapability;
 use App\Http\Middleware\EnsureUlipEnabled;
@@ -50,6 +51,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'branch.workspace' => ResolveBranchWorkspace::class,
+            'branch.new-operations' => DenyNewOperationsOnDeactivatedBranch::class,
             'company.capability' => EnsureCompanyCapability::class,
             'management.company' => ResolveManagementCompany::class,
             'ulip.enabled' => EnsureUlipEnabled::class,

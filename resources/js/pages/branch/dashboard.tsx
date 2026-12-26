@@ -100,6 +100,16 @@ export default function BranchDashboard({
     return (
         <>
             <Head title="Operations" />
+            {branch.status === 'Deactivated' ? (
+                <p
+                    role="status"
+                    className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm"
+                >
+                    This branch is deactivated. Existing work can be completed,
+                    cancelled, or deleted. New bilties cannot be created until
+                    the branch is reactivated.
+                </p>
+            ) : null}
             <PageShell
                 title="Dashboard"
                 description={

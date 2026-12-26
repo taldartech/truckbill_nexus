@@ -4,6 +4,7 @@ namespace App\Domains\OwnFleet\Trip;
 
 use App\Domains\Accounting\CostCentreProvisioningService;
 use App\Domains\Communications\OperationalNotificationBridge;
+use App\Domains\Company\CompanyAccessService;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Master\Party\Enums\PartyRoleType;
@@ -60,6 +61,7 @@ final class TripService
         private readonly SubscriptionEntitlementGate $entitlementGate = new SubscriptionEntitlementGate,
         private readonly ?TripMovementService $movements = null,
         private readonly ?DriverAdvanceService $driverAdvances = null,
+        private readonly CompanyAccessService $access = new CompanyAccessService,
     ) {}
 
     private function movements(): TripMovementService
@@ -396,7 +398,7 @@ final class TripService
                         throw new TripConflictException('This OwnFleet LR already has a Trip.');
                     }
 
-                    $this->assertVehicleHasNoActiveTrip($company, $vehicle->id);
+                    $this->assertVehicleHasNoActiveTrip($company, $vehicle, $actor);
                     $this->assertVehicleOperationalAvailability($company, $branch, $lockedVehicle, $actor, $payload);
                     app(VehicleDocumentComplianceService::class)->assertOperationalCompliance(
                         $company,
@@ -1070,22 +1072,71 @@ final class TripService
 
     /**
      * One Own vehicle may only have one Pending or In Progress Trip (Rules §9).
+     * Deactivated-branch trips still block; completed and soft-deleted trips do not.
      */
-    private function assertVehicleHasNoActiveTrip(Company $company, string $vehicleId): void
+    private function assertVehicleHasNoActiveTrip(Company $company, Vehicle $vehicle, User $actor): void
     {
         $conflict = Trip::query()
             ->where('company_id', $company->id)
-            ->where('vehicle_id', $vehicleId)
+            ->where('vehicle_id', $vehicle->id)
             ->whereNull('deleted_at')
             ->whereIn('status', [TripStatus::Pending->value, TripStatus::InProgress->value])
             ->lockForUpdate()
-            ->exists();
+            ->with(['branch:id,name,deactivated_at,deleted_at,company_id', 'lorryReceipt:id,lr_number,branch_id,company_id'])
+            ->first();
 
-        if ($conflict) {
-            throw ValidationException::withMessages([
-                'vehicle_id' => 'This Own vehicle already has an active Trip (Pending or In Progress).',
-            ]);
+        if ($conflict === null) {
+            return;
         }
+
+        throw ValidationException::withMessages($this->activeTripConflictMessages($company, $vehicle, $actor, $conflict));
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function activeTripConflictMessages(Company $company, Vehicle $vehicle, User $actor, Trip $conflict): array
+    {
+        $registration = (string) $vehicle->registration_number;
+        $statusLabel = $conflict->status === TripStatus::InProgress ? 'in-progress' : 'pending';
+        $branch = $conflict->branch;
+        $biltyNumber = $conflict->lorryReceipt?->lr_number;
+        $canViewConflict = $branch !== null && $this->access->canAccessBranch($actor, $company, $branch);
+
+        if (! $canViewConflict) {
+            return [
+                'vehicle_id' => 'Vehicle '.$registration.' is already assigned to an active Trip in this company. Please contact the Company Owner to resolve it.',
+            ];
+        }
+
+        $branchName = $branch->name;
+        $deactivated = ! $branch->isActive();
+        $message = 'Vehicle '.$registration.' is already assigned to '.$statusLabel
+            .($biltyNumber ? ' Bilty No. '.$biltyNumber : ' Trip')
+            .' under the '.$branchName.' branch.';
+
+        if ($deactivated) {
+            $message .= ' This branch is currently deactivated.';
+            if (! $this->access->isCompanyOwner($actor, $company)) {
+                $message .= ' Please contact the Company Owner to resolve the pending trip.';
+            } else {
+                $message .= ' Resolve the pending trip from that branch, or reactivate it after the work is complete.';
+            }
+        }
+
+        $messages = ['vehicle_id' => $message];
+        $currentBranchId = TenantContextHolder::get()?->branchId;
+        $sameBranch = $currentBranchId !== null && $conflict->branch_id === $currentBranchId;
+
+        if ($sameBranch && $this->authorizer->allowsCustomer($actor, PermissionCodes::LR_VIEW, $company, $branch) && $conflict->lorry_receipt_id) {
+            $messages['vehicle_conflict_bilty_url'] = route('branch.lorry-receipts.show', $conflict->lorry_receipt_id, false);
+        }
+
+        if ($sameBranch && $this->authorizer->allowsCustomer($actor, PermissionCodes::TRIP_VIEW, $company, $branch)) {
+            $messages['vehicle_conflict_trip_url'] = route('branch.trips.show', $conflict, false);
+        }
+
+        return $messages;
     }
 
     /**
