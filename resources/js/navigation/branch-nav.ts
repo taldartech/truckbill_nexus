@@ -190,11 +190,6 @@ export function buildBranchNavigation(
                     '/partload/delivery-receipts/gr-lookup',
                 ],
             }),
-        nav.customer_invoices &&
-            nav.partload_bilties &&
-            item('Invoices', '/invoices', FileText, {
-                match: ['/invoices', '/invoices/ftl'],
-            }),
     ]);
 
     const billing = filterItems([

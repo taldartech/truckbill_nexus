@@ -502,6 +502,7 @@ export function VoucherPaymentDialog({
                         <form
                             id="voucher-payment-form"
                             className="fb-pay-dialog__body space-y-0"
+                            noValidate
                             onSubmit={(event) => {
                                 event.preventDefault();
                                 review();

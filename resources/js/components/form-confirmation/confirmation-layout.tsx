@@ -67,16 +67,24 @@ const INFO_GRID_COLUMNS: Record<1 | 2 | 3 | 4, string> = {
 export function ConfirmationInfoGrid({
     items,
     columns = 2,
+    compact = false,
 }: {
     items: ConfirmationInfoItem[];
     columns?: 1 | 2 | 3 | 4;
+    compact?: boolean;
 }) {
     const visible = items.filter(
         (item) => item.value !== null && item.value !== undefined,
     );
 
     return (
-        <dl className={cn('grid gap-x-4 gap-y-2', INFO_GRID_COLUMNS[columns])}>
+        <dl
+            className={cn(
+                'grid',
+                compact ? 'gap-x-3 gap-y-1' : 'gap-x-4 gap-y-2',
+                INFO_GRID_COLUMNS[columns],
+            )}
+        >
             {visible.map((item) => (
                 <div
                     key={item.label}

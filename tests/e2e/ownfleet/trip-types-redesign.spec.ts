@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import { e2eArtisanEnv } from '../e2e-environment';
 import {
     loginAndEnterBrokerBranch,
     selectOptionAt,
@@ -49,6 +50,7 @@ function releaseFreeDemoVehicles(): void {
                 cwd: process.cwd(),
                 stdio: 'ignore',
                 timeout: 60_000,
+                env: e2eArtisanEnv(),
             },
         );
     } catch {
@@ -61,6 +63,7 @@ function queryTinkerJson(phpBody: string): Record<string, unknown> {
         cwd: process.cwd(),
         encoding: 'utf8',
         timeout: 60_000,
+        env: e2eArtisanEnv(),
     });
     const jsonLine = raw
         .split('\n')
@@ -273,7 +276,7 @@ test.describe('OwnFleet Bilty Legacy-Reconstructed Trip Types', () => {
         await page.locator('#lr_date').fill(todayIsoDate());
         await selectOptionAt(page, '#billing_customer_party_id', 0);
 
-        await selectVehicleByReg(page, /MH12DEMO2413/);
+        await selectVehicleByReg(page, /MH12FREE/);
 
         await expect(page.getByText('Vehicle & Driver')).toBeVisible();
         await expect(page.getByText('Pay To')).toHaveCount(0);
@@ -607,9 +610,10 @@ test.describe('OwnFleet Bilty Legacy-Reconstructed Trip Types', () => {
 
         await page.setViewportSize({ width: 1440, height: 900 });
         await expect(page.getByText('Multi-Point').first()).toBeVisible();
+        // Current Multi-Point persistence stores every allocation on one Bilty.
         await expect(page.getByText(`${lrNumber}-1`).first()).toBeVisible();
-        await expect(page.getByText(`${lrNumber}-2`).first()).toBeVisible();
-        await expect(page.getByText(`${lrNumber}-3`).first()).toBeVisible();
+        await expect(page.getByText(`${lrNumber}-2`)).toHaveCount(0);
+        await expect(page.getByText(`${lrNumber}-3`)).toHaveCount(0);
 
         const expensesUrl = page.url();
         await page

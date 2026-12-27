@@ -14,6 +14,7 @@ use App\Domains\Broker\Enums\VoucherStatus;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\OwnFleetAssets\Enums\PurchaseReturnSettlementType;
 use App\Domains\Partload\Enums\PartloadChallanStatus;
 use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
@@ -32,6 +33,7 @@ use App\Models\Company;
 use App\Models\DriverAdvanceEntry;
 use App\Models\GeneralExpense;
 use App\Models\GlLedger;
+use App\Models\InventoryPurchase;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
@@ -281,7 +283,11 @@ final class AccountingActivationLifecycleService
                 ->sum('amount');
             $vendorPaid = bcadd($vendorPaid, $this->money($paidForExp), 2);
         }
-        $vendorPayable = bcsub($vendorBilled, $vendorPaid, 2);
+        $vendorPayable = bcadd(
+            bcsub($vendorBilled, $vendorPaid, 2),
+            $this->inventoryPurchasePayable($company),
+            2,
+        );
         if (bccomp($vendorPayable, '0.00', 2) === -1) {
             $vendorPayable = '0.00';
         }
@@ -1007,8 +1013,45 @@ final class AccountingActivationLifecycleService
     }
 
     /**
+     * Unpaid received inventory purchases post to Vendor Payables and belong in the operational balance.
+     *
      * @return numeric-string
      */
+    private function inventoryPurchasePayable(Company $company): string
+    {
+        $outstanding = '0.00';
+        $purchases = InventoryPurchase::query()
+            ->where('company_id', $company->id)
+            ->where('status', 'received')
+            ->whereNull('deleted_at')
+            ->with([
+                'returns' => fn ($query) => $query->whereNull('deleted_at'),
+                'payments' => fn ($query) => $query->whereNull('deleted_at'),
+            ])
+            ->get(['id', 'company_id', 'total_amount']);
+
+        foreach ($purchases as $purchase) {
+            $credits = '0.00';
+            foreach ($purchase->returns as $purchaseReturn) {
+                if ($purchaseReturn->settlement_type === PurchaseReturnSettlementType::VendorCredit) {
+                    $credits = bcadd($credits, $this->money($purchaseReturn->total_amount), 2);
+                }
+            }
+
+            $paid = '0.00';
+            foreach ($purchase->payments as $payment) {
+                $paid = bcadd($paid, $this->money($payment->amount), 2);
+            }
+
+            $due = bcsub(bcsub($this->money($purchase->total_amount), $credits, 2), $paid, 2);
+            if (bccomp($due, '0.00', 2) === 1) {
+                $outstanding = bcadd($outstanding, $due, 2);
+            }
+        }
+
+        return $outstanding;
+    }
+
     private function money(mixed $value): string
     {
         return number_format((float) ($value ?? 0), 2, '.', '');

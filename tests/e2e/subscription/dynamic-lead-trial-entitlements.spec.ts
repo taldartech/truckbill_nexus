@@ -1,7 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { e2eArtisanEnv } from '../e2e-environment';
 import { loginAs } from '../fixtures/auth';
-import { enterBranchPanelFromOwnerBranches } from '../fixtures/branch-entry';
+import {
+    enterBranchPanelFromOwnerBranches,
+    leaveBranchPanelIfActive,
+} from '../fixtures/branch-entry';
 import { activateSubscriptionViaDirectPayment } from '../fixtures/direct-payment';
 
 const SUPER_ADMIN = 'e2e.superadmin@truckbill.test';
@@ -21,7 +25,7 @@ function runPhp(script: string): string {
     return execFileSync('php', ['-r', script], {
         cwd: process.cwd(),
         encoding: 'utf8',
-        env: process.env,
+        env: e2eArtisanEnv(),
     });
 }
 
@@ -271,6 +275,7 @@ test.describe('dynamic CRM lead-based trial entitlements', () => {
             'E2E add OwnFleet during trial',
         );
 
+        await leaveBranchPanelIfActive(customer);
         await customer.goto(`/companies/${seed.company_id}/subscription`, {
             waitUntil: 'networkidle',
         });
@@ -312,6 +317,7 @@ test.describe('dynamic CRM lead-based trial entitlements', () => {
         await enterBranchPanelFromOwnerBranches(customer, COMPANY_NAME);
         expect((await customer.goto('/partload/bilties'))?.status()).toBe(403);
 
+        await leaveBranchPanelIfActive(customer);
         await customer.goto(`/companies/${seed.company_id}/subscription`, {
             waitUntil: 'networkidle',
         });

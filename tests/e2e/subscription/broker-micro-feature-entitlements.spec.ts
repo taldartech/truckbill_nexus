@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { e2eArtisanEnv } from '../e2e-environment';
 import { loginAs } from '../fixtures/auth';
 
 const E2E_OWNER_EMAIL = 'e2e.broker.micro.entitlement@truckbill.test';
@@ -10,7 +11,7 @@ function runPhp(script: string): string {
     return execFileSync('php', ['-r', script], {
         cwd: process.cwd(),
         encoding: 'utf8',
-        env: process.env,
+        env: e2eArtisanEnv(),
     });
 }
 

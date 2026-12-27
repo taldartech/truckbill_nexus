@@ -262,7 +262,7 @@ final class AccountingWorkspaceService
             ->join('accounting_vouchers', 'accounting_vouchers.id', '=', 'accounting_voucher_lines.accounting_voucher_id')
             ->where('accounting_voucher_lines.company_id', $company->id)
             ->where('accounting_voucher_lines.gl_ledger_id', $ledger->id)
-            ->where('accounting_vouchers.status', AccountingVoucherStatus::Posted->value)
+            ->whereIn('accounting_vouchers.status', AccountingVoucherStatus::balanceAffectingValues())
             ->whereNull('accounting_vouchers.deleted_at');
 
         if ($carry['opening_voucher_id'] !== null && $carry['opening_on'] !== null) {
@@ -304,7 +304,7 @@ final class AccountingWorkspaceService
             ->join('accounting_vouchers', 'accounting_vouchers.id', '=', 'accounting_voucher_lines.accounting_voucher_id')
             ->where('accounting_voucher_lines.company_id', $company->id)
             ->where('accounting_voucher_lines.gl_ledger_id', $ledger->id)
-            ->where('accounting_vouchers.status', AccountingVoucherStatus::Posted->value)
+            ->whereIn('accounting_vouchers.status', AccountingVoucherStatus::balanceAffectingValues())
             ->whereNull('accounting_vouchers.deleted_at')
             ->whereDate('accounting_vouchers.voucher_date', '>=', $from->toDateString())
             ->whereDate('accounting_vouchers.voucher_date', '<=', $to->toDateString())
@@ -1547,7 +1547,7 @@ final class AccountingWorkspaceService
             ->join('accounting_vouchers', 'accounting_vouchers.id', '=', 'accounting_voucher_lines.accounting_voucher_id')
             ->where('accounting_voucher_lines.company_id', $company->id)
             ->where('accounting_voucher_lines.gl_ledger_id', $bankLedger->id)
-            ->where('accounting_vouchers.status', AccountingVoucherStatus::Posted->value)
+            ->whereIn('accounting_vouchers.status', AccountingVoucherStatus::balanceAffectingValues())
             ->whereNull('accounting_vouchers.deleted_at')
             ->whereDate('accounting_vouchers.voucher_date', '>=', $from)
             ->whereDate('accounting_vouchers.voucher_date', '<=', $to)

@@ -219,45 +219,56 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
         ).toBeVisible({
             timeout: 20_000,
         });
-        const partyLink = page.locator('table tbody tr a').first();
+        const partyLink = page
+            .getByRole('link', { name: 'View party' })
+            .first();
         await expect(partyLink).toBeVisible({ timeout: 20_000 });
         await partyLink.click();
-        const history = page.getByRole('link', { name: /View Audit History/i });
+        const history = page.getByRole('button', {
+            name: /View Audit History/i,
+        });
         await expect(history).toBeVisible({ timeout: 20_000 });
         await history.click();
         await expect(page).toHaveURL(/\/audit-logs/);
         await expect(page).toHaveURL(/subject_type=|q=|company=/);
+        await expect(
+            page.getByRole('heading', { name: /^Audit$/i }),
+        ).toBeVisible({ timeout: 20_000 });
         await screenshot(page, 'aud-09-party-deeplink');
 
         await enterDemoAlphaBranch(page);
         await page.goto('/lorry-receipts');
-        const lrLink = page.locator('table tbody tr a').first();
-        if ((await lrLink.count()) > 0) {
-            await lrLink.click();
-            const lrHistory = page.getByRole('link', {
-                name: /View Audit History/i,
-            });
-            if ((await lrHistory.count()) > 0) {
-                await lrHistory.click();
-                await expect(page).toHaveURL(/\/audit-logs/);
-                await screenshot(page, 'aud-09-bilty-deeplink');
-            }
-        }
+        const lrLink = page.getByRole('link', { name: /View Bilty/i }).first();
+        await expect(lrLink).toBeVisible({ timeout: 20_000 });
+        await lrLink.click();
+        const lrHistory = page.getByRole('button', {
+            name: /View Audit History/i,
+        });
+        await expect(lrHistory).toBeVisible({ timeout: 20_000 });
+        await lrHistory.click();
+        await expect(page).toHaveURL(/\/audit-logs/);
+        await expect(
+            page.getByRole('heading', { name: /^Audit$/i }),
+        ).toBeVisible({ timeout: 20_000 });
+        await screenshot(page, 'aud-09-bilty-deeplink');
 
         await enterDemoAlphaBranch(page);
-        await page.goto('/vouchers');
-        const voucherLink = page.locator('table tbody tr a').first();
-        if ((await voucherLink.count()) > 0) {
-            await voucherLink.click();
-            const voucherHistory = page.getByRole('link', {
-                name: /View Audit History/i,
-            });
-            if ((await voucherHistory.count()) > 0) {
-                await voucherHistory.click();
-                await expect(page).toHaveURL(/\/audit-logs/);
-                await screenshot(page, 'aud-09-voucher-deeplink');
-            }
-        }
+        await page.goto('/broker/vouchers');
+        const voucherLink = page
+            .getByRole('link', { name: 'Open voucher' })
+            .first();
+        await expect(voucherLink).toBeVisible({ timeout: 20_000 });
+        await voucherLink.click();
+        const voucherHistory = page.getByRole('button', {
+            name: /View Audit History/i,
+        });
+        await expect(voucherHistory).toBeVisible({ timeout: 20_000 });
+        await voucherHistory.click();
+        await expect(page).toHaveURL(/\/audit-logs/);
+        await expect(
+            page.getByRole('heading', { name: /^Audit$/i }),
+        ).toBeVisible({ timeout: 20_000 });
+        await screenshot(page, 'aud-09-voucher-deeplink');
     });
 
     test('AUD-10 Redacted secrets never visible in detail or export', async ({
@@ -385,6 +396,8 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
         await expect(page.getByText(partyName).first()).toBeVisible();
         await screenshot(page, 'aud-ops-cancel-delete');
 
+        await page.getByRole('button', { name: 'Exit Branch' }).first().click();
+        await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 20_000 });
         await page.goto(`/audit-logs?q=${encodeURIComponent(partyName)}`);
         await expect(
             page.getByRole('heading', { name: /^Audit$/i }),

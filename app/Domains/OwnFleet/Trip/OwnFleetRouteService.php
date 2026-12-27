@@ -483,9 +483,18 @@ final class OwnFleetRouteService
                 $map[(int) $leg['sequence_no']] = $primaryLr->id;
             }
         }
+        $primaryCustomerId = filled($primaryLr->billing_customer_party_id)
+            ? (string) $primaryLr->billing_customer_party_id
+            : null;
         $hasStopWiseCustomer = collect($legs)
             ->where('is_empty_leg', false)
-            ->contains(fn (array $leg): bool => filled($leg['billing_customer_party_id'] ?? null));
+            ->contains(function (array $leg) use ($primaryCustomerId): bool {
+                $legCustomerId = filled($leg['billing_customer_party_id'] ?? null)
+                    ? (string) $leg['billing_customer_party_id']
+                    : null;
+
+                return $legCustomerId !== null && $legCustomerId !== $primaryCustomerId;
+            });
 
         $primaryLr->forceFill([
             'billing_scope' => $hasStopWiseCustomer ? 'leg_wise' : 'whole_lr',

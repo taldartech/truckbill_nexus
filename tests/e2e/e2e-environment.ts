@@ -95,3 +95,17 @@ export function e2eProcessEnv(
 
     return env;
 }
+
+/**
+ * Env for spec-level artisan fixture commands. Always matches the Playwright
+ * web server database so leaked E2E_* overrides cannot split fixtures.
+ */
+export function e2eArtisanEnv(
+    extra: Record<string, string | undefined> = {},
+): Record<string, string | undefined> {
+    return {
+        ...e2eProcessEnv(),
+        CACHE_STORE: process.env.CACHE_STORE ?? 'file',
+        ...extra,
+    };
+}

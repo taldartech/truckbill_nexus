@@ -135,7 +135,10 @@ export function SearchablePartySelect({
                 map.set(option.id, option);
             }
         }
-        partyByIdRef.current = map;
+        for (const party of map.values()) {
+            partyByIdRef.current.set(party.id, party);
+        }
+
         return [...map.values()];
     }, [options, extraOptions, driverModule, currentValue]);
 
@@ -236,7 +239,7 @@ export function SearchablePartySelect({
                 options={comboboxOptions}
                 value={value}
                 defaultValue={defaultValue}
-                onValueChange={(nextId) => {
+                onValueChange={(nextId, option) => {
                     if (nextId === '') {
                         applyParty(null);
                         return;
@@ -244,7 +247,19 @@ export function SearchablePartySelect({
                     const party =
                         partyByIdRef.current.get(nextId) ??
                         mergedOptions.find((item) => item.id === nextId) ??
-                        null;
+                        (option
+                            ? { id: option.id, name: option.label }
+                            : null);
+                    if (
+                        party &&
+                        !mergedOptions.some((item) => item.id === party.id)
+                    ) {
+                        setExtraOptions((current) =>
+                            current.some((item) => item.id === party.id)
+                                ? current
+                                : [...current, party],
+                        );
+                    }
                     applyParty(party);
                 }}
                 searchUrl={remoteEnabled && searchUrl ? searchUrl : undefined}

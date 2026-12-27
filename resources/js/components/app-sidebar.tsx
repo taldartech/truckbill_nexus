@@ -62,11 +62,13 @@ export function AppSidebar() {
             </SidebarHeader>
 
             <SidebarContent>
-                <NavMain
-                    categories={categories}
-                    workspace={navWorkspace}
-                    scopeId={scopeId}
-                />
+                <nav aria-label="Main">
+                    <NavMain
+                        categories={categories}
+                        workspace={navWorkspace}
+                        scopeId={scopeId}
+                    />
+                </nav>
             </SidebarContent>
 
             <SidebarFooter>

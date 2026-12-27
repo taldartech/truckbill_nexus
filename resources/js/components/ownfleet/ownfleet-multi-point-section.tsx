@@ -481,10 +481,10 @@ export function OwnFleetMultiPointSection({
                         </span>
                     </div>
                     <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                        1 Bilty · {balance.generatedBilties.length}{' '}
+                        Generates {balance.generatedBilties.length}{' '}
                         {balance.generatedBilties.length === 1
-                            ? 'Allocation'
-                            : 'Allocations'}
+                            ? 'Bilty'
+                            : 'Bilties'}
                     </span>
                 </div>
 

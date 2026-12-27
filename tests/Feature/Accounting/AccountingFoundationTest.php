@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Accounting\AccountingPeriodService;
+use App\Domains\Accounting\AccountingWorkspaceService;
 use App\Domains\Accounting\ChartOfAccountsBootstrapService;
 use App\Domains\Accounting\Enums\AccountingVoucherStatus;
 use App\Domains\Accounting\Enums\AccountingVoucherType;
@@ -90,8 +91,16 @@ test('posted voucher must balance and is immutable via reversal only', function 
     expect($again->id)->toBe($voucher->id);
 
     $reversal = $posting->reverse($voucher, $ctx['member'], 'Correct opening entry');
+    $cashStatement = app(AccountingWorkspaceService::class)->ledgerStatement(
+        $ctx['company'],
+        $cash,
+        '1970-01-01',
+    );
+
     expect($reversal->reversal_of_voucher_id)->toBe($voucher->id)
-        ->and($voucher->fresh()->status)->toBe(AccountingVoucherStatus::Reversed);
+        ->and($voucher->fresh()->status)->toBe(AccountingVoucherStatus::Reversed)
+        ->and($cashStatement['closing_debit'])->toBe('0.00')
+        ->and($cashStatement['closing_credit'])->toBe('0.00');
 });
 
 test('closed period rejects posting', function () {

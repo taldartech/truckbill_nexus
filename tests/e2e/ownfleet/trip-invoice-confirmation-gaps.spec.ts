@@ -44,7 +44,9 @@ test.describe('OwnFleet invoice payment confirmation (unified broker show)', () 
         ).toBeVisible();
         await expect(payment).toContainText('UTR-CERT');
         await payment.getByRole('button', { name: 'Back to Edit' }).click();
-        await expect(page.locator('#amount_received')).toHaveValue('1000');
+        await expect(page.locator('#amount_received')).toHaveValue(
+            /1000(\.00)?/,
+        );
         await expect(page.locator('#reference')).toHaveValue('UTR-CERT');
     });
 });

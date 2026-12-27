@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { demoCredentials, loginAs } from '../fixtures/auth';
+import { leaveBranchPanelIfActive } from '../fixtures/branch-entry';
 import { enterDemoAlphaBranch } from '../fixtures/demo-workspace';
 
 const EVIDENCE_ROOT = path.join(
@@ -57,7 +58,7 @@ test.describe('Browser evidence capture', () => {
 
         await page.goto('/invoices?source=partload');
         await expect(
-            page.getByRole('heading', { name: 'Invoices' }),
+            page.getByRole('heading', { name: 'Invoices', exact: true }),
         ).toBeVisible({ timeout: 20_000 });
         await saveShot(page, 'partload/invoices-index.png');
         const plPaid = page
@@ -87,6 +88,7 @@ test.describe('Browser evidence capture', () => {
         });
         await saveShot(page, 'accounting/trial-balance.png');
 
+        await leaveBranchPanelIfActive(page);
         await page.goto('/subscriptions');
         await expect(page.getByText(/Subscription/i).first()).toBeVisible({
             timeout: 20_000,

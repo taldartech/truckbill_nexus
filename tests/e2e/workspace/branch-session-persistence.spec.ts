@@ -11,7 +11,7 @@ async function assertInBranchPanel(page: Page): Promise<void> {
         /\/(dashboard|lorry-receipts|parties|vehicles)/,
     );
     await expect(
-        page.getByRole('button', { name: /Exit Branch/i }),
+        page.getByRole('button', { name: /Exit Branch/i }).first(),
     ).toBeVisible({ timeout: 15_000 });
 }
 
@@ -49,9 +49,11 @@ test.describe('Branch workspace session persistence', () => {
         await assertInBranchPanel(page);
 
         // Hover Owner-adjacent chrome that previously prefetched /dashboard.
-        const returnBtn = page.getByRole('button', {
-            name: /Exit Branch/i,
-        });
+        const returnBtn = page
+            .getByRole('button', {
+                name: /Exit Branch/i,
+            })
+            .first();
         await returnBtn.hover();
         await page.waitForTimeout(750);
 
@@ -90,13 +92,13 @@ test.describe('Branch workspace session persistence', () => {
         await tab2.goto('/operations');
         await expect(tab2).toHaveURL(/\/dashboard/, { timeout: 20_000 });
         await expect(
-            tab2.getByRole('button', { name: /Exit Branch/i }),
+            tab2.getByRole('button', { name: /Exit Branch/i }).first(),
         ).toBeVisible({ timeout: 15_000 });
 
         await page.goto('/parties');
         await expect(page).toHaveURL(/\/parties/, { timeout: 20_000 });
         await expect(
-            page.getByRole('button', { name: /Exit Branch/i }),
+            page.getByRole('button', { name: /Exit Branch/i }).first(),
         ).toBeVisible();
 
         await tab2.close();

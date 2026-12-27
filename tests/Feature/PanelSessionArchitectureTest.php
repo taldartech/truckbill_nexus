@@ -395,6 +395,47 @@ test('customer without a company can open create company and is denied other own
     $this->get(route('owner.users.all'))->assertForbidden();
 });
 
+test('owner leave-branch can continue to filtered owner audit logs', function () {
+    $owner = User::factory()->customer()->create([
+        'password' => Hash::make('owner-secret'),
+        'email_verified_at' => now(),
+    ]);
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Audit Leave Co');
+    $branch = $company->branches()->firstOrFail();
+
+    panelSessionLogin($owner);
+    enterBranchWorkspace($company, $branch)->assertRedirect();
+
+    $this->get(route('owner.audit.all'))
+        ->assertForbidden();
+
+    $this->post(route('workspace.context.leave-branch'), [
+        'intended' => '/audit-logs?q=party-1',
+    ])->assertRedirect('/audit-logs?q=party-1');
+
+    expect(session(WorkspaceSession::BRANCH_KEY))->toBeNull();
+
+    $this->get('/audit-logs?q=party-1')->assertOk();
+});
+
+test('owner leave-branch rejects a non-audit intended redirect', function () {
+    $owner = User::factory()->customer()->create([
+        'password' => Hash::make('owner-secret'),
+        'email_verified_at' => now(),
+    ]);
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Audit Leave Reject Co');
+    $branch = $company->branches()->firstOrFail();
+
+    panelSessionLogin($owner);
+    enterBranchWorkspace($company, $branch)->assertRedirect();
+
+    $this->post(route('workspace.context.leave-branch'), [
+        'intended' => 'https://evil.example/audit-logs',
+    ])->assertSessionHasErrors('redirect');
+
+    expect(session(WorkspaceSession::BRANCH_KEY))->toBe($branch->id);
+});
+
 test('internal administrators keep the existing dashboard', function () {
     $internal = User::factory()->internal()->create([
         'password' => Hash::make('internal-secret'),

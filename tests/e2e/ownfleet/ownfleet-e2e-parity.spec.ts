@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
     loginAndEnterOwnFleetBranch,
     releaseOwnFleetDemoVehicles,
+    selectFirstOwnVehicle,
 } from '../fixtures/ownfleet-workflow';
 
 test.describe('OwnFleet E2E legacy parity flows', () => {
@@ -21,16 +22,7 @@ test.describe('OwnFleet E2E legacy parity flows', () => {
         await loginAndEnterOwnFleetBranch(page);
         await page.goto('/lorry-receipts/create');
 
-        const truckSelect = page.locator('#vehicle_id');
-        if (await truckSelect.count()) {
-            const ownOpt = truckSelect
-                .locator('option:has-text("Own")')
-                .first();
-            const val = await ownOpt.getAttribute('value');
-            if (val) {
-                await truckSelect.selectOption(val);
-            }
-        }
+        await selectFirstOwnVehicle(page);
 
         await expect(page.getByTestId('trip-type-one_way')).toHaveAttribute(
             'aria-checked',
@@ -56,6 +48,7 @@ test.describe('OwnFleet E2E legacy parity flows', () => {
 
         await loginAndEnterOwnFleetBranch(page);
         await page.goto('/lorry-receipts/create');
+        await selectFirstOwnVehicle(page);
 
         await expect(page.getByTestId('trip-type-one_way')).toBeVisible();
         await expect(page.getByTestId('trip-type-round_trip')).toBeVisible();
@@ -110,7 +103,7 @@ test.describe('OwnFleet E2E legacy parity flows', () => {
         ).toBeVisible();
 
         const ownFleetLink = page
-            .locator('a[href*="/lorry-receipts/"]')
+            .getByRole('link', { name: /^View Bilty / })
             .first();
         await expect(ownFleetLink).toBeVisible();
         await ownFleetLink.click();

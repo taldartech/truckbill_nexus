@@ -7,17 +7,17 @@ import {
     type Page,
     test,
 } from '@playwright/test';
+import { e2eArtisanEnv, e2eProcessEnv } from './e2e-environment';
 import { loginAs } from './fixtures/auth';
+import { restoreSharedDemoWorkspace } from './fixtures/restore-demo-workspace';
 import { enterDemoAlphaBranch } from './fixtures/demo-workspace';
 
 const PASSWORD = 'e2e-corrections-123';
 const OWNER = 'owner.alpha@demo.test';
 
 function assertTestDatabase(): void {
-    if (
-        process.env.DB_DATABASE !== 'nexus_test' ||
-        process.env.APP_ENV !== 'testing'
-    ) {
+    const env = e2eProcessEnv();
+    if (env.DB_DATABASE !== 'nexus_test' || env.APP_ENV !== 'testing') {
         throw new Error('Refusing E2E fixtures outside nexus_test / testing.');
     }
 }
@@ -32,8 +32,7 @@ function artisan(
         return execFileSync('php', ['artisan', ...args], {
             cwd: process.cwd(),
             env: {
-                ...process.env,
-                CACHE_STORE: process.env.CACHE_STORE ?? 'file',
+                ...e2eArtisanEnv(),
                 ...extraEnv,
             },
             encoding: 'utf8',
@@ -119,6 +118,7 @@ test.describe('Party Master, Market Vehicle, Station and header corrections', ()
             await context.close();
         }
         sessions.clear();
+        restoreSharedDemoWorkspace();
     });
 
     test('station register Add station sheet selects State and City', async ({
@@ -235,7 +235,11 @@ test.describe('Party Master, Market Vehicle, Station and header corrections', ()
             .locator('tr')
             .filter({ hasText: 'Mahesh Patil' });
         await expect(changedRow).toContainText('Mahesh');
-        await expect(changedRow).toHaveClass(/bg-warning/);
+        await expect(changedRow).toHaveAttribute(
+            'data-change-type',
+            'modified',
+        );
+        await expect(changedRow).toHaveClass(/bg-amber-50/);
         await expect(editConfirm).not.toContainText('Bank Name');
         await editConfirm
             .getByRole('button', { name: 'Confirm & Update' })
@@ -259,14 +263,14 @@ test.describe('Party Master, Market Vehicle, Station and header corrections', ()
             '',
         );
 
-        await page.locator('#registration_number').fill('MH12E2E9001');
+        await page.locator('#registration_number').fill('MH12QE9001');
         await page.locator('#registration_date').fill('2024-01-10');
 
         await page
-            .locator('div.md\\:col-span-2', {
-                has: page.locator('#primary_driver_party_id-trigger'),
-            })
-            .getByRole('button', { name: 'Add', exact: true })
+            .locator(
+                '[data-searchable-combobox-label-row="primary_driver_party_id"]',
+            )
+            .locator('[data-quick-add-action]')
             .click();
         const sheet = page.getByRole('dialog');
         await sheet.locator('#quick-party-name').fill('E2E Market Driver');
@@ -288,12 +292,19 @@ test.describe('Party Master, Market Vehicle, Station and header corrections', ()
         ).toContainText('E2E Market Driver');
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
+        const truckConfirm = page.getByRole('dialog', { name: 'Confirm Truck' });
+        await expect(truckConfirm).toBeVisible();
+        await truckConfirm
+            .getByRole('button', { name: 'Confirm & Create' })
+            .click();
         await page.waitForURL(/\/vehicles\/[0-9a-f-]{36}$/);
-        await expect(page.getByText('MH12E2E9001').first()).toBeVisible();
+        await expect(page.getByText('MH12QE9001').first()).toBeVisible();
         await expect(page.getByText('E2E Market Driver')).toBeVisible();
         await expect(page.getByText('Registration Date')).toBeVisible();
         await expect(
-            page.getByText('Tyre Layout', { exact: true }),
+            page
+                .locator('.fb-detail-page')
+                .getByText('Tyre Layout', { exact: true }),
         ).toHaveCount(0);
     });
 
@@ -341,7 +352,7 @@ test.describe('Party Master, Market Vehicle, Station and header corrections', ()
         await page
             .locator('label[for="from_station_id"]')
             .locator('..')
-            .getByRole('button', { name: '+ Add' })
+            .locator('[data-quick-add-action]')
             .click();
         const sheet = page.getByRole('dialog');
         await sheet.locator('#station-name').fill('E2E Vapi Point');

@@ -1,10 +1,67 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { e2eArtisanEnv } from '../e2e-environment';
 import { loginAs } from '../fixtures/auth';
 import { certifyConfirmation } from '../fixtures/confirmation-certification';
 import {
+    DEMO_COMPANY_NAME,
     DEMO_OWNER_EMAIL,
     enterDemoAlphaBranch,
 } from '../fixtures/demo-workspace';
+import { restoreSharedDemoWorkspace } from '../fixtures/restore-demo-workspace';
+
+const DEACTIVATABLE_BRANCH = 'E2E Deactivate Branch';
+
+function ensureDeactivatableDemoBranch(): void {
+    const env = e2eArtisanEnv();
+    if (env.DB_DATABASE !== 'nexus_test' || env.APP_ENV !== 'testing') {
+        throw new Error(
+            'Refusing branch fixture setup outside nexus_test / testing.',
+        );
+    }
+
+    execFileSync(
+        'php',
+        [
+            'artisan',
+            'tinker',
+            '--execute',
+            `
+$company = App\\Models\\Company::query()->where('name', '${DEMO_COMPANY_NAME}')->firstOrFail();
+$workspace = app(App\\Domains\\Company\\CompanyWorkspaceService::class);
+$branch = $company->branches()->where('name', '${DEACTIVATABLE_BRANCH}')->whereNull('deleted_at')->first();
+if ($branch === null) {
+    $branch = $workspace->createBranch(
+        $company,
+        '${DEACTIVATABLE_BRANCH}',
+        'E2E confirmation fixture branch',
+    );
+}
+$operator = App\\Models\\User::query()->where('email', 'operator.alpha@demo.test')->firstOrFail();
+$membership = App\\Models\\CompanyMembership::query()
+    ->where('company_id', $company->id)
+    ->where('user_id', $operator->id)
+    ->whereNull('deleted_at')
+    ->firstOrFail();
+$alreadyAssigned = App\\Models\\BranchAssignment::query()
+    ->where('branch_id', $branch->id)
+    ->where('company_membership_id', $membership->id)
+    ->whereNull('deleted_at')
+    ->exists();
+if (! $alreadyAssigned) {
+    $workspace->assignBranch($membership, $branch, 'E2E deactivate fixture assignment');
+}
+`,
+        ],
+        {
+            cwd: process.cwd(),
+            env: e2eArtisanEnv(),
+            encoding: 'utf8',
+            timeout: 60_000,
+            stdio: ['ignore', 'pipe', 'pipe'],
+        },
+    );
+}
 
 /**
  * Visual certification for Admin / Owner portal (Area G) and generic (Area H)
@@ -209,7 +266,9 @@ test.describe('Admin confirmation dialogs', () => {
         await page.goto('/admin/crm/leads');
         await openFirstLink(page, /\/admin\/crm\/leads\/[0-9a-z-]{20,}$/);
 
-        await page.getByRole('tab', { name: /Notes & activity/ }).click();
+        await expect(
+            page.getByRole('heading', { name: /CRM notes and activity/i }),
+        ).toBeVisible();
         await page.getByRole('button', { name: 'Add note' }).click();
         await certifyConfirmation(page, 'admin', 'crm-lead-note');
         await dismiss(page);
@@ -259,11 +318,24 @@ test.describe('Owner portal confirmation dialogs', () => {
         await loginAs(page, DEMO_OWNER_EMAIL, password());
     });
 
+    test.afterAll(() => {
+        restoreSharedDemoWorkspace();
+    });
+
     test('branch deactivation and membership deactivation', async ({
         page,
     }) => {
+        ensureDeactivatableDemoBranch();
         await page.goto('/branches');
-        await openFirstLink(page, /\/branches\/[0-9a-z-]{20,}$/);
+        await page.locator('#company').selectOption({
+            label: 'Demo Logistics Alpha',
+        });
+        await page.getByRole('button', { name: 'Apply filters' }).click();
+        await page
+            .getByRole('row')
+            .filter({ hasText: DEACTIVATABLE_BRANCH })
+            .getByRole('link', { name: /View or edit branch/i })
+            .click();
         await page.getByRole('button', { name: 'Deactivate…' }).click();
         await expect(page.getByTestId('branch-affected-users')).toBeVisible();
         await certifyConfirmation(page, 'admin', 'owner-branch-deactivate');

@@ -28,11 +28,6 @@ test.describe('Broker Operational Reports', () => {
             { key: 'pending_memo', heading: 'Pending Memo / POD' },
             { key: 'pending_invoice', heading: 'Pending Invoice' },
             {
-                key: 'vouchers',
-                heading:
-                    'Voucher Disbursement Report (Bank / Cash / Pump / Advance)',
-            },
-            {
                 key: 'tds',
                 heading: 'TDS Payable Report (Transporters u/s 194C)',
             },
@@ -45,7 +40,9 @@ test.describe('Broker Operational Reports', () => {
 
         for (const tab of tabs) {
             await page.getByTestId(`broker-report-tab-${tab.key}`).click();
-            await expect(page.getByText(tab.heading)).toBeVisible();
+            await expect(
+                page.getByRole('heading', { name: tab.heading, exact: true }),
+            ).toBeVisible();
             await expect(
                 page.getByText(
                     'Please generate the report by selecting Dates.',

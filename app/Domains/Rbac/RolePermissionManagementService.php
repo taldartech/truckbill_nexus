@@ -15,6 +15,7 @@ use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditEntry;
 use App\Support\Audit\AuditWriter;
+use App\Support\Audit\UserActorIds;
 use App\Support\Observability\CorrelationContext;
 use App\Support\Observability\CorrelationId;
 use App\Support\Tenant\TenantContext;
@@ -112,9 +113,12 @@ final class RolePermissionManagementService
             ->limit(40)
             ->get();
 
-        $actorNames = User::query()
-            ->whereIn('id', $auditRows->pluck('actor_id')->filter()->unique()->all())
-            ->pluck('name', 'id');
+        $userActorIds = UserActorIds::numeric($auditRows->pluck('actor_id'));
+        $actorNames = $userActorIds === []
+            ? collect()
+            : User::query()
+                ->whereIn('id', $userActorIds)
+                ->pluck('name', 'id');
 
         $auditLogs = array_values($auditRows->map(fn (AuditEntry $log): array => [
             'id' => $log->id,
@@ -519,9 +523,12 @@ final class RolePermissionManagementService
             ->limit(30)
             ->get();
 
-        $actorNames = User::query()
-            ->whereIn('id', $rows->pluck('actor_id')->filter()->unique()->all())
-            ->pluck('name', 'id');
+        $userActorIds = UserActorIds::numeric($rows->pluck('actor_id'));
+        $actorNames = $userActorIds === []
+            ? collect()
+            : User::query()
+                ->whereIn('id', $userActorIds)
+                ->pluck('name', 'id');
 
         return array_values($rows->map(fn (AuditEntry $log): array => [
             'id' => $log->id,

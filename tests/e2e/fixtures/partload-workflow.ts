@@ -32,15 +32,21 @@ export async function selectOptionAt(
     index: number,
 ): Promise<void> {
     const field = page.locator(selector);
-    const trigger =
+    await expect(field).toBeAttached({ timeout: 15_000 });
+    const fieldId =
         selector.startsWith('#') && !selector.includes('[')
-            ? page.locator(`${selector}-trigger`)
-            : null;
+            ? selector.slice(1)
+            : await field.getAttribute('id');
+    const trigger = fieldId ? page.locator(`#${fieldId}-trigger`) : null;
     if (trigger && (await trigger.count()) > 0) {
         await expect(trigger).toBeVisible();
     }
-    const option = field.locator('option[value]:not([value=""])').nth(index);
-    const value = await option.getAttribute('value');
+    const options = field.locator('option[value]:not([value=""])');
+    const optionCount = await options.count();
+    const value =
+        optionCount > index
+            ? await options.nth(index).getAttribute('value')
+            : null;
     if (!value) {
         if (trigger && (await trigger.count()) > 0) {
             await trigger.click();

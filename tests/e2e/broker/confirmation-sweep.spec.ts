@@ -62,8 +62,8 @@ test.describe('Branch confirmation sweep', () => {
     test('Bilty Trip Type and Truck switch reviews', async ({ page }) => {
         await page.goto('/lorry-receipts/create');
         await selectFirstOwnVehicle(page);
-        await selectOptionAt(page, '#from_station_id', 0);
-        await selectOptionAt(page, '#to_station_id', 1);
+        await selectOptionAt(page, '#leg_0_from_station', 0);
+        await selectOptionAt(page, '#leg_0_to_station', 1);
 
         await page.getByTestId('trip-type-round_trip').click();
         const tripType = await certifyConfirmation(
@@ -313,7 +313,9 @@ test.describe('Admin and owner confirmation sweep', () => {
         for (const href of [...new Set(leads)].slice(0, 10)) {
             await page.goto(href);
             await page.waitForLoadState('networkidle');
-            await page.getByRole('tab', { name: /Onboarding/ }).click();
+            await expect(
+                page.getByRole('heading', { name: 'Onboarding invitation' }),
+            ).toBeVisible();
             if ((await invite.count()) > 0) {
                 found = true;
                 break;
@@ -340,8 +342,11 @@ test.describe('Admin and owner confirmation sweep', () => {
         }
         await page.locator('#branch-0-0').selectOption({ index: 1 });
         await page.locator('#role-0-0').selectOption({ index: 1 });
+        await page.locator('#name').fill('Sweep Member');
         await page.locator('#email').fill('sweep.member@demo.test');
-        await page.getByRole('button', { name: 'Save user access' }).click();
+        await page.locator('#password').fill('Sweep-Password-123');
+        await page.locator('#password_confirmation').fill('Sweep-Password-123');
+        await page.getByRole('button', { name: 'Create user' }).click();
         const dialog = await certifyConfirmation(
             page,
             AREA,

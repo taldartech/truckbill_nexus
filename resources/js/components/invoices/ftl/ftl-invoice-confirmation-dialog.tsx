@@ -383,6 +383,7 @@ function SelectedBiltiesSection({
             icon={Truck}
             tone="route"
             aside={chips}
+            className="space-y-1 p-2"
         >
             <ConfirmationDataTable
                 columns={biltyColumns(canViewFreight, compact, weightDisplay)}
@@ -456,9 +457,11 @@ export function FtlInvoiceConfirmationDialog({
             title="Invoice Information"
             icon={FileText}
             tone="business"
+            className="space-y-1 p-2"
         >
             <ConfirmationInfoGrid
                 columns={isEdit ? 2 : 3}
+                compact
                 items={invoiceInfoItems(
                     customer,
                     details,
@@ -474,6 +477,7 @@ export function FtlInvoiceConfirmationDialog({
             title="Financial Summary"
             icon={IndianRupee}
             tone="financial"
+            className="space-y-1 p-2"
             aside={
                 isEdit && canViewFreight ? (
                     <FtlFinalAmount totals={totals} inline />
@@ -485,6 +489,7 @@ export function FtlInvoiceConfirmationDialog({
                 canViewFreight={canViewFreight}
                 showFinalAmount={!isEdit}
                 weightDisplay={weightDisplay}
+                compact
             />
         </ConfirmationSection>
     );
@@ -620,11 +625,15 @@ export function FtlInvoiceConfirmationDialog({
         >
             {isEdit ? (
                 <div
-                    className="grid gap-2 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
+                    className="grid gap-1.5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
                     data-testid="ftl-invoice-confirmation"
                 >
-                    <div className="min-w-0 space-y-2">
-                        <ConfirmationSection title="Changes" tone="warning">
+                    <div className="min-w-0 space-y-1.5">
+                        <ConfirmationSection
+                            title="Changes"
+                            tone="warning"
+                            className="space-y-1 p-2"
+                        >
                             {changes.length > 0 ? (
                                 <ChangeComparisonTable
                                     changes={changes}
@@ -640,7 +649,7 @@ export function FtlInvoiceConfirmationDialog({
                         {invoiceCharges}
                         {invoiceDeductions}
                     </div>
-                    <div className="min-w-0 space-y-2">
+                    <div className="min-w-0 space-y-1.5">
                         {invoiceInformation}
                         {financialSummary}
                         <ConfirmationReasonField />
@@ -648,10 +657,10 @@ export function FtlInvoiceConfirmationDialog({
                 </div>
             ) : (
                 <div
-                    className="space-y-3"
+                    className="space-y-1.5"
                     data-testid="ftl-invoice-confirmation"
                 >
-                    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                    <div className="grid gap-1.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                         {invoiceInformation}
                         {financialSummary}
                     </div>

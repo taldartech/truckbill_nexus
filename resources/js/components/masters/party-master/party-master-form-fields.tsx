@@ -191,6 +191,7 @@ export function PartyMasterFormFields({
                 id={`${idPrefix}name`}
                 name={nativeForm ? 'name' : undefined}
                 required
+                aria-invalid={errors.name ? true : undefined}
                 value={basic.name}
                 onChange={(event) =>
                     onBasicChange(nameChangePatch(basic, event.target.value))
@@ -209,6 +210,7 @@ export function PartyMasterFormFields({
                 id={`${idPrefix}short_name`}
                 name={nativeForm ? 'short_name' : undefined}
                 value={basic.short_name}
+                aria-invalid={errors.short_name ? true : undefined}
                 aria-describedby={`${idPrefix}short_name-hint`}
                 onChange={(event) =>
                     onBasicChange({
@@ -240,6 +242,7 @@ export function PartyMasterFormFields({
                 id={`${idPrefix}contact_person`}
                 name={nativeForm ? 'contact_person' : undefined}
                 required={model.contactPersonRequired}
+                aria-invalid={errors.contact_person ? true : undefined}
                 value={basic.contact_person}
                 onChange={(event) =>
                     onBasicChange({
@@ -263,6 +266,7 @@ export function PartyMasterFormFields({
                 id={`${idPrefix}contact_number`}
                 name={nativeForm ? 'contact_number' : undefined}
                 required={model.contactNumberRequired}
+                aria-invalid={errors.contact_number ? true : undefined}
                 value={basic.contact_number}
                 onChange={(event) =>
                     onBasicChange({
@@ -281,6 +285,7 @@ export function PartyMasterFormFields({
                 id={`${idPrefix}email`}
                 name={nativeForm ? 'email' : undefined}
                 type="email"
+                aria-invalid={errors.email ? true : undefined}
                 value={basic.email}
                 onChange={(event) =>
                     onBasicChange({
@@ -468,6 +473,7 @@ export function PartyMasterFormFields({
                     <Input
                         id={`${idPrefix}pan`}
                         name={nativeForm ? 'pan' : undefined}
+                        aria-invalid={errors.pan ? true : undefined}
                         value={basic.pan}
                         onChange={(event) =>
                             onBasicChange({
@@ -532,6 +538,7 @@ export function PartyMasterFormFields({
                     <Input
                         id={`${idPrefix}gstin`}
                         name={nativeForm ? 'gstin' : undefined}
+                        aria-invalid={errors.gstin ? true : undefined}
                         value={basic.gstin}
                         onChange={(event) =>
                             onBasicChange({

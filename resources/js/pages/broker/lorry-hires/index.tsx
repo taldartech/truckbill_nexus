@@ -249,9 +249,9 @@ export default function LorryHiresIndex({
 
     return (
         <>
-            <Head title="Good hires" />
+            <Head title="Good Hires" />
             <AppIndexPage className="freight-bookings-index">
-                <AppIndexListCard title="Good hires">
+                <AppIndexListCard title="Good Hires" titleAs="h1">
                     <AppIndexFilters
                         className="app-index-filters--legacy"
                         onSubmit={(event) => {

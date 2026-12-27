@@ -3,7 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { loginAs } from '../fixtures/auth';
-import { enterBranchPanelFromOwnerBranches } from '../fixtures/branch-entry';
+import {
+    enterBranchPanelFromOwnerBranches,
+    leaveBranchPanelIfActive,
+} from '../fixtures/branch-entry';
 import { e2eProcessEnv } from '../e2e-environment';
 
 type AuthSmokeFixture = {
@@ -479,6 +482,7 @@ test.describe
         ).toBeVisible();
         await capture(page, 'sup-05-expired-mutate-blocked');
 
+        await leaveBranchPanelIfActive(page);
         await page.goto('/help/tickets');
         await expect(
             page.getByText(/my support tickets/i).first(),
@@ -747,13 +751,25 @@ test.describe
         await loginAs(page, fixture.owner_b_email!, fixture.password, {
             forceFreshLogin: true,
         });
-        const crossOwner = await page.request.get(alpha.ticketUrl);
+        const crossOwner = await page.request.get(alpha.ticketUrl, {
+            maxRedirects: 0,
+        });
         expect(crossOwner.status()).toBeGreaterThanOrEqual(400);
-
-        const crossBranch = await page.request.get(
-            alpha.ticketUrl.replace('/help/', '/support/'),
+        expect(await crossOwner.text()).not.toContain(
+            'Visible alpha reply for tenant test',
         );
-        expect(crossBranch.status()).toBeGreaterThanOrEqual(400);
+        expect(await crossOwner.text()).not.toContain(secretNote);
+
+        const crossBranchUrl = alpha.ticketUrl.replace('/help/', '/support/');
+        const crossBranch = await page.request.get(crossBranchUrl, {
+            maxRedirects: 0,
+        });
+        expect([302, 303, 403, 404, 409]).toContain(crossBranch.status());
+        const followedBranch = await page.request.get(crossBranchUrl);
+        expect(await followedBranch.text()).not.toContain(
+            'Visible alpha reply for tenant test',
+        );
+        expect(await followedBranch.text()).not.toContain(secretNote);
         await capture(page, 'sup-08-cross-tenant-denied');
 
         await loginAs(page, fixture.owner_email, fixture.password, {

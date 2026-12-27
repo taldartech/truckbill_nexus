@@ -461,6 +461,8 @@ function InvoiceWorkspace({
                             return (
                                 <label
                                     key={group.lrId}
+                                    data-testid="ftl-leg-bilty"
+                                    data-bilty-number={group.lrNumber}
                                     className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-3 hover:bg-muted/40"
                                 >
                                     <input

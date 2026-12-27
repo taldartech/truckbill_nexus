@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
     loginAndEnterBrokerBranch,
     openGoodHiresRegister,
@@ -133,29 +133,40 @@ test.describe('Broker legacy UI screenshots (Nexus)', () => {
 
         await checkbox.uncheck();
         const pendingMemoFilter = page.getByLabel('Pending Memo / POD');
-        if (await pendingMemoFilter.isVisible()) {
-            await pendingMemoFilter.check();
-            await page
-                .getByRole('button', { name: 'Filter', exact: true })
-                .click();
-            await page.waitForLoadState('networkidle');
-        }
+        await pendingMemoFilter.check();
+        await page.getByRole('button', { name: 'Filter', exact: true }).click();
+        await page
+            .getByTestId('good-hires-register')
+            .waitFor({ state: 'visible', timeout: 20_000 });
 
-        const memoTarget = page
-            .getByRole('checkbox', { name: /^Select hire / })
-            .filter({ hasNot: page.locator(':disabled') })
-            .first();
-        if (await memoTarget.count()) {
-            await memoTarget.check();
-            await page
-                .getByRole('button', { name: 'Memo / POD', exact: true })
-                .click();
-            const memoModal = page.getByTestId('memo-pod-modal');
-            await memoModal.waitFor({ state: 'visible', timeout: 20_000 });
-            await page.screenshot({
-                path: path.join(OUT_DIR, '10-memo-pod-modal-1440.png'),
-                fullPage: false,
-            });
+        const memoButton = page.getByRole('button', {
+            name: 'Memo / POD',
+            exact: true,
+        });
+        const hireBoxes = page.getByRole('checkbox', {
+            name: /^Select hire /,
+        });
+        const hireCount = await hireBoxes.count();
+        let memoHireSelected = false;
+        for (let index = 0; index < hireCount; index += 1) {
+            const hireBox = hireBoxes.nth(index);
+            if (await hireBox.isDisabled()) {
+                continue;
+            }
+            await hireBox.check();
+            if (await memoButton.isEnabled()) {
+                memoHireSelected = true;
+                break;
+            }
+            await hireBox.uncheck();
         }
+        expect(memoHireSelected).toBe(true);
+        await memoButton.click();
+        const memoModal = page.getByTestId('memo-pod-modal');
+        await memoModal.waitFor({ state: 'visible', timeout: 20_000 });
+        await page.screenshot({
+            path: path.join(OUT_DIR, '10-memo-pod-modal-1440.png'),
+            fullPage: false,
+        });
     });
 });

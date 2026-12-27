@@ -6,7 +6,13 @@ import {
     type Page,
     test,
 } from '@playwright/test';
+import { e2eArtisanEnv, e2eProcessEnv } from './e2e-environment';
 import { loginAs } from './fixtures/auth';
+import {
+    selectMarketVehicle,
+    selectOptionAt,
+} from './fixtures/broker-workflow';
+import { restoreSharedDemoWorkspace } from './fixtures/restore-demo-workspace';
 import { enterDemoAlphaBranch } from './fixtures/demo-workspace';
 
 const PASSWORD = 'e2e-journeys-123';
@@ -15,10 +21,8 @@ const OWNER = 'owner.alpha@demo.test';
 const PARITY_OWNER = 'e2e.parity.owner@demo.test';
 
 function assertTestDatabase(): void {
-    if (
-        process.env.DB_DATABASE !== 'nexus_test' ||
-        process.env.APP_ENV !== 'testing'
-    ) {
+    const env = e2eProcessEnv();
+    if (env.DB_DATABASE !== 'nexus_test' || env.APP_ENV !== 'testing') {
         throw new Error('Refusing E2E fixtures outside nexus_test / testing.');
     }
 }
@@ -33,8 +37,7 @@ function artisan(
         return execFileSync('php', ['artisan', ...args], {
             cwd: process.cwd(),
             env: {
-                ...process.env,
-                CACHE_STORE: process.env.CACHE_STORE ?? 'file',
+                ...e2eArtisanEnv(),
                 ...extraEnv,
             },
             encoding: 'utf8',
@@ -172,6 +175,7 @@ test.describe('Subscription administration, Party Master and validation UX', () 
             await context.close();
         }
         sessions.clear();
+        restoreSharedDemoWorkspace();
     });
 
     test('1. billing profile is created without GST rate fields', async ({
@@ -416,8 +420,10 @@ test.describe('Subscription administration, Party Master and validation UX', () 
         await openPartyFromRegister(page, 'Alpha Retail Customer');
         await expect(page.getByLabel('Roles')).toContainText('Customer');
         await expect(page.getByText('Basic information')).toHaveCount(0);
-        await expect(page.getByText('Business & tax')).toBeVisible();
-        await expect(page.getByText('Driver details')).toHaveCount(0);
+        await expect(
+            page.getByText('Tax and Business Information'),
+        ).toBeVisible();
+        await expect(page.getByText('Driver Information')).toHaveCount(0);
         await expect(page.getByRole('link', { name: 'Back' })).toBeVisible();
         await expect(
             page.getByRole('link', { name: 'Edit party' }),
@@ -429,8 +435,11 @@ test.describe('Subscription administration, Party Master and validation UX', () 
         const page = await sessionPage(browser, OWNER);
         await openPartyFromRegister(page, 'Alpha Primary Driver');
         await expect(page.getByLabel('Roles')).toContainText('Driver');
-        await expect(page.getByText('Driver details')).toBeVisible();
-        await expect(page.getByText('Business & tax')).toHaveCount(0);
+        await expect(page.getByText('Driver Information')).toBeVisible();
+        await expect(page.getByText('MH12 20180001234')).toBeVisible();
+        await expect(
+            page.getByText('Tax and Business Information'),
+        ).toHaveCount(0);
     });
 
     test('10. multi-role party lists every role', async ({ browser }) => {
@@ -454,7 +463,7 @@ test.describe('Subscription administration, Party Master and validation UX', () 
             'Alpha Consignor Mills',
             { timeout: 15_000 },
         );
-        await expect(page.getByLabel('Roles')).toContainText('General Vendor');
+        await expect(page.getByLabel('Roles')).toContainText('General vendor');
     });
 
     test('12. register filters, columns and delete with remark', async ({
@@ -559,8 +568,11 @@ test.describe('Subscription administration, Party Master and validation UX', () 
             { timeout: 15_000 },
         );
         await confirm.getByRole('button', { name: 'Back to Edit' }).click();
+        await expect(confirm).toBeHidden();
         await expect(
-            page.getByText(/Catalogue name already exists/i),
+            page
+                .getByLabel('Add goods type')
+                .getByText(/Catalogue name already exists/i),
         ).toBeVisible();
         await expect(page.locator('#catalogue-name')).toHaveValue(
             'General Cargo',
@@ -572,11 +584,12 @@ test.describe('Subscription administration, Party Master and validation UX', () 
     }) => {
         const page = await sessionPage(browser, OWNER);
         await page.goto('/lorry-receipts/create');
+        await selectMarketVehicle(page);
         await page
-            .locator('div.space-y-1')
-            .filter({ has: page.getByText('Goods Type', { exact: true }) })
-            .getByRole('button', { name: '+ Add', exact: true })
-            .first()
+            .locator(
+                '[data-searchable-combobox-label-row="goods_0_goods_type"]',
+            )
+            .locator('[data-quick-add-action]')
             .click();
         await page.locator('#catalogue-name').fill('General Cargo');
         await page.getByRole('button', { name: 'Create Goods Type' }).click();
@@ -589,8 +602,11 @@ test.describe('Subscription administration, Party Master and validation UX', () 
             { timeout: 15_000 },
         );
         await confirm.getByRole('button', { name: 'Back to Edit' }).click();
+        await expect(confirm).toBeHidden();
         await expect(
-            page.getByText(/Catalogue name already exists/i),
+            page
+                .getByLabel('Add Goods Type')
+                .getByText(/Catalogue name already exists/i),
         ).toBeVisible();
         await expect(page.getByTestId('form-error-summary')).toHaveCount(0);
         await expect(page.locator('#catalogue-name')).toBeVisible();
@@ -628,8 +644,13 @@ test.describe('Subscription administration, Party Master and validation UX', () 
     }) => {
         const page = await sessionPage(browser, OWNER);
         await page.goto('/lorry-receipts/create');
+        await selectMarketVehicle(page);
         const packageCount = page.locator('#goods_0_package_count');
         await expect(packageCount).toBeVisible({ timeout: 15_000 });
+        await selectOptionAt(page, '#goods_0_goods_type', 0);
+        await page
+            .locator('select[name="goods[0][freight_rate_type]"]')
+            .selectOption('per_package_unit');
         await page
             .locator('#lorry-receipt-form')
             .evaluate((form) =>
@@ -668,7 +689,7 @@ test.describe('Subscription administration, Party Master and validation UX', () 
             .getByTestId('confirmation-dialog')
             .getByRole('button', { name: 'Confirm & Create' })
             .click();
-        const firstLedger = page.locator('#voucher-line-ledger-0');
+        const firstLedger = page.locator('#voucher-line-ledger-0-trigger');
         await expect(firstLedger).toHaveAttribute('aria-invalid', 'true', {
             timeout: 15_000,
         });

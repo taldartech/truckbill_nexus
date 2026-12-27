@@ -1,7 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { expect, type Page, test } from '@playwright/test';
+import { e2eArtisanEnv, e2eProcessEnv } from './e2e-environment';
 import { loginAs } from './fixtures/auth';
-import { confirmBranchEntryDialog } from './fixtures/branch-entry';
+import {
+    confirmBranchEntryDialog,
+    leaveBranchPanelIfActive,
+} from './fixtures/branch-entry';
 import {
     ensureSidebarCategoryExpanded,
     sidebarRoot,
@@ -24,10 +28,8 @@ const COMPANIES = {
 } as const;
 
 function runPhpBootstrap(code: string): string {
-    if (
-        process.env.DB_DATABASE !== 'nexus_test' &&
-        process.env.APP_ENV !== 'testing'
-    ) {
+    const env = e2eProcessEnv();
+    if (env.DB_DATABASE !== 'nexus_test' && env.APP_ENV !== 'testing') {
         throw new Error(
             'Refusing E2E entitlement fixture setup outside nexus_test / testing.',
         );
@@ -36,10 +38,7 @@ function runPhpBootstrap(code: string): string {
     try {
         return execFileSync('php', ['artisan', 'tinker', '--execute', code], {
             cwd: process.cwd(),
-            env: {
-                ...process.env,
-                CACHE_STORE: process.env.CACHE_STORE ?? 'file',
-            },
+            env: e2eArtisanEnv(),
             encoding: 'utf8',
             timeout: 120_000,
             stdio: ['ignore', 'pipe', 'pipe'],
@@ -82,6 +81,7 @@ use App\\Models\\Party;
 use App\\Models\\Role;
 use App\\Models\\RolePermission;
 use App\\Models\\Station;
+use App\\Models\\SubscriptionAddon;
 use App\\Models\\SubscriptionCatalogueVersion;
 use App\\Models\\SubscriptionPlan;
 use App\\Models\\User;
@@ -183,13 +183,31 @@ $makeCompany = function (User $ownerUser, string $name, array $modules) use ($wo
             $plan = SubscriptionPlan::query()->where('catalogue_version_id', $catalogue->id)->where('module', $mod)->where('is_active', true)->orderBy('sort_order')->firstOrFail();
             $planIds[] = $plan->id;
         }
+        $addonIds = [];
+        $addonCodes = [];
+        if (in_array('broker', $modules, true)) {
+            $addonCodes[] = 'lorry_hire_voucher';
+            $addonCodes[] = 'invoice';
+        }
+        if (in_array('partload', $modules, true)) {
+            $addonCodes[] = 'challan_main_challan';
+            $addonCodes[] = 'inward_dr';
+        }
+        foreach ($addonCodes as $addonCode) {
+            $addonIds[] = SubscriptionAddon::query()
+                ->where('catalogue_version_id', $catalogue->id)
+                ->where('code', $addonCode)
+                ->where('is_active', true)
+                ->firstOrFail()
+                ->id;
+        }
         $renewal = CarbonImmutable::now()->addYear();
         $draft = $contracts->createDraftContract(
             actor: $ownerUser,
             company: $company,
             catalogue: $catalogue,
             planIds: $planIds,
-            addonIds: [],
+            addonIds: $addonIds,
             tenure: SubscriptionTenure::Yearly,
             commonRenewalDate: $renewal,
         );
@@ -407,6 +425,7 @@ async function enterCompanyBranch(
     page: Page,
     companyName: string,
 ): Promise<void> {
+    await leaveBranchPanelIfActive(page);
     await page.goto('/branches', { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Branches' })).toBeVisible({
         timeout: 20_000,
@@ -497,7 +516,7 @@ test.describe('Mandatory indicators, Vehicle Drivers, and Subscription Entitleme
             page.locator('label[for="owner_party_id"]'),
         ).not.toHaveAttribute('data-required', 'true');
         await expect(
-            page.getByRole('button', { name: 'Add', exact: true }).first(),
+            page.locator('[data-quick-add-action]').first(),
         ).toBeVisible();
 
         // Forged Own vehicle POST rejected (403)

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
+    fillOperationalMt,
     loginAndEnterBrokerBranch,
     selectOptionAt,
 } from '../fixtures/broker-workflow';
@@ -7,7 +8,7 @@ import { certifyConfirmation } from '../fixtures/confirmation-certification';
 
 /** Demo truck registrations derive from the company id, so trucks are matched by label. */
 const MARKET_TRUCK = /Demo Broker Owner Transporter/;
-const OWN_TRUCK = /MH12DEMO2413/;
+const OWN_TRUCK = /Own vehicle/;
 const FOUNDATION_SHOTS = 'storage/visual-certification/confirmations';
 
 async function pickTruck(page: Page, label: RegExp): Promise<void> {
@@ -37,13 +38,19 @@ async function fillGoods(page: Page, description: string): Promise<void> {
         .locator('input[name="goods[0][goods_description]"]')
         .fill(description);
     await page.locator('input[name="goods[0][package_count]"]').fill('12');
-    await page.getByLabel('Actual weight MT row 1').fill('8.25');
-    await page.getByLabel('Charged weight MT row 1').fill('9');
+    await fillOperationalMt(page, 'Actual weight MT row 1', '8.25');
+    await fillOperationalMt(page, 'Charged weight MT row 1', '9');
     await page.locator('input[name="goods[0][freight_rate]"]').fill('1850.5');
 }
 
-async function openConfirmation(page: Page): Promise<Locator> {
-    await page.getByRole('button', { name: 'Save Bilty' }).first().click();
+async function openConfirmation(
+    page: Page,
+    saveLabel: 'Save Bilty' | 'Save' = 'Save Bilty',
+): Promise<Locator> {
+    await page
+        .getByRole('button', { name: saveLabel, exact: true })
+        .first()
+        .click();
     const dialog = page.getByTestId('confirmation-dialog');
     await expect(dialog).toBeVisible({ timeout: 10_000 });
 
@@ -132,7 +139,7 @@ test.describe('Confirmation dialog foundation — Bilty reference', () => {
         ).toHaveValue('Confirmation foundation goods');
         await expect(
             page.locator('input[name="goods[0][freight_rate]"]'),
-        ).toHaveValue('1850.5');
+        ).toHaveValue('1850.50');
 
         const reopened = await openConfirmation(page);
         await reopened
@@ -195,27 +202,42 @@ test.describe('Confirmation dialog foundation — Bilty reference', () => {
         await page.goto('/lorry-receipts/create');
         await pickTruck(page, OWN_TRUCK);
         await selectOptionAt(page, '#billing_customer_party_id', 0);
-        await selectOptionAt(page, '#from_station_id', 0);
-        await selectOptionAt(page, '#to_station_id', 1);
-        await fillGoods(page, 'Confirmation OwnFleet goods');
+        await selectOptionAt(page, '#leg_0_from_station', 0);
+        await selectOptionAt(page, '#leg_0_to_station', 1);
+        await selectOptionAt(
+            page,
+            'select[name="route_legs[0][goods_type_id]"]',
+            0,
+        );
+        await page.locator('#leg_0_actual_weight').fill('8.25');
+        await page.locator('#leg_0_rate').fill('1850.5');
 
-        const dialog = await openConfirmation(page);
+        const dialog = await openConfirmation(page, 'Save');
         await expect(
-            dialog.getByRole('heading', { name: 'Confirm OwnFleet Bilty' }),
+            dialog.getByRole('heading', {
+                name: 'Confirm OwnFleet One Way Bilty',
+            }),
         ).toBeVisible();
-        await expect(dialog.getByText('Vehicle & Driver')).toBeVisible();
+        await expect(dialog.getByText('Trip details')).toBeVisible();
+        await expect(dialog.getByTestId('ownfleet-confirm-badge')).toHaveText(
+            'Own Vehicle',
+        );
+        await expect(
+            dialog.getByTestId('ownfleet-confirm-trip-type'),
+        ).toHaveText('One Way');
         await expect(dialog.getByText('Pay To', { exact: true })).toHaveCount(
             0,
         );
         await expect(dialog.getByText(/TDS/)).toHaveCount(0);
-        await expect(dialog.getByText('Trip Planning')).toBeVisible();
-        await expect(dialog.getByTestId('planned-badge')).toBeVisible();
+        await expect(dialog.getByRole('table')).toContainText('8.25');
+        await expect(dialog.getByRole('table')).toContainText('₹1,850.50');
+        await expect(dialog.getByRole('table')).toContainText('4.5 KM/LTR');
         await expectNoDropdownAboveDialog(page);
         await certifyConfirmation(page, 'foundation', 'ownfleet-bilty-create', {
             directory: FOUNDATION_SHOTS,
         });
 
-        await dialog.getByRole('button', { name: 'Back to Edit' }).click();
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
         await expect(dialog).toBeHidden();
     });
 });

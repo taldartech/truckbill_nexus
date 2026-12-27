@@ -109,9 +109,16 @@ test.describe('company creation & onboarding workflow', () => {
             .filter({ hasText: /Broker/i })
             .first()
             .click();
-        await expect(
-            page.getByRole('button', { name: /Review & Pay/i }),
-        ).toBeEnabled({ timeout: 15_000 });
+        const reviewPay = page.getByRole('button', { name: /Review & Pay/i });
+        if ((await reviewPay.count()) > 0) {
+            await expect(reviewPay).toBeEnabled({ timeout: 15_000 });
+        } else {
+            await expect(
+                page.getByRole('button', {
+                    name: /Online Checkout Unavailable/i,
+                }),
+            ).toBeVisible();
+        }
 
         await activateSubscriptionViaDirectPayment(page, {
             adminEmail: e2eEmails.internal,

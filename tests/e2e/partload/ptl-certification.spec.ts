@@ -150,11 +150,15 @@ test.describe('Partload PTL certification', () => {
         await expect(page.getByText(/Create Challan/i).first()).toBeVisible({
             timeout: 20_000,
         });
+        const selectAll = page.getByRole('button', {
+            name: 'Select All',
+            exact: true,
+        });
+        await expect(selectAll).toBeVisible();
         await expect(
-            page.getByRole('button', { name: /^Select All$/i }),
-        ).toBeVisible();
-        await expect(
-            page.getByRole('button', { name: /^Clear$/i }),
+            selectAll.locator(
+                'xpath=following-sibling::button[normalize-space()="Clear"]',
+            ),
         ).toBeVisible();
     });
 });

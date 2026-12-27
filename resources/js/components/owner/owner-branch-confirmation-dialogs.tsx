@@ -212,7 +212,7 @@ export function OwnerBranchDeactivateDialog({
                 onOpenChange(next);
             }}
             tone="cancel"
-            size="medium"
+            size="large"
             title="Deactivate Branch"
             confirmLabel="Confirm Deactivation"
             processing={visit.processing}

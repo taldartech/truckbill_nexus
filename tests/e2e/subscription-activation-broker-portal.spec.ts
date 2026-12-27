@@ -1,8 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { expect, type Page, test } from '@playwright/test';
+import { e2eArtisanEnv, e2eProcessEnv } from './e2e-environment';
 import { loginAs } from './fixtures/auth';
+import { restoreSharedDemoWorkspace } from './fixtures/restore-demo-workspace';
 import { confirmBranchEntryDialog } from './fixtures/branch-entry';
 import { activateSubscriptionViaDirectPayment } from './fixtures/direct-payment';
+import { fillOperationalMt } from './fixtures/broker-workflow';
 import {
     ensureSidebarCategoryExpanded,
     sidebarRoot,
@@ -23,10 +26,8 @@ const COMPANIES = {
 } as const;
 
 function runPhp(code: string): string {
-    if (
-        process.env.DB_DATABASE !== 'nexus_test' &&
-        process.env.APP_ENV !== 'testing'
-    ) {
+    const env = e2eProcessEnv();
+    if (env.DB_DATABASE !== 'nexus_test' && env.APP_ENV !== 'testing') {
         throw new Error(
             'Refusing E2E fixture setup outside nexus_test / testing.',
         );
@@ -35,10 +36,7 @@ function runPhp(code: string): string {
     try {
         return execFileSync('php', ['artisan', 'tinker', '--execute', code], {
             cwd: process.cwd(),
-            env: {
-                ...process.env,
-                CACHE_STORE: process.env.CACHE_STORE ?? 'file',
-            },
+            env: e2eArtisanEnv(),
             encoding: 'utf8',
             timeout: 120_000,
             stdio: ['ignore', 'pipe', 'pipe'],
@@ -52,10 +50,8 @@ function runPhp(code: string): string {
 }
 
 function seedIsolatedFixtures(): string {
-    if (
-        process.env.DB_DATABASE !== 'nexus_test' ||
-        process.env.APP_ENV !== 'testing'
-    ) {
+    const env = e2eProcessEnv();
+    if (env.DB_DATABASE !== 'nexus_test' || env.APP_ENV !== 'testing') {
         throw new Error(
             'Refusing E2E migrate:fresh outside nexus_test / testing.',
         );
@@ -66,10 +62,7 @@ function seedIsolatedFixtures(): string {
         ['artisan', 'migrate:fresh', '--force', '--no-interaction'],
         {
             cwd: process.cwd(),
-            env: {
-                ...process.env,
-                CACHE_STORE: process.env.CACHE_STORE ?? 'file',
-            },
+            env: e2eArtisanEnv(),
             encoding: 'utf8',
             timeout: 120_000,
             stdio: ['ignore', 'pipe', 'pipe'],
@@ -379,6 +372,13 @@ async function enterCompanyBranch(
     page: Page,
     companyName: string,
 ): Promise<void> {
+    const exit = page.getByRole('button', { name: 'Exit Branch' }).first();
+    if (await exit.isVisible().catch(() => false)) {
+        await exit.click();
+        await expect(
+            page.getByRole('button', { name: 'Exit Branch' }),
+        ).toHaveCount(0, { timeout: 20_000 });
+    }
     await page.goto('/branches', { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Branches' })).toBeVisible({
         timeout: 20_000,
@@ -417,6 +417,10 @@ test.describe
 
     test.beforeAll(() => {
         brokerCoId = seedIsolatedFixtures();
+    });
+
+    test.afterAll(() => {
+        restoreSharedDemoWorkspace();
     });
 
     test('owner purchases broker subscription, activates immediately, enters branch, creates bilty -> lorry hire -> voucher', async ({
@@ -597,8 +601,8 @@ test.describe
             .locator('input[name="goods[0][goods_description]"]')
             .fill('E2E Broker Auto Parts');
         await page.locator('input[name="goods[0][package_count]"]').fill('10');
-        await page.getByLabel('Actual weight MT row 1').fill('5');
-        await page.getByLabel('Charged weight MT row 1').fill('5');
+        await fillOperationalMt(page, 'Actual weight MT row 1', '5');
+        await fillOperationalMt(page, 'Charged weight MT row 1', '5');
         await page
             .locator('input[name="goods[0][freight_rate]"]')
             .fill('25000');

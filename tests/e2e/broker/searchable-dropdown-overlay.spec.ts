@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { loginAndEnterBrokerBranch } from '../fixtures/broker-workflow';
+import { quickAddAction } from '../fixtures/quick-add';
 
 const SCREENSHOTS = 'storage/visual-certification/searchable-dropdown-overlay';
 const LAPTOP_WIDTHS = [1280, 1366, 1440] as const;
@@ -95,11 +96,8 @@ async function expectAnchored(
     }).toPass({ timeout: 3_000 });
 }
 
-async function addButtonFor(scope: Page | Locator, fieldId: string) {
-    return scope
-        .locator(`#${fieldId}-trigger`)
-        .locator('xpath=ancestor::div[.//button[normalize-space()="Add"]][1]')
-        .getByRole('button', { name: 'Add', exact: true });
+function addButtonFor(scope: Page | Locator, fieldId: string): Locator {
+    return quickAddAction(scope, fieldId);
 }
 
 async function expectFocusInsideTopDialog(page: Page): Promise<void> {
@@ -187,7 +185,7 @@ test.describe('Searchable dropdown anchoring and overlay lifecycle', () => {
             await trigger.click();
             await expectAnchored(page, 'vehicle_id', 'above');
             // The upward panel never covers its own field's Add action.
-            const add = await addButtonFor(page, 'vehicle_id');
+            const add = addButtonFor(page, 'vehicle_id');
             const addBox = (await add.boundingBox())!;
             const topElementIsAdd = await page.evaluate(
                 ({ x, y }) =>
@@ -216,7 +214,7 @@ test.describe('Searchable dropdown anchoring and overlay lifecycle', () => {
             await page.locator('#vehicle_id-trigger').click();
             await expect(page.locator(PANEL)).toHaveCount(1);
 
-            await (await addButtonFor(page, 'vehicle_id')).click();
+            await addButtonFor(page, 'vehicle_id').click();
             const truckSheet = page.getByRole('dialog', { name: 'Add Truck' });
             await expect(truckSheet).toBeVisible();
             await expect(page.locator(PANEL)).toHaveCount(0);
@@ -234,9 +232,7 @@ test.describe('Searchable dropdown anchoring and overlay lifecycle', () => {
                 path: `${SCREENSHOTS}/truck-sheet-owner-${width}.png`,
             });
 
-            await (
-                await addButtonFor(truckSheet, 'quick-vehicle-owner')
-            ).click();
+            await addButtonFor(truckSheet, 'quick-vehicle-owner').click();
             const ownerSheet = page.getByRole('dialog', {
                 name: /Add .*(?:Truck Owner|Transporter)/i,
             });
@@ -295,11 +291,11 @@ test.describe('Searchable dropdown anchoring and overlay lifecycle', () => {
         await page.locator('#lr_number').fill(biltyNumber);
 
         await page.locator('#vehicle_id-trigger').click();
-        await (await addButtonFor(page, 'vehicle_id')).click();
+        await addButtonFor(page, 'vehicle_id').click();
         const truckSheet = page.getByRole('dialog', { name: 'Add Truck' });
         await truckSheet.locator('#quick-vehicle-reg').fill(truckNumber);
 
-        await (await addButtonFor(truckSheet, 'quick-vehicle-owner')).click();
+        await addButtonFor(truckSheet, 'quick-vehicle-owner').click();
         const ownerSheet = page.getByRole('dialog', {
             name: /Add .*(?:Truck Owner|Transporter)/i,
         });

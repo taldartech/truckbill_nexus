@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Accounting\AccountingReconciliationService;
 use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\OwnFleetAssets\Enums\SparePartClassification;
@@ -251,4 +252,63 @@ test('fleet operational purchase works without accounting entitlement', function
         ->where('spare_part_id', $part->id)
         ->firstOrFail();
     expect(bccomp((string) $balance->physical_qty, '3.000', 3))->toBe(0);
+});
+
+test('unpaid inventory purchase is included in operational vendor payables and reconciles with the GL', function (): void {
+    $ctx = tripWorkspace(
+        [SubscriptionModule::OwnFleet->value],
+        ['accounting', 'spare_parts_store'],
+    );
+    $owner = $ctx['owner'];
+    /** @var Company $company */
+    $company = $ctx['company'];
+    $branch = $ctx['branch'];
+
+    $store = app(FleetStoreService::class)->create($owner, $company, $branch, [
+        'store_code' => 'ACC-PAY',
+        'name' => 'Payable Store',
+        'branch_id' => $branch->id,
+    ]);
+    $part = app(SparePartService::class)->create($owner, $company, $branch, [
+        'part_code' => 'PAY-FLT',
+        'name' => 'Payable Filter',
+        'part_classification' => SparePartClassification::Consumable->value,
+        'unit_of_measurement' => 'piece',
+        'gst_rate_percent' => '0',
+    ]);
+
+    $this->actingAs($owner);
+    $vendor = app(PartyService::class)->create(
+        $owner,
+        $company,
+        $branch,
+        ['name' => 'Payable Spare Vendor', 'contact_person' => 'D', 'contact_number' => '9000000004'],
+        [['role' => PartyRoleType::GeneralVendor->value]],
+    );
+
+    $today = CompanyBusinessClock::today($company);
+    $purchase = app(InventoryPurchaseService::class)->createPurchase($owner, $company, $branch, [
+        'store_id' => $store->id,
+        'supplier_party_id' => $vendor->id,
+        'supplier_invoice_number' => 'INV-PAY-001',
+        'supplier_invoice_date' => $today,
+        'receipt_date' => $today,
+        'gst_type' => 'none',
+        'items' => [[
+            'spare_part_id' => $part->id,
+            'quantity' => '2',
+            'unit_rate' => '150',
+            'discount_amount' => '0',
+            'gst_rate_percent' => '0',
+        ]],
+        'payment_status' => 'credit',
+    ]);
+
+    $recon = app(AccountingReconciliationService::class)->reconcile($company);
+    $vendorPayables = collect($recon['balances'])->firstWhere('key', 'vendor_payables');
+
+    expect($vendorPayables)->not->toBeNull()
+        ->and($vendorPayables['operational_amount'])->toBe((string) $purchase->total_amount)
+        ->and($vendorPayables['gl_amount'])->toBe((string) $purchase->total_amount)
+        ->and($vendorPayables['reconciled'])->toBeTrue();
 });

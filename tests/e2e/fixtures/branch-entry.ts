@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * Confirms the operational branch workspace switch (legacy parity dialog).
@@ -12,12 +12,44 @@ export async function confirmBranchEntryDialog(page: Page): Promise<void> {
 }
 
 /**
+ * Owners must exit an active branch session before Owner Panel routes such as /branches.
+ */
+export async function leaveBranchPanelIfActive(page: Page): Promise<void> {
+    const exitButton = (): Locator =>
+        page.getByRole('button', { name: 'Exit Branch' }).first();
+
+    const leaveIfVisible = async (): Promise<boolean> => {
+        const exit = exitButton();
+        const active = await exit.isVisible().catch(() => false);
+        if (!active) {
+            return false;
+        }
+        await exit.click();
+        await expect(
+            page.getByRole('button', { name: 'Exit Branch' }),
+        ).toHaveCount(0, { timeout: 20_000 });
+        return true;
+    };
+
+    if (await leaveIfVisible()) {
+        return;
+    }
+
+    // Print and document pages hide the branch chrome. Recover the session
+    // from Dashboard before Owner Panel routes such as /branches.
+    await page.goto('/dashboard');
+    await leaveIfVisible();
+}
+
+/**
  * Owner Branches register: filter company, enter branch with confirmation, land on Dashboard.
  */
 export async function enterBranchPanelFromOwnerBranches(
     page: Page,
     companyName: string,
+    branchName?: string,
 ): Promise<void> {
+    await leaveBranchPanelIfActive(page);
     await page.goto('/branches');
     await expect(page.getByRole('heading', { name: 'Branches' })).toBeVisible({
         timeout: 20_000,
@@ -28,7 +60,7 @@ export async function enterBranchPanelFromOwnerBranches(
 
     const row = page
         .locator('table tbody tr')
-        .filter({ hasText: companyName })
+        .filter({ hasText: branchName ?? companyName })
         .first();
     await expect(row).toBeVisible({ timeout: 20_000 });
 

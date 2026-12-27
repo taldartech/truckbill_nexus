@@ -94,6 +94,7 @@ export default function CatalogueTypeIndex({
             <AppIndexPage>
                 <AppIndexListCard
                     title={catalogue.title}
+                    titleAs="h1"
                     toolbar={
                         canCreate ? (
                             <Button

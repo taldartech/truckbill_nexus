@@ -15,6 +15,22 @@ function todayIsoDate(): string {
 }
 
 /**
+ * Numeric MT fields format to 3 decimals on blur. Playwright fill() can append
+ * onto that formatted value, so replace the whole field before typing.
+ */
+export async function fillOperationalMt(
+    page: Page,
+    label: string,
+    value: string,
+): Promise<void> {
+    const field = page.getByLabel(label);
+    await field.click();
+    await field.press('ControlOrMeta+A');
+    await field.fill(value);
+    await field.blur();
+}
+
+/**
  * Shared FormConfirmationDialog — click Confirm create/save when present.
  * If navigation already completed (dialog skipped), return without failing.
  */
@@ -50,16 +66,22 @@ export async function selectOptionAt(
     index: number,
 ): Promise<void> {
     const field = page.locator(selector);
-    // Combobox keeps a sr-only native <select>; id fields expose `${id}-trigger`.
-    const trigger =
+    await expect(field).toBeAttached({ timeout: 15_000 });
+    // Combobox keeps a sr-only native <select>; the visible control is `${id}-trigger`.
+    const fieldId =
         selector.startsWith('#') && !selector.includes('[')
-            ? page.locator(`${selector}-trigger`)
-            : null;
+            ? selector.slice(1)
+            : await field.getAttribute('id');
+    const trigger = fieldId ? page.locator(`#${fieldId}-trigger`) : null;
     if (trigger && (await trigger.count()) > 0) {
         await expect(trigger).toBeVisible();
     }
-    const option = field.locator('option[value]:not([value=""])').nth(index);
-    const value = await option.getAttribute('value');
+    const options = field.locator('option[value]:not([value=""])');
+    const optionCount = await options.count();
+    const value =
+        optionCount > index
+            ? await options.nth(index).getAttribute('value')
+            : null;
     if (!value) {
         // Open combobox and pick by index from the live listbox.
         if (trigger && (await trigger.count()) > 0) {
@@ -186,8 +208,8 @@ export async function createBrokerLrViaUi(
     }
     await page.locator('input[name="goods[0][package_count]"]').fill('1');
     // Operational entry is MT; 8.000 MT → 8000 KG canonical storage.
-    await page.getByLabel('Actual weight MT row 1').fill('8');
-    await page.getByLabel('Charged weight MT row 1').fill('8');
+    await fillOperationalMt(page, 'Actual weight MT row 1', '8');
+    await fillOperationalMt(page, 'Charged weight MT row 1', '8');
     await page
         .locator('select[name="goods[0][freight_rate_type]"]')
         .selectOption('per_charged_weight')
@@ -254,8 +276,8 @@ export async function createBrokerLrAndContinueToHire(
         .locator('input[name="goods[0][goods_description]"]')
         .fill(goodsDescription);
     await page.locator('input[name="goods[0][package_count]"]').fill('1');
-    await page.getByLabel('Actual weight MT row 1').fill('8');
-    await page.getByLabel('Charged weight MT row 1').fill('8');
+    await fillOperationalMt(page, 'Actual weight MT row 1', '8');
+    await fillOperationalMt(page, 'Charged weight MT row 1', '8');
     await page
         .locator('select[name="goods[0][freight_rate_type]"]')
         .selectOption('per_charged_weight');
@@ -407,15 +429,14 @@ export async function createLorryHireFromLr(
         timeout: 30_000,
     });
     const hirePath = new URL(page.url()).pathname;
-    const cardHeading = page
-        .getByText(/Good Hire Information \(|^Lorry Hire\s+/i)
-        .first();
+    const cardHeading = page.getByText(/^Good hire\s+\S+/i).first();
     await expect(cardHeading).toBeVisible({ timeout: 15_000 });
-    const title = await cardHeading.innerText();
-    const match =
-        title.match(/Good Hire Information \(([^)]+)\)/i) ??
-        title.match(/^Lorry Hire\s+(.+)$/i);
+    const title = (await cardHeading.innerText()).trim();
+    const match = title.match(/^Good hire\s+(.+)$/i);
     const hireNumber = match?.[1]?.trim() ?? '';
+    if (hireNumber === '' || /^Edit$/i.test(hireNumber)) {
+        throw new Error(`Could not parse hire number from "${title}".`);
+    }
     return { hireNumber, hirePath };
 }
 
@@ -738,7 +759,15 @@ async function fillLinkedBiltyCard(
         .locator(`${prefix}_goods_0_description`)
         .fill(`E2E linked goods ${index + 1}`);
     await page.locator(`${prefix}_goods_0_package_count`).fill('10');
+    await page.locator(`${prefix}_goods_0_actual_weight`).click();
+    await page
+        .locator(`${prefix}_goods_0_actual_weight`)
+        .press('ControlOrMeta+A');
     await page.locator(`${prefix}_goods_0_actual_weight`).fill('8');
+    await page.locator(`${prefix}_goods_0_charged_weight`).click();
+    await page
+        .locator(`${prefix}_goods_0_charged_weight`)
+        .press('ControlOrMeta+A');
     await page.locator(`${prefix}_goods_0_charged_weight`).fill('8');
     await page
         .locator(`${prefix}_goods_0_rate_type`)
@@ -798,12 +827,13 @@ export async function createLinkedBiltyViaUi(
         timeout: 30_000,
     });
     const title = await page
-        .getByText(/^Linked Bilty \(/)
+        .getByRole('heading', { name: /^Linked bilty\s+\S+/i })
         .first()
         .innerText();
 
     return {
-        groupNumber: title.match(/\(([^)]+)\)/)?.[1]?.trim() ?? title.trim(),
+        groupNumber:
+            title.match(/^Linked bilty\s+(\S+)/i)?.[1]?.trim() ?? title.trim(),
         groupPath: new URL(page.url()).pathname,
     };
 }

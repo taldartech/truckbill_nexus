@@ -134,10 +134,10 @@ test.describe('Driver Type is module specific on a single Driver Master', () => 
         await page.keyboard.press('Escape');
 
         await page
-            .locator('div.md\\:col-span-2', {
-                has: page.locator('#primary_driver_party_id-trigger'),
-            })
-            .getByRole('button', { name: 'Add', exact: true })
+            .locator(
+                '[data-searchable-combobox-label-row="primary_driver_party_id"]',
+            )
+            .locator('[data-quick-add-action]')
             .click();
         const sheet = page.getByRole('dialog');
         await expect(sheet.locator('#quick-party-name')).toBeVisible();

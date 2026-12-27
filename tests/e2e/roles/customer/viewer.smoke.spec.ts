@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { demoCredentials, loginAs } from '../../fixtures/auth';
-import {
-    DEMO_VIEWER_EMAIL,
-    enterDemoAlphaBranch,
-} from '../../fixtures/demo-workspace';
+import { DEMO_VIEWER_EMAIL } from '../../fixtures/demo-workspace';
 
 /**
  * Viewer persona smoke — expands into full role suite in Batch K.
@@ -27,7 +24,7 @@ test.describe('Customer Viewer persona smoke', () => {
 
         await loginAs(page, DEMO_VIEWER_EMAIL, password);
 
-        await enterDemoAlphaBranch(page);
+        await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 20_000 });
         await expect(page.getByRole('navigation').first()).toBeVisible({
             timeout: 20_000,
         });

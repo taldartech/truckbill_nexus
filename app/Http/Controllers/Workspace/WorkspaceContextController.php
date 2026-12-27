@@ -12,6 +12,7 @@ use App\Support\Workspace\SafeInternalRedirect;
 use App\Support\Workspace\WorkspaceSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Explicit, CSRF-protected workspace context switches.
@@ -100,7 +101,27 @@ class WorkspaceContextController extends Controller
             abort(403, 'Only a company owner may exit to the Owner Panel.');
         }
 
+        $intended = $request->input('intended');
+        $auditPath = null;
+        if (is_string($intended) && trim($intended) !== '') {
+            $path = SafeInternalRedirect::normalize($intended, '/dashboard');
+            $onlyPath = parse_url($path, PHP_URL_PATH);
+            if (
+                ! is_string($onlyPath)
+                || ($onlyPath !== '/audit-logs' && ! str_starts_with($onlyPath, '/audit-logs/'))
+            ) {
+                throw ValidationException::withMessages([
+                    'redirect' => 'Leave-branch intended redirect must target Owner audit logs.',
+                ]);
+            }
+            $auditPath = $path;
+        }
+
         WorkspaceSession::clear($request);
+
+        if ($auditPath !== null) {
+            return redirect()->to($auditPath);
+        }
 
         return redirect()->route('dashboard');
     }

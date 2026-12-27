@@ -169,7 +169,7 @@ test.describe('Lorry Hire UI corrections and display formatting', () => {
         await expect(page.getByText(/8\.000 MT/)).toHaveCount(0);
         const goodHireHeader = page
             .locator('.fb-detail-card-header')
-            .filter({ hasText: 'Good Hire Information' })
+            .filter({ hasText: /^Good hire / })
             .locator('.app-card-header__main');
         await expect(goodHireHeader).toBeVisible();
         await expect(
@@ -218,7 +218,15 @@ test.describe('Lorry Hire UI corrections and display formatting', () => {
             await expect(
                 page.getByRole('heading', { name: /Edit Good Hire/i }),
             ).toBeVisible({ timeout: 15_000 });
-            if ((await page.getByTestId('hire-charges-row-1').count()) > 0) {
+            if (
+                (await page.getByTestId('hire-charges-row-1').count()) > 0 &&
+                (await page
+                    .getByTestId('hire-charges-weight-0')
+                    .innerText()) === '0.6 MT' &&
+                (await page
+                    .getByTestId('hire-charges-weight-1')
+                    .innerText()) === '0.4 MT'
+            ) {
                 multiGoods = true;
                 break;
             }

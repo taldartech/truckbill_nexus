@@ -2,7 +2,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { expect, type Locator, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { e2eApplicationEnv } from '../e2e-environment';
+import { e2eArtisanEnv } from '../e2e-environment';
 
 export const phase10TransactionEvidenceRoot = path.resolve(
     process.cwd(),
@@ -155,7 +155,7 @@ function fleetTinkerEcho(php: string): string {
         cwd: process.cwd(),
         encoding: 'utf8',
         timeout: 120_000,
-        env: { ...process.env, ...e2eApplicationEnv() },
+        env: e2eArtisanEnv(),
     }).trim();
 }
 
@@ -205,11 +205,7 @@ export function ensureDemoFleetAssetsWorkspace(): void {
             cwd: process.cwd(),
             stdio: 'pipe',
             timeout: 300_000,
-            env: {
-                ...process.env,
-                ...e2eApplicationEnv(),
-                LOCAL_DEMO_PASSWORD: password,
-            },
+            env: e2eArtisanEnv({ LOCAL_DEMO_PASSWORD: password }),
         },
     );
 }

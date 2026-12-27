@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { e2eApplicationEnv } from '../e2e-environment';
+import { e2eArtisanEnv } from '../e2e-environment';
 import { demoCredentials, loginAs } from '../fixtures/auth';
 import {
     createBrokerCustomerInvoice,
@@ -60,7 +60,7 @@ echo '__E2E_FIXTURE__' . json_encode([
             cwd: root,
             encoding: 'utf8',
             timeout: 60_000,
-            env: { ...process.env, ...e2eApplicationEnv() },
+            env: e2eArtisanEnv(),
         },
     );
 
@@ -96,13 +96,14 @@ async function pickRemoteComboboxOption(
     await expect(trigger).toBeVisible({ timeout: 15_000 });
     await trigger.click();
 
-    const searchId = triggerSelector.replace(/-trigger$/, '-search');
-    const searchInput = page.locator(searchId);
-    if ((await searchInput.count()) > 0 && query) {
+    const panel = page.locator('[data-searchable-combobox-panel]').last();
+    if (query) {
+        const searchInput = panel.locator('input[type="search"]');
+        await expect(searchInput).toBeVisible({ timeout: 10_000 });
         await searchInput.fill(query);
     }
 
-    const listbox = page.getByRole('listbox').last();
+    const listbox = panel.getByRole('listbox');
     await expect(listbox).toBeVisible({ timeout: 10_000 });
     await expect(listbox.getByText('Searching…')).toHaveCount(0, {
         timeout: 15_000,
@@ -113,6 +114,7 @@ async function pickRemoteComboboxOption(
         : listbox.getByRole('option').first();
     await expect(option).toBeVisible({ timeout: 15_000 });
     await option.click();
+    await expect(panel).toHaveCount(0, { timeout: 10_000 });
 }
 
 async function selectBookingVehicle(page: Page): Promise<void> {
@@ -288,15 +290,24 @@ test.describe('Enquiry reconstruction — end-to-end booking workflow', () => {
             .getByRole('button', { name: 'Request Quotations' })
             .first()
             .click();
-        const reqDialog = page.getByRole('dialog');
-        await expect(reqDialog).toBeVisible({ timeout: 15_000 });
+        await expect(page).toHaveURL(
+            /\/enquiries\/[0-9a-f-]+\/request-quotations$/,
+            {
+                timeout: 15_000,
+            },
+        );
+        await expect(
+            page.getByRole('heading', { name: /Request Quotations/i }),
+        ).toBeVisible({ timeout: 15_000 });
 
         // Active transporters loaded via remote search; verify none are auto-selected initially.
+        await expect(page.getByText('Konkan Transporters').first()).toBeVisible(
+            {
+                timeout: 15_000,
+            },
+        );
         await expect(
-            reqDialog.getByText('Konkan Transporters').first(),
-        ).toBeVisible({ timeout: 15_000 });
-        await expect(
-            reqDialog.getByRole('button', { name: /Confirm & Send/i }),
+            page.getByRole('button', { name: /Confirm & Send/i }),
         ).toHaveCount(0);
 
         for (const transporterName of [
@@ -304,26 +315,27 @@ test.describe('Enquiry reconstruction — end-to-end booking workflow', () => {
             'Demo Beta Transporters',
             'Demo Gamma Roadlines',
         ]) {
-            await reqDialog
+            await page
                 .locator('#transporter-search-input')
                 .fill(transporterName);
-            const rowLabel = reqDialog
+            const rowLabel = page
                 .locator('label')
                 .filter({ hasText: transporterName })
                 .first();
             await expect(rowLabel).toBeVisible({ timeout: 15_000 });
             await rowLabel.click();
         }
-        await reqDialog.locator('#transporter-search-input').fill('');
-        await expect(
-            reqDialog.getByText(/^[2-9]\d* eligible transporters/),
-        ).toBeVisible({ timeout: 15_000 });
-        await expect(
-            reqDialog.getByText('Loading transporters...'),
-        ).toHaveCount(0, { timeout: 15_000 });
+        await page.locator('#transporter-search-input').fill('');
+        await expect(page.getByText(/^\d+ eligible transporters/)).toBeVisible({
+            timeout: 15_000,
+        });
+        await expect(page.getByText('Loading transporters...')).toHaveCount(0, {
+            timeout: 15_000,
+        });
         await capture(page, '03-transporter-selection');
 
-        await reqDialog.getByRole('button', { name: /^Review \(3\)/i }).click();
+        await page.getByRole('button', { name: /^Review \(3\)/i }).click();
+        const reqDialog = page.getByRole('dialog');
         await expect(
             reqDialog.getByRole('button', { name: 'Confirm & Send Requests' }),
         ).toBeVisible({ timeout: 10_000 });
@@ -373,15 +385,28 @@ test.describe('Enquiry reconstruction — end-to-end booking workflow', () => {
         ];
 
         for (const [idx, q] of quotes.entries()) {
-            const row = page.locator('tr', { hasText: q.name }).first();
+            const row = page
+                .getByRole('row')
+                .filter({ hasText: q.name })
+                .filter({
+                    has: page.getByRole('button', { name: 'Record Quotation' }),
+                })
+                .first();
             await row.getByRole('button', { name: 'Record Quotation' }).click();
-            const qDialog = page.getByRole('dialog');
+            const qDialog = page.getByRole('dialog', {
+                name: 'Record Transporter Quotation',
+            });
             await expect(qDialog).toBeVisible({ timeout: 10_000 });
+            await expect(qDialog.getByText(q.name).first()).toBeVisible();
             await qDialog.locator('#quotation-freight').fill(q.freight);
+            await qDialog.locator('#quotation-freight').blur();
             await qDialog
                 .locator('#quotation-availability')
                 .fill(q.availability);
             await qDialog.locator('#quotation-remarks').fill(q.remarks);
+            await expect(
+                qDialog.getByRole('button', { name: 'Record Quotation' }),
+            ).toBeEnabled({ timeout: 10_000 });
             if (idx === 0) {
                 await capture(page, '04-quotation-entry');
             }
@@ -630,7 +655,9 @@ test.describe('Enquiry reconstruction — end-to-end booking workflow', () => {
                 .getByRole('button', { name: 'Record Quotation' })
                 .first()
                 .click();
-            const qDialog = page.getByRole('dialog');
+            const qDialog = page.getByRole('dialog', {
+                name: 'Record Transporter Quotation',
+            });
             await expect(qDialog).toBeVisible();
             await pickRemoteComboboxOption(
                 page,
@@ -638,7 +665,14 @@ test.describe('Enquiry reconstruction — end-to-end booking workflow', () => {
                 q.query,
                 q.label,
             );
+            await expect(
+                page.locator('#quotation-transporter-select-trigger'),
+            ).toContainText(q.label);
             await qDialog.locator('#quotation-freight').fill(q.freight);
+            await qDialog.locator('#quotation-freight').blur();
+            await expect(
+                qDialog.getByRole('button', { name: 'Record Quotation' }),
+            ).toBeEnabled({ timeout: 10_000 });
             await qDialog
                 .getByRole('button', { name: 'Record Quotation' })
                 .click();

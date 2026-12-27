@@ -284,11 +284,11 @@ export default function PartiesIndex({
                             <thead>
                                 <tr>
                                     <th className="w-16">Sr No.</th>
-                                    <th>Name</th>
+                                    <th>Party Name</th>
                                     <th>Roles</th>
-                                    <th>Mobile</th>
+                                    <th>Contact Number</th>
                                     <th>Location</th>
-                                    <th>GST Number</th>
+                                    <th>GSTIN</th>
                                     {showBookBalanceCol ? (
                                         <th className="text-end">
                                             Book Balance

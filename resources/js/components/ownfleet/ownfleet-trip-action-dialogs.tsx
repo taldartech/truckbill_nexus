@@ -1,7 +1,5 @@
 import {
     Calendar,
-    CheckCircle2,
-    Clock,
     FileUp,
     MapPin,
     Route,
@@ -333,7 +331,7 @@ export function OwnFleetTripMovementDialog({
             open
             onOpenChange={closeHandler(onClose)}
             tone={isDispatch ? 'status' : 'delivery'}
-            size="large"
+            size="xl"
             title={
                 isDispatch
                     ? 'Mark In Progress — Dispatch Trip'
@@ -341,8 +339,8 @@ export function OwnFleetTripMovementDialog({
             }
             description={
                 isDispatch
-                    ? 'Confirm start date and starting meter reading to move the Bilty & Trip to In Progress.'
-                    : 'Record ending meter reading, arrival timing and optional Proof of Delivery (POD) to mark Delivered.'
+                    ? 'Confirm start date and starting meter reading.'
+                    : 'Record ending meter, arrival time and optional POD.'
             }
             confirmLabel={isDispatch ? 'Confirm Dispatch' : 'Confirm Delivery'}
             processing={processing}
@@ -359,51 +357,18 @@ export function OwnFleetTripMovementDialog({
             }
             onConfirm={confirm}
         >
-            {/* Legacy-aligned colored status banner strip */}
-            <div
-                className={
-                    isDispatch
-                        ? 'flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/60 px-3.5 py-2 text-xs text-amber-950'
-                        : 'flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50/60 px-3.5 py-2 text-xs text-emerald-950'
-                }
-            >
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <span className="inline-flex items-center gap-1.5 font-semibold">
-                        {isDispatch ? (
-                            <Clock className="size-3.5 text-amber-600" />
-                        ) : (
-                            <CheckCircle2 className="size-3.5 text-emerald-600" />
-                        )}
-                        Bilty #{subject.biltyNumbers[0] ?? '—'}
-                    </span>
-                    {subject.vehicle ? (
-                        <span>
-                            Truck: <strong>{subject.vehicle}</strong>
-                        </span>
-                    ) : null}
-                    {plan.startAt ? (
-                        <span>
-                            Start: <strong>{plan.startAt}</strong>
-                        </span>
-                    ) : null}
-                    {subject.startingOdometer ? (
-                        <span>
-                            Start Meter:{' '}
-                            <strong>
-                                {formatKm(subject.startingOdometer)}
-                            </strong>
-                        </span>
-                    ) : null}
-                </div>
-                {!isDispatch && plan.hasPod ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                        POD Already Attached ({plan.podCount ?? 1})
-                    </span>
-                ) : null}
-            </div>
+            {!isDispatch && plan.hasPod ? (
+                <p className="text-xs font-semibold text-emerald-800">
+                    POD Already Attached ({plan.podCount ?? 1})
+                </p>
+            ) : null}
 
             <div data-testid={`ownfleet-trip-${kind}-confirmation`}>
-                <OwnFleetTripSubjectSection subject={subject} columns={4} />
+                <OwnFleetTripSubjectSection
+                    subject={subject}
+                    columns={4}
+                    compact
+                />
             </div>
             <ConfirmationStatusChange
                 current={
@@ -420,7 +385,7 @@ export function OwnFleetTripMovementDialog({
                     formatDateTimeInput(dateTime) ?? 'On confirmation'
                 }
             />
-            <div className={hasPlan ? 'grid gap-3 md:grid-cols-2' : undefined}>
+            <div className={hasPlan ? 'grid gap-2 md:grid-cols-2' : undefined}>
                 <ConfirmationSection
                     title={
                         isDispatch
@@ -428,8 +393,9 @@ export function OwnFleetTripMovementDialog({
                             : 'Delivery, Timing & Proof of Delivery (POD)'
                     }
                     icon={Route}
+                    className="space-y-1.5 p-2"
                 >
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-2 sm:grid-cols-2">
                         <div className="space-y-1">
                             <Label htmlFor="trip-movement-odometer" required>
                                 {fields.odometerLabel}
@@ -528,7 +494,7 @@ export function OwnFleetTripMovementDialog({
                                     />
                                     <FieldError message={errors.pod_number} />
                                 </div>
-                                <div className="space-y-1.5 rounded-lg border border-emerald-200/80 bg-emerald-50/40 p-2.5 sm:col-span-2">
+                                <div className="space-y-1 rounded-lg border border-emerald-200/80 bg-emerald-50/40 p-2 sm:col-span-2">
                                     <Label
                                         htmlFor="trip-movement-pod-file"
                                         className="flex items-center gap-1.5 text-emerald-950"
@@ -577,7 +543,7 @@ export function OwnFleetTripMovementDialog({
                                     <p className="text-[11px] text-slate-500">
                                         {podFile
                                             ? `Selected: ${podFile.name} (${Math.max(1, Math.round(podFile.size / 1024))} KB)`
-                                            : 'Attach signed LR / POD scan (PDF, JPG, PNG, WEBP up to 2 MB). You can also upload or replace POD later from Documents.'}
+                                            : 'PDF, JPG, PNG or WEBP up to 2 MB.'}
                                     </p>
                                     <FieldError message={errors.pod_document} />
                                 </div>
@@ -608,45 +574,52 @@ export function OwnFleetTripMovementDialog({
                         ) : null}
                     </div>
                 </ConfirmationSection>
-                {hasPlan ? (
-                    <ConfirmationSection
-                        title="Planned vs Actual"
-                        icon={Scale}
-                        tone="warning"
-                        aside={
-                            <ConfirmationBadge tone="warning">
-                                Planned — not posted
-                            </ConfirmationBadge>
-                        }
-                    >
-                        <ConfirmationInfoGrid columns={2} items={planItems} />
-                    </ConfirmationSection>
-                ) : null}
+                <div className="space-y-2">
+                    {hasPlan ? (
+                        <ConfirmationSection
+                            title="Planned vs Actual"
+                            icon={Scale}
+                            tone="warning"
+                            className="space-y-1.5 p-2"
+                            aside={
+                                <ConfirmationBadge tone="warning">
+                                    Planned — not posted
+                                </ConfirmationBadge>
+                            }
+                        >
+                            <ConfirmationInfoGrid
+                                columns={2}
+                                compact
+                                items={planItems}
+                            />
+                        </ConfirmationSection>
+                    ) : null}
+                    {!isDispatch && !reconciliationReady ? (
+                        <ConfirmationNotice
+                            tone="warning"
+                            title="Allocations incomplete"
+                            items={[
+                                'Multi-point pickups are not yet fully allocated with positive freight. Completion is rejected until the route is reconciled.',
+                            ]}
+                        />
+                    ) : null}
+                    <ConfirmationNotice
+                        tone="info"
+                        title="What will be updated"
+                        testId="ownfleet-trip-movement-consequences"
+                        items={movementConsequences({
+                            kind,
+                            endpoint,
+                            odometer,
+                            dateTime,
+                            expectedEndDate,
+                            actualDistance,
+                            podFile,
+                            podNumber,
+                        })}
+                    />
+                </div>
             </div>
-            {!isDispatch && !reconciliationReady ? (
-                <ConfirmationNotice
-                    tone="warning"
-                    title="Allocations incomplete"
-                    items={[
-                        'Multi-point pickups are not yet fully allocated with positive freight. Completion is rejected until the route is reconciled.',
-                    ]}
-                />
-            ) : null}
-            <ConfirmationNotice
-                tone="info"
-                title="What will be updated"
-                testId="ownfleet-trip-movement-consequences"
-                items={movementConsequences({
-                    kind,
-                    endpoint,
-                    odometer,
-                    dateTime,
-                    expectedEndDate,
-                    actualDistance,
-                    podFile,
-                    podNumber,
-                })}
-            />
         </ConfirmationDialog>
     );
 }

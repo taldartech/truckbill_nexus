@@ -287,6 +287,17 @@ test('local demo seeder upgrades existing workspace with unpaid linked bilty gro
         ->and($linkedGroup->fresh('members')->members->pluck('share_amount')->sort()->values()->all())->toBe(['190.00', '310.00']);
 });
 
+test('local demo seeder realigns existing sales persona password', function () {
+    runLocalDemoSeeder('small');
+
+    $sales = User::query()->where('email', 'sales.demo@demo.test')->firstOrFail();
+    $sales->forceFill(['password' => Hash::make('stale-demo-password')])->save();
+
+    runLocalDemoSeeder('small');
+
+    expect(Hash::check(demoPassword(), $sales->fresh()->password))->toBeTrue();
+});
+
 test('database seeder does not invoke local demo workspace seeder', function () {
     $source = file_get_contents(database_path('seeders/DatabaseSeeder.php'));
 

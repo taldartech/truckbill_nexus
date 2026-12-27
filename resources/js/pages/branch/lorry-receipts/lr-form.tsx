@@ -1701,12 +1701,30 @@ export default function LrForm({
                 }
                 const freshMp = createInitialMultiPointDraft(todayDate);
                 setOwnFleetPlanning(freshPlanning);
-                setRoundTripLegs(createInitialOneWayLegs(todayDate));
+                // Market → Own keeps compatible cargo on the One Way leg.
+                setRoundTripLegs(
+                    selectedVehicle?.ownership === 'market'
+                        ? createInitialOneWayLegs(todayDate, {
+                              fromStationId,
+                              toStationId,
+                              consignorId: consignorPartyId,
+                              consigneeId: consigneePartyId,
+                              goodsRow: goods[0] ?? null,
+                          })
+                        : createInitialOneWayLegs(todayDate),
+                );
                 setMultiPointPickups(freshMp.pickups);
                 setMultiPointDrops(freshMp.drops);
             }
         },
-        [],
+        [
+            consigneePartyId,
+            consignorPartyId,
+            fromStationId,
+            goods,
+            selectedVehicle?.ownership,
+            toStationId,
+        ],
     );
 
     const hasIncompatibleVehicleData = useCallback(
@@ -1747,7 +1765,17 @@ export default function LrForm({
             if (selectedVehicle.ownership === 'own') {
                 const leavingOwnStations =
                     targetOwnership !== 'own' &&
-                    (fromStationId !== '' || toStationId !== '');
+                    (fromStationId !== '' ||
+                        toStationId !== '' ||
+                        roundTripLegs.some(
+                            (leg) =>
+                                leg.from_station_id !== '' ||
+                                leg.to_station_id !== '',
+                        ) ||
+                        multiPointPickups.some(
+                            (pickup) => pickup.station_id !== '',
+                        ) ||
+                        multiPointDrops.some((drop) => drop.station_id !== ''));
                 const defaultDriver =
                     selectedVehicle.primary_driver_party_id ?? '';
                 const manualDriverChanged =
@@ -1799,7 +1827,10 @@ export default function LrForm({
             fromText,
             intendedPayeePartyId,
             intendedPayeeType,
+            multiPointDrops,
+            multiPointPickups,
             ownFleetPlanning,
+            roundTripLegs,
             selectedVehicle,
             substituteDriverPartyId,
             toStationId,
@@ -5148,6 +5179,13 @@ export default function LrForm({
                                                                                 required={isUnitsRequired(
                                                                                     row,
                                                                                 )}
+                                                                                aria-invalid={
+                                                                                    errors[
+                                                                                        `goods.${index}.package_count`
+                                                                                    ]
+                                                                                        ? true
+                                                                                        : undefined
+                                                                                }
                                                                                 className="h-9"
                                                                                 value={
                                                                                     row.package_count

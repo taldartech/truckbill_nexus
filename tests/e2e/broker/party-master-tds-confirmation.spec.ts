@@ -27,7 +27,10 @@ async function chooseOnlyRole(page: Page, role: string): Promise<void> {
     ) {
         await customer.click();
     }
-    await roles.getByRole('checkbox', { name: role, exact: true }).click();
+    const target = roles.getByRole('checkbox', { name: role, exact: true });
+    if ((await target.getAttribute('aria-checked')) !== 'true') {
+        await target.click();
+    }
 }
 
 async function openPartyEdit(page: Page, name: string): Promise<void> {
@@ -185,7 +188,7 @@ test.describe('Party confirmation dialog shows the applicable TDS', () => {
 
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible();
-        await expect(dialog.getByText('Applicable TDS Rate')).toHaveCount(0);
+        await expect(dialog.getByText('Applicable TDS')).toHaveCount(0);
         await expect(dialog.getByTestId('confirmation-warnings')).toHaveCount(
             0,
         );
@@ -211,7 +214,7 @@ test.describe('Party confirmation dialog shows the applicable TDS', () => {
         await expect(dialog).toBeVisible();
         const tdsRow = dialog
             .getByRole('row')
-            .filter({ hasText: 'Applicable TDS Rate' });
+            .filter({ hasText: 'Applicable TDS' });
         await expect(tdsRow).toBeVisible({ timeout: 15_000 });
         await expect(
             tdsRow.locator('[data-review-tone="warning"]'),
@@ -231,10 +234,8 @@ test.describe('Party confirmation dialog shows the applicable TDS', () => {
         await page.locator('select#ownership').selectOption('market');
 
         await page
-            .locator('div.md\\:col-span-2', {
-                has: page.locator('#owner_party_id-trigger'),
-            })
-            .getByRole('button', { name: 'Add', exact: true })
+            .locator('[data-searchable-combobox-label-row="owner_party_id"]')
+            .locator('[data-quick-add-action]')
             .click();
         const sheet = page.getByRole('dialog');
         await sheet.locator('#quick-party-name').fill('E2E Quick TDS Owner');
