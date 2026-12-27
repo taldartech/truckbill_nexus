@@ -314,3 +314,11 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Owner Dashboard adds Quick Branch Access for authorized active branches, grouped by company, using the existing branch-entry session flow. Operational branch actions stay on the Branch Panel.
 - Profit cards distinguish operating contribution from accounting profit. Invoice and hire figures stay on existing aggregation services. See `docs/DASHBOARD_CALCULATIONS.md`.
 - Verification: focused dashboard, RBAC, and branch-context Pest on PostgreSQL `:5433` (179 passed). `npm run types:check` passed. Demo users exist on developer DB `nexus`, but the stored password hashes do not match `LOCAL_DEMO_PASSWORD`, so browser dashboard login was blocked. Credentials were not reset and that database was not seeded. Commit: `d77a91cf`. No push.
+
+## 2026-12-27 — Root redirect and rupee-safe icons
+
+- `/` no longer serves a public welcome page. Unauthenticated visitors redirect to login. Authenticated users reuse `PostLoginLandingResolver` through workspace landing: Internal and Owner dashboards, Branch dashboard when a branch session exists, or authorized workspace selection.
+- Active branch session keys are preserved. Existing session policy still expires deactivated identities to login. Login, password reset, invitations, and onboarding welcome mail remain.
+- Dollar-style Lucide icons were replaced by function: Service Credits `CreditCard`, payment confirmations `Wallet`, customer receipt/collection dialogs `ArrowDownLeft`. No remaining `DollarSign`, `Banknote`, `HandCoins`, or `Coins` imports in application source.
+- Partload challan print totals now use the existing INR `formatAmount` helper.
+- Verification: focused Pest on PostgreSQL `:5433` including root redirects, session policy, authentication, observability, and legacy root-route parity; `npm run types:check`; `npm run check`. Browser: unauthenticated `/` and the login logo both land on `/login` without a loop; forgot-password remains available. Authenticated browser dashboards were not re-checked because developer DB demo password hashes previously did not match `LOCAL_DEMO_PASSWORD`. Commits: `3e46c243`, `47c2e391`. No push.
