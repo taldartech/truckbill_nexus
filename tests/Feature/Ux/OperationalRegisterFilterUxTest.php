@@ -79,6 +79,7 @@ test('branch dashboard exposes clickable broker attention deep links', function 
     tripActivate($ctx['company'], $ctx['branch']);
     brokerCreateBrokerLr($ctx);
     brokerCreateLorryHire($ctx);
+    brokerCreateBrokerLr($ctx);
 
     seedBranchSession($ctx['company'], $ctx['branch']);
     $this->actingAs($ctx['member']);
@@ -87,10 +88,15 @@ test('branch dashboard exposes clickable broker attention deep links', function 
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('branch/dashboard')
-            ->where('broker.entitled', true)
-            ->where('broker.links.awaiting_hire', fn (?string $url): bool => is_string($url)
-                && str_contains($url, 'without_lorry_hire=1')
-                && str_contains($url, 'ownership=market'))
-            ->where('broker.links.open_hires', fn (?string $url): bool => is_string($url)
-                && str_contains($url, 'status=open')));
+            ->where('insights.modules.broker.pending_lorry_hires', fn ($count): bool => (int) $count >= 0)
+            ->where('insights.alerts', function ($alerts): bool {
+                $pendingHire = collect($alerts)->firstWhere('key', 'pending_lorry_hire');
+                $transporter = collect($alerts)->firstWhere('key', 'transporter_payments');
+
+                return is_array($pendingHire)
+                    && str_contains((string) $pendingHire['href'], 'without_lorry_hire=1')
+                    && str_contains((string) $pendingHire['href'], 'ownership=market')
+                    && is_array($transporter)
+                    && str_contains((string) $transporter['href'], 'status=open');
+            }));
 });

@@ -74,7 +74,7 @@ test('customer with one owned company lands on global owner dashboard', function
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/home')
-            ->where('companies.0.id', $company->id));
+            ->where('filterOptions.companies.0.id', $company->id));
 
     enterManagementCompany($company)->assertRedirect();
 
@@ -338,7 +338,9 @@ test('unavailable modules are not exposed on branch dashboard', function () {
     $this->get(route('dashboard'))->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('branch/dashboard')
-            ->where('modules', []));
+            ->where('insights.modules.broker', null)
+            ->where('insights.modules.ownfleet', null)
+            ->where('insights.modules.partload', null));
 });
 
 test('returning to owner panel clears active branch chrome after branch visit', function () {

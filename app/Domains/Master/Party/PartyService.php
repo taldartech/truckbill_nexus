@@ -407,6 +407,11 @@ final class PartyService
         return $builder->paginate($perPage);
     }
 
+    public function countDriversWithLicenceExpiringWithin(Company $company, int $days = 30): int
+    {
+        return count($this->driverIdsWithLicenceExpiringWithin($company, $days));
+    }
+
     /**
      * @return list<string>
      */

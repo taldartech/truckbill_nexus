@@ -603,7 +603,7 @@ test('LEG-BRO-00357..00370 workspace context enter switch block leave and isolat
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/home')
-            ->where('companies.0.name', 'Very Long Transport And Logistics Company Private Limited'));
+            ->where('filterOptions.companies.0.name', 'Very Long Transport And Logistics Company Private Limited'));
 
     // LEG-BRO-00370: Without branch context, branch resources redirect to workspace landing
     $this->get(route('branch.lorry-receipts.index'))->assertRedirect(route('dashboard'));

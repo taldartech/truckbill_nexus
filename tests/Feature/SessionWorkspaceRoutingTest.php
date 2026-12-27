@@ -107,9 +107,8 @@ test('branch routes resolve from session and reject missing context', function (
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('branch/dashboard')
-            ->where('company.id', $company->id)
+            ->where('workspace.active_company_id', $company->id)
             ->where('branch.id', $branch->id)
-            ->where('links.dashboard', internalRoute('dashboard'))
             ->where('links.settings', internalRoute('branch.settings')));
     $this->get(route('branch.masters.index'))
         ->assertRedirect(route('branch.parties.index'));
@@ -145,7 +144,7 @@ test('global branches enter panel posts context then opens selected branch dashb
             ->component('branch/dashboard')
             ->where('branch.id', $alpha->id)
             ->where('branch.name', 'Alpha')
-            ->where('company.name', 'Enter Panel Co'));
+            ->where('workspace.active_company_name', 'Enter Panel Co'));
 
     expect((int) session(WorkspaceSession::VERSION_KEY, 0))->toBe($versionAfterEnter);
 

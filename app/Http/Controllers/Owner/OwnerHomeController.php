@@ -33,7 +33,6 @@ class OwnerHomeController extends Controller
         // Owner dashboard must not clear an active branch session.
         // Branch Panel access is denied by owner.panel until the user exits.
 
-        $payload = $this->panel->dashboardPayload($user);
         $filter = DashboardFilter::fromRequest($request, ownerPanel: true);
         $companies = Company::query()
             ->where('owner_user_id', $user->id)
@@ -43,11 +42,12 @@ class OwnerHomeController extends Controller
         $branches = Branch::query()
             ->whereIn('company_id', $companies->pluck('id'))
             ->whereNull('deleted_at')
+            ->whereNull('deactivated_at')
             ->orderBy('name')
             ->get(['id', 'company_id', 'name']);
 
         return Inertia::render('owner/home', [
-            ...$payload,
+            'owner_name' => $user->name,
             'insights' => $this->dashboard->forOwner($user, $filter->period, $filter),
             'filterOptions' => [
                 'companies' => $companies->map(fn (Company $company): array => [
@@ -62,10 +62,6 @@ class OwnerHomeController extends Controller
             ],
             'links' => [
                 'companies' => route('owner.companies.index'),
-                'branches' => route('owner.branches.all'),
-                'users' => route('owner.users.all'),
-                'subscriptions' => route('owner.subscriptions.index'),
-                'audit' => route('owner.audit.all'),
                 'create_company' => route('owner.companies.create'),
             ],
         ]);

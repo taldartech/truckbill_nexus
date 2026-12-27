@@ -1,74 +1,37 @@
-import { MetricCard } from '@/components/ui/metric-card';
 import {
-    formatAmount,
-    formatPercent,
-    formatWeightMt,
-} from '@/lib/display-format';
-import { DashboardCharts } from '@/components/dashboard/dashboard-charts';
+    DashboardAlerts,
+    type DashboardAlert,
+} from '@/components/dashboard/dashboard-alerts';
 import {
     DashboardModuleSummaries,
     type DashboardModules,
 } from '@/components/dashboard/dashboard-module-summaries';
+import { DashboardPerformanceChart } from '@/components/dashboard/dashboard-performance-chart';
+import { MetricCard } from '@/components/ui/metric-card';
+import { formatAmount, formatPercent } from '@/lib/display-format';
 
 export type DashboardInsightsView = {
     as_of: string;
     can_view_freight?: boolean;
-    performance: {
-        booked_freight: string | null;
-        direct_expenses: string | null;
-        operating_contribution: string | null;
-        contribution_margin: string | null;
+    summary: {
+        revenue: string | null;
+        expenses: string | null;
+        profit: string | null;
+        profit_margin: string | null;
+        profit_basis: string;
         bilties: number | null;
-        goods_transported_mt: string | null;
-    };
-    financial: {
-        booked_freight: string | null;
-        invoiced_amount: string | null;
-        payments_received: string | null;
         receivables: string | null;
         payables: string | null;
-        transporter_outstanding: string | null;
-        vendor_outstanding: string | null;
-        general_expenses: string | null;
-        cash_balance: string | null;
-        bank_balance: string | null;
-        accounting_revenue: string | null;
-        gross_profit: string | null;
-        net_profit: string | null;
-        profit_margin: string | null;
-        as_of: string;
-        profit_basis: string;
     };
     fleet: {
         own_vehicles: number;
         available_vehicles: number;
         vehicles_on_trip: number;
         maintenance_vehicles: number;
-        completed_trips: number;
-        active_trip_ratio: string | null;
-        distance_km?: string;
-        fuel_litres?: string;
     } | null;
-    charts: {
-        revenue_expense_profit: Array<{ name: string; amount: string }>;
-        revenue_trend: Array<{ month: string; amount: string | null }>;
-        revenue_by_product: Array<{ name: string; amount: string }>;
-        expense_breakdown: Array<{ name: string; amount: string }>;
-        fleet_status: Array<{ name: string; value: number }>;
-        monthly_trips: Array<{ month: string; trips: number }>;
-        customer_revenue: Array<{ name: string; amount: string }>;
-        branch_performance: Array<{ name: string; amount: string }>;
-        receivables_ageing: Array<{ name: string; amount: string }>;
-        profitability_trend: Array<{ month: string; amount: string }>;
-        vehicle_profitability: Array<{ name: string; amount: string }>;
-    };
+    chart: Array<{ month: string; revenue: string; expenses: string }>;
     modules: DashboardModules;
-    asset_alerts: Array<{
-        key: string;
-        label: string;
-        count: number | string;
-        href: string | null;
-    }>;
+    alerts: DashboardAlert[];
 };
 
 function money(value: string | null | undefined): string {
@@ -92,221 +55,113 @@ export function DashboardInsightsPanel({
     insights: DashboardInsightsView;
     showMoney: boolean;
 }) {
-    const { performance, financial, fleet } = insights;
+    const { summary, fleet } = insights;
+    const profitHint =
+        summary.profit_basis === 'accounting'
+            ? 'Accounting profit'
+            : 'Operating contribution';
+    const marginHint =
+        summary.profit_margin == null
+            ? profitHint
+            : `${profitHint} · ${formatPercent(summary.profit_margin)}`;
 
     return (
-        <div className="space-y-4">
-            <section className="space-y-2">
-                <h2 className="text-sm font-semibold">Business performance</h2>
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="space-y-3">
+            <section aria-label="Business summary" className="space-y-2">
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                     {showMoney ? (
                         <>
                             <MetricCard
-                                label="Booked freight"
-                                value={money(performance.booked_freight)}
+                                label="Revenue"
+                                value={money(summary.revenue)}
                                 tone="green"
+                                className="p-2.5"
                             />
                             <MetricCard
-                                label="Direct expenses"
-                                value={money(performance.direct_expenses)}
+                                label="Expenses"
+                                value={money(summary.expenses)}
                                 tone="amber"
+                                className="p-2.5"
                             />
                             <MetricCard
-                                label="Operating contribution"
-                                value={money(
-                                    performance.operating_contribution,
-                                )}
-                                tone={profitTone(
-                                    performance.operating_contribution,
-                                )}
-                            />
-                            <MetricCard
-                                label="Contribution margin"
-                                value={
-                                    performance.contribution_margin == null
-                                        ? '—'
-                                        : formatPercent(
-                                              performance.contribution_margin,
-                                          )
-                                }
-                                tone={profitTone(
-                                    performance.operating_contribution,
-                                )}
+                                label="Profit"
+                                value={money(summary.profit)}
+                                hint={marginHint}
+                                tone={profitTone(summary.profit)}
+                                className="p-2.5"
                             />
                         </>
                     ) : null}
-                    {performance.bilties != null ? (
+                    {summary.bilties != null ? (
                         <MetricCard
-                            label="Total bilties"
-                            value={performance.bilties}
+                            label="Bilties"
+                            value={summary.bilties}
                             tone="blue"
+                            className="p-2.5"
                         />
                     ) : null}
-                    {performance.goods_transported_mt != null ? (
-                        <MetricCard
-                            label="Goods transported"
-                            value={formatWeightMt(
-                                performance.goods_transported_mt,
-                            )}
-                            tone="blue"
-                        />
+                    {showMoney ? (
+                        <>
+                            <MetricCard
+                                label="Receivables"
+                                value={money(summary.receivables)}
+                                hint={`As of ${insights.as_of}`}
+                                tone="amber"
+                                className="p-2.5"
+                            />
+                            <MetricCard
+                                label="Payables"
+                                value={money(summary.payables)}
+                                hint={`As of ${insights.as_of}`}
+                                tone="amber"
+                                className="p-2.5"
+                            />
+                        </>
                     ) : null}
                 </div>
             </section>
 
             {showMoney ? (
-                <section className="space-y-2">
-                    <h2 className="text-sm font-semibold">
-                        Financial position
-                    </h2>
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                        <MetricCard
-                            label="Booked freight"
-                            value={money(financial.booked_freight)}
-                            hint="Operational booking value"
-                            tone="green"
-                        />
-                        <MetricCard
-                            label="Invoiced amount"
-                            value={money(financial.invoiced_amount)}
-                            hint="Includes GST where charged"
-                            tone="green"
-                        />
-                        <MetricCard
-                            label="Payments received"
-                            value={money(financial.payments_received)}
-                            hint="Cash, TDS and deductions"
-                            tone="blue"
-                        />
-                        <MetricCard
-                            label="Customer outstanding"
-                            value={money(financial.receivables)}
-                            hint={`As of ${financial.as_of}`}
-                            tone="amber"
-                        />
-                        <MetricCard
-                            label="Transporter outstanding"
-                            value={money(financial.transporter_outstanding)}
-                            hint={`As of ${financial.as_of}`}
-                            tone="amber"
-                        />
-                        <MetricCard
-                            label="Accounting revenue"
-                            value={money(financial.accounting_revenue)}
-                            hint="Excludes GST"
-                            tone="green"
-                        />
-                        <MetricCard
-                            label="Gross profit"
-                            value={money(financial.gross_profit)}
-                            hint={
-                                financial.profit_basis === 'accounting'
-                                    ? 'Accounting statements'
-                                    : 'Operating contribution'
-                            }
-                            tone={profitTone(financial.gross_profit)}
-                        />
-                        <MetricCard
-                            label="Net profit"
-                            value={money(financial.net_profit)}
-                            tone={profitTone(financial.net_profit)}
-                        />
-                        <MetricCard
-                            label="Profit margin"
-                            value={
-                                financial.profit_margin == null
-                                    ? '—'
-                                    : formatPercent(financial.profit_margin)
-                            }
-                            tone={profitTone(financial.net_profit)}
-                        />
-                        <MetricCard
-                            label="Cash balance"
-                            value={money(financial.cash_balance)}
-                            hint={`As of ${financial.as_of}`}
-                        />
-                        <MetricCard
-                            label="Bank balance"
-                            value={money(financial.bank_balance)}
-                            hint={`As of ${financial.as_of}`}
-                        />
-                        <MetricCard
-                            label="General expenses"
-                            value={money(financial.general_expenses)}
-                            tone="amber"
-                        />
-                        <MetricCard
-                            label="Vendor outstanding"
-                            value={money(financial.vendor_outstanding)}
-                            hint={`As of ${financial.as_of}`}
-                            tone="amber"
-                        />
-                    </div>
-                </section>
+                <DashboardPerformanceChart points={insights.chart} />
             ) : null}
 
             {fleet ? (
-                <section className="space-y-2">
-                    <h2 className="text-sm font-semibold">Fleet overview</h2>
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                        <MetricCard
-                            label="On trip"
-                            value={fleet.vehicles_on_trip}
-                            tone="blue"
-                        />
-                        <MetricCard
+                <section
+                    aria-label="Fleet summary"
+                    className="rounded-lg border border-border bg-card p-3"
+                >
+                    <h2 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                        Fleet summary
+                    </h2>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <FleetStat label="Total" value={fleet.own_vehicles} />
+                        <FleetStat
                             label="Available"
                             value={fleet.available_vehicles}
-                            tone="green"
                         />
-                        <MetricCard
+                        <FleetStat
+                            label="On trip"
+                            value={fleet.vehicles_on_trip}
+                        />
+                        <FleetStat
                             label="Maintenance"
                             value={fleet.maintenance_vehicles}
-                            tone="amber"
-                        />
-                        <MetricCard
-                            label="Completed trips"
-                            value={fleet.completed_trips}
-                        />
-                        <MetricCard
-                            label="Active-trip ratio"
-                            value={
-                                fleet.active_trip_ratio == null
-                                    ? '—'
-                                    : formatPercent(fleet.active_trip_ratio)
-                            }
                         />
                     </div>
                 </section>
             ) : null}
 
-            <DashboardModuleSummaries
-                modules={insights.modules}
-                showMoney={showMoney}
-            />
+            <DashboardModuleSummaries modules={insights.modules} />
+            <DashboardAlerts alerts={insights.alerts} />
+        </div>
+    );
+}
 
-            <DashboardCharts charts={insights.charts} showMoney={showMoney} />
-
-            {insights.asset_alerts.length > 0 ? (
-                <section className="space-y-2">
-                    <h2 className="text-sm font-semibold">Fleet and assets</h2>
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                        {insights.asset_alerts.map((alert) => (
-                            <MetricCard
-                                key={alert.key}
-                                label={alert.label}
-                                value={
-                                    alert.key === 'maintenance_expenses'
-                                        ? money(String(alert.count))
-                                        : alert.count
-                                }
-                                href={alert.href ?? undefined}
-                                tone="amber"
-                            />
-                        ))}
-                    </div>
-                </section>
-            ) : null}
+function FleetStat({ label, value }: { label: string; value: number }) {
+    return (
+        <div>
+            <p className="text-[11px] text-muted-foreground">{label}</p>
+            <p className="text-lg font-semibold tabular-nums">{value}</p>
         </div>
     );
 }

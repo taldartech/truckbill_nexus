@@ -46,8 +46,6 @@ class BranchDashboardController extends Controller
             abort(403, 'Branch Panel access denied.');
         }
 
-        $isOwner = $this->access->isCompanyOwner($user, $company);
-
         if (! $this->access->canViewBranchOperationsPanel($user, $company, $branch, $this->authorizer)) {
             abort(403, 'Not authorized to view Branch Panel.');
         }
@@ -58,125 +56,19 @@ class BranchDashboardController extends Controller
         $insights = $this->dashboard->forBranch($company, $branch, $user, $filter->period, $filter);
         $nav = $this->capabilities()->navigationForUser($user, $company, $branch, $this->authorizer, $this->access);
 
-        $modules = $this->moduleShortcuts($nav, $insights['broker'] ?? null, $branch);
-        $description = $this->dashboardDescription($nav);
-
         return Inertia::render('branch/dashboard', [
-            'company' => [
-                'id' => $company->id,
-                'name' => $company->name,
-                'status' => $company->isActive() ? 'Active' : 'Deactivated',
-            ],
             'branch' => [
                 'id' => $branch->id,
                 'name' => $branch->name,
                 'status' => $branch->isActive() ? 'Active' : 'Deactivated',
             ],
-            'isOwner' => $isOwner,
-            'modules' => $modules,
-            'dashboardDescription' => $description,
             'insights' => $insights,
-            'ownFleet' => $insights['ownFleet'],
-            'broker' => $insights['broker'],
-            'partload' => $insights['partload'],
             'links' => [
-                'dashboard' => route('dashboard', absolute: false),
                 'settings' => route('branch.settings', absolute: false),
-                'owner_panel' => $isOwner
-                    ? route('workspace.context.leave-branch', absolute: false)
-                    : null,
-                'bilty_register' => $nav['bilty_register']
-                    ? route('branch.lorry-receipts.index', absolute: false)
-                    : null,
                 'create_bilty' => $nav['create_bilty'] && $branch->isActive()
                     ? route('branch.lorry-receipts.create', absolute: false)
                     : null,
             ],
         ]);
-    }
-
-    /**
-     * @param  array<string, bool>  $nav
-     * @param  array<string, mixed>|null  $broker
-     * @return list<array{key: string, label: string, href: string, description: string}>
-     */
-    private function moduleShortcuts(
-        array $nav,
-        ?array $broker,
-        Branch $branch,
-    ): array {
-
-        $modules = [];
-
-        if ($nav['bilty_register']) {
-            $modules[] = [
-                'key' => 'bilty_register',
-                'label' => 'Bilty Register',
-                'href' => route('branch.lorry-receipts.index', absolute: false),
-                'description' => 'Primary operational entry for subscribed Bilty workflows',
-            ];
-        }
-
-        if ($nav['create_bilty'] && $branch->isActive()) {
-            $modules[] = [
-                'key' => 'create_bilty',
-                'label' => 'Create Bilty',
-                'href' => route('branch.lorry-receipts.create', absolute: false),
-                'description' => 'Create a Bilty under the company’s subscribed workflows',
-            ];
-        }
-
-        if ($nav['ownfleet_vehicle_drivers']) {
-            $modules[] = [
-                'key' => 'vehicle_drivers',
-                'label' => 'Vehicle Drivers',
-                'href' => route('branch.vehicle-drivers.index', absolute: false),
-                'description' => 'OwnFleet primary driver assignments and driver advances',
-            ];
-        }
-
-        if ($nav['broker_lorry_hires']) {
-            $modules[] = [
-                'key' => 'broker_hires',
-                'label' => 'Lorry Hires',
-                'href' => (string) ($broker['links']['lorry_hires'] ?? route('branch.broker.lorry-hires.index', absolute: false)),
-                'description' => 'Market vehicle transporter hire and settlement',
-            ];
-        }
-
-        if ($nav['partload_challans']) {
-            $modules[] = [
-                'key' => 'partload_challans',
-                'label' => 'Partload Challans',
-                'href' => route('branch.partload.challans.index', absolute: false),
-                'description' => 'Partload consolidation, challan dispatch, inward and delivery',
-            ];
-        }
-
-        return $modules;
-    }
-
-    /**
-     * @param  array<string, bool>  $nav
-     */
-    private function dashboardDescription(array $nav): string
-    {
-        $labels = [];
-
-        if ($nav['bilty_register'] || $nav['broker_lorry_hires']) {
-            $labels[] = 'FTL';
-        }
-        if ($nav['partload_bilties']) {
-            $labels[] = 'Partload';
-        }
-        if ($nav['accounting']) {
-            $labels[] = 'Accounting';
-        }
-
-        if ($labels === []) {
-            return 'Branch workspace';
-        }
-
-        return implode(' · ', $labels);
     }
 }

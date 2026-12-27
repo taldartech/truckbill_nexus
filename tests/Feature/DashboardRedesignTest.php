@@ -68,14 +68,9 @@ test('branch dashboard omits transaction registers and returns aggregate insight
     expect($payload)->not->toHaveKey('recent')
         ->and($payload['performance']['bilties'])->toBe(1)
         ->and($payload['performance']['booked_freight'])->toBe('12000.00')
-        ->and($payload['modules']['ownfleet']['freight_revenue'])->toBe('12000.00')
-        ->and($payload['charts'])->toHaveKeys([
-            'revenue_expense_profit',
-            'revenue_trend',
-            'profitability_trend',
-            'fleet_status',
-            'vehicle_profitability',
-        ]);
+        ->and($payload['summary']['revenue'])->not->toBeNull()
+        ->and($payload['chart'])->toHaveCount(6)
+        ->and($payload['chart'][0])->toHaveKeys(['month', 'revenue', 'expenses']);
 });
 
 test('product filter can hide ownfleet totals on the branch dashboard', function () {
@@ -154,7 +149,7 @@ test('branch dashboard document alerts exclude another branch', function () {
         $ctx['owner'],
         DashboardPeriod::fromRequest(Request::create('/dashboard')),
     );
-    $expired = collect($payload['asset_alerts'])->firstWhere('key', 'documents_expired');
+    $expired = collect($payload['alerts'])->firstWhere('key', 'documents_expired');
 
     expect($expired['count'] ?? null)->toBe(1);
 });
@@ -187,6 +182,39 @@ test('no-freight viewers can see bilty counts without freight amounts', function
         ->and($payload['can_view_bilties'])->toBeTrue()
         ->and($payload['performance']['bilties'])->toBe(1)
         ->and($payload['performance']['booked_freight'])->toBeNull();
+});
+
+test('dashboard alerts omit zero counts and stay branch scoped', function () {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value], ['vehicle_documents']);
+    tripActivate($ctx['company'], $ctx['branch']);
+
+    $payload = app(BranchDashboardService::class)->forBranch(
+        $ctx['company'],
+        $ctx['branch'],
+        $ctx['owner'],
+        DashboardPeriod::fromRequest(Request::create('/dashboard')),
+    );
+
+    expect(collect($payload['alerts'])->every(fn (array $alert): bool => (int) $alert['count'] > 0))->toBeTrue()
+        ->and($payload)->not->toHaveKey('charts')
+        ->and($payload)->not->toHaveKey('companies');
+});
+
+test('owner quick branch access lists only owned active branches', function () {
+    $ctx = tripWorkspace();
+    $other = tripWorkspace();
+    $inactive = Branch::factory()->create([
+        'company_id' => $ctx['company']->id,
+        'deactivated_at' => now(),
+    ]);
+
+    $access = app(OwnerDashboardService::class)->branchAccess($ctx['owner']);
+    $branchIds = collect($access)->flatMap(fn (array $group) => collect($group['branches'])->pluck('id'));
+
+    expect($access)->toHaveCount(1)
+        ->and($branchIds)->toContain($ctx['branch']->id)
+        ->and($branchIds)->not->toContain($inactive->id)
+        ->and($branchIds)->not->toContain($other['branch']->id);
 });
 
 test('zero booked freight leaves contribution margin empty', function () {

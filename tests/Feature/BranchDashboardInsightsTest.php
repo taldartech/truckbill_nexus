@@ -47,16 +47,15 @@ test('branch dashboard payload includes module snapshots and a six month trend',
         DashboardPeriod::fromRequest(Request::create('/dashboard')),
     );
 
-    expect($payload['ownFleet'])->not->toBeNull()
-        ->and($payload['ownFleet']['metrics'])->toHaveKeys([
-            'own_vehicles',
+    expect($payload['modules']['ownfleet'])->not->toBeNull()
+        ->and($payload['modules']['ownfleet'])->toHaveKeys([
+            'trips',
+            'running_trips',
+            'completed_trips',
             'available_vehicles',
-            'vehicles_on_trip',
-            'trips_pending',
-            'trips_completed',
         ])
-        ->and($payload['trend'])->toHaveCount(6)
-        ->and($payload['trend'][0])->toHaveKeys(['month', 'bilties', 'invoiced']);
+        ->and($payload['chart'])->toHaveCount(6)
+        ->and($payload['chart'][0])->toHaveKeys(['month', 'revenue', 'expenses']);
 
     $partload = partloadWorkspace();
     $partloadPayload = app(BranchDashboardService::class)->forBranch(
@@ -66,13 +65,11 @@ test('branch dashboard payload includes module snapshots and a six month trend',
         DashboardPeriod::fromRequest(Request::create('/dashboard')),
     );
 
-    expect($partloadPayload['partload'])->not->toBeNull()
-        ->and($partloadPayload['partload']['metrics'])->toHaveKeys([
-            'total_bilties',
-            'bilties_pending_loading',
-            'open_challans',
+    expect($partloadPayload['modules']['partload'])->not->toBeNull()
+        ->and($partloadPayload['modules']['partload'])->toHaveKeys([
+            'bilties',
             'in_transit',
-            'pending_forward',
+            'pending_loading',
             'pending_deliveries',
         ]);
 });

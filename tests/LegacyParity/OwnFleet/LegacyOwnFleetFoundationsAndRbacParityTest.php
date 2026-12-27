@@ -239,7 +239,7 @@ test('[LEG-OWN-01014] branch operational dashboard renders without missing route
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('branch/dashboard')
-            ->has('ownFleet.metrics'));
+            ->has('insights.modules.ownfleet'));
 });
 
 test('[LEG-OWN-00483..00488] web authentication handles redirects, login, logout, single-session invalidation, and credential errors', function () {
@@ -570,7 +570,7 @@ test('[LEG-OWN-00837..00838, 00840..00843] Owner global dashboard scopes portfol
     $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('companies', fn ($list) => collect($list)->pluck('id')->contains($ctx['company']->id)
+            ->where('filterOptions.companies', fn ($list) => collect($list)->pluck('id')->contains($ctx['company']->id)
                 && ! collect($list)->pluck('id')->contains($otherCtx['company']->id)));
 
     ownFleetOwnerHttpAs($ctx['owner']);

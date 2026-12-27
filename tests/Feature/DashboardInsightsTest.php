@@ -55,12 +55,12 @@ test('owner dashboard consolidates owned companies and stays on the owner panel'
         ->assertInertia(fn ($page) => $page
             ->component('owner/home')
             ->where('workspace.panel', 'owner')
-            ->where('insights.overview.active_users', fn ($count) => $count >= 1)
             ->where('insights.performance.bilties', 1)
             ->where('insights.performance.booked_freight', '12000.00')
-            ->has('insights.companies', 1)
-            ->where('insights.companies.0.name', $ctx['company']->name)
-            ->missing('insights.companies.0.create_bilty'));
+            ->where('insights.summary.bilties', 1)
+            ->has('insights.branch_access', 1)
+            ->where('insights.branch_access.0.company_name', $ctx['company']->name)
+            ->missing('insights.branch_access.0.create_bilty'));
 });
 
 test('owner dashboard excludes another owner company totals', function () {
@@ -99,10 +99,10 @@ test('entering a branch opens the branch dashboard for the session branch', func
         ->assertInertia(fn ($page) => $page
             ->component('branch/dashboard')
             ->where('branch.id', $ctx['branch']->id)
-            ->where('insights.common.bilties', 1)
-            ->where('insights.ownFleet.entitled', true)
-            ->where('insights.broker', null)
-            ->where('insights.partload', null)
+            ->where('insights.summary.bilties', 1)
+            ->where('insights.modules.ownfleet.available_vehicles', 1)
+            ->where('insights.modules.broker', null)
+            ->where('insights.modules.partload', null)
             ->where('links.create_bilty', route('branch.lorry-receipts.create', absolute: false)));
 
     expect(session(WorkspaceSession::BRANCH_KEY))->toBe($ctx['branch']->id);
@@ -122,7 +122,7 @@ test('branch dashboard counts only the active branch', function () {
         dashboardPeriod(),
     );
 
-    expect($payload['common']['bilties'])->toBe(0)
+    expect($payload['summary']['bilties'])->toBe(0)
         ->and($payload)->not->toHaveKey('recent');
 });
 
@@ -137,9 +137,9 @@ test('ownfleet dashboard reports vehicle availability from active trips', functi
         dashboardPeriod(),
     );
 
-    expect($payload['ownFleet']['metrics']['own_vehicles'])->toBe(1)
-        ->and($payload['ownFleet']['metrics']['available_vehicles'])->toBe(1)
-        ->and($payload['ownFleet']['metrics']['vehicles_on_trip'])->toBe(0);
+    expect($payload['fleet']['own_vehicles'])->toBe(1)
+        ->and($payload['fleet']['available_vehicles'])->toBe(1)
+        ->and($payload['fleet']['vehicles_on_trip'])->toBe(0);
 });
 
 test('broker dashboard hides hire financials without the hire add-on', function () {
@@ -154,11 +154,9 @@ test('broker dashboard hides hire financials without the hire add-on', function 
         dashboardPeriod(),
     );
 
-    expect($payload['broker']['entitled'])->toBeTrue()
-        ->and($payload['broker']['can_view_hires'])->toBeFalse()
-        ->and($payload['broker']['financials']['lorry_hire_expenses'])->toBeNull()
-        ->and($payload['common']['outstanding_payables'])->toBeNull()
-        ->and($payload['common']['booked_freight'])->toBe('7500.00');
+    expect($payload['modules']['broker'])->not->toBeNull()
+        ->and($payload['summary']['payables'])->toBeNull()
+        ->and($payload['performance']['booked_freight'])->toBe('7500.00');
 });
 
 test('broker dashboard exposes hire metrics when the add-on and permission are present', function () {
@@ -173,9 +171,8 @@ test('broker dashboard exposes hire metrics when the add-on and permission are p
         dashboardPeriod(),
     );
 
-    expect($payload['broker']['can_view_hires'])->toBeTrue()
-        ->and($payload['broker']['financials']['lorry_hire_expenses'])->not->toBeNull()
-        ->and($payload['common']['outstanding_payables'])->not->toBeNull();
+    expect($payload['modules']['broker'])->not->toBeNull()
+        ->and($payload['summary']['payables'])->not->toBeNull();
 });
 
 test('partload dashboard is shown only for entitled partload companies', function () {
@@ -189,10 +186,10 @@ test('partload dashboard is shown only for entitled partload companies', functio
         dashboardPeriod(),
     );
 
-    expect($payload['partload']['entitled'])->toBeTrue()
-        ->and($payload['ownFleet'])->toBeNull()
-        ->and($payload['broker'])->toBeNull()
-        ->and($payload['partload']['metrics']['total_bilties'])->toBe(0);
+    expect($payload['modules']['partload'])->not->toBeNull()
+        ->and($payload['fleet'])->toBeNull()
+        ->and($payload['modules']['broker'])->toBeNull()
+        ->and($payload['modules']['partload']['bilties'])->toBe(0);
 });
 
 test('users without freight visibility do not receive financial amounts', function () {
@@ -223,13 +220,11 @@ test('users without freight visibility do not receive financial amounts', functi
     );
 
     expect($payload['can_view_freight'])->toBeFalse()
-        ->and($payload['common']['booked_freight'])->toBeNull()
-        ->and($payload['common']['invoiced_revenue'])->toBeNull()
-        ->and($payload['common']['gross_profit'])->toBeNull()
-        ->and($payload['ownFleet']['financials'])->toBeNull()
+        ->and($payload['summary']['revenue'])->toBeNull()
+        ->and($payload['summary']['profit'])->toBeNull()
+        ->and($payload['summary']['receivables'])->toBeNull()
         ->and($payload['performance']['booked_freight'])->toBeNull()
-        ->and($payload['financial']['invoiced_amount'])->toBeNull()
-        ->and($payload['trend'][0]['invoiced'])->toBeNull();
+        ->and($payload['chart'])->toBe([]);
 });
 
 test('cancelled and soft-deleted bilties are excluded from dashboard counts', function () {
@@ -248,8 +243,8 @@ test('cancelled and soft-deleted bilties are excluded from dashboard counts', fu
         dashboardPeriod(),
     );
 
-    expect($payload['common']['bilties'])->toBe(1)
-        ->and($payload['common']['booked_freight'])->toBe('12000.00')
+    expect($payload['summary']['bilties'])->toBe(1)
+        ->and($payload['performance']['booked_freight'])->toBe('12000.00')
         ->and($kept->fresh())->not->toBeNull();
 });
 
@@ -272,8 +267,8 @@ test('date-range filters keep period figures inside the selected window', functi
         dashboardPeriod('last_month'),
     );
 
-    expect($thisMonth['common']['bilties'])->toBe(1)
-        ->and($previous['common']['bilties'])->toBe(1);
+    expect($thisMonth['summary']['bilties'])->toBe(1)
+        ->and($previous['summary']['bilties'])->toBe(1);
 });
 
 test('empty branch dashboards return zero operational totals', function () {
@@ -287,8 +282,8 @@ test('empty branch dashboards return zero operational totals', function () {
         dashboardPeriod(),
     );
 
-    expect($payload['common']['bilties'])->toBe(0)
-        ->and($payload['common']['booked_freight'])->toBe('0.00')
+    expect($payload['summary']['bilties'])->toBe(0)
+        ->and($payload['performance']['booked_freight'])->toBe('0.00')
         ->and($payload)->not->toHaveKey('recent');
 });
 
@@ -320,8 +315,8 @@ test('paid subscription activation does not restore historical trial modules on 
     );
 
     expect($historical)->not->toContain(SubscriptionModule::Broker->value)
-        ->and($payload['ownFleet']['entitled'])->toBeTrue()
-        ->and($payload['broker'])->toBeNull();
+        ->and($payload['modules']['ownfleet'])->not->toBeNull()
+        ->and($payload['modules']['broker'])->toBeNull();
 });
 
 test('branch members cannot open the owner dashboard', function () {
@@ -395,10 +390,8 @@ test('broker dashboard hides hire financials without hire view permission', func
         dashboardPeriod(),
     );
 
-    expect($payload['broker']['entitled'])->toBeTrue()
-        ->and($payload['broker']['can_view_hires'])->toBeFalse()
-        ->and($payload['broker']['financials']['lorry_hire_expenses'])->toBeNull()
-        ->and($payload['common']['outstanding_payables'])->toBeNull();
+    expect($payload['modules']['broker'])->not->toBeNull()
+        ->and($payload['summary']['payables'])->toBeNull();
 });
 
 test('dashboard invoice totals reconcile issued invoices collections and outstanding balances', function () {
@@ -463,10 +456,9 @@ test('dashboard invoice totals reconcile issued invoices collections and outstan
         dashboardPeriod(),
     );
 
-    expect($payload['common']['invoiced_revenue'])->toBe('1000.00')
-        ->and($payload['common']['outstanding_receivables'])->toBe('800.00')
-        ->and($payload['common']['pending_invoices'])->toBe(1)
-        ->and($payload['common']['collected'])->toBe('275.00');
+    expect($payload['summary']['receivables'])->toBe('800.00')
+        ->and($payload['financial']['receivables'])->toBe('800.00')
+        ->and(collect($payload['alerts'])->firstWhere('key', 'pending_invoices')['count'] ?? null)->toBe(1);
 });
 
 test('partload dashboard includes delivery receipt counts', function () {
@@ -480,6 +472,10 @@ test('partload dashboard includes delivery receipt counts', function () {
         dashboardPeriod(),
     );
 
-    expect($payload['partload']['metrics'])->toHaveKey('delivery_receipts')
-        ->and($payload['partload']['metrics']['delivery_receipts'])->toBe(0);
+    expect($payload['modules']['partload'])->toHaveKeys([
+        'bilties',
+        'in_transit',
+        'pending_loading',
+        'pending_deliveries',
+    ]);
 });

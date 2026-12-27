@@ -315,8 +315,8 @@ test('[LEG-BRO-00196..00197, 00200..00201] nexus decision dashboards and role li
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('branch/dashboard')
-            ->where('broker.metrics.bilty_awaiting_hire', 1)
-            ->where('links.bilty_register', route('branch.lorry-receipts.index', absolute: false))
+            ->where('insights.modules.broker.pending_lorry_hires', 1)
+            ->where('workspace.navigation.bilty_register', true)
             ->where('workspace.navigation.accounting', true));
 
     $this->get(route('branch.lorry-receipts.index', ['status' => 'pending']))
@@ -332,9 +332,8 @@ test('[LEG-BRO-00196..00197, 00200..00201] nexus decision dashboards and role li
         ->assertOk()
         ->assertInertia(function (AssertableInertia $page): void {
             $props = $page->toArray()['props'];
-            $keys = collect($props['modules'])->pluck('key')->all();
-            expect($keys)->not->toContain('accounting')
-                ->and($props['workspace']['navigation']['accounting'])->toBeFalse();
+            expect($props['workspace']['navigation']['accounting'])->toBeFalse()
+                ->and($props['insights']['modules']['broker'])->not->toBeNull();
         });
 
     // LEG-BRO-00201: Owner Dashboard scores owned companies & excludes foreign companies
@@ -346,8 +345,7 @@ test('[LEG-BRO-00196..00197, 00200..00201] nexus decision dashboards and role li
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('owner/home')
-            ->where('totals.companies', 1)
-            ->where('companies.0.name', $ctx['company']->name));
+            ->where('insights.branch_access.0.company_name', $ctx['company']->name));
 
     // LEG-BRO-00188, 00198 & 00202: Internal Summary Dashboard supports period change, inverted range swap, and flags expired plans
     $internal = User::factory()->internal()->create(['password' => Hash::make('internal-secret')]);

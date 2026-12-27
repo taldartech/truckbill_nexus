@@ -208,8 +208,7 @@ test('stale mru owned company cannot authorize owner panel after ownership trans
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/home')
-            ->where('totals.companies', 1)
-            ->where('companies.0.id', $retained->id));
+            ->where('filterOptions.companies.0.id', $retained->id));
 
     $this->post(route('workspace.context.company', ['company' => $transferred]))->assertForbidden();
     $this->post(route('workspace.companies.enter', ['company' => $transferred]))->assertForbidden();

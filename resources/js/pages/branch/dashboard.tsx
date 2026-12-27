@@ -14,15 +14,12 @@ import { PageShell } from '@/components/page-shell';
 type Insights = DashboardInsightsView & {
     filters: DashboardFilters;
     can_view_freight: boolean;
-    broker: { entitled: boolean } | null;
-    ownFleet: { entitled: boolean } | null;
-    partload: { entitled: boolean } | null;
+    products?: string[];
 };
 
 type BranchDashboardProps = {
     branch: { id: string; name: string; status: string };
     insights: Insights;
-    dashboardDescription?: string;
     links: {
         settings: string;
         create_bilty?: string | null;
@@ -32,14 +29,9 @@ type BranchDashboardProps = {
 export default function BranchDashboard({
     branch,
     insights,
-    dashboardDescription,
     links,
 }: BranchDashboardProps) {
-    const products = [
-        insights.broker?.entitled ? 'broker' : null,
-        insights.ownFleet?.entitled ? 'ownfleet' : null,
-        insights.partload?.entitled ? 'partload' : null,
-    ].filter((product): product is string => product !== null);
+    const products = insights.products ?? [];
 
     return (
         <>
@@ -47,7 +39,7 @@ export default function BranchDashboard({
             {branch.status === 'Deactivated' ? (
                 <p
                     role="status"
-                    className="rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm"
+                    className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm"
                 >
                     This branch is deactivated. Existing work can be completed,
                     cancelled, or deleted. New bilties cannot be created until
@@ -56,10 +48,8 @@ export default function BranchDashboard({
             ) : null}
             <PageShell
                 title="Dashboard"
-                description={
-                    dashboardDescription ??
-                    `${branch.name} business performance`
-                }
+                chrome="compact"
+                compact
                 actions={
                     <>
                         {links.create_bilty ? (

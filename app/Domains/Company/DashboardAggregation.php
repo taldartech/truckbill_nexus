@@ -201,6 +201,73 @@ final class DashboardAggregation
      * @param  list<string>  $workflowContexts
      * @param  array<string, list<string>>|null  $companyWorkflows
      * @param  array<string, bool>|null  $customBrokerByCompany
+     */
+    public function outstandingInvoiceCount(
+        array $companyIds,
+        ?string $branchId,
+        array $workflowContexts,
+        bool $includeCustomBroker,
+        ?array $companyWorkflows = null,
+        ?array $customBrokerByCompany = null,
+    ): int {
+        if ($companyIds === [] || ($companyWorkflows === null && $workflowContexts === [] && ! $includeCustomBroker)) {
+            return 0;
+        }
+
+        return $this->invoiceQuery(
+            $companyIds,
+            $branchId,
+            $workflowContexts,
+            $includeCustomBroker,
+            $companyWorkflows,
+            $customBrokerByCompany,
+        )->where('balance_due', '>', 0)->count();
+    }
+
+    /**
+     * @param  list<string>  $companyIds
+     * @param  list<string>  $workflowContexts
+     * @param  array<string, list<string>>|null  $companyWorkflows
+     * @param  array<string, bool>|null  $customBrokerByCompany
+     */
+    public function overdueInvoiceCount(
+        array $companyIds,
+        ?string $branchId,
+        array $workflowContexts,
+        bool $includeCustomBroker,
+        string $today,
+        ?array $companyWorkflows = null,
+        ?array $customBrokerByCompany = null,
+    ): int {
+        if ($companyIds === [] || ($companyWorkflows === null && $workflowContexts === [] && ! $includeCustomBroker)) {
+            return 0;
+        }
+
+        return $this->invoiceQuery(
+            $companyIds,
+            $branchId,
+            $workflowContexts,
+            $includeCustomBroker,
+            $companyWorkflows,
+            $customBrokerByCompany,
+        )
+            ->where('balance_due', '>', 0)
+            ->where(function (Builder $query) use ($today): void {
+                $query->where(function (Builder $due) use ($today): void {
+                    $due->whereNotNull('due_date')->whereDate('due_date', '<', $today);
+                })->orWhere(function (Builder $fallback) use ($today): void {
+                    $fallback->whereNull('due_date')
+                        ->whereDate('invoice_date', '<', CarbonImmutable::parse($today)->subDays(BrokerInvoice::DEFAULT_CREDIT_DAYS)->toDateString());
+                });
+            })
+            ->count();
+    }
+
+    /**
+     * @param  list<string>  $companyIds
+     * @param  list<string>  $workflowContexts
+     * @param  array<string, list<string>>|null  $companyWorkflows
+     * @param  array<string, bool>|null  $customBrokerByCompany
      * @return array<string, array{invoiced: numeric-string, pending_count: int, outstanding: numeric-string}>
      */
     public function invoiceTotalsByCompany(
@@ -845,7 +912,7 @@ final class DashboardAggregation
      * @param  array<string, list<string>>|null  $companyWorkflows
      * @param  list<string>  $hireCompanyIds
      * @param  list<string>  $ownFleetCompanyIds
-     * @return list<array{month: string, amount: numeric-string}>
+     * @return list<array{month: string, amount: numeric-string, revenue: numeric-string, expenses: numeric-string}>
      */
     public function monthlyProfitability(
         array $companyIds,
@@ -1214,17 +1281,20 @@ final class DashboardAggregation
      * @param  array<string, array{freight: numeric-string, hire: numeric-string, trip: numeric-string, partload: numeric-string}>  $months
      * @return list<array{month: string, amount: numeric-string}>
      */
+    /**
+     * @param  array<string, array{freight: numeric-string, hire: numeric-string, trip: numeric-string, partload: numeric-string}>  $months
+     * @return list<array{month: string, amount: numeric-string, revenue: numeric-string, expenses: numeric-string}>
+     */
     private function profitabilityRows(array $months): array
     {
         $rows = [];
         foreach ($months as $month => $totals) {
+            $expenses = bcadd(bcadd($totals['hire'], $totals['trip'], 2), $totals['partload'], 2);
             $rows[] = [
                 'month' => (string) $month,
-                'amount' => bcsub(
-                    bcsub(bcsub($totals['freight'], $totals['hire'], 2), $totals['trip'], 2),
-                    $totals['partload'],
-                    2,
-                ),
+                'revenue' => $totals['freight'],
+                'expenses' => $expenses,
+                'amount' => bcsub($totals['freight'], $expenses, 2),
             ];
         }
 
