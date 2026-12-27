@@ -421,17 +421,10 @@ jobs:
 
       # Routine MySQL coverage is dialect, tax, party, and financial integrity.
       # Full operational, LegacyParity, and OwnFleet suites stay on PostgreSQL
-      # and the manual regression workflow. One Pest process avoids repeating
-      # bootstrap and worker database creation for each path.
+      # and the manual regression workflow. ParaTest accepts one path, so the
+      # compatibility set is selected with one filter and one parallel process.
       - name: Pest (MySQL — essential compatibility)
-        run: |
-          php artisan test --parallel --exclude-group=concurrency --compact \
-            tests/Feature/DatabaseDialectCompatibilityTest.php \
-            tests/Feature/Phase3/TransporterTdsCalculationTest.php \
-            tests/Feature/TaxMasterTest.php \
-            tests/Feature/Phase4/PartyRoleAttributesTest.php \
-            tests/Feature/Financial/FinancialInvariantsTest.php \
-            tests/Feature/Financial/FinancialIntegrityAuditRegressionTest.php
+        run: php artisan test --parallel --exclude-group=concurrency --compact --filter='DatabaseDialectCompatibilityTest|TransporterTdsCalculationTest|TaxMasterTest|PartyRoleAttributesTest|FinancialInvariantsTest|FinancialIntegrityAuditRegressionTest'
 
       - name: Pest (MySQL — Financial concurrency group)
         run: php artisan test --group=concurrency --compact

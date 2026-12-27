@@ -123,17 +123,12 @@ phase_build_and_databases() {
   processes="$(pest_processes 2)"
   run_group frontend-build 600 npm run build &
   run_group pest-pgsql 2400 env -u DB_DATABASE -u DB_PORT -u DB_CONNECTION -u DB_HOST NEXUS_TEST_DB_PORT=5433 php artisan test --parallel --processes="$processes" --exclude-group=concurrency --compact &
-  run_group mysql-compat 1800 bash -lc '
+  run_group mysql-compat 1800 env MYSQL_TEST_PROCESSES="$processes" bash -lc '
     export APP_ENV=testing
     export DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=3307 DB_DATABASE=nexus_mysql_test DB_USERNAME=nexus_user DB_PASSWORD=secret
     export CACHE_STORE=array SESSION_DRIVER=array QUEUE_CONNECTION=sync MAIL_MAILER=array
-    php artisan test --parallel --exclude-group=concurrency --compact \
-      tests/Feature/DatabaseDialectCompatibilityTest.php \
-      tests/Feature/Phase3/TransporterTdsCalculationTest.php \
-      tests/Feature/TaxMasterTest.php \
-      tests/Feature/Phase4/PartyRoleAttributesTest.php \
-      tests/Feature/Financial/FinancialInvariantsTest.php \
-      tests/Feature/Financial/FinancialIntegrityAuditRegressionTest.php
+    php artisan migrate --force --no-interaction
+    php artisan test --parallel --processes="$MYSQL_TEST_PROCESSES" --exclude-group=concurrency --compact --filter="DatabaseDialectCompatibilityTest|TransporterTdsCalculationTest|TaxMasterTest|PartyRoleAttributesTest|FinancialInvariantsTest|FinancialIntegrityAuditRegressionTest"
   ' &
   wait
   wait_groups frontend-build pest-pgsql mysql-compat

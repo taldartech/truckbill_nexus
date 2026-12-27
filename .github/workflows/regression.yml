@@ -76,9 +76,12 @@ jobs:
       - name: Run MySQL migrations
         run: php artisan migrate --force --no-interaction
 
+      # ParaTest accepts a single path, so each regression path runs in its own
+      # parallel process instead of one combined argument list.
       - name: Pest (MySQL — operational and parity regression)
         run: |
-          php artisan test --parallel --exclude-group=concurrency --compact \
+          set -euo pipefail
+          for path in \
             tests/Feature/LocalDemoWorkspaceSeederTest.php \
             tests/Feature/Phase5 \
             tests/Feature/Broker \
@@ -89,6 +92,9 @@ jobs:
             tests/Feature/Rbac/Phase5Phase6SensitiveMutationHttpTest.php \
             tests/LegacyParity \
             tests/Feature/OwnFleetAssets
+          do
+            php artisan test --parallel --exclude-group=concurrency --compact "$path"
+          done
 
   playwright-regression:
     runs-on: ubuntu-24.04
