@@ -106,6 +106,7 @@ final class OwnFleetReportController extends Controller
             ],
             'permissions' => [
                 'can_view_freight' => $maySeeFreight,
+                'can_export' => $this->canExportReports($actor, $company, $branch),
             ],
             'links' => [
                 'index' => route('branch.ownfleet.reports.index', absolute: false),
@@ -118,6 +119,7 @@ final class OwnFleetReportController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertCanViewReports($actor, $company, $branch);
+        $this->assertCanExportReports($actor, $company, $branch);
 
         $validated = $request->validated();
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
@@ -142,6 +144,24 @@ final class OwnFleetReportController extends Controller
             403,
             'Report access denied.',
         );
+    }
+
+    private function assertCanExportReports(User $actor, Company $company, Branch $branch): void
+    {
+        abort_unless(
+            $this->canExportReports($actor, $company, $branch),
+            403,
+            'Report export denied.',
+        );
+    }
+
+    private function canExportReports(User $actor, Company $company, Branch $branch): bool
+    {
+        if ($this->access->isCompanyOwner($actor, $company)) {
+            return true;
+        }
+
+        return $this->authorizer->allowsCustomer($actor, PermissionCodes::REPORTS_EXPORT, $company, $branch);
     }
 
     private function assertReportFreightAccess(string $report, bool $maySeeFreight): void

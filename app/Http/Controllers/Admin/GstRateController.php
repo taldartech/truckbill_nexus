@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domains\Rbac\InternalAuthorization;
+use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Tax\Exceptions\TaxDomainException;
 use App\Domains\Tax\GstRateService;
 use App\Http\Controllers\Controller;
 use App\Models\GstRate;
-use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -21,11 +22,15 @@ class GstRateController extends Controller
 {
     public function __construct(
         private readonly GstRateService $gst = new GstRateService,
+        private readonly InternalAuthorization $internalAuth = new InternalAuthorization,
     ) {}
 
     public function index(Request $request): Response
     {
-        $this->assertPlatformOperator($request);
+        $this->internalAuth->authorizeAnyOrAbort($request, [
+            PermissionCodes::INTERNAL_GST_VIEW,
+            PermissionCodes::INTERNAL_GST_MANAGE,
+        ]);
 
         $rates = GstRate::query()
             ->orderBy('rate_percent')
@@ -51,7 +56,7 @@ class GstRateController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $actor = $this->assertPlatformOperator($request);
+        $actor = $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_GST_CREATE);
 
         $validated = $request->validate([
             'rate_percent' => ['required', 'numeric', 'min:0', 'max:100'],
@@ -75,7 +80,7 @@ class GstRateController extends Controller
 
     public function deactivate(Request $request, GstRate $rate): RedirectResponse
     {
-        $actor = $this->assertPlatformOperator($request);
+        $actor = $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_GST_MANAGE);
 
         $validated = $request->validate([
             'remark' => ['required', 'string', 'max:255'],
@@ -88,16 +93,5 @@ class GstRateController extends Controller
         }
 
         return back()->with('success', 'GST rate deactivated. Historical snapshot retained.');
-    }
-
-    private function assertPlatformOperator(Request $request): User
-    {
-        /** @var User|null $actor */
-        $actor = $request->user();
-        if ($actor === null || ! $actor->isInternal() || ! $actor->isActive()) {
-            abort(403, 'Internal platform operator required.');
-        }
-
-        return $actor;
     }
 }

@@ -54,6 +54,9 @@ type Props = {
         report: string;
         export: string;
     };
+    permissions: {
+        can_export: boolean;
+    };
 };
 
 export default function GeneralExpenseReport({
@@ -63,6 +66,7 @@ export default function GeneralExpenseReport({
     expenses,
     form_options,
     links,
+    permissions,
 }: Props) {
     const [draft, setDraft] = useState(filters);
 
@@ -285,15 +289,19 @@ export default function GeneralExpenseReport({
                 <AppIndexListCard
                     title="General expense report"
                     toolbar={
-                        <Button
-                            type="button"
-                            size="sm"
-                            className="border border-white/80 bg-white font-medium text-emerald-700 shadow-xs hover:bg-emerald-50"
-                            onClick={() => (window.location.href = exportUrl())}
-                        >
-                            <FileSpreadsheet className="mr-1.5 size-4 text-emerald-600" />
-                            Export Excel
-                        </Button>
+                        permissions.can_export ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                className="border border-white/80 bg-white font-medium text-emerald-700 shadow-xs hover:bg-emerald-50"
+                                onClick={() =>
+                                    (window.location.href = exportUrl())
+                                }
+                            >
+                                <FileSpreadsheet className="mr-1.5 size-4 text-emerald-600" />
+                                Export Excel
+                            </Button>
+                        ) : null
                     }
                 >
                     <div className="overflow-x-auto">

@@ -53,6 +53,12 @@ final class FtlInvoiceAccess
         LrWorkflowContext::Partload->value => [CompanyCapabilities::PARTLOAD_INVOICES, PermissionCodes::INVOICE_CANCEL],
     ];
 
+    private const DELETE = [
+        LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::PLATFORM_DELETE],
+        LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_DELETE],
+        LrWorkflowContext::Partload->value => [CompanyCapabilities::PARTLOAD_INVOICES, PermissionCodes::INVOICE_DELETE],
+    ];
+
     private const PRINT = [
         LrWorkflowContext::Broker->value => [CompanyCapabilities::BROKER_INVOICES, PermissionCodes::BROKER_INVOICE_PRINT],
         LrWorkflowContext::OwnFleet->value => [CompanyCapabilities::OWNFLEET_INVOICES, PermissionCodes::INVOICE_PRINT],
@@ -115,6 +121,17 @@ final class FtlInvoiceAccess
     public function cancellableContexts(User $actor, Company $company, Branch $branch): array
     {
         return $this->allowedContexts(self::CANCEL, $actor, $company, $branch, mutate: true);
+    }
+
+    /**
+     * Workflows whose issued FTL invoices the actor may soft-delete.
+     * Delete stays explicit and is not implied by cancel.
+     *
+     * @return list<LrWorkflowContext>
+     */
+    public function deletableContexts(User $actor, Company $company, Branch $branch): array
+    {
+        return $this->allowedContexts(self::DELETE, $actor, $company, $branch, mutate: true);
     }
 
     /**

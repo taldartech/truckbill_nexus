@@ -151,6 +151,7 @@ class BrokerReportController extends Controller
             ],
             'permissions' => [
                 'can_view_freight' => $maySeeFreight,
+                'can_export' => $this->canExportReports($actor, $company, $branch),
             ],
             'urls' => [
                 'index' => route('branch.broker.reports.index', absolute: false),
@@ -163,6 +164,7 @@ class BrokerReportController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertCanViewReports($actor, $company, $branch);
+        $this->assertCanExportReports($actor, $company, $branch);
 
         $validated = $this->validatedFilters($request);
         $report = (string) ($validated['report'] ?? 'dispatch');
@@ -448,6 +450,25 @@ class BrokerReportController extends Controller
         }
 
         abort(403, 'Not authorized to view Broker operational reports.');
+    }
+
+    private function assertCanExportReports(User $actor, Company $company, Branch $branch): void
+    {
+        abort_unless(
+            $this->canExportReports($actor, $company, $branch),
+            403,
+            'Not authorized to export Broker operational reports.',
+        );
+    }
+
+    private function canExportReports(User $actor, Company $company, Branch $branch): bool
+    {
+        if ($this->access->isCompanyOwner($actor, $company)) {
+            return true;
+        }
+
+        return $this->authorizer->allowsCustomer($actor, PermissionCodes::REPORTS_EXPORT, $company, $branch)
+            || $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_EXPORT, $company, $branch);
     }
 
     /**

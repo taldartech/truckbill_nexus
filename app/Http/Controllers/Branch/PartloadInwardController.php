@@ -25,6 +25,7 @@ use App\Models\PartloadInwardLine;
 use App\Models\PartloadInwardRegister;
 use App\Models\Station;
 use App\Models\User;
+use App\Support\Presentation\FreightAmountPresentation;
 use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
@@ -43,6 +44,7 @@ class PartloadInwardController extends Controller
         private readonly PermissionAuthorizer $authorizer,
         private readonly VehicleOptionQuery $vehicleOptions = new VehicleOptionQuery,
         private readonly PartyOptionQuery $partyOptions = new PartyOptionQuery,
+        private readonly FreightAmountPresentation $freightPresentation = new FreightAmountPresentation,
     ) {}
 
     public function index(Request $request, Company $company, Branch $branch): Response
@@ -73,6 +75,8 @@ class PartloadInwardController extends Controller
 
         $capabilities = app(CompanyCapabilityResolver::class);
         $canMutate = $this->canCreate($actor, $company, $branch);
+        $canDelete = $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_DELETE, $company, $branch);
+        $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
         return Inertia::render('partload/inwards/index', [
             'filters' => [
@@ -99,7 +103,7 @@ class PartloadInwardController extends Controller
                 ),
             ],
             'inwards' => [
-                'data' => collect($page->items())->map(function (PartloadInwardRegister $inward) use ($canMutate): array {
+                'data' => collect($page->items())->map(function (PartloadInwardRegister $inward) use ($canMutate, $canDelete, $maySeeFreight): array {
                     return [
                         'id' => $inward->id,
                         'inward_number' => $inward->inward_number,
@@ -111,15 +115,15 @@ class PartloadInwardController extends Controller
                         'vehicle_registration' => $inward->vehicle?->registration_number,
                         'driver_name' => $inward->driver?->name ?: $inward->driver_name,
                         'total_packages' => (string) ($inward->total_packages ?? '0.000'),
-                        'total_delivery_freight' => (string) ($inward->total_delivery_freight ?? '0.00'),
-                        'total_crossing_freight' => (string) ($inward->total_crossing_freight ?? '0.00'),
+                        'total_delivery_freight' => $this->freightPresentation->presentAmount($inward->total_delivery_freight ?? '0.00', $maySeeFreight),
+                        'total_crossing_freight' => $this->freightPresentation->presentAmount($inward->total_crossing_freight ?? '0.00', $maySeeFreight),
                         'line_count' => $inward->lines->count(),
                         'urls' => [
                             'show' => route('branch.partload.inwards.show', $inward, absolute: false),
                             'edit' => $canMutate
                                 ? route('branch.partload.inwards.edit', $inward, absolute: false)
                                 : null,
-                            'destroy' => $canMutate
+                            'destroy' => $canDelete
                                 ? route('branch.partload.inwards.destroy', $inward, absolute: false)
                                 : null,
                         ],
@@ -216,7 +220,11 @@ class PartloadInwardController extends Controller
         $inward = $this->inwards->findForBranch($company, $branch, $partloadInward->id);
 
         return Inertia::render('partload/inwards/show', [
-            'inward' => $this->presentInward($inward, $this->canCreate($actor, $company, $branch)),
+            'inward' => $this->presentInward(
+                $inward,
+                $this->canCreate($actor, $company, $branch),
+                $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch),
+            ),
             'urls' => [
                 'index' => route('branch.partload.inwards.index', absolute: false),
                 'create' => route('branch.partload.inwards.create', absolute: false),
@@ -235,7 +243,10 @@ class PartloadInwardController extends Controller
         return Inertia::render('partload/inwards/edit', array_merge(
             $this->inwardFormProps($request, $company, $branch, $actor),
             [
-                'inward' => $this->presentInwardRegisterDetail($inward),
+                'inward' => $this->presentInwardRegisterDetail(
+                    $inward,
+                    $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch),
+                ),
                 'defaultDate' => CompanyBusinessClock::today($company),
                 'urls' => array_merge(
                     $this->inwardFormUrls($company, $branch, $actor),
@@ -324,7 +335,7 @@ class PartloadInwardController extends Controller
         Branch $branch,
     ): RedirectResponse {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
-        $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::PLATFORM_DELETE);
 
         $validated = $request->validate([
             'remark' => ['required', 'string', 'max:2000'],
@@ -434,7 +445,7 @@ class PartloadInwardController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function presentInwardRegisterDetail(PartloadInwardRegister $inward): array
+    private function presentInwardRegisterDetail(PartloadInwardRegister $inward, bool $maySeeFreight): array
     {
         return [
             'id' => $inward->id,
@@ -447,14 +458,14 @@ class PartloadInwardController extends Controller
             'vehicle_id' => $inward->vehicle_id,
             'driver_party_id' => $inward->driver_party_id,
             'driver_name' => $inward->driver?->name ?: $inward->driver_name,
-            'lines' => $inward->lines->map(fn (PartloadInwardLine $line): array => $this->presentInwardLine($line))->values()->all(),
+            'lines' => $inward->lines->map(fn (PartloadInwardLine $line): array => $this->presentInwardLine($line, maySeeFreight: $maySeeFreight))->values()->all(),
         ];
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function presentInward(PartloadInwardRegister $inward, bool $canEdit): array
+    private function presentInward(PartloadInwardRegister $inward, bool $canEdit, bool $maySeeFreight): array
     {
         return [
             'id' => $inward->id,
@@ -473,17 +484,17 @@ class PartloadInwardController extends Controller
             'remark' => $inward->remark,
             'manual' => true,
             'total_packages' => (string) ($inward->total_packages ?? '0.000'),
-            'total_delivery_freight' => (string) ($inward->total_delivery_freight ?? '0.00'),
-            'total_crossing_freight' => (string) ($inward->total_crossing_freight ?? '0.00'),
+            'total_delivery_freight' => $this->freightPresentation->presentAmount($inward->total_delivery_freight ?? '0.00', $maySeeFreight),
+            'total_crossing_freight' => $this->freightPresentation->presentAmount($inward->total_crossing_freight ?? '0.00', $maySeeFreight),
             'can_edit' => $canEdit,
-            'lines' => $inward->lines->map(fn (PartloadInwardLine $line): array => $this->presentInwardLine($line, forShow: true))->values()->all(),
+            'lines' => $inward->lines->map(fn (PartloadInwardLine $line): array => $this->presentInwardLine($line, forShow: true, maySeeFreight: $maySeeFreight))->values()->all(),
         ];
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function presentInwardLine(PartloadInwardLine $line, bool $forShow = false): array
+    private function presentInwardLine(PartloadInwardLine $line, bool $forShow = false, bool $maySeeFreight = false): array
     {
         $receipt = $this->goodsReceiptFields($line->lorryReceipt);
         $hasDeliveryReceipt = $line->deliveryReceipt !== null && $line->deliveryReceipt->deleted_at === null;
@@ -514,8 +525,8 @@ class PartloadInwardController extends Controller
                 : ($line->lorryReceipt?->goodsRows->first()?->goodsType->name
                     ?? $line->lorryReceipt?->goodsRows->first()?->goods_description),
             'basis_of_booking' => $line->basis_of_booking ?: ($receipt['basis_of_booking'] ?? null),
-            'freight' => (string) ($line->freight ?? '0.00'),
-            'home_delivery_charge' => (string) ($line->home_delivery_charge ?? '0.00'),
+            'freight' => $this->freightPresentation->presentAmount($line->freight ?? '0.00', $maySeeFreight),
+            'home_delivery_charge' => $this->freightPresentation->presentAmount($line->home_delivery_charge ?? '0.00', $maySeeFreight),
             'private_marka' => $line->private_marka,
             'agent_name' => $line->agent_name ?: ($receipt['agent_name'] ?? null),
             'packages' => (string) $line->packages,

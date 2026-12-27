@@ -81,7 +81,7 @@ class AccountingCostCentreController extends Controller
                 'workspace' => route('branch.accounting.workspace', absolute: false),
             ],
             'export_urls' => $abilities['can_report']
-                ? $this->accountingReportExportUrls('cost_centre_summary', [
+                ? $this->authorizedAccountingReportExportUrls($actor, $company, $branch, $this->authorizer, 'cost_centre_summary', [
                     'from_date' => $from,
                     'to_date' => $to,
                 ], 'cost_centres', $abilities['can_tally_export'])

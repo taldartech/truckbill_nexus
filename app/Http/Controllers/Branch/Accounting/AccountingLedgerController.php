@@ -100,7 +100,7 @@ class AccountingLedgerController extends Controller
                 'index' => route('branch.accounting.ledgers.index', absolute: false),
                 'show' => route('branch.accounting.ledgers.show', $glLedger, absolute: false),
             ],
-            'export_urls' => $this->accountingReportExportUrls('ledger_statement', [
+            'export_urls' => $this->authorizedAccountingReportExportUrls($actor, $company, $branch, $this->authorizer, 'ledger_statement', [
                 'ledger_id' => $glLedger->id,
                 'from_date' => $from,
                 'to_date' => $to,

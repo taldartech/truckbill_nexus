@@ -1167,6 +1167,7 @@ class TripController extends Controller
                 'planned_diesel_amount',
                 'diesel_amount_variance',
                 'planned_driver_advance',
+                'total_expenses',
             ],
             $maySeeFreight,
         );

@@ -67,6 +67,10 @@ type Props = {
         drivers: Array<{ id: string; name: string }>;
         expense_categories: Array<{ id: string; name: string }>;
     };
+    permissions: {
+        can_view_freight: boolean;
+        can_export: boolean;
+    };
     links: {
         index: string;
         export: string;
@@ -78,6 +82,7 @@ export default function OwnFleetReportsIndex({
     report_options,
     filters,
     options,
+    permissions,
     links,
 }: Props) {
     const [draft, setDraft] = useState(filters);
@@ -462,15 +467,17 @@ export default function OwnFleetReportsIndex({
                     </div>
                 }
                 toolbar={
-                    <Button
-                        type="button"
-                        size="sm"
-                        className="border border-white/80 bg-white font-medium text-emerald-700 shadow-xs hover:bg-emerald-50"
-                        onClick={() => (window.location.href = exportUrl())}
-                    >
-                        <FileSpreadsheet className="mr-1.5 size-4 text-emerald-600" />
-                        Export Excel
-                    </Button>
+                    permissions.can_export ? (
+                        <Button
+                            type="button"
+                            size="sm"
+                            className="border border-white/80 bg-white font-medium text-emerald-700 shadow-xs hover:bg-emerald-50"
+                            onClick={() => (window.location.href = exportUrl())}
+                        >
+                            <FileSpreadsheet className="mr-1.5 size-4 text-emerald-600" />
+                            Export Excel
+                        </Button>
+                    ) : null
                 }
             >
                 <div className="overflow-x-auto">

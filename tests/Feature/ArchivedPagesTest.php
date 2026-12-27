@@ -175,6 +175,7 @@ test('archived invoices page lists deleted ownfleet and broker invoices and rend
         'billing_customer_party_id' => $customer->id,
         'lorry_receipt_ids' => [$hire->lorry_receipt_id],
     ]);
+    tripGrant('customer.admin', PermissionCodes::PLATFORM_DELETE);
     $brokerInvoiceService->softDelete($deletedBrokerInvoice, $ctx['member'], 'Wrong billing rate');
 
     archivedActAs($ctx);

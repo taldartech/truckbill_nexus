@@ -88,7 +88,7 @@ class AccountingVoucherController extends Controller
             'voucherTypeOptions' => $this->workspace->voucherTypeOptions(),
             'permissions' => $abilities,
             'export_urls' => $abilities['can_report']
-                ? $this->accountingReportExportUrls('day_book', [
+                ? $this->authorizedAccountingReportExportUrls($actor, $company, $branch, $this->authorizer, 'day_book', [
                     'financial_year_id' => $filters['financial_year_id'] ?? null,
                     'from_date' => $filters['from_date'] ?? null,
                     'to_date' => $filters['to_date'] ?? null,

@@ -1220,7 +1220,7 @@ final class BrokerInvoiceService
     {
         $company = Company::query()->findOrFail($invoice->company_id);
         $branch = Branch::query()->findOrFail($invoice->branch_id);
-        $this->assertSourceWorkflowMutation($actor, $company, $branch, $invoice, 'cancel');
+        $this->assertSourceWorkflowMutation($actor, $company, $branch, $invoice, 'delete');
 
         $remark = trim($remark);
         if ($remark === '') {
@@ -1719,7 +1719,7 @@ final class BrokerInvoiceService
      * Authorize mutate/pay/cancel against the invoice's actual Bilty workflow sources.
      * OwnFleet-only invoices must not require the Broker Invoice add-on.
      *
-     * @param  'edit'|'pay'|'cancel'  $operation
+     * @param  'edit'|'pay'|'cancel'|'delete'  $operation
      */
     private function assertSourceWorkflowMutation(
         User $actor,
@@ -1733,7 +1733,7 @@ final class BrokerInvoiceService
     }
 
     /**
-     * @param  'edit'|'pay'|'cancel'|'print'|'view'  $operation
+     * @param  'edit'|'pay'|'cancel'|'delete'|'print'|'view'  $operation
      */
     private function assertSourceWorkflowAccess(
         User $actor,
@@ -1749,6 +1749,7 @@ final class BrokerInvoiceService
             'edit' => $access->editableContexts($actor, $company, $branch),
             'pay' => $access->payableContexts($actor, $company, $branch),
             'cancel' => $access->cancellableContexts($actor, $company, $branch),
+            'delete' => $access->deletableContexts($actor, $company, $branch),
             'print' => $access->printableContexts($actor, $company, $branch),
         };
 

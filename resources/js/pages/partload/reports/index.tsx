@@ -51,7 +51,7 @@ type Props = {
         parties: Array<{ id: string; name: string }>;
         paymentTerms: Array<{ value: string; label: string }>;
     };
-    permissions: { can_view_freight: boolean };
+    permissions: { can_view_freight: boolean; can_export: boolean };
     urls: {
         index: string;
         export: string;
@@ -68,6 +68,7 @@ export default function PartloadReportsIndex({
     report,
     filters,
     options,
+    permissions,
     urls,
 }: Props) {
     const buildQuery = (overrides: Record<string, string | undefined> = {}) => {
@@ -152,12 +153,14 @@ export default function PartloadReportsIndex({
                                     {tab.label}
                                 </Button>
                             ))}
-                            <Button asChild variant="outline" size="sm">
-                                <a href={exportHref}>
-                                    <Download className="mr-1.5 size-4" />
-                                    Export CSV
-                                </a>
-                            </Button>
+                            {permissions.can_export ? (
+                                <Button asChild variant="outline" size="sm">
+                                    <a href={exportHref}>
+                                        <Download className="mr-1.5 size-4" />
+                                        Export CSV
+                                    </a>
+                                </Button>
+                            ) : null}
                         </div>
                     }
                 >

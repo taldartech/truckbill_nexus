@@ -20,7 +20,6 @@ use App\Domains\Tax\Exceptions\TaxDomainException;
 use App\Domains\Tax\TransporterTdsCalculationResult;
 use App\Domains\Tax\TransporterTdsCalculationService;
 use App\Models\Branch;
-use App\Models\BranchRoleAssignment;
 use App\Models\Company;
 use App\Models\DocumentAttachment;
 use App\Models\Party;
@@ -1071,33 +1070,17 @@ final class PartyService
             return true;
         }
 
-        $query = BranchRoleAssignment::query()
-            ->where('company_id', $company->id)
-            ->whereNull('deactivated_at')
-            ->whereNull('deleted_at')
-            ->whereHas('membership', function ($q) use ($actor): void {
-                $q->where('user_id', $actor->id)
-                    ->whereNull('deactivated_at')
-                    ->whereNull('deleted_at');
-            })
-            ->whereHas('branchAssignment', function ($q): void {
-                $q->whereNull('deactivated_at')->whereNull('deleted_at');
-            })
-            ->whereHas('role', function ($q): void {
-                $q->where('slug', 'customer.admin')
-                    ->whereNull('deactivated_at')
-                    ->whereNull('deleted_at');
-            });
-
         if ($branch !== null) {
-            $query->where('branch_id', $branch->id);
+            return $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_MANAGE_SETTINGS, $company, $branch);
         }
 
-        return $query->exists();
+        return $company->branches()->whereNull('deactivated_at')->get()
+            ->contains(fn (Branch $accessible): bool => $this->access->canAccessBranch($actor, $company, $accessible)
+                && $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_MANAGE_SETTINGS, $company, $accessible));
     }
 
     /**
-     * Only Company Owners and Customer Admins may configure Partload party default charges, and only for
+     * Only Company Owners and actors with operational-settings permission may configure Partload party default charges, and only for
      * Customer-role parties of a Partload-entitled company. Otherwise the submitted values are ignored:
      * null on create, existing stored values retained on update.
      *

@@ -149,12 +149,22 @@ final class GeneralExpenseController extends Controller
                 'report' => route('branch.general-expenses.report', absolute: false),
                 'export' => route('branch.general-expenses.report.export', absolute: false),
             ],
+            'permissions' => [
+                'can_export' => (int) $actor->id === (int) $company->owner_user_id
+                    || $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_EXPORT, $company, $branch)
+                    || $this->authorizer->allowsCustomer($actor, PermissionCodes::REPORTS_EXPORT, $company, $branch),
+            ],
         ]);
     }
 
     public function exportReport(Request $request, Company $company, Branch $branch): StreamedResponse|HttpResponse
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        if ((int) $actor->id !== (int) $company->owner_user_id
+            && ! $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_EXPORT, $company, $branch)
+            && ! $this->authorizer->allowsCustomer($actor, PermissionCodes::REPORTS_EXPORT, $company, $branch)) {
+            abort(403, 'Not authorized to export general expenses.');
+        }
         $filters = $this->filtersFromRequest($request, $company, includeReportFilters: true);
 
         try {

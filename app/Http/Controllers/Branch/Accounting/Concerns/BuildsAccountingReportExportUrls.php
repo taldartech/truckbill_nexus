@@ -4,11 +4,48 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Branch\Accounting\Concerns;
 
+use App\Domains\Rbac\PermissionAuthorizer;
+use App\Domains\Rbac\PermissionCodes;
+use App\Models\Branch;
+use App\Models\Company;
+use App\Models\User;
+
 /**
  * Excel and print-HTML links that keep the report filters currently on screen.
  */
 trait BuildsAccountingReportExportUrls
 {
+    /**
+     * @param  array<string, scalar|null>  $filters
+     * @return array{excel: string|null, pdf: string|null, tally?: string|null}
+     */
+    protected function authorizedAccountingReportExportUrls(
+        User $actor,
+        Company $company,
+        Branch $branch,
+        PermissionAuthorizer $authorizer,
+        string $report,
+        array $filters,
+        ?string $tallyTarget = null,
+        bool $includeTally = true,
+    ): array {
+        $urls = $this->accountingReportExportUrls($report, $filters, $tallyTarget, $includeTally);
+        $canExport = $authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_EXPORT, $company, $branch);
+        $canTally = $includeTally
+            && $authorizer->allowsCustomer($actor, PermissionCodes::BRANCH_ACCOUNTING_TALLY_EXPORT, $company, $branch);
+
+        if (! $canExport) {
+            $urls['excel'] = null;
+            $urls['pdf'] = null;
+        }
+
+        if (! $canTally) {
+            $urls['tally'] = null;
+        }
+
+        return $urls;
+    }
+
     /**
      * @param  array<string, scalar|null>  $filters
      * @return array{excel: string, pdf: string, tally?: string|null}
