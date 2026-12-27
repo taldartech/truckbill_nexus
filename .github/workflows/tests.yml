@@ -10,11 +10,163 @@ on:
 permissions:
   contents: read
 
-jobs:
-  ci:
-    # Playwright 1.57 Chromium install requires a supported OS image (CI #74).
-    runs-on: ubuntu-24.04
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
+env:
+  APP_ENV: testing
+  # Fixed non-production CI key only (not a real secret). Kept in sync with .env below.
+  APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
+  # Fixed non-production CI bootstrap only (not a real secret). Required by migrate:fresh --seed.
+  INTERNAL_SUPER_ADMIN_EMAIL: ci-super-admin@testing.truckbill.local
+  INTERNAL_SUPER_ADMIN_PASSWORD: testing-ci-super-admin-secret-9
+  CACHE_STORE: array
+  SESSION_DRIVER: array
+  QUEUE_CONNECTION: sync
+  MAIL_MAILER: array
+
+jobs:
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Install NPM dependencies
+        run: npm ci
+
+      - name: npm dependency audit
+        run: npm audit --audit-level=high
+
+      - name: Composer dependency audit
+        run: composer audit --no-dev
+
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+
+      - name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Cache PHPStan results
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/nexus-phpstan
+          key: ${{ runner.os }}-phpstan-${{ hashFiles('composer.lock', 'phpstan.neon') }}
+          restore-keys: |
+            ${{ runner.os }}-phpstan-
+
+      - name: Pint
+        run: vendor/bin/pint --test
+
+      - name: Larastan
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-interaction
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php -r '$p=".env"; $k=getenv("APP_KEY"); if ($k===false || $k==="") { fwrite(STDERR, "APP_KEY env missing\n"); exit(1);} $c=file_get_contents($p); $c=preg_replace("/^APP_KEY=.*/m", "APP_KEY=".$k, $c, -1, $count); if ($count!==1) { fwrite(STDERR, "Failed to set APP_KEY in .env\n"); exit(1);} file_put_contents($p, $c);'
+          grep -q '^APP_KEY=base64:' .env
+
+      - name: Generate Wayfinder TypeScript
+        run: php artisan wayfinder:generate --with-form --no-interaction
+
+      - name: Install NPM dependencies
+        run: npm ci
+
+      - name: Frontend check
+        run: npm run check
+
+      - name: Frontend types
+        run: npm run types:check
+
+      - name: Frontend production build
+        run: npm run build
+
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:18
@@ -29,25 +181,90 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-
     env:
-      APP_ENV: testing
-      # Fixed non-production CI key only (not a real secret). Kept in sync with .env below.
-      APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
-      # Fixed non-production CI bootstrap only (not a real secret). Required by migrate:fresh --seed.
-      INTERNAL_SUPER_ADMIN_EMAIL: ci-super-admin@testing.truckbill.local
-      INTERNAL_SUPER_ADMIN_PASSWORD: testing-ci-super-admin-secret-9
       DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
       DB_PORT: 5432
       DB_DATABASE: nexus_test
       DB_USERNAME: nexus_user
       DB_PASSWORD: secret
-      CACHE_STORE: array
-      SESSION_DRIVER: array
-      QUEUE_CONNECTION: sync
-      MAIL_MAILER: array
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, redis
+          tools: composer:v2
+          coverage: none
+
+      - name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php -r '$p=".env"; $k=getenv("APP_KEY"); if ($k===false || $k==="") { fwrite(STDERR, "APP_KEY env missing\n"); exit(1);} $c=file_get_contents($p); $c=preg_replace("/^APP_KEY=.*/m", "APP_KEY=".$k, $c, -1, $count); if ($count!==1) { fwrite(STDERR, "Failed to set APP_KEY in .env\n"); exit(1);} file_put_contents($p, $c);'
+          grep -q '^APP_KEY=base64:' .env
+
+      - name: Install PDF text extractor
+        run: python3 -m pip install --disable-pip-version-check pypdf==6.21.4
+
+      - name: Run PostgreSQL migrations
+        run: php artisan migrate --force --no-interaction
+
+      - name: Pest (PostgreSQL — Parallel suite)
+        run: php artisan test --parallel --exclude-group=concurrency --compact
+
+      - name: Pest (PostgreSQL — Financial concurrency group)
+        run: php artisan test --group=concurrency --compact
+
+      # Disposable CI PostgreSQL only — never run against production/customer DBs.
+      - name: Verify fresh database seeding
+        run: php artisan migrate:fresh --seed --force --no-interaction
+
+      - name: Verify database seeding idempotency
+        run: php artisan db:seed --force --no-interaction
+
+  playwright:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: nexus_test
+          POSTGRES_USER: nexus_user
+          POSTGRES_PASSWORD: secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexus_user -d nexus_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      LOCAL_DEMO_PASSWORD: testing-ci-demo-workspace-secret-9
+      E2E_FORCE_TEST_DATABASE: 'true'
+      E2E_ALLOW_DEMO_SEED: 'true'
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: nexus_test
+      DB_USERNAME: nexus_user
+      DB_PASSWORD: secret
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,10 +283,10 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: npm
 
       - name: Cache Composer packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/composer
           key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
@@ -94,118 +311,16 @@ jobs:
       - name: Install NPM dependencies
         run: npm ci
 
-      - name: npm dependency audit
-        run: npm audit --audit-level=high
-
-      - name: Composer dependency audit
-        run: composer audit --no-dev
-
-      - name: Frontend check
-        run: npm run check
-
-      - name: Frontend types
-        run: npm run types:check
-
       - name: Frontend production build
         run: npm run build
 
-      - name: Pint
-        run: vendor/bin/pint --test
-
-      - name: Larastan
-        run: vendor/bin/phpstan analyse --memory-limit=1G --no-interaction
-
-      - name: Pest (PostgreSQL — Parallel suite)
-        run: php artisan test --parallel --exclude-group=concurrency --compact
-
-      - name: Pest (PostgreSQL — Financial concurrency group)
-        run: php artisan test --group=concurrency --compact
-
-      # Disposable CI PostgreSQL only — never run against production/customer DBs.
-      - name: Verify fresh database seeding
-        run: php artisan migrate:fresh --seed --force --no-interaction
-
-      - name: Verify database seeding idempotency
-        run: php artisan db:seed --force --no-interaction
-
-  # One browser job: install, build, and Chromium once for critical smoke and workflow checks.
-  playwright:
-    runs-on: ubuntu-24.04
-
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_DB: nexus_test
-          POSTGRES_USER: nexus_user
-          POSTGRES_PASSWORD: secret
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U nexus_user -d nexus_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    env:
-      APP_ENV: testing
-      APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
-      INTERNAL_SUPER_ADMIN_EMAIL: ci-super-admin@testing.truckbill.local
-      INTERNAL_SUPER_ADMIN_PASSWORD: testing-ci-super-admin-secret-9
-      LOCAL_DEMO_PASSWORD: testing-ci-demo-workspace-secret-9
-      E2E_FORCE_TEST_DATABASE: 'true'
-      E2E_ALLOW_DEMO_SEED: 'true'
-      DB_CONNECTION: pgsql
-      DB_HOST: 127.0.0.1
-      DB_PORT: 5432
-      DB_DATABASE: nexus_test
-      DB_USERNAME: nexus_user
-      DB_PASSWORD: secret
-      CACHE_STORE: array
-      SESSION_DRIVER: array
-      QUEUE_CONNECTION: sync
-      MAIL_MAILER: array
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          persist-credentials: false
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
-        with:
-          php-version: '8.5'
-          extensions: pdo_pgsql, redis
-          tools: composer:v2
-          coverage: none
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Install Composer dependencies
-        run: composer install --no-interaction --prefer-dist --optimize-autoloader
-
-      - name: Prepare environment
-        run: |
-          cp .env.example .env
-          php -r '$p=".env"; $k=getenv("APP_KEY"); if ($k===false || $k==="") { fwrite(STDERR, "APP_KEY env missing\n"); exit(1);} $c=file_get_contents($p); $c=preg_replace("/^APP_KEY=.*/m", "APP_KEY=".$k, $c, -1, $count); if ($count!==1) { fwrite(STDERR, "Failed to set APP_KEY in .env\n"); exit(1);} file_put_contents($p, $c);'
-          grep -q '^APP_KEY=base64:' .env
-
-      - name: Run PostgreSQL migrations
-        run: php artisan migrate --force --no-interaction
-
-      - name: Generate Wayfinder TypeScript
-        run: php artisan wayfinder:generate --with-form --no-interaction
-
-      - name: Install NPM dependencies
-        run: npm ci
-
-      - name: Frontend production build
-        run: npm run build
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
 
       - name: Install Playwright Chromium
         run: npx playwright install chromium --with-deps
@@ -241,11 +356,10 @@ jobs:
           SESSION_DRIVER: file
           CACHE_STORE: file
 
-
   # Disposable CI MySQL only — never run against production/customer DBs.
   mysql:
     runs-on: ubuntu-24.04
-
+    timeout-minutes: 30
     services:
       mysql:
         image: mysql:8.4
@@ -261,24 +375,13 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
-
     env:
-      APP_ENV: testing
-      APP_KEY: base64:2fl+KtvkdmxDJcq4+UZC0c41+6ehMy/PoKCjpTbOF0A=
-      # Fixed non-production CI bootstrap only (not a real secret). Required by migrate:fresh --seed.
-      INTERNAL_SUPER_ADMIN_EMAIL: ci-super-admin@testing.truckbill.local
-      INTERNAL_SUPER_ADMIN_PASSWORD: testing-ci-super-admin-secret-9
       DB_CONNECTION: mysql
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
       DB_DATABASE: nexus_mysql_test
       DB_USERNAME: nexus_user
       DB_PASSWORD: secret
-      CACHE_STORE: array
-      SESSION_DRIVER: array
-      QUEUE_CONNECTION: sync
-      MAIL_MAILER: array
-
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -294,7 +397,7 @@ jobs:
           coverage: none
 
       - name: Cache Composer packages (MySQL job)
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/composer
           key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
@@ -318,20 +421,17 @@ jobs:
 
       # Routine MySQL coverage is dialect, tax, party, and financial integrity.
       # Full operational, LegacyParity, and OwnFleet suites stay on PostgreSQL
-      # and the manual regression workflow.
+      # and the manual regression workflow. One Pest process avoids repeating
+      # bootstrap and worker database creation for each path.
       - name: Pest (MySQL — essential compatibility)
         run: |
-          set -euo pipefail
-          for path in \
+          php artisan test --parallel --exclude-group=concurrency --compact \
             tests/Feature/DatabaseDialectCompatibilityTest.php \
             tests/Feature/Phase3/TransporterTdsCalculationTest.php \
             tests/Feature/TaxMasterTest.php \
             tests/Feature/Phase4/PartyRoleAttributesTest.php \
             tests/Feature/Financial/FinancialInvariantsTest.php \
             tests/Feature/Financial/FinancialIntegrityAuditRegressionTest.php
-          do
-            php artisan test --parallel --exclude-group=concurrency --compact "$path"
-          done
 
       - name: Pest (MySQL — Financial concurrency group)
         run: php artisan test --group=concurrency --compact
@@ -339,5 +439,33 @@ jobs:
       - name: Verify fresh MySQL seeding
         run: php artisan migrate:fresh --seed --force --no-interaction
 
-      - name: Seed TDS reference rules
-        run: php artisan db:seed --class=TdsReferenceRulesSeeder --force --no-interaction
+  result:
+    if: always()
+    needs:
+      - security
+      - quality
+      - frontend
+      - backend
+      - playwright
+      - mysql
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every CI job to succeed
+        run: |
+          set -euo pipefail
+          failed=0
+          for result in \
+            "${{ needs.security.result }}" \
+            "${{ needs.quality.result }}" \
+            "${{ needs.frontend.result }}" \
+            "${{ needs.backend.result }}" \
+            "${{ needs.playwright.result }}" \
+            "${{ needs.mysql.result }}"
+          do
+            if [ "$result" != "success" ]; then
+              echo "Required CI job result: $result"
+              failed=1
+            fi
+          done
+          exit "$failed"

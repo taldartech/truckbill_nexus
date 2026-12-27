@@ -6,9 +6,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   mysql-regression:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
 
     services:
       mysql:
@@ -73,8 +78,7 @@ jobs:
 
       - name: Pest (MySQL — operational and parity regression)
         run: |
-          set -euo pipefail
-          for path in \
+          php artisan test --parallel --exclude-group=concurrency --compact \
             tests/Feature/LocalDemoWorkspaceSeederTest.php \
             tests/Feature/Phase5 \
             tests/Feature/Broker \
@@ -85,12 +89,10 @@ jobs:
             tests/Feature/Rbac/Phase5Phase6SensitiveMutationHttpTest.php \
             tests/LegacyParity \
             tests/Feature/OwnFleetAssets
-          do
-            php artisan test --parallel --exclude-group=concurrency --compact "$path"
-          done
 
   playwright-regression:
     runs-on: ubuntu-24.04
+    timeout-minutes: 40
 
     services:
       postgres:
@@ -146,6 +148,14 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
+      - name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist --optimize-autoloader
 
@@ -166,6 +176,14 @@ jobs:
 
       - name: Frontend production build
         run: npm run build
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
 
       - name: Install Playwright Chromium
         run: npx playwright install chromium --with-deps

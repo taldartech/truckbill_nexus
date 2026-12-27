@@ -64,6 +64,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\PdfTextExtractor;
 
 require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
 require_once __DIR__.'/../../Support/BrokerLorryHireHelpers.php';
@@ -684,7 +685,7 @@ test('all 15 operational and subscription document types render valid PDFs with 
     unifiedPrintAuth($ctx, $ctx['owner']);
     session()->forget(WorkspaceSession::BRANCH_KEY);
     $chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-    $chromeAvailable = is_executable($chrome) || is_executable('/usr/bin/google-chrome') || is_executable('/usr/bin/chromium');
+    $chromeAvailable = is_executable($chrome) || is_executable('/usr/bin/google-chrome') || is_executable('/usr/bin/google-chrome-stable') || is_executable('/usr/bin/chromium');
     if ($chromeAvailable) {
         config(['print.chrome_in_tests' => true]);
     }
@@ -704,7 +705,7 @@ test('all 15 operational and subscription document types render valid PDFs with 
 
     $subPdfResp->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect((string) $subPdfResp->getContent())->toStartWith('%PDF')
-        ->and(subscriptionInvoiceUnifiedPdfText((string) $subPdfResp->getContent()))
+        ->and(PdfTextExtractor::extract((string) $subPdfResp->getContent()))
         ->toContain('TBINV-2627-001')
         ->toContain('TruckBill Billing India Pvt Ltd')
         ->not->toContain('EMAILED');
@@ -717,25 +718,10 @@ test('all 15 operational and subscription document types render valid PDFs with 
         return json_encode(['serialized' => serialize($mail)]) !== false
             && is_string($bytes)
             && str_starts_with($bytes, '%PDF')
-            && str_contains(subscriptionInvoiceUnifiedPdfText($bytes), 'TBINV-2627-001')
-            && ! str_contains(subscriptionInvoiceUnifiedPdfText($bytes), 'EMAILED');
+            && str_contains(PdfTextExtractor::extract($bytes), 'TBINV-2627-001')
+            && ! str_contains(PdfTextExtractor::extract($bytes), 'EMAILED');
     });
 });
-
-function subscriptionInvoiceUnifiedPdfText(string $pdfBytes): string
-{
-    $path = tempnam(sys_get_temp_dir(), 'tb-invoice-pdf-');
-    if ($path === false) {
-        return '';
-    }
-
-    file_put_contents($path, $pdfBytes);
-    $script = 'from pypdf import PdfReader; import sys; reader = PdfReader(sys.argv[1]); print("\\n".join((page.extract_text() or "") for page in reader.pages))';
-    $output = shell_exec('python3 -c '.escapeshellarg($script).' '.escapeshellarg($path).' 2>/dev/null');
-    @unlink($path);
-
-    return is_string($output) ? $output : '';
-}
 
 test('document attachments enforce tenant isolation, unassigned memo rejection, no-freight masking, and confidential document sharing restrictions', function (): void {
     $this->seed(CommunicationFoundationSeeder::class);

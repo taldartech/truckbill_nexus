@@ -23,6 +23,7 @@ use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\Support\Payments\HarnessPaymentGateway;
+use Tests\Support\PdfTextExtractor;
 
 beforeEach(function () {
     TenantContextHolder::clear();
@@ -407,7 +408,7 @@ test('owner preview and html download expose the sample invoice layout', functio
     expect((string) $pdf->headers->get('content-disposition'))
         ->toContain('attachment')
         ->toContain('LAY-OWNER-1.pdf');
-    expect(subscriptionInvoiceChromePdfText((string) $pdf->getContent()))
+    expect(PdfTextExtractor::extract((string) $pdf->getContent()))
         ->toContain('LAY-OWNER-1')
         ->toContain('TAX INVOICE')
         ->toContain('SAC Code:')
@@ -579,7 +580,7 @@ test('subscription invoice pdf download and email attachment use the approved ht
     ]));
     $download->assertOk()->assertHeader('Content-Type', 'application/pdf');
 
-    $pdfText = subscriptionInvoiceChromePdfText((string) $download->getContent());
+    $pdfText = PdfTextExtractor::extract((string) $download->getContent());
     expect($pdfText)
         ->toContain('LAY-PDF-LAYOUT')
         ->toContain('TAX INVOICE')
@@ -604,7 +605,7 @@ test('subscription invoice pdf download and email attachment use the approved ht
 
     expect($emailPdf)->not->toBeNull()
         ->and($emailPdf['bytes'] ?? '')->toStartWith('%PDF')
-        ->and(subscriptionInvoiceChromePdfText((string) ($emailPdf['bytes'] ?? '')))
+        ->and(PdfTextExtractor::extract((string) ($emailPdf['bytes'] ?? '')))
         ->toContain('LAY-PDF-LAYOUT')
         ->toContain('www.truckbill.in')
         ->not->toContain('EMAILED');
@@ -642,26 +643,11 @@ function subscriptionInvoicePdfPageCount(string $pdfBytes): int
 function enableSubscriptionInvoiceChromeInTests(): bool
 {
     $chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-    if (! is_executable($chrome) && ! is_executable('/usr/bin/google-chrome') && ! is_executable('/usr/bin/chromium')) {
+    if (! is_executable($chrome) && ! is_executable('/usr/bin/google-chrome') && ! is_executable('/usr/bin/google-chrome-stable') && ! is_executable('/usr/bin/chromium')) {
         return false;
     }
 
     config(['print.chrome_in_tests' => true]);
 
     return true;
-}
-
-function subscriptionInvoiceChromePdfText(string $pdfBytes): string
-{
-    $path = tempnam(sys_get_temp_dir(), 'tb-invoice-pdf-');
-    if ($path === false) {
-        return '';
-    }
-
-    file_put_contents($path, $pdfBytes);
-    $script = 'from pypdf import PdfReader; import sys; reader = PdfReader(sys.argv[1]); print("\\n".join((page.extract_text() or "") for page in reader.pages))';
-    $output = shell_exec('python3 -c '.escapeshellarg($script).' '.escapeshellarg($path).' 2>/dev/null');
-    @unlink($path);
-
-    return is_string($output) ? $output : '';
 }
