@@ -188,7 +188,7 @@ it('confirms true is true (LEG-PAR-01033 test_that_true_is_true)', function (): 
 });
 
 it('returns successful gateway response at root route (LEG-PAR-01149 test_the_application_returns_a_successful_response)', function (): void {
-    $this->get(route('home'))->assertOk();
+    $this->get(route('home'))->assertRedirect(route('login'));
 });
 
 // =============================================================================

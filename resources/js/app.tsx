@@ -12,7 +12,6 @@ void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name) => {
         switch (true) {
-            case name === 'welcome':
             case name.endsWith('/print'):
             case name.endsWith('-print'):
             case name === 'owner/stationery-layouts/designer':

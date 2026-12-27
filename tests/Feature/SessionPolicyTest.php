@@ -367,7 +367,7 @@ test('registration remains disabled and session cookie flags remain secure defau
 
 test('customer session middleware does not break guest routes', function () {
     $this->get(route('login'))->assertOk();
-    $this->get(route('home'))->assertOk();
+    $this->get(route('home'))->assertRedirect(route('login'));
 });
 
 test('customer session registry lock serializes replacement', function () {
