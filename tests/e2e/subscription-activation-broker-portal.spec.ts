@@ -6,6 +6,7 @@ import { restoreSharedDemoWorkspace } from './fixtures/restore-demo-workspace';
 import { confirmBranchEntryDialog } from './fixtures/branch-entry';
 import { activateSubscriptionViaDirectPayment } from './fixtures/direct-payment';
 import { fillOperationalMt } from './fixtures/broker-workflow';
+import { todayIsoDate } from './fixtures/ist-dates';
 import {
     ensureSidebarCategoryExpanded,
     sidebarRoot,
@@ -575,9 +576,7 @@ test.describe
 
         await page.locator('#from_text').fill('Pune');
         await page.locator('#to_text').fill('Mumbai');
-        await page
-            .locator('#lr_date')
-            .fill(new Date().toISOString().slice(0, 10));
+        await page.locator('#lr_date').fill(todayIsoDate());
 
         const goodsVal = await page
             .locator(

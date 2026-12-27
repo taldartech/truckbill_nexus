@@ -3,6 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { e2eArtisanEnv } from '../e2e-environment';
+import { addDaysIsoDate, addYearsIsoDate, todayIsoDate } from './ist-dates';
 
 export const phase10TransactionEvidenceRoot = path.resolve(
     process.cwd(),
@@ -18,9 +19,7 @@ export const e2eTinyPng = {
     ),
 };
 
-export function todayIsoDate(): string {
-    return new Date().toISOString().slice(0, 10);
-}
+export { addDaysIsoDate, addYearsIsoDate, todayIsoDate };
 
 let e2eOdometerCursor = 126_000;
 
@@ -122,18 +121,6 @@ export async function installTyreAtFirstFreePosition(
     }
 
     throw new Error('Unable to install tyre at any open vehicle position.');
-}
-
-export function addDaysIsoDate(days: number): string {
-    const date = new Date();
-    date.setDate(date.getDate() + days);
-    return date.toISOString().slice(0, 10);
-}
-
-export function addYearsIsoDate(years: number): string {
-    const date = new Date();
-    date.setFullYear(date.getFullYear() + years);
-    return date.toISOString().slice(0, 10);
 }
 
 export async function capturePhase10Evidence(

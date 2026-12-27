@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import { loginAs } from '../fixtures/auth';
 import { enterDemoAlphaBranch } from '../fixtures/demo-workspace';
+import { todayIsoDate } from '../fixtures/ist-dates';
 
 const OWNER_A = 'owner.alpha@demo.test';
 const OWNER_B = 'owner.beta@demo.test';
@@ -60,7 +61,7 @@ test.describe('Audit Logs AUD-01…AUD-10', () => {
             .getAttribute('value');
         expect(firstCompanyValue).toBeTruthy();
         await companySelect.selectOption(firstCompanyValue!);
-        const today = new Date().toISOString().slice(0, 10);
+        const today = todayIsoDate();
         await page.locator('#date_from').fill(today);
         await page.locator('#date_to').fill(today);
         await page.getByRole('button', { name: /Apply filters/i }).click();

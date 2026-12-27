@@ -1,16 +1,13 @@
 import { expect, type Page } from '@playwright/test';
 import { demoCredentials, loginAs } from './auth';
 import { enterDemoAlphaBranch } from './demo-workspace';
+import { todayIsoDate } from './ist-dates';
 
 export type PartloadLrContext = {
     goodsDescription: string;
     lrNumber: string | null;
     lrPath: string;
 };
-
-function todayIsoDate(): string {
-    return new Date().toISOString().slice(0, 10);
-}
 
 async function confirmFormDialog(page: Page): Promise<void> {
     const confirm = page

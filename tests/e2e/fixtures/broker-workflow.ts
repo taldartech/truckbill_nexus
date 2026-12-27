@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { demoCredentials, loginAs } from './auth';
 import { certifyConfirmation } from './confirmation-certification';
 import { enterDemoAlphaBranch } from './demo-workspace';
+import { todayIsoDate } from './ist-dates';
 
 export type BrokerLrContext = {
     goodsDescription: string;
@@ -9,10 +10,6 @@ export type BrokerLrContext = {
     lrPath: string;
     vehicleId: string | null;
 };
-
-function todayIsoDate(): string {
-    return new Date().toISOString().slice(0, 10);
-}
 
 /**
  * Numeric MT fields format to 3 decimals on blur. Playwright fill() can append

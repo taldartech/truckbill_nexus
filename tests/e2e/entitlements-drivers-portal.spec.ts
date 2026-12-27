@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { expect, type Page, test } from '@playwright/test';
 import { e2eArtisanEnv, e2eProcessEnv } from './e2e-environment';
 import { loginAs } from './fixtures/auth';
+import { todayIsoDate } from './fixtures/ist-dates';
 import {
     confirmBranchEntryDialog,
     leaveBranchPanelIfActive,
@@ -770,9 +771,7 @@ test.describe('Mandatory indicators, Vehicle Drivers, and Subscription Entitleme
             'billing_customer_party_id',
             'E2E Billing Customer',
         );
-        await page
-            .locator('#lr_date')
-            .fill(new Date().toISOString().slice(0, 10));
+        await page.locator('#lr_date').fill(todayIsoDate());
 
         const fromVal = await page
             .locator('#leg_0_from_station option[value]:not([value=""])')

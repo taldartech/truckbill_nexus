@@ -8,6 +8,7 @@ import {
     releaseOwnFleetDemoVehicles,
     submitTripCreateFromLr,
 } from '../fixtures/ownfleet-workflow';
+import { todayIsoDate } from '../fixtures/ist-dates';
 
 const DISMISS = /^(Go Back|Back to Edit)$/;
 
@@ -31,10 +32,6 @@ async function selectOptionIndex(field: Locator, index: number): Promise<void> {
         throw new Error(`No option at index ${index}`);
     }
     await field.selectOption(value);
-}
-
-function todayIsoDate(): string {
-    return new Date().toISOString().slice(0, 10);
 }
 
 test.describe('OwnFleet trip confirmation dialogs', () => {

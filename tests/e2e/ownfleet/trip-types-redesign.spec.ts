@@ -7,6 +7,7 @@ import {
     loginAndEnterBrokerBranch,
     selectOptionAt,
 } from '../fixtures/broker-workflow';
+import { addDaysIsoDate, todayIsoDate } from '../fixtures/ist-dates';
 import {
     addDieselExpense,
     createTripInvoiceForLr,
@@ -18,16 +19,6 @@ const SCREENSHOT_DIR = path.resolve(
     process.cwd(),
     'storage/visual-certification/ownfleet-trip-types',
 );
-
-function todayIsoDate(): string {
-    return new Date().toISOString().slice(0, 10);
-}
-
-function addDaysIsoDate(days: number): string {
-    const dt = new Date();
-    dt.setDate(dt.getDate() + days);
-    return dt.toISOString().slice(0, 10);
-}
 
 function shotPath(filename: string): string {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });

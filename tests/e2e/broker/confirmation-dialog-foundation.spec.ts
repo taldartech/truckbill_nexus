@@ -5,6 +5,7 @@ import {
     selectOptionAt,
 } from '../fixtures/broker-workflow';
 import { certifyConfirmation } from '../fixtures/confirmation-certification';
+import { todayIsoDate } from '../fixtures/ist-dates';
 
 /** Demo truck registrations derive from the company id, so trucks are matched by label. */
 const MARKET_TRUCK = /Demo Broker Owner Transporter/;
@@ -31,7 +32,7 @@ async function pickTruck(page: Page, label: RegExp): Promise<void> {
 }
 
 async function fillGoods(page: Page, description: string): Promise<void> {
-    await page.locator('#lr_date').fill(new Date().toISOString().slice(0, 10));
+    await page.locator('#lr_date').fill(todayIsoDate());
     await selectOptionAt(page, 'select[name="goods[0][goods_type_id]"]', 0);
     await selectOptionAt(page, 'select[name="goods[0][package_type_id]"]', 0);
     await page

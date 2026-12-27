@@ -12,6 +12,7 @@ import {
     recordBrokerInvoicePayments,
     recordVoucherPaymentFromHire,
 } from '../fixtures/broker-workflow';
+import { addDaysIsoDate } from '../fixtures/ist-dates';
 
 const SCREENSHOT_DIR = 'storage/visual-certification/enquiry-reconstruction';
 
@@ -198,9 +199,7 @@ test.describe('Enquiry reconstruction — end-to-end booking workflow', () => {
             delivery_location: 'Pune Chakan',
             vehicle_type_id: fixture.truck_type_id,
             vehicle_quantity: 1,
-            expected_loading_date: new Date(Date.now() + 86_400_000 * 2)
-                .toISOString()
-                .slice(0, 10),
+            expected_loading_date: addDaysIsoDate(2),
             special_requirements: 'Tarpaulin covered, side loading',
             instructions: 'Priority E2E API booking test',
             goods: [

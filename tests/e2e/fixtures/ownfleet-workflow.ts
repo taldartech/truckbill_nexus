@@ -3,6 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { e2eArtisanEnv } from '../e2e-environment';
 import { demoCredentials, loginAs } from './auth';
 import { enterDemoAlphaBranch } from './demo-workspace';
+import { todayIsoDate } from './ist-dates';
 
 export const ownFleetDemoPassword = (): string => demoCredentials().password;
 
@@ -69,10 +70,6 @@ export async function loginAndEnterOwnFleetBranch(page: Page): Promise<void> {
     const { email, password } = demoCredentials();
     await loginAs(page, email, password);
     await enterDemoAlphaBranch(page);
-}
-
-function todayIsoDate(): string {
-    return new Date().toISOString().slice(0, 10);
 }
 
 /**
