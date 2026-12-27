@@ -325,6 +325,7 @@ test('[LEG-BRO-00196..00197, 00200..00201] nexus decision dashboards and role li
             ->where('lorryReceipts.data.0.lr_number', 'LR-DASH-PEND'));
 
     // Without accounting view permission, accounting link is hidden from dashboard modules & navigation
+    tripRevoke('customer.viewer', PermissionCodes::BRANCH_ACCOUNTING_VIEW);
     brokerGroupCLogin($ctx['viewer'], 'viewer-secret');
     $this->post(route('workspace.context.branch', ['company' => $ctx['company'], 'branch' => $ctx['branch']]))->assertRedirect();
     $this->get(route('dashboard'))

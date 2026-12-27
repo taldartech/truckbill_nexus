@@ -913,7 +913,8 @@ test('subscription combination matrix enforces exact navigation and route access
                 ->and($nav['accounting'])->toBe($spec['accounting'], "{$label}: accounting");
         }
 
-        // Restricted customer.viewer lacks broker/lr role permissions even when Broker IS subscribed.
+        // A viewer whose LR and lorry-hire view grants were revoked still needs those role permissions.
+        tripRevoke('customer.viewer', [PermissionCodes::LR_VIEW, PermissionCodes::BROKER_LORRY_HIRE_VIEW]);
         $viewerNav = $resolver->navigationForUser($ctx['viewer'], $ctx['company'], $ctx['branch'], $authorizer);
         expect($viewerNav['broker_lorry_hires'])->toBeFalse("{$label}: viewer must still require role perm")
             ->and($viewerNav['bilty_register'])->toBeFalse("{$label}: viewer without LR_VIEW");

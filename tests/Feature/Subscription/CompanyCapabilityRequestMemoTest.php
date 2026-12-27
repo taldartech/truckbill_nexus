@@ -136,6 +136,7 @@ test('permission generation bump within an active request scope returns freshly 
     $ctx = tripWorkspace([SubscriptionModule::Broker->value]);
     $authorizer = app(PermissionAuthorizer::class);
     app(RequestScopedMemo::class)->activate();
+    tripRevoke('customer.admin', PermissionCodes::BROKER_LORRY_HIRE_VIEW);
 
     expect($authorizer->allowsCustomer($ctx['member'], PermissionCodes::BROKER_LORRY_HIRE_VIEW, $ctx['company'], $ctx['branch']))->toBeFalse();
 

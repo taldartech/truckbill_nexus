@@ -202,7 +202,8 @@ final class VoucherPayoutExportService
             throw new BrokerAuthorizationException('Broker module is not entitled for this company.');
         }
 
-        if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_VOUCHER_VIEW, $company, $branch)) {
+        if (! $this->authorizer->allowsCustomer($actor, PermissionCodes::BROKER_VOUCHER_VIEW, $company, $branch)
+            || ! $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_EXPORT, $company, $branch)) {
             throw new BrokerAuthorizationException('Not authorized to export voucher payouts.');
         }
 

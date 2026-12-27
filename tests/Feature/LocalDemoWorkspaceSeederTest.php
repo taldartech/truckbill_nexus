@@ -185,7 +185,7 @@ test('local demo seeder creates isolated companies roles masters and enquiries i
         ->whereNull('deactivated_at')
         ->whereHas('permission', fn ($q) => $q->where('code', 'enquiry.create'))
         ->count();
-    expect($adminEnquiryGrants)->toBe(0);
+    expect($adminEnquiryGrants)->toBe(1);
 
     $companyACount = Company::query()->where('name', LocalDemoWorkspaceSeeder::COMPANY_A_NAME)->count();
     $companyBrokerCount = Company::query()->where('name', LocalDemoWorkspaceSeeder::COMPANY_BROKER_NAME)->count();

@@ -87,6 +87,20 @@ function batchBGrantRolePermission(string $roleSlug, string $permissionCode): vo
     Cache::flush();
 }
 
+function batchBRevokeRolePermission(string $roleSlug, string $permissionCode): void
+{
+    $role = batchBCustomerRole($roleSlug);
+    $permission = Permission::query()->where('code', $permissionCode)->firstOrFail();
+
+    RolePermission::query()
+        ->where('role_id', $role->id)
+        ->where('permission_id', $permission->id)
+        ->whereNull('deactivated_at')
+        ->update(['deactivated_at' => now()]);
+
+    Cache::flush();
+}
+
 /**
  * @return array{
  *     owner: User,
@@ -113,6 +127,8 @@ function batchBWorkspace(bool $withEnquiryCreate = true): array
         batchBGrantRolePermission('customer.admin', PermissionCodes::ENQUIRY_EDIT);
         batchBGrantRolePermission('customer.admin', PermissionCodes::ENQUIRY_VIEW);
         batchBGrantRolePermission('customer.admin', PermissionCodes::ENQUIRY_ASSIGN);
+    } else {
+        batchBRevokeRolePermission('customer.admin', PermissionCodes::ENQUIRY_CREATE);
     }
 
     $owner = User::factory()->customer()->create(['password' => Hash::make('owner-secret')]);

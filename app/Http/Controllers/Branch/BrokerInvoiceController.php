@@ -378,7 +378,7 @@ class BrokerInvoiceController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
-        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'cancel');
+        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'delete');
 
         $validated = $request->validate([
             'delete_remark' => ['required', 'string', 'max:500'],
@@ -399,7 +399,9 @@ class BrokerInvoiceController extends Controller
 
         try {
             $this->invoices->softDelete($brokerInvoice, $actor, $validated['delete_remark']);
-        } catch (BrokerAuthorizationException|ValidationException $e) {
+        } catch (BrokerAuthorizationException $e) {
+            abort(403, $e->getMessage());
+        } catch (ValidationException $e) {
             throw $e;
         } catch (BrokerConflictException|BrokerDomainException $e) {
             return redirect()
@@ -908,7 +910,7 @@ class BrokerInvoiceController extends Controller
     }
 
     /**
-     * @param  'edit'|'pay'|'cancel'|'print'|'view'  $operation
+     * @param  'edit'|'pay'|'cancel'|'delete'|'print'|'view'  $operation
      */
     private function allowsSourceWorkflow(
         User $actor,
@@ -934,7 +936,7 @@ class BrokerInvoiceController extends Controller
     }
 
     /**
-     * @param  'edit'|'pay'|'cancel'|'print'|'view'  $operation
+     * @param  'edit'|'pay'|'cancel'|'delete'|'print'|'view'  $operation
      */
     private function assertSourceWorkflowPermission(
         User $actor,

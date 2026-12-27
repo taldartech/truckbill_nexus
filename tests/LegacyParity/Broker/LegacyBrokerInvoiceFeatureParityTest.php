@@ -854,6 +854,8 @@ test('LEG-BRO-00397 admin cannot modify cancel or delete invoice after payment i
         'manual_invoice_number' => 'INV-M-006',
     ]);
 
+    tripGrant('customer.admin', PermissionCodes::PLATFORM_DELETE);
+
     $service->recordPayment($invoice, $ctx['member'], [
         'amount_received' => '100.00',
         'payment_mode' => 'cash',
@@ -895,6 +897,7 @@ test('LEG-BRO-00397 admin cannot modify cancel or delete invoice after payment i
 test('LEG-BRO-00398 destroy soft deletes regular unpaid invoice resets lrs to delivered and reverses accounting', function () {
     $ctx = brokerWorkspace(['accounting']);
     tripActivate($ctx['company'], $ctx['branch']);
+    tripGrant('customer.admin', PermissionCodes::PLATFORM_DELETE);
     $customer = invoiceParityCustomer($ctx);
     $lr = invoiceParityDeliveredLr($ctx, $customer, 100.0);
 
@@ -928,6 +931,7 @@ test('LEG-BRO-00398 destroy soft deletes regular unpaid invoice resets lrs to de
 });
 
 test('LEG-BRO-00399 destroy custom invoice soft deletes invoice without resetting lr status from invoiced', function () {
+    tripGrant('customer.admin', PermissionCodes::PLATFORM_DELETE);
     $ctx = brokerWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
     $customer = invoiceParityCustomer($ctx);

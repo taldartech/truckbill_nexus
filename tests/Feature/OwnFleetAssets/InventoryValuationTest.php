@@ -428,14 +428,19 @@ test('branch-restricted store access, permissions, HTTP endpoints, No-Freight Vi
     expect($csvBody)->toContain("'=CMD|CALC")
         ->and($csvBody)->toContain("'+SUM(1,1) Gasket");
 
-    // Viewer without FLEET_REPORT_EXPORT cannot export
+    // Viewer can see quantities; export stays denied. No-Freight hides amounts.
     $viewer = $ctx['viewer'];
     tripGrantMany('customer.viewer', [PermissionCodes::FLEET_INVENTORY_VIEW]);
     accountingActAs($ctx, $viewer);
     $this->get('/fleet/stock-register')->assertOk()
-        ->assertInertia(fn ($page) => $page->where('permissions.can_view_amounts', false));
+        ->assertInertia(fn ($page) => $page->where('permissions.can_view_amounts', true));
     accountingActAs($ctx, $viewer);
     $this->get('/fleet/stock-register/export?format=csv')->assertForbidden();
+
+    $noFreightViewer = rbacBranchPersona($ctx, 'customer.viewer_no_freight');
+    accountingActAs($ctx, $noFreightViewer);
+    $this->get('/fleet/stock-register')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('permissions.can_view_amounts', false));
 
     // Cross-tenant isolation
     $other = tripWorkspace([SubscriptionModule::OwnFleet->value], ['spare_parts_store']);

@@ -1697,7 +1697,7 @@ final class BrokerInvoiceService
     /**
      * HTTP / service entry for source-workflow authorization on an existing invoice.
      *
-     * @param  'edit'|'pay'|'cancel'|'print'|'view'  $operation
+     * @param  'edit'|'pay'|'cancel'|'delete'|'print'|'view'  $operation
      */
     public function assertAuthorizedForInvoice(
         User $actor,
