@@ -1,6 +1,5 @@
 import {
     Building2,
-    Coins,
     CreditCard,
     FileSearch,
     FileText,
@@ -78,7 +77,7 @@ export function buildOwnerNavigation(options: {
             ? item(
                   'Service Credits',
                   `${companyPrefix}/subscription/credits`,
-                  Coins,
+                  CreditCard,
                   [
                       `${companyPrefix}/subscription/credits`,
                       '/subscriptions/credits',
