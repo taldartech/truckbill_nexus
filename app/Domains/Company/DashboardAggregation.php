@@ -225,6 +225,64 @@ final class DashboardAggregation
     }
 
     /**
+     * Outstanding invoice balances grouped by effective due date.
+     *
+     * @param  list<string>  $companyIds
+     * @param  list<string>  $workflowContexts
+     * @param  array<string, list<string>>|null  $companyWorkflows
+     * @param  array<string, bool>|null  $customBrokerByCompany
+     * @return array{current: numeric-string, overdue_1_30: numeric-string, overdue_30_plus: numeric-string}
+     */
+    public function receivableAgeing(
+        array $companyIds,
+        ?string $branchId,
+        array $workflowContexts,
+        bool $includeCustomBroker,
+        string $today,
+        ?array $companyWorkflows = null,
+        ?array $customBrokerByCompany = null,
+    ): array {
+        $empty = [
+            'current' => DecimalMoney::zero(),
+            'overdue_1_30' => DecimalMoney::zero(),
+            'overdue_30_plus' => DecimalMoney::zero(),
+        ];
+
+        if ($companyIds === [] || ($companyWorkflows === null && $workflowContexts === [] && ! $includeCustomBroker)) {
+            return $empty;
+        }
+
+        $asOf = CarbonImmutable::parse($today)->startOfDay();
+        $rows = $this->invoiceQuery(
+            $companyIds,
+            $branchId,
+            $workflowContexts,
+            $includeCustomBroker,
+            $companyWorkflows,
+            $customBrokerByCompany,
+        )
+            ->where('balance_due', '>', 0)
+            ->get(['balance_due', 'due_date', 'invoice_date']);
+
+        foreach ($rows as $row) {
+            $amount = DecimalMoney::normalize($row->balance_due ?? 0);
+            $due = $row->due_date !== null
+                ? CarbonImmutable::parse((string) $row->due_date)->startOfDay()
+                : CarbonImmutable::parse((string) $row->invoice_date)->startOfDay()->addDays(BrokerInvoice::DEFAULT_CREDIT_DAYS);
+            $overdueDays = $due->diffInDays($asOf, false);
+            if ($overdueDays <= 0) {
+                $empty['current'] = bcadd($empty['current'], $amount, 2);
+            } elseif ($overdueDays <= 30) {
+                $empty['overdue_1_30'] = bcadd($empty['overdue_1_30'], $amount, 2);
+            } else {
+                $empty['overdue_30_plus'] = bcadd($empty['overdue_30_plus'], $amount, 2);
+            }
+        }
+
+        return $empty;
+    }
+
+    /**
      * @param  list<string>  $companyIds
      * @param  list<string>  $workflowContexts
      * @param  array<string, list<string>>|null  $companyWorkflows
@@ -905,14 +963,15 @@ final class DashboardAggregation
     }
 
     /**
-     * Monthly operating contribution: booked freight minus hire cost and trip expenses.
+     * Operating contribution across the selected period.
+     * Daily buckets when the range is 45 days or shorter; otherwise monthly.
      *
      * @param  list<string>  $companyIds
      * @param  list<string>  $workflowContexts
      * @param  array<string, list<string>>|null  $companyWorkflows
      * @param  list<string>  $hireCompanyIds
      * @param  list<string>  $ownFleetCompanyIds
-     * @return list<array{month: string, amount: numeric-string, revenue: numeric-string, expenses: numeric-string}>
+     * @return list<array{month: string, amount: numeric-string, revenue: numeric-string, expenses: numeric-string, profit: numeric-string, margin: string|null}>
      */
     public function monthlyProfitability(
         array $companyIds,
@@ -923,24 +982,27 @@ final class DashboardAggregation
         array $hireCompanyIds = [],
         array $ownFleetCompanyIds = [],
     ): array {
-        $months = [];
-        $cursor = CarbonImmutable::parse($period->to)->startOfMonth()->subMonthsNoOverflow(5);
-        $end = CarbonImmutable::parse($period->to)->startOfMonth();
+        $fromDate = CarbonImmutable::parse($period->from)->startOfDay();
+        $toDate = CarbonImmutable::parse($period->to)->startOfDay();
+        $daily = ($fromDate->diffInDays($toDate) + 1) <= 45;
+        $buckets = [];
+        $cursor = $daily ? $fromDate : $fromDate->startOfMonth();
+        $end = $daily ? $toDate : $toDate->startOfMonth();
         while ($cursor->lessThanOrEqualTo($end)) {
-            $months[$cursor->format('Y-m')] = [
+            $buckets[$cursor->format($daily ? 'Y-m-d' : 'Y-m')] = [
                 'freight' => DecimalMoney::zero(),
                 'hire' => DecimalMoney::zero(),
                 'trip' => DecimalMoney::zero(),
                 'partload' => DecimalMoney::zero(),
             ];
-            $cursor = $cursor->addMonthNoOverflow();
+            $cursor = $daily ? $cursor->addDay() : $cursor->addMonthNoOverflow();
         }
 
         if ($companyIds === []) {
-            return $this->profitabilityRows($months);
+            return $this->profitabilityRows($buckets);
         }
 
-        $from = array_key_first($months).'-01';
+        $from = $period->from;
         $pgsql = DB::connection()->getDriverName() === 'pgsql';
 
         if ($companyWorkflows !== null || $workflowContexts !== []) {
@@ -949,15 +1011,19 @@ final class DashboardAggregation
                 ->whereDate('lr_date', '<=', $period->to)
                 ->toBase();
             $biltyRows = ($pgsql
-                ? $biltyQuery->selectRaw("to_char(lr_date, 'YYYY-MM') as month_key")
-                : $biltyQuery->selectRaw("DATE_FORMAT(lr_date, '%Y-%m') as month_key"))
+                ? ($daily
+                    ? $biltyQuery->selectRaw("to_char(lr_date, 'YYYY-MM-DD') as month_key")
+                    : $biltyQuery->selectRaw("to_char(lr_date, 'YYYY-MM') as month_key"))
+                : ($daily
+                    ? $biltyQuery->selectRaw("DATE_FORMAT(lr_date, '%Y-%m-%d') as month_key")
+                    : $biltyQuery->selectRaw("DATE_FORMAT(lr_date, '%Y-%m') as month_key")))
                 ->selectRaw('COALESCE(SUM(freight_total + COALESCE(additional_charges_total, 0)), 0) as freight')
                 ->groupBy('month_key')
                 ->get();
             foreach ($biltyRows as $row) {
                 $key = (string) $row->month_key;
-                if (isset($months[$key])) {
-                    $months[$key]['freight'] = DecimalMoney::normalize($row->freight ?? 0);
+                if (isset($buckets[$key])) {
+                    $buckets[$key]['freight'] = DecimalMoney::normalize($row->freight ?? 0);
                 }
             }
         }
@@ -973,15 +1039,19 @@ final class DashboardAggregation
                 ->whereDate('trip_expenses.expense_date', '>=', $from)
                 ->whereDate('trip_expenses.expense_date', '<=', $period->to);
             $expenseRows = ($pgsql
-                ? $expenseQuery->selectRaw("to_char(trip_expenses.expense_date, 'YYYY-MM') as month_key")
-                : $expenseQuery->selectRaw("DATE_FORMAT(trip_expenses.expense_date, '%Y-%m') as month_key"))
+                ? ($daily
+                    ? $expenseQuery->selectRaw("to_char(trip_expenses.expense_date, 'YYYY-MM-DD') as month_key")
+                    : $expenseQuery->selectRaw("to_char(trip_expenses.expense_date, 'YYYY-MM') as month_key"))
+                : ($daily
+                    ? $expenseQuery->selectRaw("DATE_FORMAT(trip_expenses.expense_date, '%Y-%m-%d') as month_key")
+                    : $expenseQuery->selectRaw("DATE_FORMAT(trip_expenses.expense_date, '%Y-%m') as month_key")))
                 ->selectRaw('COALESCE(SUM(trip_expenses.amount), 0) as expenses')
                 ->groupBy('month_key')
                 ->get();
             foreach ($expenseRows as $row) {
                 $key = (string) $row->month_key;
-                if (isset($months[$key])) {
-                    $months[$key]['trip'] = DecimalMoney::normalize($row->expenses ?? 0);
+                if (isset($buckets[$key])) {
+                    $buckets[$key]['trip'] = DecimalMoney::normalize($row->expenses ?? 0);
                 }
             }
         }
@@ -996,18 +1066,18 @@ final class DashboardAggregation
                 })
                 ->with(['adjustments', 'customAmounts', 'vouchers', 'bookBalanceEntries', 'lorryReceipt:id,lr_date'])
                 ->orderBy('id')
-                ->chunkById(200, function ($hires) use (&$months): void {
+                ->chunkById(200, function ($hires) use (&$buckets, $daily): void {
                     foreach ($hires as $hire) {
                         $lrDate = $hire->lorryReceipt?->lr_date;
-                        $month = $lrDate instanceof \DateTimeInterface
-                            ? $lrDate->format('Y-m')
-                            : substr((string) $lrDate, 0, 7);
-                        if (! isset($months[$month])) {
+                        $bucket = $lrDate instanceof \DateTimeInterface
+                            ? $lrDate->format($daily ? 'Y-m-d' : 'Y-m')
+                            : ($daily ? substr((string) $lrDate, 0, 10) : substr((string) $lrDate, 0, 7));
+                        if (! isset($buckets[$bucket])) {
                             continue;
                         }
                         $summary = $this->hireCalculations->summarize($hire);
-                        $months[$month]['hire'] = bcadd(
-                            $months[$month]['hire'],
+                        $buckets[$bucket]['hire'] = bcadd(
+                            $buckets[$bucket]['hire'],
                             bcadd($summary['net_payable'], $summary['tds_amount'], 2),
                             2,
                         );
@@ -1017,10 +1087,10 @@ final class DashboardAggregation
 
         $partloadCompanyIds = $this->partloadCompanyIds($companyIds, $workflowContexts, $companyWorkflows);
         if ($partloadCompanyIds !== []) {
-            $this->addMonthlyPartloadCost($months, $partloadCompanyIds, $branchId, $from, $period->to, $pgsql);
+            $this->addMonthlyPartloadCost($buckets, $partloadCompanyIds, $branchId, $from, $period->to, $daily, $pgsql);
         }
 
-        return $this->profitabilityRows($months);
+        return $this->profitabilityRows($buckets);
     }
 
     /**
@@ -1055,6 +1125,7 @@ final class DashboardAggregation
         ?string $branchId,
         string $from,
         string $to,
+        bool $daily,
         bool $pgsql,
     ): void {
         $challanQuery = DB::table('partload_challans')
@@ -1066,8 +1137,12 @@ final class DashboardAggregation
             ->whereDate('challan_date', '>=', $from)
             ->whereDate('challan_date', '<=', $to);
         $challanRows = ($pgsql
-            ? $challanQuery->selectRaw("to_char(challan_date, 'YYYY-MM') as month_key")
-            : $challanQuery->selectRaw("DATE_FORMAT(challan_date, '%Y-%m') as month_key"))
+            ? ($daily
+                ? $challanQuery->selectRaw("to_char(challan_date, 'YYYY-MM-DD') as month_key")
+                : $challanQuery->selectRaw("to_char(challan_date, 'YYYY-MM') as month_key"))
+            : ($daily
+                ? $challanQuery->selectRaw("DATE_FORMAT(challan_date, '%Y-%m-%d') as month_key")
+                : $challanQuery->selectRaw("DATE_FORMAT(challan_date, '%Y-%m') as month_key")))
             ->selectRaw('COALESCE(SUM(COALESCE(truck_freight, 0) + COALESCE(labour_charge, 0) + COALESCE(kat, 0) + COALESCE(home_delivery_charge, 0)), 0) as total')
             ->groupBy('month_key')
             ->get();
@@ -1080,8 +1155,12 @@ final class DashboardAggregation
             ->whereDate('main_challan_date', '>=', $from)
             ->whereDate('main_challan_date', '<=', $to);
         $mainRows = ($pgsql
-            ? $mainQuery->selectRaw("to_char(main_challan_date, 'YYYY-MM') as month_key")
-            : $mainQuery->selectRaw("DATE_FORMAT(main_challan_date, '%Y-%m') as month_key"))
+            ? ($daily
+                ? $mainQuery->selectRaw("to_char(main_challan_date, 'YYYY-MM-DD') as month_key")
+                : $mainQuery->selectRaw("to_char(main_challan_date, 'YYYY-MM') as month_key"))
+            : ($daily
+                ? $mainQuery->selectRaw("DATE_FORMAT(main_challan_date, '%Y-%m-%d') as month_key")
+                : $mainQuery->selectRaw("DATE_FORMAT(main_challan_date, '%Y-%m') as month_key")))
             ->selectRaw('COALESCE(SUM(COALESCE(truck_freight, 0) + COALESCE(labour_charge, 0) + COALESCE(kat, 0) + COALESCE(home_delivery_charge, 0) + COALESCE(other_charge, 0)), 0) as total')
             ->groupBy('month_key')
             ->get();
@@ -1279,22 +1358,25 @@ final class DashboardAggregation
 
     /**
      * @param  array<string, array{freight: numeric-string, hire: numeric-string, trip: numeric-string, partload: numeric-string}>  $months
-     * @return list<array{month: string, amount: numeric-string}>
-     */
-    /**
-     * @param  array<string, array{freight: numeric-string, hire: numeric-string, trip: numeric-string, partload: numeric-string}>  $months
-     * @return list<array{month: string, amount: numeric-string, revenue: numeric-string, expenses: numeric-string}>
+     * @return list<array{month: string, amount: numeric-string, revenue: numeric-string, expenses: numeric-string, profit: numeric-string, margin: string|null}>
      */
     private function profitabilityRows(array $months): array
     {
         $rows = [];
         foreach ($months as $month => $totals) {
             $expenses = bcadd(bcadd($totals['hire'], $totals['trip'], 2), $totals['partload'], 2);
+            $profit = bcsub($totals['freight'], $expenses, 2);
+            $margin = null;
+            if (bccomp($totals['freight'], '0', 2) !== 0) {
+                $margin = bcmul(bcdiv($profit, $totals['freight'], 6), '100', 2);
+            }
             $rows[] = [
                 'month' => (string) $month,
                 'revenue' => $totals['freight'],
                 'expenses' => $expenses,
-                'amount' => bcsub($totals['freight'], $expenses, 2),
+                'amount' => $profit,
+                'profit' => $profit,
+                'margin' => $margin,
             ];
         }
 

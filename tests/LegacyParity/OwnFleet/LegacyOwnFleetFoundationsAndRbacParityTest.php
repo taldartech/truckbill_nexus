@@ -239,7 +239,8 @@ test('[LEG-OWN-01014] branch operational dashboard renders without missing route
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('branch/dashboard')
-            ->has('insights.modules.ownfleet'));
+            ->has('insights.fleet')
+            ->missing('insights.modules'));
 });
 
 test('[LEG-OWN-00483..00488] web authentication handles redirects, login, logout, single-session invalidation, and credential errors', function () {

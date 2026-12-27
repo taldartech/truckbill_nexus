@@ -14,7 +14,6 @@ import { PageShell } from '@/components/page-shell';
 type Insights = DashboardInsightsView & {
     filters: DashboardFilters;
     can_view_freight: boolean;
-    products?: string[];
 };
 
 type BranchDashboardProps = {
@@ -31,8 +30,6 @@ export default function BranchDashboard({
     insights,
     links,
 }: BranchDashboardProps) {
-    const products = insights.products ?? [];
-
     return (
         <>
             <Head title="Dashboard" />
@@ -81,10 +78,7 @@ export default function BranchDashboard({
                     </>
                 }
             >
-                <DashboardFilterBar
-                    filters={insights.filters}
-                    products={products}
-                />
+                <DashboardFilterBar filters={insights.filters} />
 
                 <DashboardInsightsPanel
                     insights={insights}

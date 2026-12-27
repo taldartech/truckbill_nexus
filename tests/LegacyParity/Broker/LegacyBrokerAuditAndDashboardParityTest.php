@@ -315,7 +315,11 @@ test('[LEG-BRO-00196..00197, 00200..00201] nexus decision dashboards and role li
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('branch/dashboard')
-            ->where('insights.modules.broker.pending_lorry_hires', 1)
+            ->where('insights.alerts', function ($alerts): bool {
+                $pendingHire = collect($alerts)->firstWhere('key', 'pending_lorry_hire');
+
+                return is_array($pendingHire) && (int) $pendingHire['count'] === 1;
+            })
             ->where('workspace.navigation.bilty_register', true)
             ->where('workspace.navigation.accounting', true));
 
@@ -333,7 +337,7 @@ test('[LEG-BRO-00196..00197, 00200..00201] nexus decision dashboards and role li
         ->assertInertia(function (AssertableInertia $page): void {
             $props = $page->toArray()['props'];
             expect($props['workspace']['navigation']['accounting'])->toBeFalse()
-                ->and($props['insights']['modules']['broker'])->not->toBeNull();
+                ->and($props['insights'])->not->toHaveKey('modules');
         });
 
     // LEG-BRO-00201: Owner Dashboard scores owned companies & excludes foreign companies

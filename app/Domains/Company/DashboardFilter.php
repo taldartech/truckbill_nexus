@@ -26,11 +26,6 @@ final readonly class DashboardFilter
 
     public static function fromRequest(Request $request, ?Company $company = null, bool $ownerPanel = false): self
     {
-        $product = $request->string('product')->toString() ?: self::PRODUCT_ALL;
-        if (! in_array($product, [self::PRODUCT_ALL, 'broker', 'ownfleet', 'partload'], true)) {
-            $product = self::PRODUCT_ALL;
-        }
-
         $companyId = null;
         $branchId = null;
         if ($ownerPanel) {
@@ -40,7 +35,7 @@ final readonly class DashboardFilter
 
         return new self(
             DashboardPeriod::fromRequest($request, $company),
-            $product,
+            self::PRODUCT_ALL,
             $companyId,
             $branchId,
         );

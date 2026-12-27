@@ -36,40 +36,41 @@ test('partload live operations expose inward pending as forward plus delivery pe
         ->and($overview['links']['inwards'])->toBeString();
 });
 
-test('branch dashboard payload includes module snapshots and a six month trend', function () {
+test('branch dashboard payload stays unified and follows the selected period chart', function () {
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
+    $period = DashboardPeriod::fromRequest(Request::create('/dashboard'));
 
     $payload = app(BranchDashboardService::class)->forBranch(
         $ctx['company'],
         $ctx['branch'],
         $ctx['owner'],
-        DashboardPeriod::fromRequest(Request::create('/dashboard')),
+        $period,
     );
+    $days = (int) ((strtotime($period->to) - strtotime($period->from)) / 86400) + 1;
 
-    expect($payload['modules']['ownfleet'])->not->toBeNull()
-        ->and($payload['modules']['ownfleet'])->toHaveKeys([
-            'trips',
-            'running_trips',
-            'completed_trips',
+    expect($payload)->not->toHaveKey('modules')
+        ->and($payload['fleet'])->not->toBeNull()
+        ->and($payload['fleet'])->toHaveKeys([
+            'own_vehicles',
             'available_vehicles',
+            'vehicles_on_trip',
+            'maintenance_vehicles',
+            'unavailable_vehicles',
         ])
-        ->and($payload['chart'])->toHaveCount(6)
-        ->and($payload['chart'][0])->toHaveKeys(['month', 'revenue', 'expenses']);
+        ->and($payload['chart_grain'])->toBe('day')
+        ->and($payload['chart'])->toHaveCount($days)
+        ->and($payload['chart'][0])->toHaveKeys(['month', 'revenue', 'expenses', 'profit', 'margin']);
 
     $partload = partloadWorkspace();
     $partloadPayload = app(BranchDashboardService::class)->forBranch(
         $partload['company'],
         $partload['branch'],
         $partload['owner'],
-        DashboardPeriod::fromRequest(Request::create('/dashboard')),
+        $period,
     );
 
-    expect($partloadPayload['modules']['partload'])->not->toBeNull()
-        ->and($partloadPayload['modules']['partload'])->toHaveKeys([
-            'bilties',
-            'in_transit',
-            'pending_loading',
-            'pending_deliveries',
-        ]);
+    expect($partloadPayload)->not->toHaveKey('modules')
+        ->and($partloadPayload['fleet'])->toBeNull()
+        ->and($partloadPayload['summary']['bilties'])->toBe(0);
 });

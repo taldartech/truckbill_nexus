@@ -88,7 +88,7 @@ test('branch dashboard exposes clickable broker attention deep links', function 
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('branch/dashboard')
-            ->where('insights.modules.broker.pending_lorry_hires', fn ($count): bool => (int) $count >= 0)
+            ->missing('insights.modules')
             ->where('insights.alerts', function ($alerts): bool {
                 $pendingHire = collect($alerts)->firstWhere('key', 'pending_lorry_hire');
                 $transporter = collect($alerts)->firstWhere('key', 'transporter_payments');

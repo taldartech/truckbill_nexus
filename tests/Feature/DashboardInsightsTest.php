@@ -100,9 +100,8 @@ test('entering a branch opens the branch dashboard for the session branch', func
             ->component('branch/dashboard')
             ->where('branch.id', $ctx['branch']->id)
             ->where('insights.summary.bilties', 1)
-            ->where('insights.modules.ownfleet.available_vehicles', 1)
-            ->where('insights.modules.broker', null)
-            ->where('insights.modules.partload', null)
+            ->where('insights.fleet.available_vehicles', 1)
+            ->missing('insights.modules')
             ->where('links.create_bilty', route('branch.lorry-receipts.create', absolute: false)));
 
     expect(session(WorkspaceSession::BRANCH_KEY))->toBe($ctx['branch']->id);
@@ -154,7 +153,7 @@ test('broker dashboard hides hire financials without the hire add-on', function 
         dashboardPeriod(),
     );
 
-    expect($payload['modules']['broker'])->not->toBeNull()
+    expect($payload)->not->toHaveKey('modules')
         ->and($payload['summary']['payables'])->toBeNull()
         ->and($payload['performance']['booked_freight'])->toBe('7500.00');
 });
@@ -171,7 +170,7 @@ test('broker dashboard exposes hire metrics when the add-on and permission are p
         dashboardPeriod(),
     );
 
-    expect($payload['modules']['broker'])->not->toBeNull()
+    expect($payload)->not->toHaveKey('modules')
         ->and($payload['summary']['payables'])->not->toBeNull();
 });
 
@@ -186,10 +185,9 @@ test('partload dashboard is shown only for entitled partload companies', functio
         dashboardPeriod(),
     );
 
-    expect($payload['modules']['partload'])->not->toBeNull()
+    expect($payload)->not->toHaveKey('modules')
         ->and($payload['fleet'])->toBeNull()
-        ->and($payload['modules']['broker'])->toBeNull()
-        ->and($payload['modules']['partload']['bilties'])->toBe(0);
+        ->and($payload['summary']['bilties'])->toBe(0);
 });
 
 test('users without freight visibility do not receive financial amounts', function () {
@@ -315,8 +313,9 @@ test('paid subscription activation does not restore historical trial modules on 
     );
 
     expect($historical)->not->toContain(SubscriptionModule::Broker->value)
-        ->and($payload['modules']['ownfleet'])->not->toBeNull()
-        ->and($payload['modules']['broker'])->toBeNull();
+        ->and($payload)->not->toHaveKey('modules')
+        ->and($payload['fleet'])->not->toBeNull()
+        ->and($payload['summary']['payables'])->toBeNull();
 });
 
 test('branch members cannot open the owner dashboard', function () {
@@ -390,7 +389,7 @@ test('broker dashboard hides hire financials without hire view permission', func
         dashboardPeriod(),
     );
 
-    expect($payload['modules']['broker'])->not->toBeNull()
+    expect($payload)->not->toHaveKey('modules')
         ->and($payload['summary']['payables'])->toBeNull();
 });
 
@@ -461,7 +460,7 @@ test('dashboard invoice totals reconcile issued invoices collections and outstan
         ->and(collect($payload['alerts'])->firstWhere('key', 'pending_invoices')['count'] ?? null)->toBe(1);
 });
 
-test('partload dashboard includes delivery receipt counts', function () {
+test('partload dashboard stays unified and omits fleet status', function () {
     $ctx = partloadWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
 
@@ -472,10 +471,7 @@ test('partload dashboard includes delivery receipt counts', function () {
         dashboardPeriod(),
     );
 
-    expect($payload['modules']['partload'])->toHaveKeys([
-        'bilties',
-        'in_transit',
-        'pending_loading',
-        'pending_deliveries',
-    ]);
+    expect($payload)->not->toHaveKey('modules')
+        ->and($payload['fleet'])->toBeNull()
+        ->and($payload['summary'])->toHaveKeys(['revenue', 'expenses', 'profit', 'bilties']);
 });

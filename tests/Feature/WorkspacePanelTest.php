@@ -338,9 +338,9 @@ test('unavailable modules are not exposed on branch dashboard', function () {
     $this->get(route('dashboard'))->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('branch/dashboard')
-            ->where('insights.modules.broker', null)
-            ->where('insights.modules.ownfleet', null)
-            ->where('insights.modules.partload', null));
+            ->missing('insights.modules')
+            ->where('insights.fleet', null)
+            ->where('insights.summary.bilties', 0));
 });
 
 test('returning to owner panel clears active branch chrome after branch visit', function () {

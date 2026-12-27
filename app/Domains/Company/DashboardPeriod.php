@@ -63,6 +63,25 @@ final readonly class DashboardPeriod
         ];
     }
 
+    /**
+     * Equal-length window immediately before this period.
+     */
+    public function previousEquivalent(): self
+    {
+        $from = CarbonImmutable::parse($this->from, CompanyBusinessClock::DEFAULT_TIMEZONE)->startOfDay();
+        $to = CarbonImmutable::parse($this->to, CompanyBusinessClock::DEFAULT_TIMEZONE)->startOfDay();
+        $days = $from->diffInDays($to) + 1;
+        $previousTo = $from->subDay();
+        $previousFrom = $previousTo->subDays($days - 1);
+
+        return new self(
+            'previous',
+            'Previous period',
+            $previousFrom->toDateString(),
+            $previousTo->toDateString(),
+        );
+    }
+
     private static function yesterday(CarbonImmutable $today): self
     {
         $day = $today->subDay();

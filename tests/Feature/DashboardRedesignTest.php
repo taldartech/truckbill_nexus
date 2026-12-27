@@ -2,16 +2,20 @@
 
 declare(strict_types=1);
 
+use App\Domains\Broker\Enums\BrokerInvoiceStatus;
+use App\Domains\Broker\Invoice\Enums\BrokerInvoicePaymentStatus;
 use App\Domains\Company\BranchDashboardService;
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Company\DashboardFilter;
 use App\Domains\Company\DashboardPeriod;
 use App\Domains\Company\OwnerDashboardService;
 use App\Domains\OwnFleetAssets\Documents\VehicleDocumentTypeService;
+use App\Domains\OwnFleetAssets\Enums\VehicleOperationalStatus;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\RoleAssignmentService;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\Branch;
+use App\Models\BrokerInvoice;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\VehicleDocument;
@@ -22,6 +26,7 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 require_once dirname(__DIR__).'/Support/OwnFleetTripHelpers.php';
+require_once dirname(__DIR__).'/Support/BrokerLorryHireHelpers.php';
 
 beforeEach(function (): void {
     TenantContextHolder::clear();
@@ -58,22 +63,27 @@ test('branch dashboard omits transaction registers and returns aggregate insight
     $ctx = tripWorkspace();
     tripCreateOwnFleetLr($ctx);
 
+    $period = DashboardPeriod::fromRequest(Request::create('/dashboard'));
     $payload = app(BranchDashboardService::class)->forBranch(
         $ctx['company'],
         $ctx['branch'],
         $ctx['owner'],
-        DashboardPeriod::fromRequest(Request::create('/dashboard')),
+        $period,
     );
+    $days = (int) ((strtotime($period->to) - strtotime($period->from)) / 86400) + 1;
 
     expect($payload)->not->toHaveKey('recent')
+        ->and($payload)->not->toHaveKey('modules')
         ->and($payload['performance']['bilties'])->toBe(1)
         ->and($payload['performance']['booked_freight'])->toBe('12000.00')
         ->and($payload['summary']['revenue'])->not->toBeNull()
-        ->and($payload['chart'])->toHaveCount(6)
-        ->and($payload['chart'][0])->toHaveKeys(['month', 'revenue', 'expenses']);
+        ->and($payload['summary']['comparison']['bilties'])->toHaveKeys(['previous', 'change_percent', 'direction', 'tone'])
+        ->and($payload['chart_grain'])->toBe('day')
+        ->and($payload['chart'])->toHaveCount($days)
+        ->and($payload['chart'][0])->toHaveKeys(['month', 'revenue', 'expenses', 'profit', 'margin']);
 });
 
-test('product filter can hide ownfleet totals on the branch dashboard', function () {
+test('product query no longer hides entitled totals on the branch dashboard', function () {
     $ctx = tripWorkspace();
     tripCreateOwnFleetLr($ctx);
 
@@ -89,23 +99,25 @@ test('product filter can hide ownfleet totals on the branch dashboard', function
         $filter,
     );
 
-    expect($payload['performance']['bilties'])->toBe(0)
-        ->and($payload['modules']['ownfleet'])->toBeNull();
+    expect($filter->product)->toBe(DashboardFilter::PRODUCT_ALL)
+        ->and($payload['performance']['bilties'])->toBe(1)
+        ->and($payload)->not->toHaveKey('modules');
 });
 
-test('owner dashboard product list stays available after a product filter', function () {
+test('owner dashboard ignores a leftover product query and keeps unified totals', function () {
     $ctx = tripWorkspace();
     tripCreateOwnFleetLr($ctx);
 
     $filter = DashboardFilter::fromRequest(
-        Request::create('/dashboard', 'GET', ['product' => 'ownfleet']),
+        Request::create('/dashboard', 'GET', ['product' => 'broker']),
         ownerPanel: true,
     );
     $payload = app(OwnerDashboardService::class)->forOwner($ctx['owner'], $filter->period, $filter);
 
     expect($payload['products'])->toContain('ownfleet')
         ->and($payload['performance']['bilties'])->toBe(1)
-        ->and($payload)->not->toHaveKey('recent');
+        ->and($payload)->not->toHaveKey('recent')
+        ->and($payload)->not->toHaveKey('modules');
 });
 
 test('owner company filter ignores unowned query identifiers used as tenant context', function () {
@@ -230,4 +242,152 @@ test('zero booked freight leaves contribution margin empty', function () {
 
     expect($payload['performance']['booked_freight'])->toBe('0.00')
         ->and($payload['performance']['contribution_margin'])->toBeNull();
+});
+
+test('previous equivalent period uses the same inclusive length', function () {
+    $period = DashboardPeriod::fromRequest(Request::create('/dashboard', 'GET', [
+        'period' => 'custom',
+        'from_date' => '2026-12-01',
+        'to_date' => '2026-12-10',
+    ]));
+    $previous = $period->previousEquivalent();
+
+    expect($previous->from)->toBe('2026-11-21')
+        ->and($previous->to)->toBe('2026-11-30');
+});
+
+test('financial year profitability groups by month', function () {
+    $ctx = tripWorkspace();
+    tripActivate($ctx['company'], $ctx['branch']);
+    $period = DashboardPeriod::fromRequest(Request::create('/dashboard', 'GET', ['period' => 'financial_year']));
+
+    $payload = app(BranchDashboardService::class)->forBranch(
+        $ctx['company'],
+        $ctx['branch'],
+        $ctx['owner'],
+        $period,
+    );
+
+    expect($payload['chart_grain'])->toBe('month')
+        ->and($payload['chart'][0]['month'])->toMatch('/^\d{4}-\d{2}$/');
+});
+
+test('recorded freight without direct costs does not present a complete profit', function () {
+    $ctx = tripWorkspace();
+    tripCreateOwnFleetLr($ctx);
+
+    $payload = app(BranchDashboardService::class)->forBranch(
+        $ctx['company'],
+        $ctx['branch'],
+        $ctx['owner'],
+        DashboardPeriod::fromRequest(Request::create('/dashboard')),
+    );
+
+    expect($payload['summary']['revenue'])->toBe('12000.00')
+        ->and($payload['summary']['profit_complete'])->toBeFalse()
+        ->and($payload['summary']['profit'])->toBeNull()
+        ->and($payload['summary']['profit_basis'])->toBe('operating');
+});
+
+test('fleet statuses stay exclusive when a vehicle is under maintenance', function () {
+    $ctx = tripWorkspace();
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripCreatePendingTrip($ctx);
+    $ctx['vehicle']->forceFill([
+        'operational_status' => VehicleOperationalStatus::UnderMaintenance->value,
+    ])->save();
+
+    $payload = app(BranchDashboardService::class)->forBranch(
+        $ctx['company'],
+        $ctx['branch'],
+        $ctx['owner'],
+        DashboardPeriod::fromRequest(Request::create('/dashboard')),
+    );
+
+    expect($payload['fleet']['own_vehicles'])->toBe(1)
+        ->and($payload['fleet']['maintenance_vehicles'])->toBe(1)
+        ->and($payload['fleet']['vehicles_on_trip'])->toBe(0)
+        ->and($payload['fleet']['available_vehicles'])->toBe(0)
+        ->and(
+            $payload['fleet']['maintenance_vehicles']
+            + $payload['fleet']['vehicles_on_trip']
+            + $payload['fleet']['available_vehicles']
+            + $payload['fleet']['unavailable_vehicles']
+        )->toBe(1);
+});
+
+test('receivables ageing buckets outstanding invoices by effective due date', function () {
+    $ctx = brokerWorkspaceWithInvoice();
+    tripActivate($ctx['company'], $ctx['branch']);
+    $customer = tripCreateBillingCustomer($ctx);
+    $today = CompanyBusinessClock::today($ctx['company']);
+
+    BrokerInvoice::query()->create([
+        'id' => (string) Str::uuid(),
+        'company_id' => $ctx['company']->id,
+        'branch_id' => $ctx['branch']->id,
+        'billing_customer_party_id' => $customer->id,
+        'invoice_number' => 'DASH-AGE-CURRENT',
+        'status' => BrokerInvoiceStatus::Issued,
+        'payment_status' => BrokerInvoicePaymentStatus::Unpaid->value,
+        'custom_invoice_type' => 'rate_difference',
+        'invoice_date' => $today,
+        'due_date' => $today,
+        'taxable_total' => '100.00',
+        'gst_amount' => '0.00',
+        'invoice_total' => '100.00',
+        'amount_received' => '0.00',
+        'customer_tds_amount' => '0.00',
+        'balance_due' => '100.00',
+        'created_by_user_id' => $ctx['member']->id,
+    ]);
+    BrokerInvoice::query()->create([
+        'id' => (string) Str::uuid(),
+        'company_id' => $ctx['company']->id,
+        'branch_id' => $ctx['branch']->id,
+        'billing_customer_party_id' => $customer->id,
+        'invoice_number' => 'DASH-AGE-RECENT',
+        'status' => BrokerInvoiceStatus::Issued,
+        'payment_status' => BrokerInvoicePaymentStatus::Unpaid->value,
+        'custom_invoice_type' => 'rate_difference',
+        'invoice_date' => CompanyBusinessClock::now($ctx['company'])->subDays(20)->toDateString(),
+        'due_date' => CompanyBusinessClock::now($ctx['company'])->subDays(10)->toDateString(),
+        'taxable_total' => '200.00',
+        'gst_amount' => '0.00',
+        'invoice_total' => '200.00',
+        'amount_received' => '0.00',
+        'customer_tds_amount' => '0.00',
+        'balance_due' => '200.00',
+        'created_by_user_id' => $ctx['member']->id,
+    ]);
+    BrokerInvoice::query()->create([
+        'id' => (string) Str::uuid(),
+        'company_id' => $ctx['company']->id,
+        'branch_id' => $ctx['branch']->id,
+        'billing_customer_party_id' => $customer->id,
+        'invoice_number' => 'DASH-AGE-OLD',
+        'status' => BrokerInvoiceStatus::Issued,
+        'payment_status' => BrokerInvoicePaymentStatus::Unpaid->value,
+        'custom_invoice_type' => 'rate_difference',
+        'invoice_date' => CompanyBusinessClock::now($ctx['company'])->subDays(50)->toDateString(),
+        'due_date' => CompanyBusinessClock::now($ctx['company'])->subDays(40)->toDateString(),
+        'taxable_total' => '300.00',
+        'gst_amount' => '0.00',
+        'invoice_total' => '300.00',
+        'amount_received' => '0.00',
+        'customer_tds_amount' => '0.00',
+        'balance_due' => '300.00',
+        'created_by_user_id' => $ctx['member']->id,
+    ]);
+
+    $payload = app(BranchDashboardService::class)->forBranch(
+        $ctx['company'],
+        $ctx['branch'],
+        $ctx['owner'],
+        DashboardPeriod::fromRequest(Request::create('/dashboard')),
+    );
+
+    expect($payload['financial']['ageing']['current'])->toBe('100.00')
+        ->and($payload['financial']['ageing']['overdue_1_30'])->toBe('200.00')
+        ->and($payload['financial']['ageing']['overdue_30_plus'])->toBe('300.00');
 });

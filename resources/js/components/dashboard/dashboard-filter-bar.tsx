@@ -13,7 +13,7 @@ export type DashboardPeriod = {
 
 export type DashboardFilters = {
     period: DashboardPeriod;
-    product: string;
+    product?: string;
     company_id: string | null;
     branch_id: string | null;
 };
@@ -31,13 +31,11 @@ const PRESETS = [
 
 export function DashboardFilterBar({
     filters,
-    products,
     companies = [],
     branches = [],
     owner = false,
 }: {
     filters: DashboardFilters;
-    products: string[];
     companies?: Option[];
     branches?: Option[];
     owner?: boolean;
@@ -53,7 +51,6 @@ export function DashboardFilterBar({
     const visit = (patch: Record<string, string | undefined>) => {
         const query: Record<string, string> = {
             period: filters.period.key,
-            product: filters.product,
         };
         if (filters.period.key === 'custom') {
             query.from_date = filters.period.from;
@@ -84,12 +81,13 @@ export function DashboardFilterBar({
 
     return (
         <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
                 {PRESETS.map((preset) => (
                     <Button
                         key={preset.key}
                         type="button"
                         size="sm"
+                        className="h-7 px-2 text-xs"
                         variant={
                             filters.period.key === preset.key
                                 ? 'default'
@@ -103,6 +101,7 @@ export function DashboardFilterBar({
                 <Button
                     type="button"
                     size="sm"
+                    className="h-7 px-2 text-xs"
                     variant={
                         filters.period.key === 'custom' ? 'default' : 'outline'
                     }
@@ -116,86 +115,11 @@ export function DashboardFilterBar({
                 >
                     Custom
                 </Button>
-            </div>
-            {filters.period.key === 'custom' ? (
-                <div className="flex flex-wrap items-end gap-2">
-                    <label className="grid gap-1 text-xs text-muted-foreground">
-                        From
-                        <Input
-                            type="date"
-                            value={fromDate}
-                            onChange={(event) =>
-                                setFromDate(event.target.value)
-                            }
-                        />
-                    </label>
-                    <label className="grid gap-1 text-xs text-muted-foreground">
-                        To
-                        <Input
-                            type="date"
-                            value={toDate}
-                            onChange={(event) => setToDate(event.target.value)}
-                        />
-                    </label>
-                    <Button
-                        type="button"
-                        size="sm"
-                        onClick={() =>
-                            visit({
-                                period: 'custom',
-                                from_date: fromDate,
-                                to_date: toDate,
-                            })
-                        }
-                    >
-                        Apply
-                    </Button>
-                </div>
-            ) : (
-                <p className="text-xs text-muted-foreground">
-                    {filters.period.from} to {filters.period.to}
-                </p>
-            )}
-            <div className="flex flex-wrap items-center gap-2">
-                {products.length > 1 ? (
-                    <>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={
-                                filters.product === 'all'
-                                    ? 'default'
-                                    : 'outline'
-                            }
-                            onClick={() => visit({ product: 'all' })}
-                        >
-                            All
-                        </Button>
-                        {products.map((product) => (
-                            <Button
-                                key={product}
-                                type="button"
-                                size="sm"
-                                variant={
-                                    filters.product === product
-                                        ? 'default'
-                                        : 'outline'
-                                }
-                                onClick={() => visit({ product })}
-                            >
-                                {product === 'ownfleet'
-                                    ? 'OwnFleet'
-                                    : product[0].toUpperCase() +
-                                      product.slice(1)}
-                            </Button>
-                        ))}
-                    </>
-                ) : null}
                 {owner ? (
                     <>
                         <select
                             aria-label="Company filter"
-                            className="h-8 rounded-md border border-border bg-background px-2 text-sm"
+                            className="h-7 rounded-md border border-border bg-background px-2 text-xs"
                             value={filters.company_id ?? ''}
                             onChange={(event) =>
                                 visit({
@@ -214,7 +138,7 @@ export function DashboardFilterBar({
                         </select>
                         <select
                             aria-label="Branch filter"
-                            className="h-8 rounded-md border border-border bg-background px-2 text-sm"
+                            className="h-7 rounded-md border border-border bg-background px-2 text-xs"
                             value={filters.branch_id ?? ''}
                             onChange={(event) =>
                                 visit({
@@ -233,6 +157,49 @@ export function DashboardFilterBar({
                     </>
                 ) : null}
             </div>
+            {filters.period.key === 'custom' ? (
+                <div className="flex flex-wrap items-end gap-2">
+                    <label className="grid gap-1 text-xs text-muted-foreground">
+                        From
+                        <Input
+                            type="date"
+                            value={fromDate}
+                            className="h-8"
+                            onChange={(event) =>
+                                setFromDate(event.target.value)
+                            }
+                        />
+                    </label>
+                    <label className="grid gap-1 text-xs text-muted-foreground">
+                        To
+                        <Input
+                            type="date"
+                            value={toDate}
+                            className="h-8"
+                            onChange={(event) => setToDate(event.target.value)}
+                        />
+                    </label>
+                    <Button
+                        type="button"
+                        size="sm"
+                        className="h-8"
+                        onClick={() =>
+                            visit({
+                                period: 'custom',
+                                from_date: fromDate,
+                                to_date: toDate,
+                            })
+                        }
+                    >
+                        Apply
+                    </Button>
+                </div>
+            ) : (
+                <p className="text-xs text-muted-foreground">
+                    {filters.period.label}: {filters.period.from} to{' '}
+                    {filters.period.to}
+                </p>
+            )}
         </div>
     );
 }

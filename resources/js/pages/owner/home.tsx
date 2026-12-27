@@ -8,15 +8,15 @@ import {
     type DashboardInsightsView,
 } from '@/components/dashboard/dashboard-insights-panel';
 import {
-    OwnerQuickBranchAccess,
+    OwnerEnterBranchMenu,
     type OwnerBranchAccessGroup,
-} from '@/components/dashboard/owner-quick-branch-access';
+} from '@/components/dashboard/owner-enter-branch-menu';
 import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 
 type Insights = DashboardInsightsView & {
     filters: DashboardFilters;
-    products: string[];
+    products?: string[];
     branch_access: OwnerBranchAccessGroup[];
 };
 
@@ -48,6 +48,9 @@ export default function OwnerHome({
                 compact
                 actions={
                     <>
+                        <OwnerEnterBranchMenu
+                            groups={insights.branch_access ?? []}
+                        />
                         <Button asChild variant="outline" size="sm">
                             <Link href={links.companies}>Companies</Link>
                         </Button>
@@ -62,11 +65,8 @@ export default function OwnerHome({
                     </>
                 }
             >
-                <OwnerQuickBranchAccess groups={insights.branch_access ?? []} />
-
                 <DashboardFilterBar
                     filters={insights.filters}
-                    products={insights.products ?? []}
                     companies={filterOptions.companies}
                     branches={filterOptions.branches}
                     owner
