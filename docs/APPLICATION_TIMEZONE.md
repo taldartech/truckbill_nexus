@@ -105,4 +105,6 @@ Local verification on 27 December 2026, disposable PostgreSQL `:5433` and MySQL 
 - Password reset, session policy, and timezone follow-up: 77 passed on PostgreSQL; password reset and timezone: 14 passed on MySQL.
 - `scripts/verify-local.sh`: composer validate, Pint, PHPStan, frontend check, types, audits, and production build passed. PostgreSQL Pest excluding concurrency: 2,799 passed, 3 skipped. MySQL compatibility filter: 58 passed. PostgreSQL concurrency: 19 passed. MySQL concurrency: 19 passed.
 
+Local commits: `31e41653` (RBAC), `1fb757de` (timezone), `97a1164c` (tests).
+
 Remote CI certification is reported separately after the Product Owner pushes.
