@@ -292,7 +292,9 @@ test.describe('Party Master, Market Vehicle, Station and header corrections', ()
         ).toContainText('E2E Market Driver');
 
         await page.getByRole('button', { name: 'Save', exact: true }).click();
-        const truckConfirm = page.getByRole('dialog', { name: 'Confirm Truck' });
+        const truckConfirm = page.getByRole('dialog', {
+            name: 'Confirm Truck',
+        });
         await expect(truckConfirm).toBeVisible();
         await truckConfirm
             .getByRole('button', { name: 'Confirm & Create' })

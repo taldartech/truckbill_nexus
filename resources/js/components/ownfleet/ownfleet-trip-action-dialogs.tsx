@@ -1,11 +1,4 @@
-import {
-    Calendar,
-    FileUp,
-    MapPin,
-    Route,
-    Scale,
-    Trash2,
-} from 'lucide-react';
+import { Calendar, FileUp, MapPin, Route, Scale, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ChangeComparisonTable } from '@/components/form-confirmation/change-comparison-table';
 import { ConfirmationBadge } from '@/components/form-confirmation/confirmation-badges';

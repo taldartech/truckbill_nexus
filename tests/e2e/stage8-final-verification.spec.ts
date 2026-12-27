@@ -123,9 +123,9 @@ test.describe('Stage 8 — Final Browser & Visual Certification (1366x800)', () 
         await expect(
             page.locator('input[name="route_legs[0][goods_description]"]'),
         ).toHaveValue('Preserved compatible cargo');
-        await expect(
-            page.getByTestId('ownfleet-one-way-section'),
-        ).toBeVisible({ timeout: 10_000 });
+        await expect(page.getByTestId('ownfleet-one-way-section')).toBeVisible({
+            timeout: 10_000,
+        });
         await expect(page.getByTestId('ownfleet-step1-metrics')).toBeVisible();
         await expect(page.locator('#trip_expected_end_at')).toBeVisible();
         await expect(page.locator('#planned_diesel_liters')).toBeVisible();
@@ -161,9 +161,7 @@ test.describe('Stage 8 — Final Browser & Visual Certification (1366x800)', () 
         }
 
         await page.goto('/broker/reports');
-        await expect(
-            page.getByText('Dispatch Report').first(),
-        ).toBeVisible();
+        await expect(page.getByText('Dispatch Report').first()).toBeVisible();
         await snap(page, '10-broker-reports-1366');
 
         // OwnFleet Manage Expenses via seeded/existing trip or OwnFleet LR link

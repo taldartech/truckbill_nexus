@@ -1052,6 +1052,9 @@ final class AccountingActivationLifecycleService
         return $outstanding;
     }
 
+    /**
+     * @return numeric-string
+     */
     private function money(mixed $value): string
     {
         return number_format((float) ($value ?? 0), 2, '.', '');

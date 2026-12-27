@@ -247,9 +247,7 @@ export function SearchablePartySelect({
                     const party =
                         partyByIdRef.current.get(nextId) ??
                         mergedOptions.find((item) => item.id === nextId) ??
-                        (option
-                            ? { id: option.id, name: option.label }
-                            : null);
+                        (option ? { id: option.id, name: option.label } : null);
                     if (
                         party &&
                         !mergedOptions.some((item) => item.id === party.id)
