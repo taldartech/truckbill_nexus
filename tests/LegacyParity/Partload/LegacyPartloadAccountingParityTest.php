@@ -1487,7 +1487,7 @@ test('LEG-PAR-01093 LEG-PAR-01094 LEG-PAR-01095 LEG-PAR-01096 LEG-PAR-01097 LEG-
         'driver_party_id' => $ctx['primaryDriver']->id,
         'lorry_receipt_ids' => [$lrHttp->id],
     ]);
-    $this->post(route('branch.partload.main-challans.store'), [
+    $store = $this->post(route('branch.partload.main-challans.store'), [
         'main_challan_date' => parAccToday(),
         'from_station_id' => $ctx['fromStation']->id,
         'to_station_id' => $ctx['toStation']->id,
@@ -1495,10 +1495,19 @@ test('LEG-PAR-01093 LEG-PAR-01094 LEG-PAR-01095 LEG-PAR-01096 LEG-PAR-01097 LEG-
         'driver_party_id' => $ctx['primaryDriver']->id,
         'partload_challan_ids' => [$challanHttp->id],
         'to_account_party_id' => $agent->id,
-    ])->assertSessionHasNoErrors()->assertRedirect();
+    ]);
+    $store->assertSessionHasNoErrors()->assertRedirect();
 
-    $httpMain = PartloadMainChallan::query()->latest('created_at')->firstOrFail();
-    expect($httpMain->to_account_party_id)->toBe($agent->id);
+    $challanHttp->refresh();
+    expect($challanHttp->partload_main_challan_id)->not->toBeNull();
+
+    $httpMain = PartloadMainChallan::query()->findOrFail($challanHttp->partload_main_challan_id);
+    $store->assertRedirect(route('branch.partload.main-challans.show', $httpMain));
+
+    expect($httpMain->to_account_party_id)->toBe($agent->id)
+        ->and($httpMain->company_id)->toBe($ctx['company']->id)
+        ->and($httpMain->branch_id)->toBe($ctx['branch']->id)
+        ->and($httpMain->challans()->whereKey($challanHttp->id)->exists())->toBeTrue();
 
     // A Challan with its own settlement party can still be consolidated onto a Main Challan without To Account.
     $settledChallan = app(PartloadChallanService::class)->create($ctx['company'], $ctx['branch'], $ctx['member'], [
