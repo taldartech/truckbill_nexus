@@ -89,6 +89,7 @@ test('branch operator without trip.create cannot forge atomic ownfleet bilty and
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
     $customer = tripCreateBillingCustomer($ctx, 'AAECP1111Z');
+    rbacRevokeRolePermission('customer.operator', PermissionCodes::TRIP_CREATE);
     $operator = rbacBranchPersona($ctx, 'customer.operator', [
         PermissionCodes::LR_VIEW,
         PermissionCodes::LR_CREATE,
@@ -212,6 +213,7 @@ test('viewer and operator forged broker lorry hire and voucher writes are denied
     $hireCount = LorryHire::query()->count();
     $voucherCount = TransporterVoucher::query()->count();
 
+    rbacRevokeRolePermission('customer.operator', PermissionCodes::BROKER_VOUCHER_CREATE);
     $operator = rbacBranchPersona($ctx, 'customer.operator', [
         PermissionCodes::LR_VIEW,
         PermissionCodes::BROKER_LORRY_HIRE_VIEW,

@@ -230,7 +230,7 @@ test('conversion pivot allows multiple lr links without fixing cardinality', fun
     expect($conversion->lorryReceiptLinks()->count())->toBe(2);
 });
 
-test('phase 4 permissions are registered without blanket role grants', function () {
+test('phase 4 permissions are registered and default admin receives operational grants without delete', function () {
     $this->seed(RbacSeeder::class);
     $this->seed(RbacSeeder::class);
 
@@ -247,11 +247,9 @@ test('phase 4 permissions are registered without blanket role grants', function 
         ->get()
         ->pluck('permission.code');
 
-    foreach (PermissionCodes::customerPhase4Catalogue() as $code) {
-        expect($adminCodes)->not->toContain($code);
-    }
-
-    expect($adminCodes)->not->toContain(PermissionCodes::PLATFORM_DELETE)
+    expect($adminCodes)->toContain(PermissionCodes::LR_VIEW)
+        ->and($adminCodes)->toContain(PermissionCodes::ENQUIRY_CREATE)
+        ->and($adminCodes)->not->toContain(PermissionCodes::PLATFORM_DELETE)
         ->and($adminCodes)->not->toContain(PermissionCodes::ENQUIRY_DELETE)
         ->and($adminCodes)->not->toContain(PermissionCodes::LR_DELETE)
         ->and($adminCodes)->not->toContain(PermissionCodes::LR_NUMBER_ADJUST);

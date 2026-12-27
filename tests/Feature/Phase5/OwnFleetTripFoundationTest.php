@@ -43,7 +43,7 @@ afterEach(function () {
     TenantContextHolder::clear();
 });
 
-test('phase5 trip permissions are registered without blanket grants', function () {
+test('phase5 trip permissions are registered and default admin receives operational trip grants without delete', function () {
     $codes = collect(Permission::query()->where('code', 'like', 'trip.%')->pluck('code'));
 
     expect($codes)->toContain(PermissionCodes::TRIP_VIEW)
@@ -53,10 +53,22 @@ test('phase5 trip permissions are registered without blanket grants', function (
     $admin = Role::query()->where('slug', 'customer.admin')->firstOrFail();
     $granted = RolePermission::query()
         ->where('role_id', $admin->id)
-        ->whereIn('permission_id', Permission::query()->where('code', 'like', 'trip.%')->pluck('id'))
+        ->whereNull('deactivated_at')
+        ->whereIn('permission_id', Permission::query()->whereIn('code', [
+            PermissionCodes::TRIP_VIEW,
+            PermissionCodes::TRIP_CREATE,
+            PermissionCodes::TRIP_DISPATCH,
+        ])->pluck('id'))
+        ->count();
+
+    $deleted = RolePermission::query()
+        ->where('role_id', $admin->id)
+        ->whereNull('deactivated_at')
+        ->whereIn('permission_id', Permission::query()->where('code', PermissionCodes::TRIP_DELETE)->pluck('id'))
         ->exists();
 
-    expect($granted)->toBeFalse();
+    expect($granted)->toBe(3)
+        ->and($deleted)->toBeFalse();
 });
 
 test('ownfleet lr creates exactly one pending trip with primary driver', function () {

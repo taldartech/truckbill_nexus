@@ -5,10 +5,11 @@
  *
  * Complements PermissionMasterTest. Asserts every PermissionCodes Customer
  * constant is registered and that default role grants match PRD §6 / RbacSeeder.
- * Module codes (enquiry/lr/trip/invoice/payment) remain unassigned by default.
+ * Default roles receive the implemented module matrix from DefaultRolePermissionMatrix.
  */
 
 use App\Domains\Company\CompanyWorkspaceService;
+use App\Domains\Rbac\DefaultRolePermissionMatrix;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
@@ -127,66 +128,19 @@ test('every PermissionCodes customer constant is registered in Permission Master
     }
 });
 
-test('default customer role matrix matches governing platform grants without module blanket grants', function () {
-    $expected = [
-        'customer.admin' => [
-            PermissionCodes::PLATFORM_VIEW,
-            PermissionCodes::PLATFORM_CREATE,
-            PermissionCodes::PLATFORM_EDIT,
-            PermissionCodes::PLATFORM_CANCEL,
-            PermissionCodes::PLATFORM_PRINT,
-            PermissionCodes::PLATFORM_EXPORT,
-            PermissionCodes::PLATFORM_MANAGE_SETTINGS,
-            PermissionCodes::PLATFORM_VIEW_FREIGHT,
-            PermissionCodes::SUPPORT_VIEW,
-            PermissionCodes::SUPPORT_CREATE,
-            PermissionCodes::SUPPORT_REPLY,
-        ],
-        'customer.operator' => [
-            PermissionCodes::PLATFORM_VIEW,
-            PermissionCodes::PLATFORM_CREATE,
-            PermissionCodes::PLATFORM_PRINT,
-            PermissionCodes::PLATFORM_VIEW_FREIGHT,
-            PermissionCodes::SUPPORT_VIEW,
-            PermissionCodes::SUPPORT_CREATE,
-            PermissionCodes::SUPPORT_REPLY,
-        ],
-        'customer.viewer' => [
-            PermissionCodes::PLATFORM_VIEW,
-            PermissionCodes::PLATFORM_PRINT,
-            PermissionCodes::PLATFORM_VIEW_FREIGHT,
-            PermissionCodes::SUPPORT_VIEW,
-        ],
-        'customer.operator_no_freight' => [
-            PermissionCodes::PLATFORM_VIEW,
-            PermissionCodes::PLATFORM_CREATE,
-            PermissionCodes::PLATFORM_PRINT,
-            PermissionCodes::SUPPORT_VIEW,
-            PermissionCodes::SUPPORT_CREATE,
-            PermissionCodes::SUPPORT_REPLY,
-        ],
-        'customer.viewer_no_freight' => [
-            PermissionCodes::PLATFORM_VIEW,
-            PermissionCodes::PLATFORM_PRINT,
-            PermissionCodes::SUPPORT_VIEW,
-        ],
-    ];
-
-    $moduleCodes = array_merge(
-        PermissionCodes::customerPhase4Catalogue(),
-        PermissionCodes::customerPhase5Catalogue(),
-    );
-
-    foreach ($expected as $slug => $codes) {
+test('default customer role matrix matches the implemented module grants', function () {
+    foreach (DefaultRolePermissionMatrix::customerDefaults() as $slug => $codes) {
         $actual = activeCodesForRole(customerRoleBySlug($slug));
-        expect($actual)->toEqualCanonicalizing($codes);
-
-        foreach ($moduleCodes as $moduleCode) {
-            expect($actual)->not->toContain($moduleCode);
-        }
-
-        expect($actual)->not->toContain(PermissionCodes::PLATFORM_DELETE);
+        expect($actual)->toEqualCanonicalizing($codes)
+            ->and($actual)->not->toContain(PermissionCodes::PLATFORM_DELETE)
+            ->and($actual)->toContain(PermissionCodes::LR_VIEW);
     }
+
+    expect(activeCodesForRole(customerRoleBySlug('customer.viewer')))->not->toContain(PermissionCodes::LR_CREATE)
+        ->and(activeCodesForRole(customerRoleBySlug('customer.operator')))->not->toContain(PermissionCodes::LR_EDIT)
+        ->and(activeCodesForRole(customerRoleBySlug('customer.operator_no_freight')))->not->toContain(PermissionCodes::PLATFORM_VIEW_FREIGHT)
+        ->and(activeCodesForRole(customerRoleBySlug('customer.admin')))->toContain(PermissionCodes::LR_EDIT)
+        ->and(activeCodesForRole(customerRoleBySlug('customer.admin')))->not->toContain(PermissionCodes::BRANCH_ACCOUNTING_VIEW_FINANCIAL);
 });
 
 test('each customer permission code can be granted and denied via authorizer for an isolated role', function () {

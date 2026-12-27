@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Rbac\DefaultRolePermissionMatrix;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\PermissionCodes;
 use App\Models\City;
@@ -25,19 +26,7 @@ use Illuminate\Support\Str;
  */
 function expectedAdminPermissionCodes(): array
 {
-    return [
-        PermissionCodes::PLATFORM_VIEW,
-        PermissionCodes::PLATFORM_CREATE,
-        PermissionCodes::PLATFORM_EDIT,
-        PermissionCodes::PLATFORM_CANCEL,
-        PermissionCodes::PLATFORM_PRINT,
-        PermissionCodes::PLATFORM_EXPORT,
-        PermissionCodes::PLATFORM_MANAGE_SETTINGS,
-        PermissionCodes::PLATFORM_VIEW_FREIGHT,
-        PermissionCodes::SUPPORT_VIEW,
-        PermissionCodes::SUPPORT_CREATE,
-        PermissionCodes::SUPPORT_REPLY,
-    ];
+    return DefaultRolePermissionMatrix::customerDefaults()['customer.admin'];
 }
 
 /**
@@ -116,35 +105,12 @@ test('default database seeder seeds rbac with valid uuids and expected customer 
     expect($adminCodes)->toEqualCanonicalizing(expectedAdminPermissionCodes())
         ->and($adminCodes)->not->toContain(PermissionCodes::PLATFORM_DELETE);
 
-    expect(rolePermissionCodes('customer.operator'))->toEqualCanonicalizing([
-        PermissionCodes::PLATFORM_VIEW,
-        PermissionCodes::PLATFORM_CREATE,
-        PermissionCodes::PLATFORM_PRINT,
-        PermissionCodes::PLATFORM_VIEW_FREIGHT,
-        PermissionCodes::SUPPORT_VIEW,
-        PermissionCodes::SUPPORT_CREATE,
-        PermissionCodes::SUPPORT_REPLY,
-    ]);
+    $defaults = DefaultRolePermissionMatrix::customerDefaults();
 
-    expect(rolePermissionCodes('customer.viewer'))->toEqualCanonicalizing([
-        PermissionCodes::PLATFORM_VIEW,
-        PermissionCodes::PLATFORM_PRINT,
-        PermissionCodes::PLATFORM_VIEW_FREIGHT,
-        PermissionCodes::SUPPORT_VIEW,
-    ]);
-
-    expect(rolePermissionCodes('customer.operator_no_freight'))->toEqualCanonicalizing([
-        PermissionCodes::PLATFORM_VIEW,
-        PermissionCodes::PLATFORM_CREATE,
-        PermissionCodes::PLATFORM_PRINT,
-        PermissionCodes::SUPPORT_VIEW,
-        PermissionCodes::SUPPORT_CREATE,
-        PermissionCodes::SUPPORT_REPLY,
-    ])->and(rolePermissionCodes('customer.viewer_no_freight'))->toEqualCanonicalizing([
-        PermissionCodes::PLATFORM_VIEW,
-        PermissionCodes::PLATFORM_PRINT,
-        PermissionCodes::SUPPORT_VIEW,
-    ]);
+    expect(rolePermissionCodes('customer.operator'))->toEqualCanonicalizing($defaults['customer.operator'])
+        ->and(rolePermissionCodes('customer.viewer'))->toEqualCanonicalizing($defaults['customer.viewer'])
+        ->and(rolePermissionCodes('customer.operator_no_freight'))->toEqualCanonicalizing($defaults['customer.operator_no_freight'])
+        ->and(rolePermissionCodes('customer.viewer_no_freight'))->toEqualCanonicalizing($defaults['customer.viewer_no_freight']);
 
     foreach (Role::query()->where('domain', PermissionDomain::Customer->value)->pluck('id') as $roleId) {
         $codes = RolePermission::query()
@@ -154,9 +120,6 @@ test('default database seeder seeds rbac with valid uuids and expected customer 
             ->get()
             ->pluck('permission.code');
         expect($codes)->not->toContain(PermissionCodes::PLATFORM_DELETE);
-        foreach (PermissionCodes::customerPhase4Catalogue() as $phase4Code) {
-            expect($codes)->not->toContain($phase4Code);
-        }
     }
 });
 
