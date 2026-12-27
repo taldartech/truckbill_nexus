@@ -3,6 +3,7 @@
 Date: 27 December 2026  
 Branch: `development`  
 HEAD at verification: `189f9d54651cc387a311d46c50ee3bfe22d1d64e`  
+Report commit: `3e5b6b4fd8a979f79c9b1d29b1b5d7a70448add5`  
 Remote GitHub Actions certification: pending until this branch is pushed.
 
 This report uses measured local and previously recorded remote timings only. Remote after-optimization wall clock is unavailable because the branch has not been pushed.
@@ -136,5 +137,6 @@ Developer database `nexus` on port 5432 was not migrated or seeded. Verification
 - `74e86c65707cbc193fc75772dbc4f977bdc9e458` ci: run independent checks concurrently and fail PDF extraction loudly
 - `6c3e5302d5141d3fe3721aeb480e5207adad17a0` fix: restore numeric money typing and format pre-push source files
 - `189f9d54651cc387a311d46c50ee3bfe22d1d64e` fix: select MySQL parallel tests with one ParaTest-compatible filter
+- `3e5b6b4fd8a979f79c9b1d29b1b5d7a70448add5` docs: record CI optimization and verification results
 
 `main` remains `c61fbc6df4ffe2cb93ffe80c1563d9efd34e3a8a`. Nothing was pushed.
