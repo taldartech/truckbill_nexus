@@ -105,7 +105,7 @@ final class EwaybillLookupService
         $validUpto = is_string($data['valid_upto'] ?? null) ? $data['valid_upto'] : null;
         $validUntil = $this->isoDate($validUpto);
         $isActive = strtoupper((string) $status) === 'ACT';
-        $isExpired = $validUntil !== null && $validUntil < now()->toDateString();
+        $isExpired = $validUntil !== null && $validUntil < now('Asia/Kolkata')->toDateString();
         $vehicles = [];
         $rawVehicles = is_array($data['vehicles'] ?? null) ? $data['vehicles'] : [];
 

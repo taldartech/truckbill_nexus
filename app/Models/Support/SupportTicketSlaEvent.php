@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Models\Support;
 
 use App\Domains\Support\Enums\SupportSlaEventType;
+use App\Models\Model;
 use Database\Factories\Support\SupportTicketSlaEventFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 

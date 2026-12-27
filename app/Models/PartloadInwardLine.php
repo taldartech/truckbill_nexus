@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Domains\Partload\Enums\PartloadInwardDisposition;
 use App\Domains\Partload\Enums\PartloadInwardLineStatus;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;

@@ -2,8 +2,8 @@
 
 namespace App\Support\Outbox\Harness;
 
+use App\Models\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
-use Illuminate\Database\Eloquent\Model;
 
 /**
  * @property string $id

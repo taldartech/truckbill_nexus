@@ -21,13 +21,19 @@ final class DisplayDateFormatter
 
         if (is_string($value)) {
             $dateOnly = substr($value, 0, 10);
-            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $dateOnly, $matches) === 1) {
+            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $matches) === 1) {
+                return $matches[3].'-'.$matches[2].'-'.$matches[1];
+            }
+            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $dateOnly, $matches) === 1
+                && preg_match('/[T ]00:00:00/', $value) === 1
+                && ! str_contains($value, '+')
+                && ! str_ends_with($value, 'Z')) {
                 return $matches[3].'-'.$matches[2].'-'.$matches[1];
             }
             $value = Carbon::parse($value);
         }
 
-        return $value->format('d-m-Y');
+        return Carbon::parse($value)->timezone('Asia/Kolkata')->format('d-m-Y');
     }
 
     public static function dateTime(

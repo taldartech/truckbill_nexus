@@ -64,7 +64,7 @@ import {
     type EchallanLookupResult,
 } from '@/components/ulip/echallan-lookup';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
-import { formatDisplayDate } from '@/lib/dates';
+import { formatDisplayDate, todayIsoDate } from '@/lib/dates';
 import { formatAmount, formatWeightMt } from '@/lib/display-format';
 import { useUlipFeature } from '@/lib/ulip-availability';
 
@@ -344,8 +344,7 @@ export default function VehicleShow({
         (echallanRecords?.pending_count ?? 0) +
             (echallanRecords?.disposed_count ?? 0) >
         0;
-    const today =
-        assetWorkspace?.today ?? new Date().toISOString().slice(0, 10);
+    const today = assetWorkspace?.today ?? todayIsoDate();
 
     const odoForm = useForm({
         odometer_km: assetWorkspace?.overview.current_odometer_km ?? '0',

@@ -25,10 +25,6 @@ const MONTH_ABBREVIATIONS = [
 
 export type DateInput = string | Date | null | undefined;
 
-function pad(value: number): string {
-    return String(value).padStart(2, '0');
-}
-
 /**
  * Format a calendar date (YYYY-MM-DD or ISO date prefix) as DD-MM-YYYY
  * without applying timezone shifts.
@@ -38,13 +34,9 @@ export function formatDisplayDate(value: DateInput): string {
         return '—';
     }
 
-    if (typeof value === 'string') {
-        const dateOnly = value.slice(0, 10);
-        const match = DATE_ONLY.exec(dateOnly);
-        if (match) {
-            const [, year, month, day] = match;
-            return `${day}-${month}-${year}`;
-        }
+    if (typeof value === 'string' && DATE_ONLY.test(value)) {
+        const [, year, month, day] = DATE_ONLY.exec(value) ?? [];
+        return `${day}-${month}-${year}`;
     }
 
     const date = value instanceof Date ? value : new Date(value);
@@ -52,7 +44,16 @@ export function formatDisplayDate(value: DateInput): string {
         return '—';
     }
 
-    return `${pad(date.getUTCDate())}-${pad(date.getUTCMonth() + 1)}-${date.getUTCFullYear()}`;
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+    }).formatToParts(date);
+    const get = (type: Intl.DateTimeFormatPartTypes): string =>
+        parts.find((part) => part.type === type)?.value ?? '';
+
+    return `${get('day')}-${get('month')}-${get('year')}`;
 }
 
 function formatDayMonYearParts(
@@ -98,13 +99,8 @@ export function formatDisplayDayMonYear(value: DateInput): string {
             }
         }
 
-        const iso = DATE_ONLY.exec(trimmed.slice(0, 10));
-        if (
-            iso &&
-            (trimmed.length === 10 ||
-                trimmed[10] === 'T' ||
-                trimmed[10] === ' ')
-        ) {
+        const iso = DATE_ONLY.exec(trimmed);
+        if (iso) {
             const [, year, month, day] = iso;
             return formatDayMonYearParts(year, month, day);
         }
@@ -127,7 +123,16 @@ export function formatDisplayDayMonYear(value: DateInput): string {
         return '';
     }
 
-    return `${pad(date.getUTCDate())}-${MONTH_ABBREVIATIONS[date.getUTCMonth()]}-${date.getUTCFullYear()}`;
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+    }).formatToParts(date);
+    const get = (type: Intl.DateTimeFormatPartTypes): string =>
+        parts.find((part) => part.type === type)?.value ?? '';
+
+    return `${get('day')}-${get('month')}-${get('year')}`;
 }
 
 /**

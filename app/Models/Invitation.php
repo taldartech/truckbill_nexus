@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Domains\Invitation\Enums\InvitationStatus;
 use App\Domains\Invitation\Exceptions\InvitationException;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;

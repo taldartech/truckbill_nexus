@@ -36,7 +36,7 @@ import { NumericInput } from '@/components/numeric-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatDisplayDate } from '@/lib/dates';
+import { formatDisplayDate, todayIsoDate } from '@/lib/dates';
 import {
     PartloadBiltyFormActions,
     PartloadBiltyFormSection,
@@ -322,9 +322,7 @@ export default function PartloadChallanForm({
     const [addForMessage, setAddForMessage] = useState<string | null>(null);
     const [stations, setStations] = useState(initialStations);
     const [challanDate, setChallanDate] = useState(
-        restored?.challanDate ??
-            challan?.challan_date ??
-            new Date().toISOString().slice(0, 10),
+        restored?.challanDate ?? challan?.challan_date ?? todayIsoDate(),
     );
     const [fromStationId, setFromStationId] = useState(
         restored?.fromStationId ??

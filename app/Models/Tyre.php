@@ -7,7 +7,6 @@ namespace App\Models;
 use App\Domains\OwnFleetAssets\Enums\TyreDisposalType;
 use App\Domains\OwnFleetAssets\Enums\TyreStatus;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;

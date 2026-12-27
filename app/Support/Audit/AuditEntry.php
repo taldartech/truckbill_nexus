@@ -2,8 +2,8 @@
 
 namespace App\Support\Audit;
 
+use App\Models\Model;
 use App\Support\Audit\Exceptions\AuditImmutabilityException;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 

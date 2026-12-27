@@ -6,6 +6,7 @@ use App\Domains\Identity\Enums\IdentityType;
 use App\Domains\Identity\Exceptions\IdentityHardDeleteProhibitedException;
 use App\Domains\Identity\Exceptions\IdentityRestoreProhibitedException;
 use App\Domains\Identity\Exceptions\IdentityTypeBoundaryException;
+use App\Support\Time\PersistsUtcTimestamps;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -43,7 +44,7 @@ use Illuminate\Support\Carbon;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable, SoftDeletes;
+    use HasFactory, Notifiable, PersistsUtcTimestamps, SoftDeletes;
 
     /**
      * @var array<string, mixed>

@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Database\Factories\PaymentModeFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 class PaymentMode extends Model

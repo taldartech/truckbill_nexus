@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Model;
 
 /**
  * @property int $id

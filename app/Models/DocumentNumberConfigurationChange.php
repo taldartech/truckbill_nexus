@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Domains\Numbering\Enums\DocumentNumberType;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;

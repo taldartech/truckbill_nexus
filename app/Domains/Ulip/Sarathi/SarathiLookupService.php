@@ -204,7 +204,7 @@ final class SarathiLookupService
             $warnings[] = 'This licence is not active ('.$status.').';
         }
 
-        if ($validUntil !== null && $validUntil < now()->toDateString()) {
+        if ($validUntil !== null && $validUntil < now('Asia/Kolkata')->toDateString()) {
             $warnings[] = 'This licence validity date is in the past.';
         }
 
