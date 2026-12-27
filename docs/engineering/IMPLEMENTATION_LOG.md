@@ -307,3 +307,10 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Default customer roles now follow the approved permission matrix. Viewer grants stay view/print/freight. Delete, financial approval, and numbering adjustment stay explicit. Denial tests revoke the specific permission or use a restricted role. Unauthorized Broker invoice deletion returns HTTP 403. Voucher payout export requires export permission.
 - Application, scheduler, and subscription clocks use Asia/Kolkata. Absolute timestamps continue to persist in UTC. Query-builder DateTime writes convert to UTC. Password reset tokens are validated against UTC `created_at` values. Historical timestamps are not rewritten.
 - Verification: `scripts/verify-local.sh` passed. PostgreSQL Pest excluding concurrency: 2,799 passed, 3 skipped. MySQL compatibility: 58 passed. Concurrency: 19 passed on PostgreSQL and 19 passed on MySQL. See `docs/APPLICATION_TIMEZONE.md`. Commits: `31e41653`, `1fb757de`, `97a1164c`. No push.
+
+## 2026-12-27 — Compact Owner and Branch dashboards
+
+- Session `/dashboard` now shows a compact business summary, one operating performance chart, fleet counts, subscribed module summaries, and non-zero alerts. Recent registers, duplicate KPIs, extra charts, and unused dashboard queries were removed.
+- Owner Dashboard adds Quick Branch Access for authorized active branches, grouped by company, using the existing branch-entry session flow. Operational branch actions stay on the Branch Panel.
+- Profit cards distinguish operating contribution from accounting profit. Invoice and hire figures stay on existing aggregation services. See `docs/DASHBOARD_CALCULATIONS.md`.
+- Verification: focused dashboard, RBAC, and branch-context Pest on PostgreSQL `:5433` (179 passed). `npm run types:check` passed. Demo users exist on developer DB `nexus`, but the stored password hashes do not match `LOCAL_DEMO_PASSWORD`, so browser dashboard login was blocked. Credentials were not reset and that database was not seeded. Commit: `d77a91cf`. No push.
