@@ -9,10 +9,13 @@ import {
     Users,
 } from 'lucide-react';
 import {
-    DashboardPeriodFilter,
-    type DashboardPeriod,
-} from '@/components/dashboard/dashboard-period-filter';
-import { DashboardTrendChart } from '@/components/dashboard/dashboard-trend-chart';
+    DashboardFilterBar,
+    type DashboardFilters,
+} from '@/components/dashboard/dashboard-filter-bar';
+import {
+    DashboardInsightsPanel,
+    type DashboardInsightsView,
+} from '@/components/dashboard/dashboard-insights-panel';
 import { OwnerPageHeader } from '@/components/owner/owner-page-header';
 import { WorkspaceContextAction } from '@/components/workspace-context-action';
 import { Button } from '@/components/ui/button';
@@ -46,22 +49,10 @@ type AttentionItem = {
     href: string | null;
 };
 
-type Insights = {
-    period: DashboardPeriod;
+type Insights = DashboardInsightsView & {
+    filters: DashboardFilters;
+    products: string[];
     overview: { active_users: number; upcoming_renewals: number };
-    performance: {
-        bilties: number;
-        booked_freight: string;
-        invoiced_revenue: string;
-        collected: string;
-        freight_expenses: string;
-        gross_profit: string;
-        outstanding_receivables: string;
-        outstanding_payables: string;
-        pending_invoices: number;
-        active_trips: number;
-        pending_deliveries: number;
-    };
     companies: Array<{
         id: string;
         name: string;
@@ -72,7 +63,6 @@ type Insights = {
         pending_invoices: number;
         branches_href: string;
     }>;
-    trend: Array<{ month: string; bilties: number; invoiced: string }>;
 };
 
 type Props = {
@@ -87,6 +77,10 @@ type Props = {
     companies: CompanyCard[];
     attention: AttentionItem[];
     insights: Insights;
+    filterOptions: {
+        companies: Array<{ id: string; name: string }>;
+        branches: Array<{ id: string; company_id: string; name: string }>;
+    };
     links: {
         companies: string;
         branches: string;
@@ -103,9 +97,17 @@ export default function OwnerHome({
     companies,
     attention,
     insights,
+    filterOptions,
     links,
 }: Props) {
-    const hour = new Date().getHours();
+    const hour = Number.parseInt(
+        new Intl.DateTimeFormat('en-GB', {
+            hour: 'numeric',
+            hourCycle: 'h23',
+            timeZone: 'Asia/Kolkata',
+        }).format(new Date()),
+        10,
+    );
     const greeting =
         hour < 12
             ? 'Good morning'
@@ -167,7 +169,15 @@ export default function OwnerHome({
                     />
                 </section>
 
-                <DashboardPeriodFilter period={insights.period} />
+                <DashboardFilterBar
+                    filters={insights.filters}
+                    products={insights.products ?? []}
+                    companies={filterOptions.companies}
+                    branches={filterOptions.branches}
+                    owner
+                />
+
+                <DashboardInsightsPanel insights={insights} showMoney />
 
                 <section
                     aria-label="Business overview"
@@ -184,64 +194,6 @@ export default function OwnerHome({
                         value={insights.overview.upcoming_renewals}
                         icon={CreditCard}
                         tone="amber"
-                    />
-                    <MetricCard
-                        label="Bilties"
-                        value={insights.performance.bilties}
-                        tone="blue"
-                    />
-                    <MetricCard
-                        label="Invoiced revenue"
-                        value={formatAmount(
-                            insights.performance.invoiced_revenue,
-                        )}
-                        tone="green"
-                    />
-                    <MetricCard
-                        label="Freight expenses"
-                        value={formatAmount(
-                            insights.performance.freight_expenses,
-                        )}
-                        tone="amber"
-                    />
-                    <MetricCard
-                        label="Gross profit"
-                        value={formatAmount(insights.performance.gross_profit)}
-                        tone="green"
-                    />
-                    <MetricCard
-                        label="Receivables"
-                        value={formatAmount(
-                            insights.performance.outstanding_receivables,
-                        )}
-                        tone="amber"
-                    />
-                    <MetricCard
-                        label="Payables"
-                        value={formatAmount(
-                            insights.performance.outstanding_payables,
-                        )}
-                        tone="amber"
-                    />
-                    <MetricCard
-                        label="Pending invoices"
-                        value={insights.performance.pending_invoices}
-                        tone="amber"
-                    />
-                    <MetricCard
-                        label="Active trips"
-                        value={insights.performance.active_trips}
-                        tone="blue"
-                    />
-                    <MetricCard
-                        label="Pending deliveries"
-                        value={insights.performance.pending_deliveries}
-                        tone="amber"
-                    />
-                    <MetricCard
-                        label="Collected"
-                        value={formatAmount(insights.performance.collected)}
-                        tone="blue"
                     />
                 </section>
 
@@ -312,13 +264,6 @@ export default function OwnerHome({
                             </tbody>
                         </table>
                     </div>
-                </section>
-
-                <section aria-label="Monthly trend" className="space-y-2">
-                    <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
-                        Monthly trend
-                    </h2>
-                    <DashboardTrendChart points={insights.trend} />
                 </section>
 
                 <div className="grid gap-4 xl:grid-cols-5">

@@ -32,8 +32,10 @@ final readonly class DashboardPeriod
 
         return match ($key) {
             'today' => new self('today', 'Today', $today->toDateString(), $today->toDateString()),
+            'yesterday' => self::yesterday($today),
             '7d' => new self('7d', 'Last 7 days', $today->subDays(6)->toDateString(), $today->toDateString()),
             'last_month' => self::lastMonth($today),
+            'financial_year' => self::financialYear($today),
             'custom' => self::custom(
                 $today,
                 $request->string('from_date')->toString() ?: null,
@@ -61,11 +63,30 @@ final readonly class DashboardPeriod
         ];
     }
 
+    private static function yesterday(CarbonImmutable $today): self
+    {
+        $day = $today->subDay();
+
+        return new self('yesterday', 'Yesterday', $day->toDateString(), $day->toDateString());
+    }
+
     private static function lastMonth(CarbonImmutable $today): self
     {
         $start = $today->subMonthNoOverflow()->startOfMonth();
 
         return new self('last_month', 'Last month', $start->toDateString(), $start->endOfMonth()->toDateString());
+    }
+
+    private static function financialYear(CarbonImmutable $today): self
+    {
+        $startYear = $today->month < 4 ? $today->year - 1 : $today->year;
+
+        return new self(
+            'financial_year',
+            'This financial year',
+            sprintf('%d-04-01', $startYear),
+            $today->toDateString(),
+        );
     }
 
     private static function custom(CarbonImmutable $today, ?string $from, ?string $to): self
@@ -92,7 +113,7 @@ final readonly class DashboardPeriod
         }
 
         try {
-            return CarbonImmutable::parse($value)->startOfDay();
+            return CarbonImmutable::parse($value, CompanyBusinessClock::DEFAULT_TIMEZONE)->startOfDay();
         } catch (Exception) {
             return null;
         }

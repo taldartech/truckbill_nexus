@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Owner;
 
-use App\Domains\Company\DashboardPeriod;
+use App\Domains\Company\DashboardFilter;
 use App\Domains\Company\OwnerDashboardService;
 use App\Domains\Company\OwnerGlobalPanelService;
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -32,11 +34,32 @@ class OwnerHomeController extends Controller
         // Branch Panel access is denied by owner.panel until the user exits.
 
         $payload = $this->panel->dashboardPayload($user);
-        $period = DashboardPeriod::fromRequest($request);
+        $filter = DashboardFilter::fromRequest($request, ownerPanel: true);
+        $companies = Company::query()
+            ->where('owner_user_id', $user->id)
+            ->whereNull('deleted_at')
+            ->orderBy('name')
+            ->get(['id', 'name']);
+        $branches = Branch::query()
+            ->whereIn('company_id', $companies->pluck('id'))
+            ->whereNull('deleted_at')
+            ->orderBy('name')
+            ->get(['id', 'company_id', 'name']);
 
         return Inertia::render('owner/home', [
             ...$payload,
-            'insights' => $this->dashboard->forOwner($user, $period),
+            'insights' => $this->dashboard->forOwner($user, $filter->period, $filter),
+            'filterOptions' => [
+                'companies' => $companies->map(fn (Company $company): array => [
+                    'id' => $company->id,
+                    'name' => $company->name,
+                ])->values()->all(),
+                'branches' => $branches->map(fn (Branch $branch): array => [
+                    'id' => $branch->id,
+                    'company_id' => $branch->company_id,
+                    'name' => $branch->name,
+                ])->values()->all(),
+            ],
             'links' => [
                 'companies' => route('owner.companies.index'),
                 'branches' => route('owner.branches.all'),

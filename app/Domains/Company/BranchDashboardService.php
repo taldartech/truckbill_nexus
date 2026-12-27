@@ -40,15 +40,18 @@ final class BranchDashboardService
         private readonly ?CompanyCapabilityResolver $capabilities = null,
         private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
         private readonly FreightAmountPresentation $freightPresentation = new FreightAmountPresentation,
+        private readonly DashboardInsightsService $insights = new DashboardInsightsService,
     ) {}
 
     /**
      * @return array<string, mixed>
      */
-    public function forBranch(Company $company, Branch $branch, User $actor, DashboardPeriod $period): array
+    public function forBranch(Company $company, Branch $branch, User $actor, DashboardPeriod $period, ?DashboardFilter $filter = null): array
     {
+        $filter ??= new DashboardFilter($period, DashboardFilter::PRODUCT_ALL, null, null);
+        $period = $filter->period;
         $capabilities = $this->capabilities ?? app(CompanyCapabilityResolver::class);
-        $contexts = $this->entitledWorkflowContexts($company, $actor, $branch, $capabilities);
+        $contexts = $filter->workflowContexts($this->entitledWorkflowContexts($company, $actor, $branch, $capabilities));
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
         $canViewInvoices = $this->canViewAnyInvoice($company, $actor, $branch, $capabilities);
         $canViewHires = $capabilities->allowsRead($company, CompanyCapabilities::BROKER_LORRY_HIRE)
@@ -115,9 +118,12 @@ final class BranchDashboardService
             }, $trend);
         }
 
-        return [
+        $payload = [
             'period' => $period->toArray(),
             'can_view_freight' => $maySeeFreight,
+            'can_view_bilties' => $contexts !== []
+                || (int) $actor->id === (int) $company->owner_user_id
+                || $this->authorizer->allowsCustomer($actor, PermissionCodes::LR_VIEW, $company, $branch),
             'common' => [
                 'bilties' => $bilties['count'],
                 'pending_invoices' => $invoices['pending_count'] ?? null,
@@ -186,10 +192,79 @@ final class BranchDashboardService
                     'freight_collection' => $partloadCollected,
                 ],
             ],
-            'recent' => $this->recentBilties($company, $branch, $contexts, $maySeeFreight),
             'trend' => $trend,
             'alerts' => $this->alerts($ownFleet, $broker, $partload),
         ];
+
+        $insights = $this->insights->enrich(
+            [$company->id],
+            $branch->id,
+            $contexts,
+            $filter,
+            $maySeeFreight,
+            $canViewInvoices,
+            $includeCustomBroker,
+            [
+                'bilties' => $bilties['count'],
+                'booked_freight' => $bookedFreight,
+                'hire_cost' => $hire['hire_cost'] ?? null,
+                'trip_expenses' => $tripExpenses,
+                'gross_profit' => $grossProfit,
+                'invoiced' => $invoices['invoiced'] ?? null,
+                'collected' => $collected,
+                'receivables' => $invoices['outstanding'] ?? null,
+                'payables' => $hire['outstanding'] ?? null,
+                'trend' => $trend,
+                'fleet' => $ownFleet === null ? null : [
+                    'own_vehicles' => $ownFleet['metrics']['own_vehicles'],
+                    'available_vehicles' => $ownFleet['metrics']['available_vehicles'],
+                    'vehicles_on_trip' => $ownFleet['metrics']['vehicles_on_trip'],
+                    'maintenance_vehicles' => $this->insights->fleetSnapshot([$company->id], $branch->id)['maintenance_vehicles'] ?? 0,
+                ],
+                'revenue_by_product' => $maySeeFreight ? $this->revenueByProduct($byContext) : [],
+            ],
+            null,
+            null,
+            $company,
+            $branch,
+            $actor,
+            $canViewHires ? [$company->id] : [],
+            $ownFleet === null ? [] : [$company->id],
+        );
+
+        $merged = [...$payload, ...$insights, 'period' => $period->toArray()];
+        if (! $merged['can_view_bilties']) {
+            $merged['performance']['bilties'] = null;
+            $merged['performance']['goods_transported_mt'] = null;
+            $merged['common']['bilties'] = null;
+        }
+
+        return $merged;
+    }
+
+    /**
+     * @param  array<string, array{count: int, freight: numeric-string}>  $byContext
+     * @return list<array{name: string, amount: numeric-string}>
+     */
+    private function revenueByProduct(array $byContext): array
+    {
+        $labels = [
+            LrWorkflowContext::Broker->value => 'Broker',
+            LrWorkflowContext::OwnFleet->value => 'OwnFleet',
+            LrWorkflowContext::Partload->value => 'Partload',
+        ];
+        $rows = [];
+        foreach ($labels as $context => $label) {
+            if (! isset($byContext[$context])) {
+                continue;
+            }
+            $rows[] = [
+                'name' => $label,
+                'amount' => $byContext[$context]['freight'],
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -310,42 +385,6 @@ final class BranchDashboardService
             'document_expiries' => $documents,
             'maintenance_alerts' => $maintenance,
         ];
-    }
-
-    /**
-     * @param  list<string>  $contexts
-     * @return list<array<string, mixed>>
-     */
-    private function recentBilties(Company $company, Branch $branch, array $contexts, bool $maySeeFreight): array
-    {
-        if ($contexts === []) {
-            return [];
-        }
-
-        $receipts = LorryReceipt::query()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch->id)
-            ->whereIn('workflow_context', $contexts)
-            ->where('status', '!=', LrStatus::Cancelled->value)
-            ->orderByDesc('lr_date')
-            ->orderByDesc('lr_number')
-            ->limit(8)
-            ->get(['id', 'lr_number', 'lr_date', 'workflow_context', 'status', 'freight_total']);
-
-        $rows = [];
-        foreach ($receipts as $receipt) {
-            $rows[] = [
-                'id' => $receipt->id,
-                'lr_number' => $receipt->lr_number,
-                'lr_date' => $receipt->lr_date?->toDateString(),
-                'workflow_context' => $receipt->workflow_context->value,
-                'status' => $receipt->status->value,
-                'freight_total' => $maySeeFreight ? DecimalMoney::normalize($receipt->freight_total) : null,
-                'href' => route('branch.lorry-receipts.show', ['lorryReceipt' => $receipt->id], absolute: false),
-            ];
-        }
-
-        return $rows;
     }
 
     /**

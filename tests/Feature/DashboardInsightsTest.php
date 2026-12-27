@@ -123,7 +123,7 @@ test('branch dashboard counts only the active branch', function () {
     );
 
     expect($payload['common']['bilties'])->toBe(0)
-        ->and($payload['recent'])->toBe([]);
+        ->and($payload)->not->toHaveKey('recent');
 });
 
 test('ownfleet dashboard reports vehicle availability from active trips', function () {
@@ -227,7 +227,8 @@ test('users without freight visibility do not receive financial amounts', functi
         ->and($payload['common']['invoiced_revenue'])->toBeNull()
         ->and($payload['common']['gross_profit'])->toBeNull()
         ->and($payload['ownFleet']['financials'])->toBeNull()
-        ->and($payload['recent'][0]['freight_total'])->toBeNull()
+        ->and($payload['performance']['booked_freight'])->toBeNull()
+        ->and($payload['financial']['invoiced_amount'])->toBeNull()
         ->and($payload['trend'][0]['invoiced'])->toBeNull();
 });
 
@@ -288,7 +289,7 @@ test('empty branch dashboards return zero operational totals', function () {
 
     expect($payload['common']['bilties'])->toBe(0)
         ->and($payload['common']['booked_freight'])->toBe('0.00')
-        ->and($payload['recent'])->toBe([]);
+        ->and($payload)->not->toHaveKey('recent');
 });
 
 test('paid subscription activation does not restore historical trial modules on the branch dashboard', function () {

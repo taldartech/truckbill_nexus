@@ -8,6 +8,7 @@ use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Models\Branch;
 use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\CompanySubscription;
@@ -29,11 +30,16 @@ final class OwnerDashboardService
     /**
      * @return array<string, mixed>
      */
-    public function forOwner(User $user, DashboardPeriod $period): array
+    public function forOwner(User $user, DashboardPeriod $period, ?DashboardFilter $filter = null): array
     {
+        $filter ??= new DashboardFilter($period, DashboardFilter::PRODUCT_ALL, null, null);
+        $filter->assertOwnerScope($user);
+        $period = $filter->period;
+
         $owned = Company::query()
             ->where('owner_user_id', $user->id)
             ->whereNull('deleted_at')
+            ->when($filter->companyId !== null, fn ($query) => $query->whereKey($filter->companyId))
             ->orderBy('name')
             ->get();
 
@@ -45,6 +51,7 @@ final class OwnerDashboardService
         $hireCompanyIds = [];
         $ownFleetCompanyIds = [];
         $unionContexts = [];
+        $entitledProducts = [];
 
         foreach ($owned as $company) {
             $id = (string) $company->id;
@@ -52,52 +59,72 @@ final class OwnerDashboardService
             if ($capabilities->allowsRead($company, CompanyCapabilities::OWNFLEET_LR)) {
                 $contexts[] = LrWorkflowContext::OwnFleet->value;
                 $ownFleetCompanyIds[] = $id;
+                $entitledProducts['ownfleet'] = 'ownfleet';
             }
             $hasBroker = $capabilities->allowsRead($company, CompanyCapabilities::BROKER_LR);
             if ($hasBroker) {
                 $contexts[] = LrWorkflowContext::Broker->value;
+                $entitledProducts['broker'] = 'broker';
             }
             if ($capabilities->allowsRead($company, CompanyCapabilities::PARTLOAD_LR)) {
                 $contexts[] = LrWorkflowContext::Partload->value;
+                $entitledProducts['partload'] = 'partload';
             }
-            $companyWorkflows[$id] = $contexts;
-            $customBrokerByCompany[$id] = $hasBroker;
-            if ($capabilities->allowsRead($company, CompanyCapabilities::BROKER_LORRY_HIRE)) {
+            $filtered = $filter->workflowContexts($contexts);
+            $companyWorkflows[$id] = $filtered;
+            $customBrokerByCompany[$id] = $hasBroker && in_array(LrWorkflowContext::Broker->value, $filtered, true);
+            if ($capabilities->allowsRead($company, CompanyCapabilities::BROKER_LORRY_HIRE)
+                && in_array(LrWorkflowContext::Broker->value, $filtered, true)) {
                 $hireCompanyIds[] = $id;
             }
-            foreach ($contexts as $context) {
+            if (! in_array($id, $ownFleetCompanyIds, true) || ! in_array(LrWorkflowContext::OwnFleet->value, $filtered, true)) {
+                $ownFleetCompanyIds = array_values(array_filter(
+                    $ownFleetCompanyIds,
+                    fn (string $ownFleetId): bool => $ownFleetId !== $id,
+                ));
+            }
+            foreach ($filtered as $context) {
                 $unionContexts[$context] = $context;
             }
         }
 
         $workflowContexts = array_values($unionContexts);
+        $branchId = $filter->branchId;
         $bilties = $this->aggregation->biltyTotals(
             $companyIds,
-            null,
+            $branchId,
+            $workflowContexts,
+            $period,
+            $companyWorkflows,
+        );
+        $includeCustomBroker = in_array(true, $customBrokerByCompany, true);
+        $byContext = $this->aggregation->biltyTotalsByContext(
+            $companyIds,
+            $branchId,
             $workflowContexts,
             $period,
             $companyWorkflows,
         );
         $invoices = $this->aggregation->invoiceTotals(
             $companyIds,
-            null,
+            $branchId,
             $workflowContexts,
-            false,
+            $includeCustomBroker,
             $period,
             $companyWorkflows,
             $customBrokerByCompany,
         );
         $collected = $this->aggregation->collectedTotal(
             $companyIds,
-            null,
+            $branchId,
             $workflowContexts,
-            false,
+            $includeCustomBroker,
             $period,
             $companyWorkflows,
             $customBrokerByCompany,
         );
-        $hires = $this->aggregation->hireTotals($hireCompanyIds, null, $period);
-        $tripExpenses = $this->aggregation->tripExpenseTotal($ownFleetCompanyIds, null, $period);
+        $hires = $this->aggregation->hireTotals($hireCompanyIds, $branchId, $period);
+        $tripExpenses = $this->aggregation->tripExpenseTotal($ownFleetCompanyIds, $branchId, $period);
         $freightExpenses = bcadd($hires['hire_cost'], $tripExpenses, 2);
 
         $activeUsers = $companyIds === []
@@ -109,8 +136,8 @@ final class OwnerDashboardService
                 ->distinct()
                 ->count('user_id');
 
-        $today = now()->toDateString();
-        $horizon = now()->addDays(30)->toDateString();
+        $today = now('Asia/Kolkata')->toDateString();
+        $horizon = now('Asia/Kolkata')->addDays(30)->toDateString();
         $upcomingRenewals = $companyIds === []
             ? 0
             : CompanySubscription::query()
@@ -144,7 +171,7 @@ final class OwnerDashboardService
         $byCompanyInvoices = $this->aggregation->invoiceTotalsByCompany(
             $companyIds,
             $workflowContexts,
-            false,
+            $includeCustomBroker,
             $period,
             $companyWorkflows,
             $customBrokerByCompany,
@@ -165,7 +192,17 @@ final class OwnerDashboardService
             ];
         }
 
-        return [
+        $trend = $this->aggregation->monthlyTrend(
+            $companyIds,
+            $branchId,
+            $workflowContexts,
+            $includeCustomBroker,
+            $period,
+            $companyWorkflows,
+            $customBrokerByCompany,
+        );
+
+        $payload = [
             'period' => $period->toArray(),
             'overview' => [
                 'active_users' => $activeUsers,
@@ -185,15 +222,79 @@ final class OwnerDashboardService
                 'pending_deliveries' => $pendingDeliveries,
             ],
             'companies' => $companyRows,
-            'trend' => $this->aggregation->monthlyTrend(
-                $companyIds,
-                null,
-                $workflowContexts,
-                false,
-                $period,
-                $companyWorkflows,
-                $customBrokerByCompany,
-            ),
+            'trend' => $trend,
         ];
+
+        $insights = app(DashboardInsightsService::class);
+        $scopeCompany = $owned->count() === 1 ? $owned->first() : null;
+        $enriched = $insights->enrich(
+            $companyIds,
+            $branchId,
+            $workflowContexts,
+            $filter,
+            true,
+            true,
+            $includeCustomBroker,
+            [
+                'bilties' => $bilties['count'],
+                'booked_freight' => $bilties['freight'],
+                'hire_cost' => $hires['hire_cost'],
+                'trip_expenses' => $tripExpenses,
+                'gross_profit' => bcsub($bilties['freight'], $freightExpenses, 2),
+                'invoiced' => $invoices['invoiced'],
+                'collected' => $collected,
+                'receivables' => $invoices['outstanding'],
+                'payables' => $hires['outstanding'],
+                'trend' => $trend,
+                'fleet' => $insights->fleetSnapshot($ownFleetCompanyIds, $branchId),
+                'revenue_by_product' => $this->revenueByProduct($byContext),
+            ],
+            $companyWorkflows,
+            $customBrokerByCompany,
+            $scopeCompany,
+            $branchId !== null ? Branch::query()->whereKey($branchId)->first() : null,
+            $user,
+            $hireCompanyIds,
+            $ownFleetCompanyIds,
+        );
+
+        return [
+            ...$payload,
+            ...$enriched,
+            'performance' => [
+                ...$payload['performance'],
+                ...$enriched['performance'],
+            ],
+            'products' => array_values(array_filter([
+                $entitledProducts['broker'] ?? null,
+                $entitledProducts['ownfleet'] ?? null,
+                $entitledProducts['partload'] ?? null,
+            ])),
+        ];
+    }
+
+    /**
+     * @param  array<string, array{count: int, freight: numeric-string}>  $byContext
+     * @return list<array{name: string, amount: numeric-string}>
+     */
+    private function revenueByProduct(array $byContext): array
+    {
+        $labels = [
+            LrWorkflowContext::Broker->value => 'Broker',
+            LrWorkflowContext::OwnFleet->value => 'OwnFleet',
+            LrWorkflowContext::Partload->value => 'Partload',
+        ];
+        $rows = [];
+        foreach ($labels as $context => $label) {
+            if (! isset($byContext[$context])) {
+                continue;
+            }
+            $rows[] = [
+                'name' => $label,
+                'amount' => $byContext[$context]['freight'],
+            ];
+        }
+
+        return $rows;
     }
 }

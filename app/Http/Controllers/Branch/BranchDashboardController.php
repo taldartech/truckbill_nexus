@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Branch;
 
 use App\Domains\Company\BranchDashboardService;
 use App\Domains\Company\CompanyAccessService;
-use App\Domains\Company\DashboardPeriod;
+use App\Domains\Company\DashboardFilter;
 use App\Domains\Company\Exceptions\CompanyAccessException;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
@@ -54,8 +54,8 @@ class BranchDashboardController extends Controller
 
         WorkspaceSession::syncBranch($request, $branch->id);
 
-        $period = DashboardPeriod::fromRequest($request, $company);
-        $insights = $this->dashboard->forBranch($company, $branch, $user, $period);
+        $filter = DashboardFilter::fromRequest($request, $company);
+        $insights = $this->dashboard->forBranch($company, $branch, $user, $filter->period, $filter);
         $nav = $this->capabilities()->navigationForUser($user, $company, $branch, $this->authorizer, $this->access);
 
         $modules = $this->moduleShortcuts($nav, $insights['broker'] ?? null, $branch);
