@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Auth\Passwords\PasswordBrokerManager;
+use App\Database\MySqlConnection;
+use App\Database\PostgresConnection;
 use App\Domains\Auth\Listeners\HandleWebSessionOnLogout;
 use App\Domains\Auth\WebSessionService;
 use App\Domains\Broker\LorryHire\LorryHireLrDependencyGuard;
@@ -25,6 +28,7 @@ use App\Support\Files\Scanning\MalwareScanner;
 use App\Support\Files\Scanning\MalwareScannerFactory;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -44,6 +48,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        Connection::resolverFor('pgsql', function ($connection, $database, $prefix, $config): PostgresConnection {
+            return new PostgresConnection($connection, $database, $prefix, $config);
+        });
+        Connection::resolverFor('mysql', function ($connection, $database, $prefix, $config): MySqlConnection {
+            return new MySqlConnection($connection, $database, $prefix, $config);
+        });
+
         $this->app->singleton(MalwareScannerFactory::class, function ($app): MalwareScannerFactory {
             return new MalwareScannerFactory(isProduction: $app->isProduction());
         });
@@ -95,6 +106,10 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureWebSessionListeners();
         $this->configureParallelTestIsolation();
+        $this->app->make('auth.password');
+        $this->app->forgetInstance('auth.password');
+        $this->app->forgetInstance('auth.password.broker');
+        $this->app->singleton('auth.password', fn ($app): PasswordBrokerManager => new PasswordBrokerManager($app));
 
         Gate::policy(User::class, UserPolicy::class);
 

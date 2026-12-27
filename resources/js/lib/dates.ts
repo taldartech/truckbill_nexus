@@ -136,9 +136,24 @@ export function formatDisplayDayMonYear(value: DateInput): string {
 }
 
 /**
- * Today's calendar date in the given IANA timezone as YYYY-MM-DD.
- * Defaults to Asia/Kolkata.
+ * Current Asia/Kolkata date and time as YYYY-MM-DDTHH:mm for datetime-local inputs.
  */
+export function nowKolkataDateTimeLocal(): string {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    }).formatToParts(new Date());
+    const get = (type: Intl.DateTimeFormatPartTypes): string =>
+        parts.find((part) => part.type === type)?.value ?? '';
+
+    return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+}
+
 export function todayIsoDate(timeZone = 'Asia/Kolkata'): string {
     return new Intl.DateTimeFormat('en-CA', {
         timeZone,

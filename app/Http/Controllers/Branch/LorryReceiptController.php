@@ -197,8 +197,8 @@ class LorryReceiptController extends Controller
                 'sort_dir' => $sortDir,
             ],
             'defaultDateRange' => [
-                'from_date' => now()->startOfMonth()->toDateString(),
-                'to_date' => now()->toDateString(),
+                'from_date' => CompanyBusinessClock::now($company)->startOfMonth()->toDateString(),
+                'to_date' => CompanyBusinessClock::today($company),
             ],
             'filterOptions' => $this->lorryReceipts->registerFilterOptions(
                 $company,

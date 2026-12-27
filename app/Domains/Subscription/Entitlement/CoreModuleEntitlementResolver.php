@@ -467,7 +467,7 @@ final class CoreModuleEntitlementResolver
             return false;
         }
 
-        $ends = CarbonImmutable::parse($trial->ends_at)->timezone(config('subscription.timezone', 'UTC'));
+        $ends = CarbonImmutable::parse($trial->ends_at)->timezone(config('subscription.timezone', 'Asia/Kolkata'));
 
         return $this->clock->now()->lessThanOrEqualTo($ends);
     }

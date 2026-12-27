@@ -56,7 +56,7 @@ final class SubscriptionTrialService
         }
 
         $days = $this->policies->trialDays();
-        $timezone = (string) config('subscription.timezone', 'UTC');
+        $timezone = (string) config('subscription.timezone', 'Asia/Kolkata');
 
         try {
             return $this->tx->run(function () use ($owner, $company, $days, $timezone): CompanySubscriptionTrial {
@@ -168,7 +168,7 @@ final class SubscriptionTrialService
                 continue;
             }
 
-            $ends = $trial->ends_at->timezone(config('subscription.timezone', 'UTC'));
+            $ends = $trial->ends_at->timezone(config('subscription.timezone', 'Asia/Kolkata'));
             $daysLeft = (int) $now->startOfDay()->diffInDays($ends->startOfDay(), false);
             $sent = is_array($trial->reminder_sent_for_days) ? $trial->reminder_sent_for_days : [];
 

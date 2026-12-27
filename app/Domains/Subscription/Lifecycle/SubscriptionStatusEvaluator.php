@@ -302,7 +302,7 @@ final class SubscriptionStatusEvaluator
                 return $this->payload(SubscriptionLifecycleStatus::Restricted, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
             }
 
-            $ends = CarbonImmutable::parse($trial->ends_at)->timezone(config('subscription.timezone', 'UTC'));
+            $ends = CarbonImmutable::parse($trial->ends_at)->timezone(config('subscription.timezone', 'Asia/Kolkata'));
             if ($now->lessThanOrEqualTo($ends)) {
                 return $this->payload(SubscriptionLifecycleStatus::Trial, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
             }

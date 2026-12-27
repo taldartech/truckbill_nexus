@@ -511,7 +511,7 @@ final class LeadTrialEntitlementSyncService
 
     private function trialEligibleForLeadSync(CompanySubscriptionTrial $trial): bool
     {
-        $ends = CarbonImmutable::parse($trial->ends_at)->timezone(config('subscription.timezone', 'UTC'));
+        $ends = CarbonImmutable::parse($trial->ends_at)->timezone(config('subscription.timezone', 'Asia/Kolkata'));
         if ($this->clock->now()->greaterThan($ends)) {
             return false;
         }

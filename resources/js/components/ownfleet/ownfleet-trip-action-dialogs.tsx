@@ -25,7 +25,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
-import { formatDisplayDate } from '@/lib/dates';
+import { formatDisplayDate, nowKolkataDateTimeLocal } from '@/lib/dates';
 import {
     formatAmount,
     formatKgAsMt,
@@ -105,14 +105,7 @@ const MOVEMENT_FIELDS = {
 } as const;
 
 function currentLocalDateTimeInput(): string {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-
-    return `${y}-${m}-${d}T${hh}:${mm}`;
+    return nowKolkataDateTimeLocal();
 }
 
 function arrivalTimingStatus(

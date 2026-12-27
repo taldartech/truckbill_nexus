@@ -626,7 +626,7 @@ final class CommercialVersioningService
 
             $now = $this->clock->now();
             $effectiveAt = $effectiveFrom !== null
-                ? $effectiveFrom->timezone(config('subscription.timezone', 'UTC'))
+                ? $effectiveFrom->timezone(config('subscription.timezone', 'Asia/Kolkata'))
                 : $now->subSecond();
             $isImmediate = $effectiveAt->lessThanOrEqualTo($now);
 
@@ -683,7 +683,7 @@ final class CommercialVersioningService
     public function archiveSupersededEffectiveVersions(?CarbonImmutable $asOf = null): int
     {
         return $this->tx->run(function () use ($asOf): int {
-            $now = ($asOf ?? $this->clock->now())->timezone(config('subscription.timezone', 'UTC'));
+            $now = ($asOf ?? $this->clock->now())->timezone(config('subscription.timezone', 'Asia/Kolkata'));
             $live = $this->resolver->resolveLive($now);
             if ($live === null) {
                 return 0;

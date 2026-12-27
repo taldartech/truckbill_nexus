@@ -16,6 +16,7 @@ use App\Models\Company;
 use App\Models\Station;
 use App\Models\User;
 use App\Support\Presentation\FreightAmountPresentation;
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -68,8 +69,8 @@ class PartloadReportController extends Controller
             'report' => $dataset,
             'filters' => [
                 'report' => $dataset['report'],
-                'from_date' => $validated['from_date'] ?? now()->startOfMonth()->toDateString(),
-                'to_date' => $validated['to_date'] ?? now()->toDateString(),
+                'from_date' => $validated['from_date'] ?? CompanyBusinessClock::now($company)->startOfMonth()->toDateString(),
+                'to_date' => $validated['to_date'] ?? CompanyBusinessClock::today($company),
                 'station_id' => $validated['station_id'] ?? '',
                 'party_id' => $validated['party_id'] ?? '',
                 'payment_term' => $validated['payment_term'] ?? '',

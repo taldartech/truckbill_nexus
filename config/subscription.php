@@ -21,7 +21,7 @@
  * Tests\Support\Payments\HarnessPaymentGateway.
  */
 return [
-    'timezone' => env('SUBSCRIPTION_TIMEZONE', 'UTC'),
+    'timezone' => env('SUBSCRIPTION_TIMEZONE', 'Asia/Kolkata'),
 
     'trial' => [
         'days' => (int) env('SUBSCRIPTION_TRIAL_DAYS', 15),

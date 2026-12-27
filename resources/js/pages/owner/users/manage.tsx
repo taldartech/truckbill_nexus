@@ -16,7 +16,7 @@ import PasswordInput from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatDisplayDateTime } from '@/lib/dates';
+import { formatDisplayDate, formatDisplayDateTime } from '@/lib/dates';
 import {
     errorMessages,
     useConfirmationVisit,
@@ -265,9 +265,7 @@ export default function OwnerUsersManage({
                                 {
                                     label: 'Member since',
                                     value: user.created_at
-                                        ? new Date(
-                                              user.created_at,
-                                          ).toLocaleDateString()
+                                        ? formatDisplayDate(user.created_at)
                                         : '—',
                                 },
                             ]}

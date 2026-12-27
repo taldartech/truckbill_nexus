@@ -73,12 +73,12 @@ return [
     | Scheduler Timezone
     |--------------------------------------------------------------------------
     |
-    | Unpinned daily jobs keep the previous UTC run clock. Calendar jobs that
-    | must follow the Indian business day set Asia/Kolkata on the schedule.
+    | Daily and calendar jobs run on the Indian business clock. Interval jobs
+    | such as every-minute dispatchers are timezone-independent.
     |
     */
 
-    'schedule_timezone' => env('APP_SCHEDULE_TIMEZONE', 'UTC'),
+    'schedule_timezone' => env('APP_SCHEDULE_TIMEZONE', 'Asia/Kolkata'),
 
     /*
     |--------------------------------------------------------------------------

@@ -48,7 +48,7 @@ Use any free port (5433 is often taken by SSH tunnels).
 ```bash
 cp .env.example .env
 # Edit DB_* and REDIS_* credentials
-# Keep APP_TIMEZONE=Asia/Kolkata and DB_TIMEZONE=UTC. See docs/APPLICATION_TIMEZONE.md.
+# Keep APP_TIMEZONE, APP_SCHEDULE_TIMEZONE, and SUBSCRIPTION_TIMEZONE on Asia/Kolkata. Keep DB_TIMEZONE=UTC. See docs/APPLICATION_TIMEZONE.md.
 composer install
 php artisan key:generate
 php artisan migrate

@@ -5,6 +5,7 @@ namespace App\Domains\Subscription\Catalogue;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Support\DecimalMath;
+use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\SubscriptionPromoCode;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
@@ -167,7 +168,7 @@ final class SubscriptionPromoCodeService
             throw new SubscriptionDomainException('Promo code is not active.');
         }
 
-        $today = ($asOf ?? CarbonImmutable::today())->startOfDay();
+        $today = ($asOf ?? app(SubscriptionClock::class)->now())->startOfDay();
         $startsOn = CarbonImmutable::parse($promo->starts_on->toDateString())->startOfDay();
         if ($today->lessThan($startsOn)) {
             throw new SubscriptionDomainException('Promo code is not yet active.');

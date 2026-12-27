@@ -19,6 +19,7 @@ use App\Models\LorryReceipt;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Support\Presentation\FreightAmountPresentation;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -94,8 +95,8 @@ class BrokerReportController extends Controller
                 'search' => $validated['search'] ?? '',
             ],
             'date_defaults' => $usesDateApply ? [
-                'from_date' => now()->subDays(6)->toDateString(),
-                'to_date' => now()->toDateString(),
+                'from_date' => CompanyBusinessClock::now($company)->subDays(6)->toDateString(),
+                'to_date' => CompanyBusinessClock::today($company),
             ] : null,
             'options' => [
                 'parties' => array_map(fn (array $party): array => [

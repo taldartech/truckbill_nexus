@@ -58,6 +58,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { LrfPage } from '@/pages/branch/lorry-receipts/lr-form-sections';
+import { todayIsoDate } from '@/lib/dates';
 import { formatAmount, formatPercent, formatRate } from '@/lib/display-format';
 import {
     expenseCategoryIsFuel,
@@ -282,12 +283,7 @@ type Props = {
 };
 
 function todayIsoLocal(): string {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-
-    return `${y}-${m}-${d}`;
+    return todayIsoDate();
 }
 
 function expenseTableHeaders(mutable: boolean): string[] {

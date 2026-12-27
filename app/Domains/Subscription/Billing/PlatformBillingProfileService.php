@@ -7,6 +7,7 @@ use App\Domains\Geography\GeographyLookupService;
 use App\Domains\Print\InvoicePrintTerms;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Support\DecimalMath;
+use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\Company;
 use App\Models\GstRate;
 use App\Models\PlatformBillingProfile;
@@ -25,7 +26,6 @@ use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -517,7 +517,7 @@ final class PlatformBillingProfileService
 
     private function resolveEffectiveGstRate(string $gstRateId): GstRate
     {
-        $today = Carbon::today();
+        $today = app(SubscriptionClock::class)->now()->startOfDay();
         $gstRate = $gstRateId === '' ? null : GstRate::query()
             ->whereKey($gstRateId)
             ->where('is_active', true)

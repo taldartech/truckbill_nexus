@@ -3,6 +3,7 @@
 namespace App\Domains\Crm;
 
 use App\Domains\Crm\Enums\LeadStatus;
+use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\Company;
 use App\Models\CompanySubscription;
 use App\Models\CompanySubscriptionTrial;
@@ -320,13 +321,15 @@ final class LeadLifecycleService
             return false;
         }
 
+        $today = app(SubscriptionClock::class)->now()->toDateString();
+
         return CompanySubscription::query()
             ->whereIn('company_id', Company::query()->where('owner_user_id', $owner->id)->select('id'))
             ->where('status', 'active')
-            ->where(function ($query): void {
+            ->where(function ($query) use ($today): void {
                 $query->whereNull('paid_through_date')
-                    ->orWhereDate('paid_through_date', '>=', now()->toDateString())
-                    ->orWhereDate('grace_ends_on', '>=', now()->toDateString());
+                    ->orWhereDate('paid_through_date', '>=', $today)
+                    ->orWhereDate('grace_ends_on', '>=', $today);
             })
             ->exists();
     }

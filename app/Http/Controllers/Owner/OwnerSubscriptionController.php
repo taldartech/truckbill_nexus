@@ -25,6 +25,7 @@ use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Quota\QuotaAllocationService;
 use App\Domains\Subscription\Storage\StorageReconciliationService;
+use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Owner\Concerns\AuthorizesOwnerPanel;
 use App\Models\Company;
@@ -1294,7 +1295,7 @@ class OwnerSubscriptionController extends Controller
         }
 
         $end = CarbonImmutable::parse($periodEnd)->startOfDay();
-        $today = CarbonImmutable::now()->startOfDay();
+        $today = app(SubscriptionClock::class)->now()->startOfDay();
 
         return (int) $today->diffInDays($end, false);
     }

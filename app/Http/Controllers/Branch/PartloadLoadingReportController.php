@@ -25,6 +25,7 @@ use App\Models\Party;
 use App\Models\Station;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Support\Time\CompanyBusinessClock;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -158,7 +159,7 @@ class PartloadLoadingReportController extends Controller
             'drivers' => $this->partyOptions->forRoles($company, $branch, PartyRoleType::Driver),
             'bilties' => $bilties,
             'inwardDetails' => $inwardDetails,
-            'defaultDate' => now()->toDateString(),
+            'defaultDate' => CompanyBusinessClock::today($company),
             'defaults' => [
                 'from_station_id' => $request->string('from_station_id')->toString(),
                 'to_station_id' => $request->string('to_station_id')->toString(),

@@ -301,3 +301,9 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Both panels use `/dashboard`. Canonical Owner URLs are unprefixed. `/management` and `/operations` remain compatibility redirects and still hit panel middleware.
 - `owner.panel` denies Owner routes while a valid branch session exists. `branch.workspace` requires a valid session branch. Exit Branch is Owner-only.
 - Verification: focused Pest including `PanelSessionArchitectureTest` 15/15, entitlement and legacy parity suites listed in `SESSION_BASED_OWNER_BRANCH_PANEL_ARCHITECTURE.md`, `npm run types:check`, `npm run check`, `npm run build`, and PHPStan on affected application files. Commits: `754de304`, `12ffd0b7`, `44545c32`. No push.
+
+## 2026-12-27 — Asia/Kolkata business clocks and CI authorization fixes
+
+- Default customer roles now follow the approved permission matrix. Viewer grants stay view/print/freight. Delete, financial approval, and numbering adjustment stay explicit. Denial tests revoke the specific permission or use a restricted role. Unauthorized Broker invoice deletion returns HTTP 403. Voucher payout export requires export permission.
+- Application, scheduler, and subscription clocks use Asia/Kolkata. Absolute timestamps continue to persist in UTC. Query-builder DateTime writes convert to UTC. Password reset tokens are validated against UTC `created_at` values. Historical timestamps are not rewritten.
+- Verification: `scripts/verify-local.sh` passed. PostgreSQL Pest excluding concurrency: 2,799 passed, 3 skipped. MySQL compatibility: 58 passed. Concurrency: 19 passed on PostgreSQL and 19 passed on MySQL. See `docs/APPLICATION_TIMEZONE.md`. No push.

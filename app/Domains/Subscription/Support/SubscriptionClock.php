@@ -16,13 +16,13 @@ final class SubscriptionClock
 
     public function now(): CarbonImmutable
     {
-        return ($this->now ?? CarbonImmutable::now(config('subscription.timezone', 'UTC')))
-            ->timezone(config('subscription.timezone', 'UTC'));
+        return ($this->now ?? CarbonImmutable::now(config('subscription.timezone', 'Asia/Kolkata')))
+            ->timezone(config('subscription.timezone', 'Asia/Kolkata'));
     }
 
     public function freeze(CarbonInterface $at): void
     {
-        $this->now = CarbonImmutable::instance($at)->timezone(config('subscription.timezone', 'UTC'));
+        $this->now = CarbonImmutable::instance($at)->timezone(config('subscription.timezone', 'Asia/Kolkata'));
     }
 
     public function advanceDays(int $days): void
