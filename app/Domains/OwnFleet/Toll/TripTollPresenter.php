@@ -8,13 +8,16 @@ use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Ulip\Access\UlipAccessService;
 use App\Domains\Ulip\Access\UlipFeatureAvailability;
+use App\Domains\Ulip\Enums\TollCategory;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\TollPlaza;
 use App\Models\Trip;
 use App\Models\TripTollTransaction;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 
 /**
  * Builds the Toll Transactions section of a trip.
@@ -45,6 +48,16 @@ final class TripTollPresenter
             ->orderBy('seq_no')
             ->get();
 
+        $ratesEnabled = $maySeeFreight && $this->availability->featureAvailable(UlipFeatureAvailability::FEATURE_TOLL_RATES);
+        $canManageRates = $ratesEnabled && $mutable && $this->access->allowsDedicatedApi($actor, 'TOLL_01', $company, $branch);
+        $candidates = $canManageRates
+            ? TollPlaza::query()
+                ->where('company_id', $company->id)
+                ->whereKey($transactions->flatMap(fn (TripTollTransaction $row): array => $row->plaza_candidate_ids ?? [])->unique()->values()->all())
+                ->get()
+                ->keyBy('id')
+            : collect();
+
         $estimated = '0.00';
         $recorded = '0.00';
         $rows = [];
@@ -60,7 +73,14 @@ final class TripTollPresenter
                 'crossed_at' => self::display($transaction->crossed_at),
                 'toll_plaza_name' => $transaction->toll_plaza_name,
                 'vehicle_class' => $transaction->toll_category?->label() ?? $transaction->vehicle_type,
-                'estimated_charge' => $maySeeFreight ? $transaction->estimated_charge : null,
+                'matched_plaza' => $ratesEnabled && $transaction->matched_toll_code !== null
+                    ? implode(' · ', array_filter([$transaction->matched_toll_name, $transaction->matched_toll_code, $transaction->matched_state_name]))
+                    : null,
+                'is_matched' => $transaction->toll_plaza_id !== null,
+                'estimated_charge' => $ratesEnabled ? $transaction->estimated_charge : null,
+                'rate_effective_from' => $ratesEnabled ? $transaction->rate_effective_from?->format('d-M-Y') : null,
+                'rate_unavailable_reason' => $ratesEnabled && $expense === null ? $transaction->rate_unavailable_reason : null,
+                'candidates' => $expense === null ? $this->candidates($transaction, $candidates) : [],
                 'actual_expense' => $maySeeFreight && $expense !== null ? self::money($expense->amount) : null,
                 'status' => $this->status($transaction),
             ];
@@ -70,14 +90,37 @@ final class TripTollPresenter
             'rows' => $rows,
             'summary' => [
                 'total_crossings' => $transactions->whereNotNull('trip_id')->count(),
-                'estimated_total' => $maySeeFreight ? $estimated : null,
+                'estimated_total' => $ratesEnabled ? $estimated : null,
                 'recorded_total' => $maySeeFreight ? $recorded : null,
                 'last_fetched' => $trip->toll_last_fetched_at === null ? null : self::display($trip->toll_last_fetched_at),
             ],
             'history_incomplete' => $this->historyIncomplete($trip),
             'can_view_amounts' => $maySeeFreight,
+            'rates_enabled' => $ratesEnabled,
+            'can_manage_rates' => $canManageRates,
+            'toll_categories' => $canManageRates ? TollCategory::options() : [],
             'can_fetch' => $mutable && $this->access->allowsDedicatedApi($actor, 'FASTAG_01', $company, $branch),
         ];
+    }
+
+    /**
+     * @param  Collection<string, TollPlaza>  $plazas
+     * @return list<array{id: string, label: string}>
+     */
+    private function candidates(TripTollTransaction $transaction, Collection $plazas): array
+    {
+        $options = [];
+        foreach ($transaction->plaza_candidate_ids ?? [] as $id) {
+            $plaza = $plazas->get($id);
+            if ($plaza !== null) {
+                $options[] = [
+                    'id' => $plaza->id,
+                    'label' => implode(' · ', array_filter([$plaza->toll_name, $plaza->toll_code, $plaza->state_name])),
+                ];
+            }
+        }
+
+        return $options;
     }
 
     private function status(TripTollTransaction $transaction): string

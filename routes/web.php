@@ -833,6 +833,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 Route::post('/trips/{trip}/tolls/{transaction}/assign', [TripTollController::class, 'confirmAssignment'])
                     ->whereUuid('transaction')
                     ->name('branch.trips.tolls.assign');
+                Route::middleware('ulip.enabled:toll_rates')->group(function () {
+                    Route::post('/trips/{trip}/tolls/rates', [TripTollController::class, 'refreshRates'])
+                        ->middleware('throttle:30,1')
+                        ->name('branch.trips.tolls.rates');
+                    Route::post('/trips/{trip}/tolls/category', [TripTollController::class, 'confirmCategory'])
+                        ->name('branch.trips.tolls.category');
+                    Route::post('/trips/{trip}/tolls/{transaction}/plaza-search', [TripTollController::class, 'searchPlaza'])
+                        ->whereUuid('transaction')
+                        ->middleware('throttle:30,1')
+                        ->name('branch.trips.tolls.plaza-search');
+                    Route::post('/trips/{trip}/tolls/{transaction}/plaza', [TripTollController::class, 'confirmPlaza'])
+                        ->whereUuid('transaction')
+                        ->name('branch.trips.tolls.plaza');
+                });
             });
             Route::post('/trips/{trip}/expenses', [TripController::class, 'storeExpense'])->name('branch.trips.expenses.store');
             Route::patch('/trips/{trip}/expenses/{expense}', [TripController::class, 'updateExpense'])->name('branch.trips.expenses.update');

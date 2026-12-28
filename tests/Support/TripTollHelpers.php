@@ -98,3 +98,20 @@ function tripTollFetch(array $ctx, Trip $trip): void
 {
     tripTollAs($ctx)->post(route('branch.trips.tolls.fetch', $trip))->assertSessionHasNoErrors();
 }
+
+function tripTollPlaza(array $overrides = []): array
+{
+    $today = CarbonImmutable::now('Asia/Kolkata');
+
+    return ulipFakeTollPlaza([
+        'dtEffectiveRates' => $today->subMonth()->format('d-m-Y'),
+        'dtRateRevision' => $today->addMonth()->format('d-m-Y'),
+        ...$overrides,
+    ]);
+}
+
+function tripTollClassify(array $ctx, string $category = 'bus_truck'): void
+{
+    tripTollAs($ctx)->post(route('branch.vehicles.fastag.fetch', $ctx['vehicle']))->assertSessionHasNoErrors();
+    tripTollAs($ctx)->post(route('branch.vehicles.fastag.toll-category', $ctx['vehicle']), ['toll_category' => $category])->assertSessionHasNoErrors();
+}

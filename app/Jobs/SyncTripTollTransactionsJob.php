@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Domains\OwnFleet\Toll\TripTollAutoSync;
+use App\Domains\OwnFleet\Toll\TripTollRateService;
 use App\Domains\OwnFleet\Toll\TripTollSyncService;
 use App\Models\Company;
 use App\Models\Trip;
@@ -40,7 +41,7 @@ class SyncTripTollTransactionsJob implements ShouldBeUnique, ShouldQueue
         return $this->vehicleId.($this->final ? ':final:'.$this->tripId : '');
     }
 
-    public function handle(TripTollAutoSync $autoSync, TripTollSyncService $sync): void
+    public function handle(TripTollAutoSync $autoSync, TripTollSyncService $sync, TripTollRateService $rates): void
     {
         if (! $autoSync->enabled()) {
             return;
@@ -64,6 +65,7 @@ class SyncTripTollTransactionsJob implements ShouldBeUnique, ShouldQueue
 
         try {
             $sync->sync($trip, $owner);
+            $rates->estimateAfterFetch($trip, $owner);
         } catch (ValidationException $e) {
             Log::warning('Automatic toll transaction sync failed.', [
                 'trip_id' => $trip->id,

@@ -94,7 +94,7 @@ final class TripTollSyncService
             throw ValidationException::withMessages(['toll' => 'Toll transactions can be fetched only for dispatched trips with a vehicle.']);
         }
 
-        $vehicle = Vehicle::query()
+        $vehicle = Vehicle::withTrashed()
             ->whereKey($trip->vehicle_id)
             ->where('company_id', $trip->company_id)
             ->firstOrFail();

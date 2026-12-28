@@ -33,6 +33,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $matched_toll_name
  * @property string|null $matched_state_name
  * @property TollCategory|null $toll_category
+ * @property bool $category_confirmed
  * @property string|null $estimated_charge
  * @property Carbon|null $rate_effective_from
  * @property Carbon|null $rate_revision_on
@@ -68,6 +69,7 @@ class TripTollTransaction extends Model
         'matched_toll_name',
         'matched_state_name',
         'toll_category',
+        'category_confirmed',
         'estimated_charge',
         'rate_effective_from',
         'rate_revision_on',
@@ -87,6 +89,7 @@ class TripTollTransaction extends Model
             'assignment_confirmed' => 'boolean',
             'plaza_candidate_ids' => 'array',
             'toll_category' => TollCategory::class,
+            'category_confirmed' => 'boolean',
             'estimated_charge' => 'decimal:2',
             'rate_effective_from' => 'date',
             'rate_revision_on' => 'date',
