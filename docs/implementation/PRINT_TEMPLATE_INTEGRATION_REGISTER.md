@@ -1,6 +1,6 @@
 # Print Template Integration Register
 
-**Verified update:** 2026-12-28 — customer invoices print optional invoice-print phone and email under Terms & Conditions, and show a snapshotted Client Reference Number under each Bilty number when present.
+**Verified update:** 2026-12-28 — customer invoices print optional invoice-print phone and email under Terms & Conditions, and show a snapshotted Client Reference Number under each Bilty number when present. Commit: `7443cbd7`.
 
 **Verified update:** 2026-12-24 — customer invoices print optional company Terms & Conditions below totals. Issued invoices use the snapshot captured at issue time. Subscription invoices use Platform Billing Profile terms. Commit: `87d1f4c1`.
 
