@@ -410,10 +410,8 @@ final class UnifiedPdfRenderer
 
         $companyName = (string) ($bill['company_name'] ?? ($document['company']['name'] ?? 'Company'));
         $companyAddress = (string) ($bill['company_address'] ?? '');
-        $phone = (string) ($bill['phone'] ?? '—');
-        if ($phone === '') {
-            $phone = '—';
-        }
+        $phone = trim((string) ($bill['phone'] ?? ($document['header_phone'] ?? '')));
+        $email = trim((string) ($bill['email'] ?? ($document['header_email'] ?? '')));
 
         $this->drawClassicPartyBillGridRow([
             ['text' => $companyName, 'span' => 11, 'align' => 'center', 'bold' => true, 'size' => 12.0],
@@ -427,9 +425,16 @@ final class UnifiedPdfRenderer
         $this->drawClassicPartyBillGridRow([
             ['text' => implode("\n", $addressLines), 'span' => 11, 'align' => 'center', 'bold' => true, 'size' => 9.0],
         ], $cols, $x, $contentWidth, max(13.0, (count($addressLines) * 10.5) + 3.0));
-        $this->drawClassicPartyBillGridRow([
-            ['text' => 'Phone No: '.$phone, 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 9.0],
-        ], $cols, $x, $contentWidth, 12.0);
+        if ($phone !== '' && $phone !== '—') {
+            $this->drawClassicPartyBillGridRow([
+                ['text' => 'Phone No: '.$phone, 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 9.0],
+            ], $cols, $x, $contentWidth, 12.0);
+        }
+        if ($email !== '') {
+            $this->drawClassicPartyBillGridRow([
+                ['text' => 'Email: '.$email, 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 9.0],
+            ], $cols, $x, $contentWidth, 12.0);
+        }
         $branchName = trim((string) ($bill['branch_name'] ?? ''));
         $this->drawClassicPartyBillGridRow([
             ['text' => 'Branch: '.($branchName !== '' ? $branchName : 'Main Branch'), 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 9.0],
@@ -582,7 +587,8 @@ final class UnifiedPdfRenderer
 
         $companyName = (string) ($bill['company_name'] ?? ($document['company']['name'] ?? 'Company'));
         $companyAddress = (string) ($bill['company_address'] ?? '');
-        $phone = (string) ($bill['phone'] ?? '—');
+        $phone = trim((string) ($bill['phone'] ?? ($document['header_phone'] ?? '')));
+        $email = trim((string) ($bill['email'] ?? ($document['header_email'] ?? '')));
         $branchName = trim((string) ($bill['branch_name'] ?? ''));
         // Outer frame start marker — closed after content.
         $frameTop = $this->cursorY;
@@ -608,11 +614,13 @@ final class UnifiedPdfRenderer
                 $companyLines[] = $addressLine;
             }
         }
-        $contactLine = 'Branch: '.($branchName !== '' ? $branchName : 'Main Branch');
+        $companyLines[] = 'Branch: '.($branchName !== '' ? $branchName : 'Main Branch');
         if ($phone !== '' && $phone !== '—') {
-            $contactLine .= ' · Mob: '.$phone;
+            $companyLines[] = 'Mob: '.$phone;
         }
-        $companyLines[] = $contactLine;
+        if ($email !== '') {
+            $companyLines[] = 'Email: '.$email;
+        }
         $headerH = max(34.0, (count($companyLines) * 11.0) + 8.0);
         $this->ensureSpace($headerH + 4.0);
         $this->drawStandardBillTextBlock($companyLines, $innerX, $this->cursorY, $innerHalf - 4.0, $headerH, 9.0, true, 'left');
@@ -1136,34 +1144,20 @@ final class UnifiedPdfRenderer
             $documentTerms = $document['invoice_terms'] ?? null;
             $text = is_string($documentTerms) ? trim($documentTerms) : '';
         }
-        $phone = $document['invoice_print_phone'] ?? null;
-        $phone = is_string($phone) ? trim($phone) : '';
-        $email = $document['invoice_print_email'] ?? null;
-        $email = is_string($email) ? trim($email) : '';
-        if ($text === '' && $phone === '' && $email === '') {
+        if ($text === '') {
             return;
         }
 
         $left = $x ?? self::MARGIN_X;
         $blockWidth = $width ?? $this->contentWidth();
-        $lines = [];
-        if ($text !== '') {
-            $rawLines = preg_split("/\n/", str_replace(["\r\n", "\r"], "\n", $text)) ?: [];
-            $lines[] = 'Terms & Conditions';
-            foreach ($rawLines as $rawLine) {
-                $wrapped = $this->regularFont->wrapText((string) $rawLine, 7.0, $blockWidth);
-                foreach ($wrapped as $wrappedLine) {
-                    $lines[] = $wrappedLine;
-                }
+        $lines = ['Terms & Conditions'];
+        $rawLines = preg_split("/\n/", str_replace(["\r\n", "\r"], "\n", $text)) ?: [];
+        foreach ($rawLines as $rawLine) {
+            $wrapped = $this->regularFont->wrapText((string) $rawLine, 7.0, $blockWidth);
+            foreach ($wrapped as $wrappedLine) {
+                $lines[] = $wrappedLine;
             }
         }
-        if ($phone !== '') {
-            $lines[] = 'Phone: '.$phone;
-        }
-        if ($email !== '') {
-            $lines[] = 'Email: '.$email;
-        }
-
         $lineHeight = 9.0;
         $needed = (count($lines) * $lineHeight) + 8.0;
         $this->ensureSpace($needed);
@@ -1236,13 +1230,22 @@ final class UnifiedPdfRenderer
         if (! empty($company['branch_line'])) {
             $leftLines[] = ['text' => (string) $company['branch_line'], 'size' => $this->baseFontSize - 0.6, 'bold' => false];
         }
+        $isCustomerInvoice = in_array((string) ($document['document_type'] ?? ''), ['customer_invoice', 'trip_invoice'], true);
+        $invoicePhone = trim((string) ($document['header_phone'] ?? ($company['mobile'] ?? ($company['contact'] ?? ''))));
+        $invoiceEmail = trim((string) ($document['header_email'] ?? ($company['email'] ?? '')));
         $taxParts = array_filter([
             ! empty($company['gstin']) ? 'GSTIN: '.$company['gstin'] : null,
             ! empty($company['pan']) ? 'PAN: '.$company['pan'] : null,
-            ! empty($company['contact']) ? 'Ph: '.$company['contact'] : null,
+            ! $isCustomerInvoice && ! empty($company['contact']) ? 'Ph: '.$company['contact'] : null,
         ]);
         if ($taxParts !== []) {
             $leftLines[] = ['text' => implode(' | ', $taxParts), 'size' => $this->baseFontSize - 0.6, 'bold' => true];
+        }
+        if ($isCustomerInvoice && $invoicePhone !== '') {
+            $leftLines[] = ['text' => 'Mob: '.$invoicePhone, 'size' => $this->baseFontSize - 0.6, 'bold' => false];
+        }
+        if ($isCustomerInvoice && $invoiceEmail !== '') {
+            $leftLines[] = ['text' => 'Email: '.$invoiceEmail, 'size' => $this->baseFontSize - 0.6, 'bold' => false];
         }
 
         if ($this->logoAlias !== null) {

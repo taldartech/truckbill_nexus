@@ -315,6 +315,12 @@ final class DocumentPrintAttachmentService
             ->all();
 
         $includeFreight = $withFreight !== false && ($document['freight_visible'] ?? true) !== false;
+        $invoiceHeaderPhone = $type === PrintDocumentType::CustomerInvoice->value
+            ? (string) ($document['header_phone'] ?? '')
+            : '';
+        $invoiceHeaderEmail = $type === PrintDocumentType::CustomerInvoice->value
+            ? (string) ($document['header_email'] ?? '')
+            : '';
 
         $standardInvoiceData = null;
         if ($type === PrintDocumentType::CustomerInvoice->value && $templateKey === 'standard' && $subjectType === 'broker_invoice' && $subjectId !== '') {
@@ -366,12 +372,6 @@ final class DocumentPrintAttachmentService
             'invoiceTerms' => is_array($standardInvoiceData)
                 ? ($standardInvoiceData['invoice_terms'] ?? null)
                 : ($document['invoice_terms'] ?? null),
-            'invoicePrintPhone' => is_array($standardInvoiceData)
-                ? ($standardInvoiceData['invoice_print_phone'] ?? null)
-                : ($document['invoice_print_phone'] ?? null),
-            'invoicePrintEmail' => is_array($standardInvoiceData)
-                ? ($standardInvoiceData['invoice_print_email'] ?? null)
-                : ($document['invoice_print_email'] ?? null),
             'company' => [
                 'name' => (string) ($company['name'] ?? ''),
                 'gstin' => (string) ($company['gstin'] ?? ''),
@@ -385,9 +385,14 @@ final class DocumentPrintAttachmentService
                     )
                     : (string) ($company['address'] ?? ''),
                 'city' => $companyCity,
-                'mobile' => $type === PrintDocumentType::OwnfleetBilty->value && filled($branch?->contact_number)
-                    ? (string) $branch->contact_number
-                    : ($companyMobile !== '' ? $companyMobile : (string) ($company['contact'] ?? '')),
+                'mobile' => $type === PrintDocumentType::CustomerInvoice->value
+                    ? $invoiceHeaderPhone
+                    : ($type === PrintDocumentType::OwnfleetBilty->value && filled($branch?->contact_number)
+                        ? (string) $branch->contact_number
+                        : ($companyMobile !== '' ? $companyMobile : (string) ($company['contact'] ?? ''))),
+                'email' => $type === PrintDocumentType::CustomerInvoice->value
+                    ? $invoiceHeaderEmail
+                    : (string) ($company['email'] ?? ''),
                 'logo_data_uri' => $logoDataUri,
                 'signature_data_uri' => $signatureDataUri,
             ],
@@ -576,8 +581,6 @@ final class DocumentPrintAttachmentService
             'hide_gst_details' => $hideGstDetails,
             'document_heading' => (new CustomerInvoiceGstPrintPolicy)->documentHeading($hideGstDetails),
             'invoice_terms' => (new InvoicePrintTerms)->textForInvoice($invoice),
-            'invoice_print_phone' => (new InvoicePrintTerms)->contactForInvoice($invoice)['phone'],
-            'invoice_print_email' => (new InvoicePrintTerms)->contactForInvoice($invoice)['email'],
         ];
     }
 

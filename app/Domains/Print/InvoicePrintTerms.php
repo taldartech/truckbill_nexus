@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Print;
 
+use App\Models\Branch;
 use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\SubscriptionInvoice;
@@ -16,9 +17,9 @@ use App\Rules\IndianMobileNumber;
  * previews use the company's live configuration. Subscription invoices use the
  * Platform Billing Profile snapshot, never company print settings.
  *
- * Invoice print phone and email are optional contact details for customer
- * invoices. They are independent of the company's primary registered mobile
- * and email.
+ * Invoice print phone and email are optional customer-invoice header contacts.
+ * They override branch and company master contacts independently and never
+ * change the company's primary registered mobile or email.
  */
 final class InvoicePrintTerms
 {
@@ -102,6 +103,55 @@ final class InvoicePrintTerms
             'phone' => $this->normalizePhone($phone ?? $company->invoice_print_phone),
             'email' => $this->normalizeEmail($email ?? $company->invoice_print_email),
         ];
+    }
+
+    /**
+     * Resolve invoice header contacts: custom print values, then branch, then company.
+     *
+     * @return array{phone: string|null, email: string|null}
+     */
+    public function headerContactForInvoice(BrokerInvoice $invoice, Company $company, ?Branch $branch): array
+    {
+        $custom = $this->contactForInvoice($invoice);
+
+        return $this->resolveHeaderContact($custom['phone'], $custom['email'], $company, $branch);
+    }
+
+    /**
+     * @return array{phone: string|null, email: string|null}
+     */
+    public function headerContactForCompanyPreview(Company $company, ?Branch $branch, mixed $phone = null, mixed $email = null): array
+    {
+        $custom = $this->contactForCompanyPreview($company, $phone, $email);
+
+        return $this->resolveHeaderContact($custom['phone'], $custom['email'], $company, $branch);
+    }
+
+    /**
+     * @return array{phone: string|null, email: string|null}
+     */
+    private function resolveHeaderContact(?string $customPhone, ?string $customEmail, Company $company, ?Branch $branch): array
+    {
+        return [
+            'phone' => $this->firstFilled($customPhone, $branch?->contact_number, $company->mobile),
+            'email' => $this->firstFilled($customEmail, $company->email),
+        ];
+    }
+
+    private function firstFilled(mixed ...$values): ?string
+    {
+        foreach ($values as $value) {
+            if (! is_string($value) && ! is_int($value)) {
+                continue;
+            }
+
+            $trimmed = trim((string) $value);
+            if ($trimmed !== '') {
+                return $trimmed;
+            }
+        }
+
+        return null;
     }
 
     /**

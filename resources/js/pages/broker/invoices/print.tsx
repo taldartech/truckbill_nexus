@@ -102,6 +102,8 @@ type Props = {
         invoice_terms?: string | null;
         invoice_print_phone?: string | null;
         invoice_print_email?: string | null;
+        header_phone?: string | null;
+        header_email?: string | null;
     };
     company: {
         name: string;
@@ -294,6 +296,8 @@ export default function BrokerInvoicePrint({
     const customerPan = presentPartyIdentity(customer?.pan);
     const customerIdentityLine = billingIdentityLine(customer);
     const branchLabel = branchPrintLabel(branch?.name);
+    const headerPhone = invoice.header_phone?.trim() ?? '';
+    const headerEmail = invoice.header_email?.trim() ?? '';
 
     const toolbar = (
         <PrintToolbar
@@ -406,7 +410,7 @@ export default function BrokerInvoicePrint({
     ) : null;
 
     if (isBrokerClassic) {
-        const phone = branch?.contact_number || company.mobile || '—';
+        const phone = headerPhone;
         const customerAddress = [
             customer?.address,
             customer?.city,
@@ -461,14 +465,26 @@ export default function BrokerInvoicePrint({
                                             {addr || '—'}
                                         </td>
                                     </tr>
-                                    <tr>
-                                        <td
-                                            colSpan={11}
-                                            className="border border-black px-2 py-0.5 text-center text-[10.5px]"
-                                        >
-                                            Phone No: {phone}
-                                        </td>
-                                    </tr>
+                                    {phone !== '' ? (
+                                        <tr>
+                                            <td
+                                                colSpan={11}
+                                                className="border border-black px-2 py-0.5 text-center text-[10.5px]"
+                                            >
+                                                Phone No: {phone}
+                                            </td>
+                                        </tr>
+                                    ) : null}
+                                    {headerEmail !== '' ? (
+                                        <tr>
+                                            <td
+                                                colSpan={11}
+                                                className="border border-black px-2 py-0.5 text-center text-[10.5px]"
+                                            >
+                                                Email: {headerEmail}
+                                            </td>
+                                        </tr>
+                                    ) : null}
                                     <tr>
                                         <td
                                             colSpan={11}
@@ -946,11 +962,7 @@ export default function BrokerInvoicePrint({
                                     </tr>
                                 </tbody>
                             </table>
-                            <InvoicePrintTerms
-                                terms={invoice.invoice_terms}
-                                phone={invoice.invoice_print_phone}
-                                email={invoice.invoice_print_email}
-                            />
+                            <InvoicePrintTerms terms={invoice.invoice_terms} />
                         </div>
                     </PrintOuterFrame>
                 </div>
@@ -1002,10 +1014,15 @@ export default function BrokerInvoicePrint({
                                             {company.pan
                                                 ? `${showGstDetails ? ' · ' : ''}PAN: ${company.pan}`
                                                 : ''}
-                                            {company.mobile
-                                                ? ` · Mob: ${company.mobile}`
+                                            {headerPhone !== ''
+                                                ? ` · Mob: ${headerPhone}`
                                                 : ''}
                                         </p>
+                                        {headerEmail !== '' ? (
+                                            <p className="text-[7.8pt] opacity-95">
+                                                Email: {headerEmail}
+                                            </p>
+                                        ) : null}
                                     </div>
                                 </div>
                                 <div className="text-right">
@@ -1133,8 +1150,6 @@ export default function BrokerInvoicePrint({
 
                                 <InvoicePrintTerms
                                     terms={invoice.invoice_terms}
-                                    phone={invoice.invoice_print_phone}
-                                    email={invoice.invoice_print_email}
                                 />
 
                                 <div className="flex items-end justify-between pt-2">
@@ -1191,10 +1206,15 @@ export default function BrokerInvoicePrint({
                                             {company.pan
                                                 ? `${showGstDetails ? ' · ' : ''}PAN: ${company.pan}`
                                                 : ''}
-                                            {company.mobile
-                                                ? ` · Mob: ${company.mobile}`
+                                            {headerPhone !== ''
+                                                ? ` · Mob: ${headerPhone}`
                                                 : ''}
                                         </p>
+                                        {headerEmail !== '' ? (
+                                            <p className="text-[7.2pt] text-[#eaf8ff]">
+                                                Email: {headerEmail}
+                                            </p>
+                                        ) : null}
                                     </div>
                                 </div>
                                 <div className="text-right text-[7.8pt]">
@@ -1294,11 +1314,7 @@ export default function BrokerInvoicePrint({
                                 </table>
                             </div>
 
-                            <InvoicePrintTerms
-                                terms={invoice.invoice_terms}
-                                phone={invoice.invoice_print_phone}
-                                email={invoice.invoice_print_email}
-                            />
+                            <InvoicePrintTerms terms={invoice.invoice_terms} />
 
                             <div className="mt-2 flex items-end justify-between">
                                 <TruckBillPrintBrand />
@@ -1352,10 +1368,17 @@ export default function BrokerInvoicePrint({
                                         ) : null}
                                         <p className="text-[7.8pt]">
                                             {branchLabel}
-                                            {company.mobile
-                                                ? ` · Mob: ${company.mobile}`
-                                                : ''}
                                         </p>
+                                        {headerPhone !== '' ? (
+                                            <p className="text-[7.8pt]">
+                                                Mob: {headerPhone}
+                                            </p>
+                                        ) : null}
+                                        {headerEmail !== '' ? (
+                                            <p className="text-[7.8pt]">
+                                                Email: {headerEmail}
+                                            </p>
+                                        ) : null}
                                     </div>
                                 </div>
                                 <div className="text-right text-[7.8pt]">
@@ -1525,11 +1548,7 @@ export default function BrokerInvoicePrint({
                                 </table>
                             </div>
 
-                            <InvoicePrintTerms
-                                terms={invoice.invoice_terms}
-                                phone={invoice.invoice_print_phone}
-                                email={invoice.invoice_print_email}
-                            />
+                            <InvoicePrintTerms terms={invoice.invoice_terms} />
 
                             <div className="mt-3 flex items-end justify-end">
                                 <SignatureBlock company={company} />

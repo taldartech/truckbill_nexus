@@ -133,6 +133,12 @@ final class DocumentSamplePreviewService
         $logoDataUri = ($effectiveShowCompanyLogo || $effectiveShowLogoWatermark)
             ? $this->resolveCompanyLogoDataUri($company)
             : null;
+        $companyIdentity = $this->sampleCompanyIdentity($company);
+        if ($this->isInvoiceDocumentType($type)) {
+            $headerContact = $this->invoicePreviewContact($company, $type, $invoicePrintPhone, $invoicePrintEmail);
+            $companyIdentity['mobile'] = (string) ($headerContact['phone'] ?? '');
+            $companyIdentity['email'] = (string) ($headerContact['email'] ?? '');
+        }
 
         return view($viewName, [
             'title' => $template['name'],
@@ -143,14 +149,12 @@ final class DocumentSamplePreviewService
             'show_logo_watermark' => $effectiveShowLogoWatermark,
             'with_freight' => $printWithFreight,
             'company' => [
-                ...$this->sampleCompanyIdentity($company),
+                ...$companyIdentity,
                 'logo_data_uri' => $logoDataUri,
             ],
             'invoiceTerms' => $company !== null && $this->isInvoiceDocumentType($type)
                 ? (new InvoicePrintTerms)->textForCompanyPreview($company, $invoiceTermsEnabled, $invoiceTerms)
                 : null,
-            'invoicePrintPhone' => $this->invoicePreviewContact($company, $type, $invoicePrintPhone, $invoicePrintEmail)['phone'],
-            'invoicePrintEmail' => $this->invoicePreviewContact($company, $type, $invoicePrintPhone, $invoicePrintEmail)['email'],
         ])->render();
     }
 
@@ -245,21 +249,24 @@ final class DocumentSamplePreviewService
                 : null;
             $previewContact = $this->invoicePreviewContact($company, $type, $invoicePrintPhone, $invoicePrintEmail);
             $payload['invoice_terms'] = $previewTerms;
-            $payload['invoice_print_phone'] = $previewContact['phone'];
-            $payload['invoice_print_email'] = $previewContact['email'];
+            $payload['header_phone'] = $previewContact['phone'];
+            $payload['header_email'] = $previewContact['email'];
+            $payload['company']['mobile'] = (string) ($previewContact['phone'] ?? '');
+            $payload['company']['contact'] = $payload['company']['mobile'];
+            $payload['company']['email'] = (string) ($previewContact['email'] ?? '');
             foreach ($payload['pages'] as $pageIndex => $page) {
                 if (! is_array($page)) {
                     continue;
                 }
                 if (isset($page['standard_party_bill']) && is_array($page['standard_party_bill'])) {
                     $payload['pages'][$pageIndex]['standard_party_bill']['invoice_terms'] = $previewTerms;
-                    $payload['pages'][$pageIndex]['standard_party_bill']['invoice_print_phone'] = $previewContact['phone'];
-                    $payload['pages'][$pageIndex]['standard_party_bill']['invoice_print_email'] = $previewContact['email'];
+                    $payload['pages'][$pageIndex]['standard_party_bill']['phone'] = $previewContact['phone'] ?? '';
+                    $payload['pages'][$pageIndex]['standard_party_bill']['email'] = $previewContact['email'] ?? '';
                 }
                 if (isset($page['classic_party_bill']) && is_array($page['classic_party_bill'])) {
                     $payload['pages'][$pageIndex]['classic_party_bill']['invoice_terms'] = $previewTerms;
-                    $payload['pages'][$pageIndex]['classic_party_bill']['invoice_print_phone'] = $previewContact['phone'];
-                    $payload['pages'][$pageIndex]['classic_party_bill']['invoice_print_email'] = $previewContact['email'];
+                    $payload['pages'][$pageIndex]['classic_party_bill']['phone'] = $previewContact['phone'] ?? '';
+                    $payload['pages'][$pageIndex]['classic_party_bill']['email'] = $previewContact['email'] ?? '';
                 }
             }
         }
@@ -598,7 +605,7 @@ final class DocumentSamplePreviewService
     }
 
     /**
-     * @return array{name: string, gstin: string, pan: string, address: string, mobile: string}
+     * @return array{name: string, gstin: string, pan: string, address: string, mobile: string, email: string}
      */
     private function sampleCompanyIdentity(?Company $company): array
     {
@@ -609,6 +616,7 @@ final class DocumentSamplePreviewService
                 'pan' => 'AABCS1429B',
                 'address' => 'Plot 42, Transport Nagar, Mumbai - 400001',
                 'mobile' => '+91 98200 12345',
+                'email' => '',
             ];
         }
 
@@ -618,6 +626,7 @@ final class DocumentSamplePreviewService
             'pan' => $company->pan ?? 'AABCS1429B',
             'address' => $company->registered_address ?? 'Plot 42, Transport Nagar, Mumbai - 400001',
             'mobile' => $company->mobile ?? '+91 98200 12345',
+            'email' => (string) ($company->email ?? ''),
         ];
     }
 
@@ -662,7 +671,7 @@ final class DocumentSamplePreviewService
             return ['phone' => null, 'email' => null];
         }
 
-        return (new InvoicePrintTerms)->contactForCompanyPreview($company, $phone, $email);
+        return (new InvoicePrintTerms)->headerContactForCompanyPreview($company, null, $phone, $email);
     }
 
     private function isInvoiceDocumentType(string $type): bool

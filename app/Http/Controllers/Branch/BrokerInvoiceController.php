@@ -444,6 +444,9 @@ class BrokerInvoiceController extends Controller
         $printContact = $this->invoicePrintTerms->contactForInvoice($brokerInvoice);
         $printInvoice['invoice_print_phone'] = $printContact['phone'];
         $printInvoice['invoice_print_email'] = $printContact['email'];
+        $headerContact = $this->invoicePrintTerms->headerContactForInvoice($brokerInvoice, $company, $branch);
+        $printInvoice['header_phone'] = $headerContact['phone'];
+        $printInvoice['header_email'] = $headerContact['email'];
         $company->loadMissing(['branches']);
         $defaultBank = BankCashAccount::query()
             ->where('company_id', $company->id)

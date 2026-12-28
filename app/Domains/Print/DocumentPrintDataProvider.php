@@ -1072,7 +1072,9 @@ final class DocumentPrintDataProvider
             $customer = $invoice->billingCustomer;
             $isRcm = (($snapshot['tax_liability'] ?? 'rcm') === 'rcm');
             $bankLines = $this->defaultCompanyBankLines($company);
-            $phone = trim((string) ($branch->contact_number ?: $company->mobile ?: ''));
+            $headerContact = $this->invoicePrintTerms->headerContactForInvoice($invoice, $company, $branch);
+            $phone = $headerContact['phone'] ?? '';
+            $email = $headerContact['email'] ?? '';
             $customerAddress = implode(', ', array_filter([
                 filled($customer->address ?? null) ? (string) $customer->address : null,
                 filled($customer->city ?? null) ? (string) $customer->city : null,
@@ -1099,7 +1101,8 @@ final class DocumentPrintDataProvider
                             $company->state,
                             $company->pin,
                         ),
-                        'phone' => $phone !== '' ? $phone : '—',
+                        'phone' => $phone,
+                        'email' => $email,
                         'branch_name' => (string) ($branch->name ?? ''),
                         'customer_name' => (string) ($customer->name ?? '—'),
                         'customer_address' => $customerAddress !== '' ? $customerAddress : '—',
@@ -1124,18 +1127,15 @@ final class DocumentPrintDataProvider
                                 : 'GST charged under Forward Charge as applicable.'),
                         'signatory' => 'For '.($snapshotSupplierName ?? (string) $company->name),
                         'invoice_terms' => $this->invoicePrintTerms->textForInvoice($invoice),
-                        'invoice_print_phone' => $this->invoicePrintTerms->contactForInvoice($invoice)['phone'],
-                        'invoice_print_email' => $this->invoicePrintTerms->contactForInvoice($invoice)['email'],
                     ],
                 ]],
                 companyNameOverride: $snapshotSupplierName,
                 companyPanOverride: $snapshotSupplierPan,
                 companyAddressOverride: $snapshotSupplierAddress,
             );
-            $classicContact = $this->invoicePrintTerms->contactForInvoice($invoice);
             $classicDocument['invoice_terms'] = $this->invoicePrintTerms->textForInvoice($invoice);
-            $classicDocument['invoice_print_phone'] = $classicContact['phone'];
-            $classicDocument['invoice_print_email'] = $classicContact['email'];
+            $classicDocument['header_phone'] = $phone !== '' ? $phone : null;
+            $classicDocument['header_email'] = $email !== '' ? $email : null;
 
             return $classicDocument;
         }
@@ -1144,7 +1144,9 @@ final class DocumentPrintDataProvider
         $customer = $invoice->billingCustomer;
         $isRcm = (($snapshot['tax_liability'] ?? 'rcm') === 'rcm');
         $bankLines = $this->defaultCompanyBankLines($company);
-        $phone = trim((string) ($branch->contact_number ?: $company->mobile ?: ''));
+        $headerContact = $this->invoicePrintTerms->headerContactForInvoice($invoice, $company, $branch);
+        $phone = $headerContact['phone'] ?? '';
+        $email = $headerContact['email'] ?? '';
         $customerAddress = implode(', ', array_filter([
             filled($customer->address ?? null) ? (string) $customer->address : null,
             filled($customer->city ?? null) ? (string) $customer->city : null,
@@ -1223,7 +1225,8 @@ final class DocumentPrintDataProvider
                         $company->state,
                         $company->pin,
                     ),
-                    'phone' => $phone !== '' ? $phone : '—',
+                    'phone' => $phone,
+                    'email' => $email,
                     'branch_name' => (string) ($branch->name ?? ''),
                     'customer_name' => (string) ($customer->name ?? '—'),
                     'customer_address' => $customerAddress !== '' ? $customerAddress : '—',
@@ -1248,18 +1251,15 @@ final class DocumentPrintDataProvider
                             : 'Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST charged under Forward Charge as applicable.'),
                     'signatory' => 'For '.($snapshotSupplierName ?? (string) $company->name).' · Authorised Signatory',
                     'invoice_terms' => $this->invoicePrintTerms->textForInvoice($invoice),
-                    'invoice_print_phone' => $this->invoicePrintTerms->contactForInvoice($invoice)['phone'],
-                    'invoice_print_email' => $this->invoicePrintTerms->contactForInvoice($invoice)['email'],
                 ],
             ]],
             companyNameOverride: $snapshotSupplierName,
             companyPanOverride: $snapshotSupplierPan,
             companyAddressOverride: $snapshotSupplierAddress,
         );
-        $standardContact = $this->invoicePrintTerms->contactForInvoice($invoice);
         $standardDocument['invoice_terms'] = $this->invoicePrintTerms->textForInvoice($invoice);
-        $standardDocument['invoice_print_phone'] = $standardContact['phone'];
-        $standardDocument['invoice_print_email'] = $standardContact['email'];
+        $standardDocument['header_phone'] = $phone !== '' ? $phone : null;
+        $standardDocument['header_email'] = $email !== '' ? $email : null;
 
         return $standardDocument;
     }

@@ -9,6 +9,10 @@
 @endpush
 
 @section('content')
+@php
+    $headerPhone = trim((string) ($company['mobile'] ?? ''));
+    $headerEmail = trim((string) ($company['email'] ?? ''));
+@endphp
 <div class="sheet">
     <table class="pb-table">
         <tr>
@@ -17,9 +21,16 @@
         <tr>
             <td colspan="11" style="text-align:center; font-weight:700; font-size:11.5px;">{{ $company['address'] }}</td>
         </tr>
-        <tr>
-            <td colspan="11" style="text-align:center; font-size:10.5px;">Phone No: {{ $company['mobile'] }}</td>
-        </tr>
+        @if ($headerPhone !== '')
+            <tr>
+                <td colspan="11" style="text-align:center; font-size:10.5px;">Phone No: {{ $headerPhone }}</td>
+            </tr>
+        @endif
+        @if ($headerEmail !== '')
+            <tr>
+                <td colspan="11" style="text-align:center; font-size:10.5px;">Email: {{ $headerEmail }}</td>
+            </tr>
+        @endif
         <tr><td colspan="11">&nbsp;</td></tr>
         <tr>
             <td colspan="11" style="text-align:center; font-weight:700; font-size:12px;">TRANSPORTATION BILL</td>

@@ -409,6 +409,10 @@ test('ownfleet and partload invoices print snapshot terms', function (): void {
     $ownFleet['company']->forceFill([
         'invoice_terms_enabled' => true,
         'invoice_terms' => 'OwnFleet invoice terms.',
+        'invoice_print_phone' => '9876543210',
+        'invoice_print_email' => 'ownfleet@example.com',
+        'mobile' => '9811111111',
+        'email' => 'company-ownfleet@example.com',
     ])->save();
     $customer = tripCreateBillingCustomer($ownFleet, 'AAAHP1234A');
     $trip = tripCreatePendingTrip($ownFleet);
@@ -437,7 +441,10 @@ test('ownfleet and partload invoices print snapshot terms', function (): void {
     invoiceTermsAuthBranch($ownFleet);
     $this->get(route('branch.broker.invoices.print', $ownFleetInvoice))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->where('invoice.invoice_terms', 'OwnFleet invoice terms.'));
+        ->assertInertia(fn ($page) => $page
+            ->where('invoice.invoice_terms', 'OwnFleet invoice terms.')
+            ->where('invoice.header_phone', '9876543210')
+            ->where('invoice.header_email', 'ownfleet@example.com'));
 
     $partload = partloadWorkspace();
     tripEnsureCompanyGstSnapshot($partload['company']);
@@ -448,6 +455,10 @@ test('ownfleet and partload invoices print snapshot terms', function (): void {
     $partload['company']->forceFill([
         'invoice_terms_enabled' => true,
         'invoice_terms' => 'Partload invoice terms.',
+        'invoice_print_phone' => '9876543210',
+        'invoice_print_email' => 'partload@example.com',
+        'mobile' => '9811111111',
+        'email' => 'company-partload@example.com',
     ])->save();
     $partloadLr = partloadCreateBilty($partload, PartloadFreightPaymentTerm::ToBeBilled);
     $partloadLr->forceFill([
@@ -466,7 +477,10 @@ test('ownfleet and partload invoices print snapshot terms', function (): void {
     invoiceTermsAuthBranch($partload);
     $this->get(route('branch.broker.invoices.print', $partloadInvoice))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->where('invoice.invoice_terms', 'Partload invoice terms.'));
+        ->assertInertia(fn ($page) => $page
+            ->where('invoice.invoice_terms', 'Partload invoice terms.')
+            ->where('invoice.header_phone', '9876543210')
+            ->where('invoice.header_email', 'partload@example.com'));
 });
 
 test('print configuration preview uses draft company terms for invoice templates', function (): void {
@@ -701,13 +715,18 @@ test('invoice print phone and email reject invalid values', function (): void {
         ->and($company->fresh()->invoice_print_email)->toBeNull();
 });
 
-test('issued invoices print snapshot phone and email after company configuration changes', function (): void {
+test('issued invoices print snapshot phone and email in the header after company configuration changes', function (): void {
     $ctx = brokerWorkspace();
     $ctx['company']->forceFill([
         'invoice_terms_enabled' => true,
         'invoice_terms' => 'Payment is subject to agreed credit terms.',
         'invoice_print_phone' => '9876543210',
         'invoice_print_email' => 'accounts@example.com',
+        'mobile' => '9811111111',
+        'email' => 'company@example.com',
+    ])->save();
+    $ctx['branch']->forceFill([
+        'contact_number' => '9822222222',
     ])->save();
 
     $issued = invoiceTermsCreateBrokerInvoice($ctx, 'CTC');
@@ -717,6 +736,11 @@ test('issued invoices print snapshot phone and email after company configuration
     $ctx['company']->forceFill([
         'invoice_print_phone' => '9812345678',
         'invoice_print_email' => 'later@example.com',
+        'mobile' => '9800000001',
+        'email' => 'changed-company@example.com',
+    ])->save();
+    $ctx['branch']->forceFill([
+        'contact_number' => '9800000002',
     ])->save();
 
     invoiceTermsAuthBranch($ctx);
@@ -725,19 +749,23 @@ test('issued invoices print snapshot phone and email after company configuration
         ->assertInertia(fn ($page) => $page
             ->where('invoice.invoice_terms', 'Payment is subject to agreed credit terms.')
             ->where('invoice.invoice_print_phone', '9876543210')
-            ->where('invoice.invoice_print_email', 'accounts@example.com'));
+            ->where('invoice.invoice_print_email', 'accounts@example.com')
+            ->where('invoice.header_phone', '9876543210')
+            ->where('invoice.header_email', 'accounts@example.com'));
 
     $document = app(DocumentPrintDataProvider::class)->build(
-        company: $ctx['company'],
-        branch: $ctx['branch'],
+        company: $ctx['company']->fresh(),
+        branch: $ctx['branch']->fresh(),
         subjectType: 'broker_invoice',
         subjectId: $issued->id,
         actor: $ctx['member'],
         previewTemplateKey: 'standard',
     );
 
-    expect($document['invoice_print_phone'] ?? null)->toBe('9876543210')
-        ->and($document['invoice_print_email'] ?? null)->toBe('accounts@example.com');
+    expect($document['header_phone'] ?? null)->toBe('9876543210')
+        ->and($document['header_email'] ?? null)->toBe('accounts@example.com')
+        ->and($document['pages'][0]['standard_party_bill']['phone'] ?? null)->toBe('9876543210')
+        ->and($document['pages'][0]['standard_party_bill']['email'] ?? null)->toBe('accounts@example.com');
 
     $attachments = app(DocumentPrintAttachmentService::class);
     $html = (new ReflectionMethod($attachments, 'renderTemplateHtml'))->invoke(
@@ -749,17 +777,110 @@ test('issued invoices print snapshot phone and email after company configuration
         null,
         'broker_invoice',
         $issued->id,
-        $ctx['branch'],
+        $ctx['branch']->fresh(),
     );
 
-    expect($html)->toContain('Phone: 9876543210')
+    expect($html)->toContain('Mob: 9876543210')
         ->and($html)->toContain('Email: accounts@example.com')
-        ->and($html)->not->toContain('later@example.com');
+        ->and($html)->toContain('Payment is subject to agreed credit terms.')
+        ->and($html)->not->toContain('Phone: 9876543210')
+        ->and($html)->not->toContain('later@example.com')
+        ->and($html)->not->toContain('9811111111')
+        ->and($html)->not->toContain('9822222222')
+        ->and($html)->not->toContain('company@example.com');
 
-    $pdfBytes = (new UnifiedPdfRenderer)->render($document);
-    expect(invoiceTermsPdfText($pdfBytes))->toContain('Phone: 9876543210')
-        ->and(invoiceTermsPdfText($pdfBytes))->toContain('Email: accounts@example.com')
-        ->and(invoiceTermsPdfText($pdfBytes))->not->toContain('later@example.com');
+    $pdfText = invoiceTermsPdfText((new UnifiedPdfRenderer)->render($document));
+    expect($pdfText)->toContain('Mob: 9876543210')
+        ->and($pdfText)->toContain('Email: accounts@example.com')
+        ->and($pdfText)->toContain('Payment is subject to agreed credit terms.')
+        ->and($pdfText)->not->toContain('Phone: 9876543210')
+        ->and($pdfText)->not->toContain('later@example.com')
+        ->and($pdfText)->not->toContain('9811111111')
+        ->and($pdfText)->not->toContain('9822222222');
+
+    $classic = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company']->fresh(),
+        branch: $ctx['branch']->fresh(),
+        subjectType: 'broker_invoice',
+        subjectId: $issued->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'broker_classic',
+    );
+    $classicPdf = invoiceTermsPdfText((new UnifiedPdfRenderer)->render($classic));
+    expect($classic['header_phone'] ?? null)->toBe('9876543210')
+        ->and($classicPdf)->toContain('Phone No: 9876543210')
+        ->and($classicPdf)->toContain('Email: accounts@example.com')
+        ->and($classicPdf)->not->toContain('Phone: 9876543210');
+});
+
+test('invoice header phone and email fall back independently and hide when empty', function (): void {
+    $ctx = brokerWorkspace();
+    $ctx['company']->forceFill([
+        'invoice_terms_enabled' => true,
+        'invoice_terms' => 'Fallback terms.',
+        'invoice_print_phone' => null,
+        'invoice_print_email' => null,
+        'mobile' => '9811111111',
+        'email' => 'company@example.com',
+    ])->save();
+    $ctx['branch']->forceFill([
+        'contact_number' => '9822222222',
+    ])->save();
+
+    $issued = invoiceTermsCreateBrokerInvoice($ctx, 'FB1');
+    invoiceTermsAuthBranch($ctx);
+    $this->get(route('branch.broker.invoices.print', $issued))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('invoice.header_phone', '9822222222')
+            ->where('invoice.header_email', 'company@example.com'));
+
+    $ctx['company']->forceFill([
+        'invoice_print_phone' => '9876543210',
+        'invoice_print_email' => null,
+    ])->save();
+    $customPhoneOnly = invoiceTermsCreateBrokerInvoice($ctx, 'FB2');
+    $this->get(route('branch.broker.invoices.print', $customPhoneOnly))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('invoice.header_phone', '9876543210')
+            ->where('invoice.header_email', 'company@example.com'));
+
+    $ctx['branch']->forceFill(['contact_number' => null])->save();
+    $ctx['company']->forceFill([
+        'invoice_print_phone' => null,
+        'invoice_print_email' => null,
+        'mobile' => null,
+        'email' => null,
+    ])->save();
+    $empty = invoiceTermsCreateBrokerInvoice($ctx, 'FB3');
+    $this->get(route('branch.broker.invoices.print', $empty))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('invoice.header_phone', null)
+            ->where('invoice.header_email', null));
+
+    $emptyDocument = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company']->fresh(),
+        branch: $ctx['branch']->fresh(),
+        subjectType: 'broker_invoice',
+        subjectId: $empty->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'standard',
+    );
+    $emptyHtml = (new ReflectionMethod(app(DocumentPrintAttachmentService::class), 'renderTemplateHtml'))->invoke(
+        app(DocumentPrintAttachmentService::class),
+        $emptyDocument,
+        $ctx['company']->id,
+        (string) ($ctx['company']->city ?? ''),
+        '',
+        null,
+        'broker_invoice',
+        $empty->id,
+        $ctx['branch']->fresh(),
+    );
+    expect($emptyHtml)->not->toContain('Mob:')
+        ->and($emptyHtml)->not->toContain('Email:');
 });
 
 test('print configuration preview uses draft invoice print phone and email', function (): void {
@@ -786,6 +907,41 @@ test('print configuration preview uses draft invoice print phone and email', fun
     ]));
 
     $html->assertOk();
-    expect($html->getContent())->toContain('Phone: 9876543210')
-        ->and($html->getContent())->toContain('Email: preview@example.com');
+    expect($html->getContent())->toContain('Mob: 9876543210')
+        ->and($html->getContent())->toContain('Email: preview@example.com')
+        ->and($html->getContent())->toContain('Preview contact terms.')
+        ->and($html->getContent())->not->toContain('Phone: 9876543210');
+
+    $classicHtml = $this->get(route('owner.print-configuration.preview', [
+        'company' => $company->id,
+        'document_type' => PrintDocumentType::CustomerInvoice->value,
+        'template_key' => 'broker_classic',
+        'paper_size' => 'A4',
+        'orientation' => 'portrait',
+        'invoice_terms_enabled' => '1',
+        'invoice_terms' => 'Preview contact terms.',
+        'invoice_print_phone' => '9876543210',
+        'invoice_print_email' => 'preview@example.com',
+    ]));
+    $classicHtml->assertOk();
+    expect($classicHtml->getContent())->toContain('Phone No: 9876543210')
+        ->and($classicHtml->getContent())->toContain('Email: preview@example.com')
+        ->and($classicHtml->getContent())->not->toContain('Phone: 9876543210');
+
+    $modernPdf = $this->get(route('owner.print-configuration.preview', [
+        'company' => $company->id,
+        'document_type' => PrintDocumentType::CustomerInvoice->value,
+        'template_key' => 'legacy_modern',
+        'paper_size' => 'A4',
+        'orientation' => 'portrait',
+        'invoice_terms_enabled' => '1',
+        'invoice_terms' => 'Preview contact terms.',
+        'invoice_print_phone' => '9876543210',
+        'invoice_print_email' => 'preview@example.com',
+    ]));
+    $modernPdf->assertOk();
+    $modernText = invoiceTermsPdfText($modernPdf->getContent());
+    expect($modernText)->toContain('Mob: 9876543210')
+        ->and($modernText)->toContain('Email: preview@example.com')
+        ->and($modernText)->not->toContain('Phone: 9876543210');
 });

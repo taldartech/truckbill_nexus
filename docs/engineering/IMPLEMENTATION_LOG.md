@@ -338,6 +338,13 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Roles & Permissions counts now reflect active effective assignments, with default-role descriptions and an initialization indicator.
 - Production apply commands: `php artisan db:seed --class=RbacSeeder`, then `php artisan rbac:upgrade-default-roles` and `php artisan rbac:upgrade-default-roles --apply`. No push.
 
+## 2026-12-28 — Invoice header contact placement
+
+- Customer invoice headers now print phone and email in the company details section. Invoice-print contacts override branch contacts, then company contacts, independently. Empty values are hidden.
+- Terms & Conditions no longer print Phone Number or Email Address.
+- Print preview, HTML print, and Unified PDF use the same header contact resolution. Company and branch master contacts are unchanged.
+- Verification: `InvoicePrintTermsTest.php` on PostgreSQL `:5433`; `npm run types:check`. Standard and classic print-preview HTML plus sample PDFs showed header contacts and Terms without phone or email lines. Authenticated browser login was not retried because developer DB demo hashes previously did not match `LOCAL_DEMO_PASSWORD`. No push.
+
 ## 2026-12-28 — Invoice print contacts and Bilty Client Reference Number
 
 - Invoice Print Configuration now stores optional phone and email for customer invoices. Values are company-level, snapshotted on issue, and printed under Terms & Conditions. Empty values are omitted. Company registered mobile and email are unchanged.

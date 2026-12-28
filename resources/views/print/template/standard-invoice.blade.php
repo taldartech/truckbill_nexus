@@ -61,6 +61,9 @@
     } elseif (! str_starts_with($branchClean, 'Branch:')) {
         $branchClean = 'Branch: '.$branchClean;
     }
+    $documentBag = is_array($document ?? null) ? $document : [];
+    $headerPhone = trim((string) (($bill['phone'] ?? '') !== '' ? $bill['phone'] : ($documentBag['header_phone'] ?? ($company['mobile'] ?? ''))));
+    $headerEmail = trim((string) (($bill['email'] ?? '') !== '' ? $bill['email'] : ($documentBag['header_email'] ?? ($company['email'] ?? ''))));
 @endphp
 <div class="sheet" style="padding:12px;">
     <div style="border:1px solid #334155; padding:4px;">
@@ -75,7 +78,13 @@
                 <div>
                     <div style="font-size:15px; font-weight:800; text-transform:uppercase;">{{ $company['name'] }}</div>
                     <div style="font-size:10.5px; color:#334155;">{{ $company['address'] }}</div>
-                    <div style="font-size:10.5px; color:#334155;">{{ $branchClean }} · Mob: {{ $company['mobile'] }}</div>
+                    <div style="font-size:10.5px; color:#334155;">{{ $branchClean }}</div>
+                    @if ($headerPhone !== '')
+                        <div style="font-size:10.5px; color:#334155;">Mob: {{ $headerPhone }}</div>
+                    @endif
+                    @if ($headerEmail !== '')
+                        <div style="font-size:10.5px; color:#334155;">Email: {{ $headerEmail }}</div>
+                    @endif
                 </div>
             </div>
             <div style="text-align:right;">
