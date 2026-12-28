@@ -360,3 +360,8 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Automatic toll sync and customer production use remain disabled until ULIP authorizes them.
 - Verification: targeted ULIP, RBAC and demo seeder Pest files on PostgreSQL `:5433`; browser QA with mocked ULIP on a disposable database. No live ULIP calls. See `docs/ULIP_FASTAG_TOLL_INTEGRATION.md`.
 - Commits: `64cf7c92`, `8d7c0bbf`, `fe3c878d`, `ffac90ab`, `361f11ef`, `f538d6df`, `f92ba775`, `d3661b42`, `290ca8ab`, `05ce7b22`. No push.
+
+## 2026-12-28 — Toll estimates use the available tariff
+
+- Toll estimates now use the published TOLL_01 single journey rate regardless of its effective and revision dates. Those dates are still stored with the crossing.
+- Verification: `TripTollRateTest.php` on PostgreSQL `:5433`. No push.

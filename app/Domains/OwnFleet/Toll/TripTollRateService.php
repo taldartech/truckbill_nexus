@@ -252,24 +252,17 @@ final class TripTollRateService
         $category = $row->toll_category;
         $rates = $plaza !== null && $category !== null ? ($plaza->rates[$category->value] ?? []) : null;
         $single = $rates['single'] ?? null;
-        $crossingDate = $row->crossed_at->timezone('Asia/Kolkata')->toDateString();
-        $effective = $plaza?->effective_from?->toDateString();
-        $revision = $plaza?->revision_on?->toDateString();
-
         $reason = match (true) {
             $plaza === null => 'Toll plaza not matched.',
             $category === null => 'Select the vehicle toll category.',
-            $effective === null => 'Tariff effective date is unavailable.',
-            $crossingDate < $effective => 'Historical tariff for this crossing date is unavailable.',
-            $revision !== null && $crossingDate > $revision => 'Published tariff is past its revision date.',
             $single === null || (float) $single <= 0 => 'No single journey rate is published for this category.',
             default => null,
         };
 
         $row->fill([
             'estimated_charge' => $reason === null ? $single : null,
-            'rate_effective_from' => $effective,
-            'rate_revision_on' => $revision,
+            'rate_effective_from' => $plaza?->effective_from?->toDateString(),
+            'rate_revision_on' => $plaza?->revision_on?->toDateString(),
             'rate_snapshot' => $rates,
             'rate_unavailable_reason' => $reason,
         ]);

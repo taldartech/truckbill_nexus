@@ -102,16 +102,27 @@ test('an unmatched plaza can be found by code', function () {
     expect($row->fresh()->plaza_candidate_ids)->toHaveCount(1);
 });
 
-test('tariffs outside their validity are marked unavailable', function (array $overrides, string $reason) {
+test('the available tariff is used regardless of its validity dates', function (array $overrides, ?string $effective) {
     tripTollClassify($this->ctx);
     ulipFakeTollPlazas([tripTollPlaza($overrides)], true);
     tripTollFetch($this->ctx, $this->trip);
 
     $row = TripTollTransaction::query()->sole();
-    expect($row->estimated_charge)->toBeNull()->and($row->rate_unavailable_reason)->toBe($reason);
+    expect($row->estimated_charge)->toBe('365.00')
+        ->and($row->rate_unavailable_reason)->toBeNull()
+        ->and($row->rate_effective_from?->toDateString())->toBe($effective);
 })->with([
-    [['dtEffectiveRates' => '01-01-2099', 'dtRateRevision' => '31-12-2099'], 'Historical tariff for this crossing date is unavailable.'],
-    [['dtEffectiveRates' => '01-10-2020', 'dtRateRevision' => '31-03-2021'], 'Published tariff is past its revision date.'],
-    [['dtEffectiveRates' => null], 'Tariff effective date is unavailable.'],
-    [['busRateSingle' => 0], 'No single journey rate is published for this category.'],
+    [['dtEffectiveRates' => '01-01-2099', 'dtRateRevision' => '31-12-2099'], '2099-01-01'],
+    [['dtEffectiveRates' => '01-10-2020', 'dtRateRevision' => '31-03-2021'], '2020-10-01'],
+    [['dtEffectiveRates' => null], null],
 ]);
+
+test('a missing single journey rate is marked unavailable', function () {
+    tripTollClassify($this->ctx);
+    ulipFakeTollPlazas([tripTollPlaza(['busRateSingle' => 0])], true);
+    tripTollFetch($this->ctx, $this->trip);
+
+    $row = TripTollTransaction::query()->sole();
+    expect($row->estimated_charge)->toBeNull()
+        ->and($row->rate_unavailable_reason)->toBe('No single journey rate is published for this category.');
+});

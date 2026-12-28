@@ -130,7 +130,7 @@ FASTag vehicle classes are not mapped to toll categories automatically. The truc
 
 The estimate is the single journey rate for the category. Return, monthly and commercial registration rates are stored in the snapshot but never applied automatically. Each crossing stores the matched plaza, category, estimate, effective date, revision date and rate snapshot.
 
-The estimate is unavailable when the plaza is unmatched, the category is missing, the effective date is missing, the crossing date is before the effective date or after the revision date, or no positive single journey rate is published.
+The available published tariff is used even when its effective and revision dates do not cover the crossing date. The estimate is unavailable when the plaza is unmatched, the category is missing, or no positive single journey rate is published.
 
 Estimates are calculated after a fetch when the user may use TOLL_01. **Refresh Toll Rates** reloads tariffs for pending crossings. Each run makes at most 10 TOLL_01 calls. Estimates are labelled as published tariffs and are never posted automatically.
 
@@ -173,7 +173,7 @@ The three new permissions are granted to Customer Admin by default. Users withou
 - FASTAG_01 covers only the previous 72 hours and has no paging request for multi-message responses.
 - The specification does not state the `readerReadTime` timezone or the meaning of `TAGSTATUS`, `EXCCODE` and `VEHICLECLASS` codes. The interpretations above should be confirmed on staging.
 - FASTAG_01 provides no toll code, state or deducted amount.
-- TOLL_01 returns the current published tariff only. Historical tariffs cannot be retrieved.
+- TOLL_01 returns the current published tariff only. Historical tariffs cannot be retrieved, so the estimate uses the available tariff.
 - The specification does not document a TOLL_01 not-found response or whether `tollName` search is partial.
 
 ## Sandbox verification
@@ -211,7 +211,7 @@ Targeted Pest files were run on 28 December 2026 against PostgreSQL `:5433` with
 | `tests/Feature/Ulip/UlipTollGatewayTest.php`                                     | 7     | 40         | Passed |
 | `tests/Feature/Ulip/VehicleFastagTest.php`                                       | 5     | 43         | Passed |
 | `tests/Feature/Ulip/TripTollSyncTest.php`                                        | 11    | 66         | Passed |
-| `tests/Feature/Ulip/TripTollRateTest.php`                                        | 12    | 73         | Passed |
+| `tests/Feature/Ulip/TripTollRateTest.php`                                        | 12    | 76         | Passed |
 | `tests/Feature/Ulip/TripTollExpenseTest.php`                                     | 4     | 55         | Passed |
 | `tests/Feature/Ulip/TripTollAccessTest.php`                                      | 4     | 74         | Passed |
 | `tests/Feature/Ulip/UlipFeatureVisibilityTest.php`                               | 6     | 87         | Passed |
