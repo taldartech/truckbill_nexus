@@ -22,8 +22,10 @@ use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Ulip\Access\UlipAccessService;
 use App\Domains\Ulip\Access\UlipFeatureAvailability;
 use App\Domains\Ulip\Echallan\EchallanRecordService;
+use App\Domains\Ulip\Fastag\VehicleFastagService;
 use App\Domains\Ulip\Vahan\VahanVehicleDocumentRegistrar;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\PresentsDocumentDrawer;
@@ -586,6 +588,7 @@ class VehicleController extends Controller
             'permissions' => $permissions,
             'vehicle' => $this->vehiclePayload($vehicle),
             'echallanRecords' => $this->echallans->payloadForVehicle($vehicle),
+            'fastagDetails' => $this->fastagDetails($actor, $company, $branch, $vehicle),
             'assetWorkspace' => app(VehicleAssetWorkspaceService::class)->buildForVehicle($actor, $company, $branch, $vehicle),
             'driverManagement' => $canViewDrivers ? [
                 'can_manage' => $canManageDrivers,
@@ -981,6 +984,22 @@ class VehicleController extends Controller
         }
 
         return ['success' => $success, 'warning' => $result['warning']];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function fastagDetails(User $actor, Company $company, Branch $branch, Vehicle $vehicle): ?array
+    {
+        if (! app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_FASTAG_DETAILS)) {
+            return null;
+        }
+
+        return [
+            ...app(VehicleFastagService::class)->payloadForVehicle($vehicle),
+            'can_manage' => $this->capabilities->allowsMutate($company, CompanyCapabilities::MASTERS_VEHICLES)
+                && app(UlipAccessService::class)->allowsDedicatedApi($actor, 'FASTAG_02', $company, $branch),
+        ];
     }
 
     private function canFetchVehicleDocuments(User $actor, Company $company, Branch $branch): bool

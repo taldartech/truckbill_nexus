@@ -116,6 +116,7 @@ use App\Http\Controllers\Branch\TripController;
 use App\Http\Controllers\Branch\TyreLayoutController;
 use App\Http\Controllers\Branch\VehicleController;
 use App\Http\Controllers\Branch\VehicleDriverController;
+use App\Http\Controllers\Branch\VehicleFastagController;
 use App\Http\Controllers\Branch\VendorExpensePaymentController;
 use App\Http\Controllers\CommunicationCallbackController;
 use App\Http\Controllers\DashboardController;
@@ -908,6 +909,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::patch('/vehicles/{vehicle}', [VehicleController::class, 'update'])->name('branch.vehicles.update');
             Route::post('/vehicles/{vehicle}/odometer', [VehicleController::class, 'updateOdometer'])->name('branch.vehicles.odometer.store');
             Route::delete('/vehicles/{vehicle}', [VehicleController::class, 'destroy'])->name('branch.vehicles.destroy');
+            Route::middleware(['ulip.enabled:fastag_details', 'company.capability:masters.vehicles,mutate'])->group(function () {
+                Route::post('/vehicles/{vehicle}/fastag', [VehicleFastagController::class, 'fetch'])
+                    ->middleware('throttle:30,1')
+                    ->name('branch.vehicles.fastag.fetch');
+                Route::post('/vehicles/{vehicle}/fastag/select', [VehicleFastagController::class, 'select'])
+                    ->name('branch.vehicles.fastag.select');
+                Route::post('/vehicles/{vehicle}/fastag/toll-category', [VehicleFastagController::class, 'updateTollCategory'])
+                    ->name('branch.vehicles.fastag.toll-category');
+            });
         });
 
         Route::middleware('company.capability:masters.bank_cash')->group(function () {
