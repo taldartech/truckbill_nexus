@@ -343,7 +343,7 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Customer invoice headers now print phone and email in the company details section. Invoice-print contacts override branch contacts, then company contacts, independently. Empty values are hidden.
 - Terms & Conditions no longer print Phone Number or Email Address.
 - Print preview, HTML print, and Unified PDF use the same header contact resolution. Company and branch master contacts are unchanged.
-- Verification: `InvoicePrintTermsTest.php` on PostgreSQL `:5433`; `npm run types:check`. Standard and classic print-preview HTML plus sample PDFs showed header contacts and Terms without phone or email lines. Authenticated browser login was not retried because developer DB demo hashes previously did not match `LOCAL_DEMO_PASSWORD`. No push.
+- Verification: `InvoicePrintTermsTest.php` on PostgreSQL `:5433`; `npm run types:check`. Standard and classic print-preview HTML plus sample PDFs showed header contacts and Terms without phone or email lines. Authenticated browser login was not retried because developer DB demo hashes previously did not match `LOCAL_DEMO_PASSWORD`. Commit: `f2faa592`. No push.
 
 ## 2026-12-28 — Invoice print contacts and Bilty Client Reference Number
 

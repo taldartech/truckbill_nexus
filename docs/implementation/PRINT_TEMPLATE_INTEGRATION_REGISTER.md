@@ -1,6 +1,6 @@
 # Print Template Integration Register
 
-**Verified update:** 2026-12-28 — customer invoice headers print phone and email independently: invoice-print contacts override branch then company contacts. Terms & Conditions print without those contact lines. Client Reference Number remains under each Bilty number when present.
+**Verified update:** 2026-12-28 — customer invoice headers print phone and email independently: invoice-print contacts override branch then company contacts. Terms & Conditions print without those contact lines. Client Reference Number remains under each Bilty number when present. Commit: `f2faa592`.
 
 **Verified update:** 2026-12-28 — customer invoices print optional invoice-print phone and email under Terms & Conditions, and show a snapshotted Client Reference Number under each Bilty number when present. Commit: `7443cbd7`.
 
