@@ -115,6 +115,7 @@ export function TripTollTransactions({
     const manageRates = showRates && tolls.can_manage_rates;
     const pendingRows = tolls.rows.filter((row) => row.status === 'pending');
     const hasPending = pendingRows.length > 0;
+    const unmatchedRow = pendingRows.find((row) => !row.is_matched);
     const canRecord = tolls.can_record_expenses && hasPending;
     const selectedRows = pendingRows.filter((row) => selected.includes(row.id));
     const recordingRows = pendingRows.filter((row) =>
@@ -178,6 +179,17 @@ export function TripTollTransactions({
                             onClick={() => submit(refreshRates.url(tripId))}
                         >
                             Refresh Toll Rates
+                        </Button>
+                    ) : null}
+                    {manageRates && unmatchedRow ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => setReviewId(unmatchedRow.id)}
+                        >
+                            Review Unmatched Toll Plaza
                         </Button>
                     ) : null}
                     {canRecord ? (
@@ -338,7 +350,7 @@ export function TripTollTransactions({
                                         <td className="px-3 py-2 whitespace-nowrap">
                                             {row.crossed_at}
                                         </td>
-                                        <td className="px-3 py-2">
+                                        <td className="min-w-40 px-3 py-2">
                                             {row.toll_plaza_name}
                                             {showRates && row.matched_plaza ? (
                                                 <p className="text-xs text-muted-foreground">
@@ -390,7 +402,7 @@ export function TripTollTransactions({
                                             </Badge>
                                         </td>
                                         <td className="px-3 py-2">
-                                            <div className="flex justify-end gap-2">
+                                            <div className="flex flex-col items-end gap-1">
                                                 {row.status === 'review' &&
                                                 tolls.can_fetch ? (
                                                     <Button
@@ -428,7 +440,7 @@ export function TripTollTransactions({
                                                     >
                                                         {row.is_matched
                                                             ? 'Change plaza'
-                                                            : 'Review Unmatched Toll Plaza'}
+                                                            : 'Review plaza'}
                                                     </Button>
                                                 ) : null}
                                                 {canRecord &&
@@ -444,7 +456,7 @@ export function TripTollTransactions({
                                                             ])
                                                         }
                                                     >
-                                                        Record Toll Expense
+                                                        Record expense
                                                     </Button>
                                                 ) : null}
                                             </div>
