@@ -30,6 +30,24 @@ final class UlipAccessService
         'internal_lead_identification',
     ];
 
+    /**
+     * APIs gated by one dedicated customer permission each.
+     *
+     * @var array<string, array{purpose: string, permissions: list<string>, production_gate: string}>
+     */
+    private const DEDICATED_APIS = [
+        'FASTAG_01' => [
+            'purpose' => 'business_fastag_crossings',
+            'permissions' => [PermissionCodes::TRIP_TOLL_FETCH, PermissionCodes::TRIP_VIEW],
+            'production_gate' => 'ulip.fastag_lookup_purpose_enabled',
+        ],
+        'FASTAG_02' => [
+            'purpose' => 'business_fastag_details',
+            'permissions' => [PermissionCodes::MASTERS_FASTAG_LOOKUP, PermissionCodes::PLATFORM_VIEW],
+            'production_gate' => 'ulip.fastag_lookup_purpose_enabled',
+        ],
+    ];
+
     public function __construct(
         private readonly InternalAuthorization $internalAuthorization = new InternalAuthorization,
         private readonly CompanyAccessService $companyAccess = new CompanyAccessService,
@@ -144,6 +162,16 @@ final class UlipAccessService
             return false;
         }
 
+        $dedicated = self::DEDICATED_APIS[$api->code] ?? null;
+        if (
+            $dedicated !== null
+            && $purpose === $dedicated['purpose']
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config($dedicated['production_gate'], false)
+        ) {
+            return false;
+        }
+
         if (
             $environment === UlipEnvironment::Production
             && in_array($purpose, self::STAGING_ONLY_PURPOSES, true)
@@ -166,6 +194,11 @@ final class UlipAccessService
 
         if ($apiModel === null) {
             return false;
+        }
+
+        $dedicated = self::DEDICATED_APIS[$apiModel->code] ?? null;
+        if ($dedicated !== null) {
+            return $this->canUseDedicatedApi($user, $context, (string) $apiModel->code, $dedicated['purpose']);
         }
 
         if ($apiModel->category === 'MCA') {
@@ -273,6 +306,45 @@ final class UlipAccessService
         }
 
         return false;
+    }
+
+    /**
+     * Whether a workspace user holds every permission required by a dedicated API.
+     */
+    public function allowsDedicatedApi(User $user, string $apiCode, Company $company, Branch $branch): bool
+    {
+        $dedicated = self::DEDICATED_APIS[$apiCode] ?? null;
+        if ($dedicated === null) {
+            return false;
+        }
+
+        foreach ($dedicated['permissions'] as $permission) {
+            if (! $this->permissions->allowsCustomer($user, $permission, $company, $branch)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function canUseDedicatedApi(User $user, ?UlipExecutionContext $context, string $apiCode, string $purpose): bool
+    {
+        if ($user->isInternal()) {
+            return $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
+        }
+
+        if ($context === null || $context->purpose !== $purpose || $context->companyId === null || $context->branchId === null) {
+            return false;
+        }
+
+        $company = Company::query()->whereKey($context->companyId)->whereNull('deleted_at')->first();
+        $branch = Branch::query()
+            ->whereKey($context->branchId)
+            ->where('company_id', $context->companyId)
+            ->whereNull('deleted_at')
+            ->first();
+
+        return $company !== null && $branch !== null && $this->allowsDedicatedApi($user, $apiCode, $company, $branch);
     }
 
     public function accessDeniedStatus(User $user): UlipResultStatus

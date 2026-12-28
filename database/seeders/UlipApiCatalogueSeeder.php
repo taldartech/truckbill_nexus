@@ -31,6 +31,8 @@ class UlipApiCatalogueSeeder extends Seeder
         $this->upsertVahan($mcaEnabled);
         $this->upsertVahanChassis($mcaEnabled);
         $this->upsertTgvahan($mcaEnabled);
+        $this->upsertWorkspaceApi('FASTAG_01', 'FASTag toll crossings', 'FASTag', 'FASTag toll crossings of a vehicle during the previous 72 hours.', '/ulip/v1.0.0/FASTAG/01', 'business_fastag_crossings', $mcaEnabled);
+        $this->upsertWorkspaceApi('FASTAG_02', 'FASTag details', 'FASTag', 'FASTag details by vehicle number or FASTag ID.', '/ulip/v1.0.0/FASTAG/02', 'business_fastag_details', $mcaEnabled);
     }
 
     /**
@@ -68,18 +70,6 @@ class UlipApiCatalogueSeeder extends Seeder
         ];
 
         return [
-            array_merge($pending, [
-                'code' => 'FASTAG_01',
-                'name' => 'FASTag API 01',
-                'category' => 'FASTag',
-                'description' => 'FASTag API 01 (Pending Implementation).',
-            ]),
-            array_merge($pending, [
-                'code' => 'FASTAG_02',
-                'name' => 'FASTag API 02',
-                'category' => 'FASTag',
-                'description' => 'FASTag API 02 (Pending Implementation).',
-            ]),
             array_merge($mcaTemplate, [
                 'code' => 'MCA_03',
                 'name' => 'Company information',
@@ -385,6 +375,50 @@ class UlipApiCatalogueSeeder extends Seeder
         }
 
         $existing->save();
+    }
+
+    /**
+     * Register a workspace API. Once implemented, reseeding keeps the stored
+     * enablement, consumer types, purposes and authorization statuses.
+     */
+    private function upsertWorkspaceApi(
+        string $code,
+        string $name,
+        string $category,
+        string $description,
+        string $upstreamPath,
+        string $purpose,
+        bool $enabledOutsideProduction,
+    ): void {
+        $metadata = [
+            'name' => $name,
+            'category' => $category,
+            'description' => $description,
+            'adapter_key' => strtolower($code),
+            'upstream_path' => $upstreamPath,
+            'implementation_status' => UlipImplementationStatus::Implemented,
+        ];
+        $defaults = [
+            'is_enabled' => $enabledOutsideProduction,
+            'supported_consumer_types' => ['internal_admin', 'workspace'],
+            'approved_purposes' => [$purpose, 'internal_staging_test', 'internal_admin_probe'],
+        ];
+
+        $existing = UlipApi::query()->where('code', $code)->first();
+        if ($existing === null) {
+            UlipApi::query()->create([
+                'code' => $code,
+                ...$metadata,
+                ...$defaults,
+                'staging_verification_status' => 'pending',
+                'production_authorization_status' => 'not_authorized',
+            ]);
+
+            return;
+        }
+
+        $wasPending = $existing->implementation_status !== UlipImplementationStatus::Implemented;
+        $existing->forceFill($wasPending ? [...$metadata, ...$defaults] : $metadata)->save();
     }
 
     /**

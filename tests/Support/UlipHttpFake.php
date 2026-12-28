@@ -89,6 +89,14 @@ function fakeUlipHttp(): void
                 return Http::response(ulipFakeTgvahan01($json), 200);
             }
 
+            if (str_contains($path, '/fastag/01')) {
+                return Http::response(ulipFakeFastag01($json), 200);
+            }
+
+            if (str_contains($path, '/fastag/02')) {
+                return Http::response(ulipFakeFastag02($json), 200);
+            }
+
             return Http::response(['message' => 'Fake ULIP route not implemented.'], 404);
         },
     ]);
@@ -1163,4 +1171,182 @@ function ulipFakeTgvahanSuccess(): array
         'code' => '200',
         'message' => 'Success',
     ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeEnvelope(mixed $response, string $status = 'SUCCESS'): array
+{
+    return [
+        'response' => [['response' => $response, 'responseStatus' => $status]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * Replace the FASTAG_01 transactions returned by the fake. Null restores the default fixture.
+ *
+ * @param  list<array<string, mixed>>|null  $transactions
+ * @return list<array<string, mixed>>|null
+ */
+function ulipFakeFastagTransactions(?array $transactions = null, bool $set = false): ?array
+{
+    static $current = null;
+    if ($set) {
+        $current = $transactions;
+    }
+
+    return $current;
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeFastag01(array $json): array
+{
+    $vehicle = (string) ($json['vehiclenumber'] ?? '');
+    if ($vehicle === 'XX00NONE00') {
+        return ulipFakeEnvelope([
+            'result' => 'FAILURE',
+            'respCode' => '000',
+            'ts' => '2022-02-15T11:34:31',
+            'vehicle' => ['errCode' => '740'],
+        ]);
+    }
+
+    $transactions = ulipFakeFastagTransactions() ?? [
+        ulipFakeFastagTransaction('seq-1', '2021-10-30 12:26:09.0', $vehicle),
+        ulipFakeFastagTransaction('seq-2', '2021-10-30 12:41:23.0', $vehicle),
+    ];
+
+    return ulipFakeFastag01Success($transactions);
+}
+
+/**
+ * @param  list<array<string, mixed>>  $transactions
+ * @param  array<string, string>  $indicators
+ * @return array<string, mixed>
+ */
+function ulipFakeFastag01Success(array $transactions, array $indicators = []): array
+{
+    $count = (string) count($transactions);
+
+    return ulipFakeEnvelope([
+        'result' => 'SUCCESS',
+        'respCode' => '000',
+        'ts' => '2021-11-01T19:20:47',
+        'vehicle' => [
+            'errCode' => '000',
+            'vehltxnList' => [
+                'totalTagsInMsg' => $count,
+                'msgNum' => '1',
+                'totalTagsInresponse' => $count,
+                'totalMsg' => '1',
+                ...$indicators,
+                'txn' => $transactions,
+            ],
+        ],
+    ]);
+}
+
+/**
+ * @return array<string, string>
+ */
+function ulipFakeFastagTransaction(
+    string $sequence,
+    string $readTime,
+    string $vehicle,
+    string $plaza = 'Tundla Toll Plaza',
+    string $geocode = '27.2183,78.2729',
+    string $vehicleType = 'VC11',
+): array {
+    return [
+        'readerReadTime' => $readTime,
+        'seqNo' => $sequence,
+        'laneDirection' => 'N',
+        'tollPlazaGeocode' => $geocode,
+        'tollPlazaName' => $plaza,
+        'vehicleType' => $vehicleType,
+        'vehicleRegNo' => $vehicle,
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeFastag02(array $json): array
+{
+    $vehicle = (string) ($json['vehiclenumber'] ?? '');
+    $tag = (string) ($json['tagid'] ?? '');
+
+    if ($vehicle === 'XX00NONE00' || ($vehicle !== '' && $tag !== '')) {
+        return ulipFakeEnvelope([
+            'result' => 'FAILURE',
+            'successReqCnt' => '0',
+            'totReqCnt' => '1',
+            'respCode' => '239',
+            'ts' => '2024-03-14T14:07:09',
+            'vehicle' => ['errCode' => '239'],
+        ]);
+    }
+
+    if ($tag !== '') {
+        return ulipFakeFastag02Success([ulipFakeFastagTag($tag, 'MAT735701', 'A')]);
+    }
+
+    $tags = [
+        ulipFakeFastagTag('34161FA820328972020FB320', $vehicle, 'I'),
+        ulipFakeFastagTag('34161FA82033E764D9F45341', $vehicle, 'A'),
+    ];
+    if ($vehicle === 'MH12MULTI1') {
+        $tags[] = ulipFakeFastagTag('34161FA82033E764D9F45342', $vehicle, 'A');
+    }
+
+    return ulipFakeFastag02Success($tags);
+}
+
+/**
+ * @param  list<array<string, mixed>>  $tags
+ * @return array<string, mixed>
+ */
+function ulipFakeFastag02Success(array $tags): array
+{
+    return ulipFakeEnvelope([
+        'result' => 'SUCCESS',
+        'successReqCnt' => '1',
+        'totReqCnt' => '1',
+        'respCode' => '000',
+        'ts' => '2024-03-14T14:07:48',
+        'vehicle' => ['errCode' => '000', 'vehicledetails' => $tags],
+    ]);
+}
+
+/**
+ * @return array{detail: list<array{name: string, value: string}>}
+ */
+function ulipFakeFastagTag(string $tagId, string $vehicle, string $status): array
+{
+    $fields = [
+        'TAGID' => $tagId,
+        'REGNUMBER' => $vehicle,
+        'TID' => 'E20034120183C2FFEEB86B77',
+        'VEHICLECLASS' => 'VC11',
+        'TAGSTATUS' => $status,
+        'ISSUEDATE' => '2019-10-11',
+        'EXCCODE' => $status === 'A' ? '00' : '06',
+        'BANKID' => '652210',
+        'COMVEHICLE' => 'T',
+    ];
+
+    $detail = [];
+    foreach ($fields as $name => $value) {
+        $detail[] = ['name' => $name, 'value' => $value];
+    }
+
+    return ['detail' => $detail];
 }

@@ -37,6 +37,10 @@ final class UlipFeatureAvailability
 
     public const FEATURE_TGVAHAN_LOOKUP = 'tgvahan_lookup';
 
+    public const FEATURE_FASTAG_CROSSINGS = 'fastag_crossings';
+
+    public const FEATURE_FASTAG_DETAILS = 'fastag_details';
+
     /**
      * Stable UI feature keys mapped to catalogue API codes.
      * Future ULIP surfaces add a key here and reuse the shared Inertia payload.
@@ -56,6 +60,8 @@ final class UlipFeatureAvailability
         self::FEATURE_VAHAN_LOOKUP => ['VAHAN_04'],
         self::FEATURE_VAHAN_CHASSIS_LOOKUP => ['VAHAN_05'],
         self::FEATURE_TGVAHAN_LOOKUP => ['TGVAHAN_01'],
+        self::FEATURE_FASTAG_CROSSINGS => ['FASTAG_01'],
+        self::FEATURE_FASTAG_DETAILS => ['FASTAG_02'],
     ];
 
     /** @var array<string, bool>|null */

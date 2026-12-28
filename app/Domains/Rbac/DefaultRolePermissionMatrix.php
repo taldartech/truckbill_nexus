@@ -189,6 +189,10 @@ final class DefaultRolePermissionMatrix
             $matrices[] = self::customerPreviousModuleMatrix()[$slug];
         }
 
+        if ($slug === 'customer.admin') {
+            $matrices[] = self::except(self::adminCodes(), self::fastagTollCodes());
+        }
+
         if (isset(self::customerLegacyBaseline()[$slug])) {
             $matrices[] = self::customerLegacyBaseline()[$slug];
         }
@@ -243,7 +247,22 @@ final class DefaultRolePermissionMatrix
             PermissionCodes::INVOICE_DELETE,
             PermissionCodes::PARTLOAD_DR_DELETE,
             PermissionCodes::BRANCH_ACCOUNTING_VIEW_FINANCIAL,
+            ...self::fastagTollCodes(),
         ]);
+    }
+
+    /**
+     * ULIP FASTag and toll permissions added after the module matrix correction.
+     *
+     * @return list<string>
+     */
+    private static function fastagTollCodes(): array
+    {
+        return [
+            PermissionCodes::MASTERS_FASTAG_LOOKUP,
+            PermissionCodes::TRIP_TOLL_FETCH,
+            PermissionCodes::TRIP_TOLL_RATES,
+        ];
     }
 
     /**
