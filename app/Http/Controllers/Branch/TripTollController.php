@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Branch;
 
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\OwnFleet\Toll\TripTollExpenseService;
 use App\Domains\OwnFleet\Toll\TripTollRateService;
 use App\Domains\OwnFleet\Toll\TripTollSyncService;
+use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripDomainException;
 use App\Domains\OwnFleet\Trip\TripService;
+use App\Domains\Rbac\PermissionAuthorizer;
+use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Ulip\Access\UlipAccessService;
 use App\Domains\Ulip\Enums\TollCategory;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
@@ -20,6 +24,7 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 final class TripTollController extends Controller
 {
@@ -31,6 +36,8 @@ final class TripTollController extends Controller
         private readonly TripService $trips,
         private readonly TripTollSyncService $sync,
         private readonly TripTollRateService $rates,
+        private readonly TripTollExpenseService $expenses,
+        private readonly PermissionAuthorizer $authorizer,
     ) {}
 
     public function fetch(Request $request, Trip $trip, Company $company, Branch $branch): RedirectResponse
@@ -91,6 +98,43 @@ final class TripTollController extends Controller
         return back()->with('success', 'Toll category applied to pending crossings.');
     }
 
+    public function recordExpenses(Request $request, Trip $trip, Company $company, Branch $branch): RedirectResponse
+    {
+        $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
+        abort_unless(
+            $this->authorizer->allowsCustomer($actor, PermissionCodes::TRIP_VIEW, $company, $branch)
+            && $this->authorizer->allowsCustomer($actor, PermissionCodes::TRIP_EDIT, $company, $branch)
+            && $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_VIEW_FREIGHT, $company, $branch),
+            403,
+        );
+        $trip = $this->findTrip($trip, $company, $branch);
+
+        $validated = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.transaction_id' => ['required', 'uuid', 'distinct'],
+            'items.*.expense_id' => ['nullable', 'uuid', 'distinct'],
+            'items.*.amount' => ['required_without:items.*.expense_id', 'nullable', 'numeric', 'gt:0', 'max:9999999'],
+            'payment_mode_id' => ['nullable', 'uuid'],
+            'paid_from_bank_cash_account_id' => ['nullable', 'uuid'],
+            'vendor_party_id' => ['nullable', 'uuid'],
+            'is_credit_payable' => ['sometimes', 'boolean'],
+        ]);
+
+        /** @var list<array{transaction_id: string, amount?: numeric-string|null, expense_id?: string|null}> $items */
+        $items = array_values($validated['items']);
+        unset($validated['items']);
+
+        try {
+            $count = $this->expenses->record($trip, $actor, $items, $validated);
+        } catch (TripAuthorizationException $e) {
+            abort(403, $e->getMessage());
+        } catch (TripDomainException $e) {
+            throw ValidationException::withMessages(['toll' => $e->getMessage()]);
+        }
+
+        return back()->with('success', $count === 1 ? 'Toll expense recorded.' : "{$count} toll expenses recorded.");
+    }
+
     /**
      * @return array{0: User, 1: Trip}
      */
@@ -99,6 +143,11 @@ final class TripTollController extends Controller
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         abort_unless($this->ulipAccess->allowsDedicatedApi($actor, $apiCode, $company, $branch), 403);
 
+        return [$actor, $this->findTrip($trip, $company, $branch)];
+    }
+
+    private function findTrip(Trip $trip, Company $company, Branch $branch): Trip
+    {
         try {
             $trip = $this->trips->findForBranch($company, $branch, $trip->id);
         } catch (TripDomainException) {
@@ -106,6 +155,6 @@ final class TripTollController extends Controller
         }
         abort_unless(TripTollSyncService::supports($trip), 404);
 
-        return [$actor, $trip];
+        return $trip;
     }
 }

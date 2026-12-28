@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domains\OwnFleet\Toll;
 
+use App\Domains\Rbac\PermissionAuthorizer;
+use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Ulip\Access\UlipAccessService;
@@ -13,6 +15,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\TollPlaza;
 use App\Models\Trip;
+use App\Models\TripExpense;
 use App\Models\TripTollTransaction;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -28,6 +31,8 @@ final class TripTollPresenter
         private readonly UlipFeatureAvailability $availability,
         private readonly UlipAccessService $access,
         private readonly CompanyCapabilityResolver $capabilities,
+        private readonly PermissionAuthorizer $authorizer,
+        private readonly TripTollExpenseService $expenses,
     ) {}
 
     /**
@@ -57,6 +62,9 @@ final class TripTollPresenter
                 ->get()
                 ->keyBy('id')
             : collect();
+
+        $canRecord = $mutable && $maySeeFreight
+            && $this->authorizer->allowsCustomer($actor, PermissionCodes::TRIP_EDIT, $company, $branch);
 
         $estimated = '0.00';
         $recorded = '0.00';
@@ -98,6 +106,19 @@ final class TripTollPresenter
             'can_view_amounts' => $maySeeFreight,
             'rates_enabled' => $ratesEnabled,
             'can_manage_rates' => $canManageRates,
+            'can_record_expenses' => $canRecord,
+            'expense_category' => $canRecord ? $this->expenses->category($company)?->name : null,
+            'linkable_expenses' => $canRecord
+                ? $this->expenses->unlinkedExpenses($trip)->map(fn (TripExpense $expense): array => [
+                    'id' => $expense->id,
+                    'amount' => self::money($expense->amount),
+                    'label' => implode(' · ', array_filter([
+                        $expense->expense_date->format('d-M-Y'),
+                        $expense->category?->name,
+                        $expense->remarks,
+                    ])),
+                ])->all()
+                : [],
             'toll_categories' => $canManageRates ? TollCategory::options() : [],
             'can_fetch' => $mutable && $this->access->allowsDedicatedApi($actor, 'FASTAG_01', $company, $branch),
         ];

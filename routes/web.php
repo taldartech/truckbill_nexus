@@ -833,6 +833,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 Route::post('/trips/{trip}/tolls/{transaction}/assign', [TripTollController::class, 'confirmAssignment'])
                     ->whereUuid('transaction')
                     ->name('branch.trips.tolls.assign');
+                Route::post('/trips/{trip}/tolls/expenses', [TripTollController::class, 'recordExpenses'])
+                    ->name('branch.trips.tolls.expenses');
                 Route::middleware('ulip.enabled:toll_rates')->group(function () {
                     Route::post('/trips/{trip}/tolls/rates', [TripTollController::class, 'refreshRates'])
                         ->middleware('throttle:30,1')

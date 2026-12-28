@@ -182,6 +182,7 @@ type Props = {
         consignors: PartyOption[];
         consignees: PartyOption[];
         expense_categories: Array<{ id: string; name: string }>;
+        vendors?: Array<{ id: string; name: string }>;
         payment_modes: Array<{ id: string; name: string }>;
         bank_cash_accounts: Array<{ id: string; name: string }>;
     };
@@ -1579,6 +1580,7 @@ export default function TripShow({
                             <TripTollTransactions
                                 tripId={trip.id}
                                 tolls={tollTransactions}
+                                paymentOptions={formOptions}
                             />
 
                             <TripDetailCard title="Dispatch & completion">

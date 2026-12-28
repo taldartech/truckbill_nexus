@@ -17,6 +17,11 @@ import {
     TOLL_SELECT_CLASS,
     type TollCategoryOption,
 } from '@/components/ulip/fastag-details';
+import {
+    TollExpenseDialog,
+    type LinkableTollExpense,
+    type TollPaymentOptions,
+} from '@/components/ulip/toll-expense-dialog';
 import { formatAmount } from '@/lib/display-format';
 import { useUlipFeature } from '@/lib/ulip-availability';
 import {
@@ -59,6 +64,9 @@ export type TripTollTransactionsPayload = {
     rates_enabled: boolean;
     can_manage_rates: boolean;
     toll_categories: TollCategoryOption[];
+    can_record_expenses: boolean;
+    expense_category: string | null;
+    linkable_expenses: LinkableTollExpense[];
 };
 
 type Submit = (
@@ -76,15 +84,19 @@ const STATUS_LABELS: Record<TollStatus, string> = {
 export function TripTollTransactions({
     tripId,
     tolls,
+    paymentOptions,
 }: {
     tripId: string;
     tolls: TripTollTransactionsPayload | null | undefined;
+    paymentOptions: TollPaymentOptions;
 }) {
     const available = useUlipFeature('fastag_crossings');
     const ratesAvailable = useUlipFeature('toll_rates');
     const { errors } = usePage<{ errors?: Record<string, string> }>().props;
     const [busy, setBusy] = useState(false);
     const [reviewId, setReviewId] = useState<string | null>(null);
+    const [selected, setSelected] = useState<string[]>([]);
+    const [recording, setRecording] = useState<string[]>([]);
 
     if (!available || !tolls) {
         return null;
@@ -101,7 +113,13 @@ export function TripTollTransactions({
 
     const showRates = ratesAvailable && tolls.rates_enabled;
     const manageRates = showRates && tolls.can_manage_rates;
-    const hasPending = tolls.rows.some((row) => row.status === 'pending');
+    const pendingRows = tolls.rows.filter((row) => row.status === 'pending');
+    const hasPending = pendingRows.length > 0;
+    const canRecord = tolls.can_record_expenses && hasPending;
+    const selectedRows = pendingRows.filter((row) => selected.includes(row.id));
+    const recordingRows = pendingRows.filter((row) =>
+        recording.includes(row.id),
+    );
     const reviewRow = tolls.rows.find((row) => row.id === reviewId);
     const error = errors?.toll ?? errors?.toll_category;
 
@@ -160,6 +178,26 @@ export function TripTollTransactions({
                             onClick={() => submit(refreshRates.url(tripId))}
                         >
                             Refresh Toll Rates
+                        </Button>
+                    ) : null}
+                    {canRecord ? (
+                        <Button
+                            type="button"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() =>
+                                setRecording(
+                                    (selectedRows.length > 0
+                                        ? selectedRows
+                                        : pendingRows
+                                    ).map((row) => row.id),
+                                )
+                            }
+                        >
+                            Record Toll Expense
+                            {selectedRows.length > 0
+                                ? ` (${selectedRows.length})`
+                                : ''}
                         </Button>
                     ) : null}
                 </div>
@@ -225,6 +263,28 @@ export function TripTollTransactions({
                         <table className="w-full min-w-[48rem] text-left text-sm">
                             <thead className="bg-muted/40 text-xs text-muted-foreground">
                                 <tr>
+                                    {canRecord ? (
+                                        <th className="px-3 py-2">
+                                            <input
+                                                type="checkbox"
+                                                aria-label="Select all pending crossings"
+                                                checked={
+                                                    selectedRows.length ===
+                                                    pendingRows.length
+                                                }
+                                                onChange={(event) =>
+                                                    setSelected(
+                                                        event.target.checked
+                                                            ? pendingRows.map(
+                                                                  (row) =>
+                                                                      row.id,
+                                                              )
+                                                            : [],
+                                                    )
+                                                }
+                                            />
+                                        </th>
+                                    ) : null}
                                     {headings.map((heading) => (
                                         <th
                                             key={heading}
@@ -244,6 +304,37 @@ export function TripTollTransactions({
                                         key={row.id}
                                         className="border-t border-border align-top"
                                     >
+                                        {canRecord ? (
+                                            <td className="px-3 py-2">
+                                                {row.status === 'pending' ? (
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label={`Select ${row.toll_plaza_name} ${row.crossed_at}`}
+                                                        checked={selected.includes(
+                                                            row.id,
+                                                        )}
+                                                        onChange={(event) =>
+                                                            setSelected(
+                                                                (current) =>
+                                                                    event.target
+                                                                        .checked
+                                                                        ? [
+                                                                              ...current,
+                                                                              row.id,
+                                                                          ]
+                                                                        : current.filter(
+                                                                              (
+                                                                                  id,
+                                                                              ) =>
+                                                                                  id !==
+                                                                                  row.id,
+                                                                          ),
+                                                            )
+                                                        }
+                                                    />
+                                                ) : null}
+                                            </td>
+                                        ) : null}
                                         <td className="px-3 py-2 whitespace-nowrap">
                                             {row.crossed_at}
                                         </td>
@@ -340,6 +431,22 @@ export function TripTollTransactions({
                                                             : 'Review Unmatched Toll Plaza'}
                                                     </Button>
                                                 ) : null}
+                                                {canRecord &&
+                                                row.status === 'pending' ? (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        disabled={busy}
+                                                        onClick={() =>
+                                                            setRecording([
+                                                                row.id,
+                                                            ])
+                                                        }
+                                                    >
+                                                        Record Toll Expense
+                                                    </Button>
+                                                ) : null}
                                             </div>
                                         </td>
                                     </tr>
@@ -355,6 +462,21 @@ export function TripTollTransactions({
                     </p>
                 ) : null}
             </div>
+            {canRecord && recordingRows.length > 0 ? (
+                <TollExpenseDialog
+                    tripId={tripId}
+                    crossings={recordingRows.map((row) => ({
+                        ...row,
+                        estimated_charge: showRates
+                            ? row.estimated_charge
+                            : null,
+                    }))}
+                    category={tolls.expense_category}
+                    linkable={tolls.linkable_expenses}
+                    options={paymentOptions}
+                    onClose={() => setRecording([])}
+                />
+            ) : null}
             {manageRates && reviewRow ? (
                 <PlazaReviewDialog
                     key={reviewRow.id}

@@ -1713,6 +1713,7 @@ export default function TripExpensesWorkspace({
                     <TripTollTransactions
                         tripId={trip.id}
                         tolls={tollTransactions}
+                        paymentOptions={formOptions}
                     />
 
                     {/* Legacy Profitability + Diesel Variance Row */}
