@@ -7,6 +7,7 @@ namespace Database\Seeders;
 use App\Domains\Ulip\Enums\UlipImplementationStatus;
 use App\Models\Ulip\UlipApi;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Arr;
 
 class UlipApiCatalogueSeeder extends Seeder
 {
@@ -16,6 +17,17 @@ class UlipApiCatalogueSeeder extends Seeder
         $mcaEnabled = ! app()->environment('production');
 
         foreach ($this->definitions($mcaEnabled) as $definition) {
+            $existing = UlipApi::query()->where('code', $definition['code'])->first();
+            if ($existing?->implementation_status === UlipImplementationStatus::Implemented) {
+                $definition = Arr::except($definition, [
+                    'staging_verification_status',
+                    'production_authorization_status',
+                    'is_enabled',
+                    'supported_consumer_types',
+                    'approved_purposes',
+                ]);
+            }
+
             UlipApi::query()->updateOrCreate(
                 ['code' => $definition['code']],
                 $definition,

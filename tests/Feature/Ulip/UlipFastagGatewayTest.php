@@ -188,6 +188,22 @@ test('catalogue reseeding promotes pending FASTag rows and preserves later confi
         ->and($api->approved_purposes)->toBe(['internal_staging_test']);
 });
 
+test('catalogue reseeding keeps existing MCA and toll configuration', function (string $code) {
+    $api = UlipApi::query()->where('code', $code)->firstOrFail();
+    $api->forceFill([
+        'is_enabled' => false,
+        'production_authorization_status' => 'authorized',
+        'approved_purposes' => ['internal_staging_test'],
+    ])->save();
+
+    (new UlipApiCatalogueSeeder)->run();
+
+    $api->refresh();
+    expect($api->is_enabled)->toBeFalse()
+        ->and($api->production_authorization_status)->toBe('authorized')
+        ->and($api->approved_purposes)->toBe(['internal_staging_test']);
+})->with(['MCA_03', 'TOLL_01']);
+
 test('FASTag APIs stay blocked in production until authorized', function () {
     $owner = User::factory()->customer()->create();
     $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'FASTag Prod Co');
