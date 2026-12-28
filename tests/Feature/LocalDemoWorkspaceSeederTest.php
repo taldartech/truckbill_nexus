@@ -22,8 +22,10 @@ use App\Models\RolePermission;
 use App\Models\TransporterBookBalanceEntry;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
+use App\Models\TripTollTransaction;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\VehicleFastag;
 use App\Support\Database\SoftDeleteUniqueIndex;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\LocalDemoWorkspaceSeeder;
@@ -237,7 +239,9 @@ test('local demo seeder creates isolated companies roles masters and enquiries i
         ->and(BankCashAccount::query()->where('company_id', $companyA->id)->where('name', 'Demo Operating Account')->count())->toBe(1)
         ->and(BankCashAccount::query()->where('company_id', $companyA->id)->where('name', 'Demo Broker Settlement Account')->count())->toBe(1)
         ->and(BankCashAccount::query()->where('name', 'like', 'Demo Operating Account demo-bank:%')->exists())->toBeFalse()
-        ->and(BankCashAccount::query()->where('name', 'like', 'demo-bank:%')->exists())->toBeFalse();
+        ->and(BankCashAccount::query()->where('name', 'like', 'demo-bank:%')->exists())->toBeFalse()
+        ->and(TripTollTransaction::query()->where('company_id', $companyA->id)->count())->toBe(2)
+        ->and(VehicleFastag::query()->where('company_id', $companyA->id)->count())->toBe(1);
 
     Http::assertNothingSent();
     Mail::assertNothingSent();

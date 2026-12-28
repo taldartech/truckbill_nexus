@@ -51,6 +51,8 @@ use App\Domains\Numbering\DocumentNumberConfigurationService;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\OwnFleet\GeneralExpense\GeneralExpenseService;
+use App\Domains\OwnFleet\Toll\TollPlazaMatcher;
+use App\Domains\OwnFleet\Toll\TripTollSyncService;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\OwnFleetRouteService;
 use App\Domains\OwnFleet\Trip\TripMovementService;
@@ -92,6 +94,7 @@ use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
 use App\Domains\Support\Enums\SupportTicketSource;
 use App\Domains\Support\SupportTicketService as PlatformSupportTicketService;
+use App\Domains\Ulip\Enums\TollCategory;
 use App\Models\BankCashAccount;
 use App\Models\Battery;
 use App\Models\Branch;
@@ -136,14 +139,17 @@ use App\Models\SubscriptionPromoCode;
 use App\Models\Support\SupportCategory;
 use App\Models\Support\SupportTicket as PlatformSupportTicket;
 use App\Models\Support\SupportTicketAttachment;
+use App\Models\TollPlaza;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
+use App\Models\TripTollTransaction;
 use App\Models\Tyre;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleDocument;
 use App\Models\VehicleDriverAssignment;
 use App\Models\VehicleEchallan;
+use App\Models\VehicleFastag;
 use App\Models\VehicleMaintenanceRecord;
 use App\Models\Workshop;
 use App\Support\Audit\AuditAction;
@@ -2197,6 +2203,86 @@ class LocalDemoWorkspaceSeeder extends Seeder
         return $vehicle;
     }
 
+    private function ensureDemoTolls(Company $company, Vehicle $vehicle, string $tripMarker): void
+    {
+        $fetchedAt = CarbonImmutable::now('UTC');
+        VehicleFastag::query()->firstOrCreate(
+            ['company_id' => $company->id, 'vehicle_id' => $vehicle->id, 'tag_id' => '34161FA820DEMO0000000001'],
+            [
+                'registration_number' => $vehicle->registration_number,
+                'vehicle_class' => 'VC11',
+                'tag_status' => 'A',
+                'exception_code' => '00',
+                'bank_id' => '607569',
+                'issued_on' => '2024-04-01',
+                'is_commercial' => true,
+                'is_selected' => ! VehicleFastag::query()->where('vehicle_id', $vehicle->id)->where('is_selected', true)->exists(),
+                'last_fetched_at' => $fetchedAt,
+            ],
+        );
+        if ($vehicle->toll_category === null) {
+            $vehicle->forceFill(['toll_category' => TollCategory::BusTruck])->save();
+        }
+
+        $trip = Trip::query()
+            ->where('company_id', $company->id)
+            ->whereHas('lorryReceipt', fn ($query) => $query->where('external_gr_number', $tripMarker))
+            ->first();
+        $start = $trip === null ? null : TripTollSyncService::windowStart($trip);
+        if ($trip === null || $start === null || ! TripTollSyncService::supports($trip)) {
+            return;
+        }
+
+        $rates = ['single' => '350.00', 'return' => '525.00', 'monthly' => '11600.00', 'commercial_registration' => '175.00'];
+        $effective = $start->timezone('Asia/Kolkata')->subMonth()->toDateString();
+        $plaza = TollPlaza::query()->firstOrCreate(
+            ['company_id' => $company->id, 'toll_code' => '9999001'],
+            [
+                'toll_name' => 'Demo Highway',
+                'normalized_name' => TollPlazaMatcher::normalize('Demo Highway'),
+                'state_name' => 'MAHARASHTRA',
+                'latitude' => 18.75,
+                'longitude' => 73.4,
+                'effective_from' => $effective,
+                'revision_on' => $start->addYear()->toDateString(),
+                'rates' => [TollCategory::BusTruck->value => $rates],
+                'fetched_at' => $fetchedAt,
+            ],
+        );
+
+        $crossing = [
+            'trip_id' => $trip->id,
+            'crossed_at' => $start,
+            'lane_direction' => 'N',
+            'vehicle_type' => 'VC11',
+            'vehicle_reg_no' => $vehicle->registration_number,
+            'toll_category' => TollCategory::BusTruck,
+            'last_fetched_at' => $fetchedAt,
+        ];
+        $scope = ['company_id' => $company->id, 'vehicle_id' => $trip->vehicle_id];
+        TripTollTransaction::query()->firstOrCreate([...$scope, 'seq_no' => 'demo-toll-1'], [
+            ...$crossing,
+            'toll_plaza_name' => 'Demo Highway Toll Plaza',
+            'toll_plaza_id' => $plaza->id,
+            'matched_toll_code' => $plaza->toll_code,
+            'matched_toll_name' => $plaza->toll_name,
+            'matched_state_name' => $plaza->state_name,
+            'estimated_charge' => $rates['single'],
+            'rate_effective_from' => $plaza->effective_from,
+            'rate_revision_on' => $plaza->revision_on,
+            'rate_snapshot' => $rates,
+        ]);
+        TripTollTransaction::query()->firstOrCreate([...$scope, 'seq_no' => 'demo-toll-2'], [
+            ...$crossing,
+            'toll_plaza_name' => 'Demo Bypass Toll Plaza',
+            'plaza_candidate_ids' => [],
+            'rate_unavailable_reason' => 'Toll plaza not matched.',
+        ]);
+        if ($trip->toll_last_fetched_at === null) {
+            $trip->forceFill(['toll_last_fetched_at' => $fetchedAt])->saveQuietly();
+        }
+    }
+
     private function ensureDemoEchallans(Company $company, Vehicle $vehicle): void
     {
         $fetchedAt = now();
@@ -3250,6 +3336,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 $trips->complete($dispatched->fresh(), $actor, ['ending_odometer' => '4780']);
             }
         }
+        $this->ensureDemoTolls($company, $oneWayVehicle, $oneWayMarker);
 
         $roundTripMarker = 'demo-ownfleet:'.$company->id.':round-trip-pending';
         $roundTripPayload = [
