@@ -13,6 +13,7 @@ use App\Domains\Ulip\DTOs\UlipAdapterResult;
 use App\Domains\Ulip\DTOs\UlipExecutionContext;
 use App\Domains\Ulip\DTOs\UlipHttpResponse;
 use App\Domains\Ulip\DTOs\UlipResult;
+use App\Domains\Ulip\Enums\TollCategory;
 use App\Domains\Ulip\Enums\UlipDispatchState;
 use App\Domains\Ulip\Enums\UlipEnvironment;
 use App\Domains\Ulip\Enums\UlipImplementationStatus;
@@ -81,6 +82,7 @@ final class UlipService
         'TGVAHAN_01' => ['path' => '/ulip/v1.0.0/TGVAHAN/01', 'method' => 'POST'],
         'FASTAG_01' => ['path' => '/ulip/v1.0.0/FASTAG/01', 'method' => 'POST'],
         'FASTAG_02' => ['path' => '/ulip/v1.0.0/FASTAG/02', 'method' => 'POST'],
+        'TOLL_01' => ['path' => '/ulip/v1.0.0/TOLL/01', 'method' => 'POST'],
     ];
 
     public function __construct(
@@ -422,6 +424,18 @@ final class UlipService
     public function fastag02(UlipExecutionContext $context, string $vehicleNumber = '', string $tagId = ''): UlipResult
     {
         return $this->execute($context, 'FASTAG_02', ['vehiclenumber' => $vehicleNumber, 'tagid' => $tagId]);
+    }
+
+    /**
+     * TOLL_01 — published toll tariffs by toll code, toll name or state name (exactly one).
+     */
+    public function toll01(UlipExecutionContext $context, string $tollCode = '', string $tollName = '', string $stateName = ''): UlipResult
+    {
+        return $this->execute($context, 'TOLL_01', [
+            'tollCode' => $tollCode,
+            'tollName' => $tollName,
+            'stateName' => $stateName,
+        ]);
     }
 
     public function credentialsConfigured(): bool
@@ -1033,6 +1047,7 @@ final class UlipService
             'TGVAHAN_01' => $this->validateTgvahanVehicleNumber($input),
             'FASTAG_01' => $this->validateFastag01($input),
             'FASTAG_02' => $this->validateFastag02($input),
+            'TOLL_01' => $this->validateToll01($input),
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
@@ -1063,6 +1078,12 @@ final class UlipService
                 'vehiclenumber' => $validated['vehicle_number'] ?? '',
                 'tagid' => $validated['tag_id'] ?? '',
             ],
+            'TOLL_01' => [
+                'tollCode' => '',
+                'tollName' => '',
+                'stateName' => '',
+                (string) $validated['toll_field'] => $validated['toll_search'],
+            ],
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
@@ -1089,6 +1110,7 @@ final class UlipService
             'TGVAHAN_01' => $this->parseTgvahan01($raw, $httpStatus, (string) ($validated['vehicle_number'] ?? '')),
             'FASTAG_01' => $this->parseFastag01($raw, $httpStatus, (string) ($validated['vehicle_number'] ?? '')),
             'FASTAG_02' => $this->parseFastag02($raw, $httpStatus, $validated),
+            'TOLL_01' => $this->parseToll01($raw, $httpStatus),
             default => new UlipAdapterResult(
                 status: UlipResultStatus::NotImplemented,
                 data: null,
@@ -3091,6 +3113,127 @@ final class UlipService
         );
     }
 
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{toll_field: string, toll_search: string}
+     */
+    private function validateToll01(array $input): array
+    {
+        $provided = [];
+        foreach (['tollCode', 'tollName', 'stateName'] as $field) {
+            $value = $input[$field] ?? '';
+            $value = is_scalar($value) ? trim((string) $value) : '';
+            if ($value !== '') {
+                $provided[$field] = $value;
+            }
+        }
+
+        if (count($provided) !== 1) {
+            throw new InvalidArgumentException('Provide exactly one of toll code, toll name or state name.');
+        }
+
+        $field = (string) array_key_first($provided);
+        $value = (string) reset($provided);
+        $pattern = $field === 'tollCode' ? '/^\d{1,7}$/' : '/^[A-Za-z0-9@#$%^&*()_+!.,":;?\-\s]{1,200}$/';
+        if (preg_match($pattern, $value) !== 1) {
+            throw new InvalidArgumentException($field === 'tollCode'
+                ? 'Enter a toll code using up to 7 digits.'
+                : 'Enter a valid toll or state name.');
+        }
+
+        return ['toll_field' => $field, 'toll_search' => $value];
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     */
+    private function parseToll01(array $raw, int $httpStatus): UlipAdapterResult
+    {
+        $failure = $this->sarathiHttpOrProviderFailure($raw, $httpStatus, 'Toll rate lookup');
+        if ($failure !== null) {
+            return $failure;
+        }
+
+        $item = $this->firstNestedResult($raw);
+        if ($item === null) {
+            return $this->providerFailure('Toll rate lookup returned an unexpected response.', 'invalid_response');
+        }
+
+        $body = $item['response'] ?? null;
+        $status = strtoupper((string) ($item['responseStatus'] ?? ''));
+        if ($status !== 'SUCCESS' || ! is_array($body)) {
+            $text = strtolower((is_string($body) ? $body : '').' '.$this->nestedProviderText($item));
+            if (preg_match('/no (data|record|result)|not found/', $text) === 1) {
+                return $this->tollNotFound();
+            }
+
+            return $this->providerFailure('Toll rate lookup could not be completed.', 'provider_error');
+        }
+
+        $plazas = [];
+        foreach ($this->listOfRows($body) as $row) {
+            $plaza = $this->normalizeTollPlaza($row);
+            if ($plaza !== null) {
+                $plazas[$plaza['toll_code']] = $plaza;
+            }
+        }
+
+        if ($plazas === []) {
+            return $this->tollNotFound();
+        }
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: ['plazas' => array_values($plazas)],
+        );
+    }
+
+    private function tollNotFound(): UlipAdapterResult
+    {
+        return new UlipAdapterResult(
+            status: UlipResultStatus::NoData,
+            data: null,
+            message: 'No toll plaza was found.',
+            errorClassification: 'record_not_found',
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>|null
+     */
+    private function normalizeTollPlaza(array $row): ?array
+    {
+        $code = $this->scalarText($row['tollCode'] ?? null, 16);
+        $name = $this->scalarText($row['tollName'] ?? null, 255);
+        if ($code === null || $name === null || preg_match('/^\d{1,7}$/', $code) !== 1) {
+            return null;
+        }
+
+        $rates = [];
+        foreach (TollCategory::cases() as $category) {
+            foreach ($category->responseKeys() as $journey => $key) {
+                $amount = $row[$key] ?? null;
+                $rates[$category->value][$journey] = is_numeric($amount) && (float) $amount >= 0
+                    ? number_format((float) $amount, 2, '.', '')
+                    : null;
+            }
+        }
+
+        return [
+            'toll_code' => (string) (int) $code,
+            'toll_name' => $name,
+            'state_name' => $this->scalarText($row['stateName'] ?? null, 120),
+            'latitude' => $this->coordinate($row['latitude'] ?? null, 90),
+            'longitude' => $this->coordinate($row['longitude'] ?? null, 180),
+            'piu' => $this->scalarText($row['piu'] ?? null, 120),
+            'ro' => $this->scalarText($row['ro'] ?? null, 120),
+            'effective_from' => $this->calendarDate($row['dtEffectiveRates'] ?? null, 'd-m-Y'),
+            'revision_on' => $this->calendarDate($row['dtRateRevision'] ?? null, 'd-m-Y'),
+            'rates' => $rates,
+        ];
+    }
+
     private function providerFailure(string $message, string $classification): UlipAdapterResult
     {
         return new UlipAdapterResult(
@@ -3296,6 +3439,10 @@ final class UlipService
 
         if (isset($validated['chassis_number'])) {
             return UlipAuditService::maskIdentifier((string) $validated['chassis_number']);
+        }
+
+        if (isset($validated['toll_search'])) {
+            return UlipAuditService::maskIdentifier((string) $validated['toll_search']);
         }
 
         if (isset($validated['tag_id'])) {

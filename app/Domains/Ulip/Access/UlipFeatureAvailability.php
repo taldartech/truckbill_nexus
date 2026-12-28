@@ -41,6 +41,8 @@ final class UlipFeatureAvailability
 
     public const FEATURE_FASTAG_DETAILS = 'fastag_details';
 
+    public const FEATURE_TOLL_RATES = 'toll_rates';
+
     /**
      * Stable UI feature keys mapped to catalogue API codes.
      * Future ULIP surfaces add a key here and reuse the shared Inertia payload.
@@ -62,6 +64,7 @@ final class UlipFeatureAvailability
         self::FEATURE_TGVAHAN_LOOKUP => ['TGVAHAN_01'],
         self::FEATURE_FASTAG_CROSSINGS => ['FASTAG_01'],
         self::FEATURE_FASTAG_DETAILS => ['FASTAG_02'],
+        self::FEATURE_TOLL_RATES => ['TOLL_01'],
     ];
 
     /** @var array<string, bool>|null */

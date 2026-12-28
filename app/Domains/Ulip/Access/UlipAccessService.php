@@ -46,6 +46,11 @@ final class UlipAccessService
             'permissions' => [PermissionCodes::MASTERS_FASTAG_LOOKUP, PermissionCodes::PLATFORM_VIEW],
             'production_gate' => 'ulip.fastag_lookup_purpose_enabled',
         ],
+        'TOLL_01' => [
+            'purpose' => 'business_toll_rates',
+            'permissions' => [PermissionCodes::TRIP_TOLL_RATES, PermissionCodes::TRIP_VIEW, PermissionCodes::PLATFORM_VIEW_FREIGHT],
+            'production_gate' => 'ulip.toll_lookup_purpose_enabled',
+        ],
     ];
 
     public function __construct(

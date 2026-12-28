@@ -99,6 +99,12 @@ return [
      */
     'fastag_lookup_purpose_enabled' => false,
 
+    /**
+     * Customer toll tariff lookup in production stays off until the ULIP use case is authorized.
+     * This is not an environment variable.
+     */
+    'toll_lookup_purpose_enabled' => false,
+
     'purposes' => [
         'internal_lead_identification' => 'Internal lead identification and verification',
         'internal_staging_test' => 'Authorized Internal Team staging test',
@@ -112,6 +118,7 @@ return [
         'business_tgvahan_lookup' => 'Look up Telangana VAHAN vehicle details while creating a truck',
         'business_fastag_crossings' => 'Fetch FASTag toll crossings for an OwnFleet trip',
         'business_fastag_details' => 'Fetch FASTag details for a truck',
+        'business_toll_rates' => 'Look up published toll plaza tariffs for an OwnFleet trip',
     ],
 
     'default_purpose' => 'internal_lead_identification',

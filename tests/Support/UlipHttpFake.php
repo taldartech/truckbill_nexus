@@ -97,6 +97,10 @@ function fakeUlipHttp(): void
                 return Http::response(ulipFakeFastag02($json), 200);
             }
 
+            if (str_contains($path, '/toll/01')) {
+                return Http::response(ulipFakeToll01($json), 200);
+            }
+
             return Http::response(['message' => 'Fake ULIP route not implemented.'], 404);
         },
     ]);
@@ -1349,4 +1353,93 @@ function ulipFakeFastagTag(string $tagId, string $vehicle, string $status): arra
     }
 
     return ['detail' => $detail];
+}
+
+/**
+ * Replace the TOLL_01 plazas searched by the fake. Null restores the default fixture.
+ *
+ * @param  list<array<string, mixed>>|null  $plazas
+ * @return list<array<string, mixed>>|null
+ */
+function ulipFakeTollPlazas(?array $plazas = null, bool $set = false): ?array
+{
+    static $current = null;
+    if ($set) {
+        $current = $plazas;
+    }
+
+    return $current;
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeToll01(array $json): array
+{
+    $plazas = ulipFakeTollPlazas() ?? [
+        ulipFakeTollPlaza(),
+        ulipFakeTollPlaza(['tollCode' => 15003, 'tollName' => 'Chillakallu', 'stateName' => 'ANDHRA PRADESH', 'latitude' => 16.9, 'longitude' => 80.1]),
+    ];
+
+    $code = (string) ($json['tollCode'] ?? '');
+    $name = strtolower((string) ($json['tollName'] ?? ''));
+    $state = strtolower((string) ($json['stateName'] ?? ''));
+
+    $matches = array_values(array_filter($plazas, static function (array $plaza) use ($code, $name, $state): bool {
+        return match (true) {
+            $code !== '' => (int) $plaza['tollCode'] === (int) $code,
+            $name !== '' => str_contains(strtolower((string) $plaza['tollName']), $name),
+            default => strtolower((string) $plaza['stateName']) === $state,
+        };
+    }));
+
+    return ulipFakeEnvelope($matches);
+}
+
+/**
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function ulipFakeTollPlaza(array $overrides = []): array
+{
+    return array_merge([
+        'lcvRateMulti' => 260,
+        'hcmEmeMonthly' => 19085,
+        'latitude' => 27.218247,
+        'multiAxlerateMulti' => 595,
+        'sevenOrMoreExelSingle' => 695,
+        'fourToSixExelCommReg' => 285,
+        'sevenOrMoreExelReturn' => 1045,
+        'dtEffectiveRates' => '01-10-2025',
+        'fourToSixExelReturn' => 860,
+        'lcvRateSingle' => 175,
+        'hcmEmeSingle' => 575,
+        'stateName' => 'UTTAR PRADESH',
+        'lcvRateMth' => 5810,
+        'tollName' => 'Tundla',
+        'carRateMth' => 3595,
+        'piu' => 'AGRA',
+        'longitude' => 78.272821,
+        'lcvRateCommReg' => 85,
+        'busRateMth' => 12170,
+        'fourToSixExelMonthly' => 19085,
+        'carRateCommReg' => 55,
+        'fourToSixExelSingle' => 575,
+        'hcmEmeReturn' => 860,
+        'carRateMulti' => 160,
+        'busRateCommReg' => 185,
+        'busRateSingle' => 365,
+        'hcmEmeCommReg' => 285,
+        'multiAxlerateSingle' => 400,
+        'sevenOrMoreExelMonthly' => 23235,
+        'dtRateRevision' => '31-03-2026',
+        'tollCode' => 180001,
+        'multiAxlerateCommReg' => 200,
+        'multiAxlerateMth' => 13280,
+        'sevenOrMoreExelCommReg' => 350,
+        'busRateMulti' => 550,
+        'ro' => 'LUCKNOW (UP WEST)',
+        'carRateSingle' => 110,
+    ], $overrides);
 }

@@ -22,6 +22,7 @@ const DISABLED: UlipShare = {
         tgvahan_lookup: false,
         fastag_crossings: false,
         fastag_details: false,
+        toll_rates: false,
     },
 };
 
@@ -50,6 +51,7 @@ export function readUlipShare(props: unknown): UlipShare {
             tgvahan_lookup: Boolean(ulip.features?.tgvahan_lookup),
             fastag_crossings: Boolean(ulip.features?.fastag_crossings),
             fastag_details: Boolean(ulip.features?.fastag_details),
+            toll_rates: Boolean(ulip.features?.toll_rates),
         },
     };
 }

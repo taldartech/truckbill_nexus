@@ -12,7 +12,8 @@ export type UlipFeatureKey =
     | 'vahan_chassis_lookup'
     | 'tgvahan_lookup'
     | 'fastag_crossings'
-    | 'fastag_details';
+    | 'fastag_details'
+    | 'toll_rates';
 
 export type UlipShare = {
     enabled: boolean;

@@ -32,6 +32,7 @@ class UlipApiCatalogueSeeder extends Seeder
         $this->upsertVahanChassis($mcaEnabled);
         $this->upsertTgvahan($mcaEnabled);
         $this->upsertWorkspaceApi('FASTAG_01', 'FASTag toll crossings', 'FASTag', 'FASTag toll crossings of a vehicle during the previous 72 hours.', '/ulip/v1.0.0/FASTAG/01', 'business_fastag_crossings', $mcaEnabled);
+        $this->upsertWorkspaceApi('TOLL_01', 'Toll charges', 'Toll', 'Published toll plaza tariffs by toll code, toll name or state.', '/ulip/v1.0.0/TOLL/01', 'business_toll_rates', $mcaEnabled);
         $this->upsertWorkspaceApi('FASTAG_02', 'FASTag details', 'FASTag', 'FASTag details by vehicle number or FASTag ID.', '/ulip/v1.0.0/FASTAG/02', 'business_fastag_details', $mcaEnabled);
     }
 
@@ -40,21 +41,6 @@ class UlipApiCatalogueSeeder extends Seeder
      */
     private function definitions(bool $mcaEnabled): array
     {
-        $pending = [
-            'implementation_status' => UlipImplementationStatus::PendingImplementation,
-            'staging_verification_status' => 'pending',
-            'production_authorization_status' => 'not_authorized',
-            'is_enabled' => false,
-            'adapter_key' => null,
-            'upstream_path' => null,
-            'supported_consumer_types' => ['internal_admin'],
-            'approved_purposes' => [
-                'internal_lead_identification',
-                'internal_staging_test',
-                'internal_admin_probe',
-            ],
-        ];
-
         $mcaTemplate = [
             'category' => 'MCA',
             'implementation_status' => UlipImplementationStatus::Implemented,
@@ -90,12 +76,6 @@ class UlipApiCatalogueSeeder extends Seeder
                 'adapter_key' => 'mca_05',
                 'upstream_path' => '/ulip/v1.0.0/MCA/05',
                 'description' => 'MCA director profile lookup.',
-            ]),
-            array_merge($pending, [
-                'code' => 'TOLL_01',
-                'name' => 'Toll charges',
-                'category' => 'Toll',
-                'description' => 'Toll charges (Pending Implementation).',
             ]),
         ];
     }
