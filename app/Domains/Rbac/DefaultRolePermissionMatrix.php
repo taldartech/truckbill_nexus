@@ -457,6 +457,7 @@ final class DefaultRolePermissionMatrix
             PermissionCodes::BRANCH_ACCOUNTING_REPORT_VIEW,
             PermissionCodes::BRANCH_ACCOUNTING_VIEW_FINANCIAL,
             PermissionCodes::FLEET_EXPENSE_VIEW,
+            PermissionCodes::TRIP_TOLL_RATES,
         ]);
     }
 

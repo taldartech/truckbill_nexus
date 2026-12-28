@@ -80,7 +80,7 @@ final class TripTollPresenter
                 'id' => $transaction->id,
                 'crossed_at' => self::display($transaction->crossed_at),
                 'toll_plaza_name' => $transaction->toll_plaza_name,
-                'vehicle_class' => $transaction->toll_category?->label() ?? $transaction->vehicle_type,
+                'vehicle_class' => ($ratesEnabled ? $transaction->toll_category?->label() : null) ?? $transaction->vehicle_type,
                 'matched_plaza' => $ratesEnabled && $transaction->matched_toll_code !== null
                     ? implode(' · ', array_filter([$transaction->matched_toll_name, $transaction->matched_toll_code, $transaction->matched_state_name]))
                     : null,

@@ -13,6 +13,7 @@ use App\Models\TripExpense;
 use App\Models\TripTollTransaction;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -73,6 +74,23 @@ final class TripTollExpenseService
     {
         $company = Company::query()->findOrFail($trip->company_id);
 
+        try {
+            return $this->recordLocked($trip, $company, $actor, $items, $payment);
+        } catch (UniqueConstraintViolationException $e) {
+            if (! str_contains($e->getMessage(), 'ttt_expense_uidx')) {
+                throw $e;
+            }
+
+            throw ValidationException::withMessages(['toll' => 'This expense is already linked to another toll crossing.']);
+        }
+    }
+
+    /**
+     * @param  list<array{transaction_id: string, amount?: numeric-string|float|int|null, expense_id?: string|null}>  $items
+     * @param  array<string, mixed>  $payment
+     */
+    private function recordLocked(Trip $trip, Company $company, User $actor, array $items, array $payment): int
+    {
         return DB::transaction(function () use ($trip, $actor, $items, $payment, $company): int {
             $locked = Trip::query()->whereKey($trip->id)->lockForUpdate()->firstOrFail();
             $transactions = TripTollTransaction::query()
@@ -101,6 +119,7 @@ final class TripTollExpenseService
                     : $this->create($locked, $company, $actor, $transaction, $category, $item['amount'] ?? null, $payment);
 
                 $transaction->forceFill([
+                    'assignment_confirmed' => true,
                     'trip_expense_id' => $expense->id,
                     'confirmed_amount' => $expense->amount,
                 ])->save();

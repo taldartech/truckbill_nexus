@@ -941,6 +941,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 Route::post('/vehicles/{vehicle}/fastag/select', [VehicleFastagController::class, 'select'])
                     ->name('branch.vehicles.fastag.select');
                 Route::post('/vehicles/{vehicle}/fastag/toll-category', [VehicleFastagController::class, 'updateTollCategory'])
+                    ->middleware('ulip.enabled:toll_rates')
                     ->name('branch.vehicles.fastag.toll-category');
             });
         });

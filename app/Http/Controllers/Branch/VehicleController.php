@@ -995,8 +995,13 @@ class VehicleController extends Controller
             return null;
         }
 
+        $payload = app(VehicleFastagService::class)->payloadForVehicle($vehicle);
+        if (! app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_TOLL_RATES)) {
+            $payload = [...$payload, 'toll_category' => null, 'toll_category_label' => null, 'toll_categories' => []];
+        }
+
         return [
-            ...app(VehicleFastagService::class)->payloadForVehicle($vehicle),
+            ...$payload,
             'can_manage' => $this->capabilities->allowsMutate($company, CompanyCapabilities::MASTERS_VEHICLES)
                 && app(UlipAccessService::class)->allowsDedicatedApi($actor, 'FASTAG_02', $company, $branch),
         ];

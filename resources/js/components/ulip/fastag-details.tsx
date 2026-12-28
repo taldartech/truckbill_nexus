@@ -217,41 +217,48 @@ export function FastagDetails({
                     ) : null}
                     {renderTags('Active FASTags', activeTags)}
                     {renderTags('Inactive or unverified FASTags', otherTags)}
-                    <div className="grid gap-1 sm:max-w-sm">
-                        <Label htmlFor="vehicle_toll_category">
-                            Toll category
-                            {selected?.vehicle_class
-                                ? ` (FASTag class ${selected.vehicle_class})`
-                                : ''}
-                        </Label>
-                        {details.can_manage ? (
-                            <select
-                                id="vehicle_toll_category"
-                                className={TOLL_SELECT_CLASS}
-                                value={details.toll_category ?? ''}
-                                disabled={busy}
-                                onChange={(event) =>
-                                    submit(saveTollCategory.url(vehicleId), {
-                                        toll_category: event.target.value,
-                                    })
-                                }
-                            >
-                                <option value="">Not selected</option>
-                                {details.toll_categories.map((option) => (
-                                    <option
-                                        key={option.value}
-                                        value={option.value}
-                                    >
-                                        {option.label}
-                                    </option>
-                                ))}
-                            </select>
-                        ) : (
-                            <p className="text-sm">
-                                {details.toll_category_label ?? 'Not selected'}
-                            </p>
-                        )}
-                    </div>
+                    {details.toll_categories.length > 0 ? (
+                        <div className="grid gap-1 sm:max-w-sm">
+                            <Label htmlFor="vehicle_toll_category">
+                                Toll category
+                                {selected?.vehicle_class
+                                    ? ` (FASTag class ${selected.vehicle_class})`
+                                    : ''}
+                            </Label>
+                            {details.can_manage ? (
+                                <select
+                                    id="vehicle_toll_category"
+                                    className={TOLL_SELECT_CLASS}
+                                    value={details.toll_category ?? ''}
+                                    disabled={busy}
+                                    onChange={(event) =>
+                                        submit(
+                                            saveTollCategory.url(vehicleId),
+                                            {
+                                                toll_category:
+                                                    event.target.value,
+                                            },
+                                        )
+                                    }
+                                >
+                                    <option value="">Not selected</option>
+                                    {details.toll_categories.map((option) => (
+                                        <option
+                                            key={option.value}
+                                            value={option.value}
+                                        >
+                                            {option.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            ) : (
+                                <p className="text-sm">
+                                    {details.toll_category_label ??
+                                        'Not selected'}
+                                </p>
+                            )}
+                        </div>
+                    ) : null}
                 </div>
             </FbDetailCard>
         </div>
