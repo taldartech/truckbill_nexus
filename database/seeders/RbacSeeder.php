@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Domains\Rbac\DefaultRolePermissionMatrix;
+use App\Domains\Rbac\DefaultRoleUpgradeService;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\PermissionCacheInvalidator;
 use App\Domains\Rbac\PermissionCodes;
@@ -13,10 +14,11 @@ use Illuminate\Support\Str;
 /**
  * Idempotent Permission Master seed.
  *
- * Fresh default roles receive the implemented module matrix. Existing roles keep
- * their assignments: reseeding never restores revoked grants, reactivates
- * deactivated records, or silently upgrades a legacy baseline. Use
- * `php artisan rbac:upgrade-default-roles --apply` for unmodified legacy roles.
+ * Fresh default roles receive the approved matrix. Reseeding repairs
+ * uninitialized and unmodified system roles, never restores revoked grants on
+ * customized roles, and never reactivates deactivated catalogue records.
+ * Use `php artisan rbac:upgrade-default-roles` to review upgrades, and
+ * `--reset=<slug> --apply` to restore one system role.
  */
 class RbacSeeder extends Seeder
 {
@@ -25,14 +27,14 @@ class RbacSeeder extends Seeder
         $permissionDefinitions = $this->allPermissionDefinitions();
         $roleDefinitions = $this->allRoleDefinitions();
         $customerMatrix = DefaultRolePermissionMatrix::customerDefaults();
-        $internalSupportMatrix = DefaultRolePermissionMatrix::internalDefaults();
+        $internalMatrix = DefaultRolePermissionMatrix::internalDefaults();
         $grantsChanged = false;
 
-        $runSync = function () use ($permissionDefinitions, $roleDefinitions, $customerMatrix, $internalSupportMatrix, &$grantsChanged): void {
+        $runSync = function () use ($permissionDefinitions, $roleDefinitions, $customerMatrix, $internalMatrix, &$grantsChanged): void {
             $permissions = $this->syncPermissions($permissionDefinitions);
             $roles = $this->syncRoles($roleDefinitions);
             $customerGrantsChanged = $this->assignDefaultsToNewRoles($roles['ids'], $roles['created'], $permissions, $customerMatrix, PermissionDomain::Customer);
-            $internalGrantsChanged = $this->assignDefaultsToNewRoles($roles['ids'], $roles['created'], $permissions, $internalSupportMatrix, PermissionDomain::Internal);
+            $internalGrantsChanged = $this->assignDefaultsToNewRoles($roles['ids'], $roles['created'], $permissions, $internalMatrix, PermissionDomain::Internal);
             $grantsChanged = $customerGrantsChanged || $internalGrantsChanged;
         };
 
@@ -40,6 +42,11 @@ class RbacSeeder extends Seeder
             $runSync();
         } else {
             DB::transaction($runSync);
+        }
+
+        $upgrade = app(DefaultRoleUpgradeService::class)->applyApprovedUpgrades();
+        if ($upgrade['applied'] !== []) {
+            $grantsChanged = true;
         }
 
         if ($grantsChanged) {
@@ -242,17 +249,19 @@ class RbacSeeder extends Seeder
      */
     private function allRoleDefinitions(): array
     {
+        $descriptions = DefaultRolePermissionMatrix::defaultRoleDescriptions();
+
         return [
-            ['domain' => PermissionDomain::Internal, 'name' => 'Admin', 'slug' => 'internal.admin', 'is_default' => true, 'is_system' => true, 'description' => 'Ordinary Internal role (permissions configured by Super Admin).'],
-            ['domain' => PermissionDomain::Internal, 'name' => 'Sales Executive', 'slug' => 'internal.sales_executive', 'is_default' => true, 'is_system' => true, 'description' => 'Ordinary Internal role (permissions configured by Super Admin).'],
-            ['domain' => PermissionDomain::Internal, 'name' => 'Support Executive', 'slug' => 'internal.support_executive', 'is_default' => true, 'is_system' => true, 'description' => 'Platform support triage and customer-visible replies.'],
-            ['domain' => PermissionDomain::Internal, 'name' => 'Support Manager', 'slug' => 'internal.support_manager', 'is_default' => true, 'is_system' => true, 'description' => 'Platform support assignment, resolution and reporting.'],
-            ['domain' => PermissionDomain::Internal, 'name' => 'Support Admin', 'slug' => 'internal.support_admin', 'is_default' => true, 'is_system' => true, 'description' => 'Platform support configuration and full workspace administration.'],
-            ['domain' => PermissionDomain::Customer, 'name' => 'Admin', 'slug' => 'customer.admin', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
-            ['domain' => PermissionDomain::Customer, 'name' => 'Operator', 'slug' => 'customer.operator', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
-            ['domain' => PermissionDomain::Customer, 'name' => 'Viewer', 'slug' => 'customer.viewer', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
-            ['domain' => PermissionDomain::Customer, 'name' => 'Operator–No Freight', 'slug' => 'customer.operator_no_freight', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
-            ['domain' => PermissionDomain::Customer, 'name' => 'Viewer–No Freight', 'slug' => 'customer.viewer_no_freight', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Admin', 'slug' => 'internal.admin', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.admin']],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Sales Executive', 'slug' => 'internal.sales_executive', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.sales_executive']],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Support Executive', 'slug' => 'internal.support_executive', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.support_executive']],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Support Manager', 'slug' => 'internal.support_manager', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.support_manager']],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Support Admin', 'slug' => 'internal.support_admin', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.support_admin']],
+            ['domain' => PermissionDomain::Customer, 'name' => 'Admin', 'slug' => 'customer.admin', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['customer.admin']],
+            ['domain' => PermissionDomain::Customer, 'name' => 'Operator', 'slug' => 'customer.operator', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['customer.operator']],
+            ['domain' => PermissionDomain::Customer, 'name' => 'Viewer', 'slug' => 'customer.viewer', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['customer.viewer']],
+            ['domain' => PermissionDomain::Customer, 'name' => 'Operator–No Freight', 'slug' => 'customer.operator_no_freight', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['customer.operator_no_freight']],
+            ['domain' => PermissionDomain::Customer, 'name' => 'Viewer–No Freight', 'slug' => 'customer.viewer_no_freight', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['customer.viewer_no_freight']],
         ];
     }
 

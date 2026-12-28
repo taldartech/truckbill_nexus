@@ -899,18 +899,15 @@ test('[LEG-OWN-00998, 01001..01002] vehicle documents upload under tenant path, 
     $this->delete(route('branch.documents.destroy', [$replaced]), ['remark' => 'Blocked mod delete'])
         ->assertForbidden();
 
-    // LEG-OWN-01002: Admin without explicit delete permission is blocked, while company owner can download and soft-delete vehicle document.
+    // LEG-OWN-01002: Customer Admin default Delete can soft-delete; company owner can also download and soft-delete.
     ownFleetDriverHttpAs($ctx['member'], $ctx);
     $this->get(route('branch.documents.download', [$replaced]))->assertOk();
-    ownFleetDriverHttpAs($ctx['member'], $ctx);
-    $this->delete(route('branch.documents.destroy', [$replaced]), ['remark' => 'Blocked without explicit delete'])
-        ->assertForbidden();
 
     ownFleetDriverHttpAs($ctx['owner'], $ctx);
     $this->get(route('branch.documents.download', [$replaced]))->assertOk();
 
-    ownFleetDriverHttpAs($ctx['owner'], $ctx);
-    $this->delete(route('branch.documents.destroy', [$replaced]), ['remark' => 'Superseded policy'])
+    ownFleetDriverHttpAs($ctx['member'], $ctx);
+    $this->delete(route('branch.documents.destroy', [$replaced]), ['remark' => 'Admin default delete'])
         ->assertRedirect();
 
     expect(DocumentAttachment::query()->whereKey($replaced->id)->exists())->toBeFalse()

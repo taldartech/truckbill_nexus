@@ -1,26 +1,26 @@
 # RBAC Permission Matrix
 
-**Date:** 27 December 2026  
+**Date:** 28 December 2026  
 **Branch:** `development`  
-**Scope:** Implemented TruckBill Nexus permissions, default roles, seeder behaviour, and authorization corrections.
+**Scope:** Implemented TruckBill Nexus permissions, default roles, seeder behaviour, and existing-installation upgrades.
 
-This document is the operational RBAC matrix for the current application. Governing product rules remain in `docs/governing/PRD.md` §6 and `docs/governing/Rules.md`. Earlier phase matrices remain historical records.
+This document is the operational RBAC matrix for the current application. Governing product rules remain in `docs/governing/PRD.md` §6 and `docs/governing/Rules.md`. Earlier phase matrices remain historical records. The customer matrix below supersedes the previous default RBAC matrix.
 
 ## Roles reviewed
 
-| Role                  | Domain                 | Default grants                                                                                                                                    |
-| --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Super Admin           | Internal identity flag | Unrestricted internal access. Not a Permission Master role. Last active Super Admin cannot be deactivated or demoted.                             |
-| Admin                 | Internal               | Configurable. Seeds with no permissions.                                                                                                          |
-| Sales Executive       | Internal               | Configurable. Seeds with no permissions. CRM and onboarding grants are recommended, not automatic.                                                |
-| Support Executive     | Internal               | View and reply on platform support tickets.                                                                                                       |
-| Support Manager       | Internal               | Support executive grants plus assign, manage, and reports.                                                                                        |
-| Support Admin         | Internal               | Support manager grants plus configuration.                                                                                                        |
-| Admin                 | Customer               | Operational view, create, edit, cancel, print, export, freight, and operational settings. Delete and sensitive financial approvals stay explicit. |
-| Operator              | Customer               | View, create, print, and freight. No edit, cancel, delete, or export.                                                                             |
-| Viewer                | Customer               | View, print, and freight. No create or mutation.                                                                                                  |
-| Operator – No Freight | Customer               | Operator operational grants without freight, accounting, or fleet-cost visibility.                                                                |
-| Viewer – No Freight   | Customer               | Viewer grants without freight, accounting, or fleet-cost visibility.                                                                              |
+| Role                  | Domain                 | Default grants                                                                                                                     |
+| --------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Super Admin           | Internal identity flag | Unrestricted internal access. Not a Permission Master role. Last active Super Admin cannot be deactivated or demoted.              |
+| Admin                 | Internal               | Day-to-day CRM, customer management, support, authorized subscription administration, and platform masters.                        |
+| Sales Executive       | Internal               | CRM lead creation, updates, follow-ups, and permitted onboarding visibility.                                                       |
+| Support Executive     | Internal               | View and reply on platform support tickets.                                                                                        |
+| Support Manager       | Internal               | Support tickets, assignments, escalations, and reports.                                                                            |
+| Support Admin         | Internal               | Complete support module administration, including configuration.                                                                   |
+| Admin                 | Customer               | View, create, edit, delete, print, export, freight, accounting, reports, masters, and operational settings in authorized branches. |
+| Operator              | Customer               | View, create, print, and freight. No edit, cancel, delete, or export.                                                              |
+| Viewer                | Customer               | View, print, and freight. No create or mutation.                                                                                   |
+| Operator – No Freight | Customer               | Operator operational grants without freight, accounting, or fleet-cost visibility.                                                 |
+| Viewer – No Freight   | Customer               | Viewer grants without freight, accounting, or fleet-cost visibility.                                                               |
 
 Customer Admin is not Company Owner. Owners receive every customer-domain permission on owned companies through `PermissionResolver`, subject to subscription entitlements and business rules. Branch users receive only the permissions of their active branch role.
 
@@ -32,30 +32,31 @@ Customer Admin is not Company Owner. Owners receive every customer-domain permis
 | Internal |               44 |
 | Total    |              161 |
 
-Every `PermissionCodes` constant is registered by `RbacSeeder`. No permission code checked by the application was missing from the catalogue.
+Every `PermissionCodes` constant is registered by `RbacSeeder`.
 
-### Explicit-only sensitive permissions
+### Sensitive permissions that stay explicit
 
-These are registered and never assigned to a default customer role:
+These remain registered and are not assigned to a default customer role:
 
-- Delete codes, including `platform.operations.delete`, `enquiry.delete`, `lr.delete`, `trip.delete`, `general_expense.delete`, `invoice.delete`, and `partload.delivery_receipt.delete`
 - `lr.number.adjust`
 - `branch.accounting.approve`
 - `branch.accounting.reverse`
-- `branch.accounting.view_financial`
 - `fleet.financial.approve`
 
-Financial statements also require `platform.operations.view_freight`. Accounting navigation already requires freight visibility.
+Customer Admin receives operational Delete permissions by default. Delete still requires the matching Delete permission, module dependency checks, mandatory remarks, and audit logging. Role names never grant Delete at runtime.
 
-### Internal permissions that stay unassigned by default
+Financial statements require `branch.accounting.view_financial` and freight visibility. Customer Admin receives `branch.accounting.view_financial` as part of accounting administration.
 
-Internal Admin and Sales Executive remain configurable. Super Admin must grant these explicitly:
+### Internal permissions that stay restricted
 
-- CRM: `internal.crm.view`, `internal.crm.create`, `internal.crm.edit`, `internal.crm.manage`
-- Onboarding: `internal.onboarding.view`, `internal.onboarding.manage`
-- Users, GST, TDS, platform masters, subscription billing, direct-payment verification, promo management, RBAC settings, audit, and ULIP administration
+Super Admin may still customize internal role permissions. Default Internal Admin does **not** receive:
 
-Recommended Sales Executive grants, for authorized review only: CRM view/create/edit and onboarding view. Do not auto-grant payment verification, platform configuration, RBAC management, ULIP administration, or audit export.
+- Internal user create, edit, or lifecycle management
+- Direct subscription payment verification
+- RBAC / system settings management
+- ULIP configuration
+- Audit export
+- Promo-code management
 
 Internal roles cannot receive customer-domain permissions. Customer roles cannot receive internal-domain permissions.
 
@@ -66,27 +67,34 @@ Internal roles cannot receive customer-domain permissions. Customer roles cannot
 | View                        | Yes                             | Yes      | Yes    | Yes                   | Yes                 |
 | Create                      | Yes                             | Yes      | No     | Yes                   | No                  |
 | Edit                        | Yes                             | No       | No     | No                    | No                  |
-| Delete                      | Explicit only                   | No       | No     | No                    | No                  |
+| Delete                      | Yes                             | No       | No     | No                    | No                  |
 | Cancel                      | Yes, with business restrictions | No       | No     | No                    | No                  |
-| Print                       | Yes                             | Yes      | Yes    | Yes                   | Yes                 |
+| Print                       | Yes                             | Yes      | Yes    | Yes*                  | Yes*                |
 | Export                      | Yes                             | No       | No     | No                    | No                  |
 | View freight                | Yes                             | Yes      | Yes    | No                    | No                  |
 | Manage operational settings | Yes                             | No       | No     | No                    | No                  |
 | Financial approval          | Explicit only                   | No       | No     | No                    | No                  |
 | Accounting reversal         | Explicit only                   | No       | No     | No                    | No                  |
-| View financial statements   | Explicit only                   | No       | No     | No                    | No                  |
+| View financial statements   | Yes                             | No       | No     | No                    | No                  |
 
-Default grant counts after this review:
+\*Print without restricted freight information.
+
+Default grant counts after this correction:
 
 | Role                           | Grants |
 | ------------------------------ | -----: |
-| `customer.admin`               |    105 |
+| `customer.admin`               |    113 |
 | `customer.operator`            |     68 |
 | `customer.viewer`              |     34 |
 | `customer.operator_no_freight` |     63 |
 | `customer.viewer_no_freight`   |     30 |
+| `internal.admin`               |     35 |
+| `internal.sales_executive`     |      4 |
+| `internal.support_executive`   |      2 |
+| `internal.support_manager`     |      5 |
+| `internal.support_admin`       |      6 |
 
-Operator create-like operational actions include enquiry assign/convert, quotation select/broadcast, trip dispatch/complete, challan dispatch, delivery management, and inventory purchase/issue/transfer. Edit, cancel, delete, export, voucher status/bulk, stock adjustment, and settings management stay off Operator.
+Operator create-like operational actions include enquiry assign/convert, quotation select/broadcast, trip dispatch/complete, challan dispatch, delivery memo/POD management, adjustment and payment recording, and inventory purchase/issue/transfer. These are operational workflow actions, not general edit or delete. Edit, cancel, delete, export, voucher status/bulk, stock adjustment, and settings management stay off Operator.
 
 ## Module coverage
 
@@ -95,11 +103,12 @@ Default grants follow the action matrix for implemented modules:
 - FTL / Broker: enquiry, quotation, bilty, lorry hire, vouchers, memo/POD, linked bilties, book balance, invoices, payments, reports
 - OwnFleet: bilty, trips, dispatch/completion, trip expenses through trip permissions, general expenses, invoices, payments, reports
 - Partload: bilty, loading/inward/challan/main challan, delivery receipt, pending delivery/forwarding, in-transit, invoices, reports
-- Fleet and assets: documents, tyres, batteries, maintenance, job cards, stores, inventory, purchases, transfers, adjustments, fleet expenses, fleet reports
-- Accounting: workspace view, voucher create, reports, ledger management for Admin, Tally export for Admin. Approval, reversal, and financial statements remain explicit
+- Fleet and assets: documents, tyres, batteries, maintenance, job cards, stores, inventory, purchases, transfers, fleet expenses, fleet reports
+- Accounting: workspace view, voucher create, reports, ledger management, Tally export, and financial statements for Admin. Approval and reversal remain explicit
 - Masters and settings: masters currently authorize through platform view/create/edit/delete. `masters.*` codes are registered and assigned by action, while runtime master checks still use the platform codes
 - Support tickets: customer support view/create/reply follow the role matrix
-- Reports: `reports.view` is a default view grant. `reports.export` and `platform.operations.export` are Admin export grants. Report export endpoints now require an export permission
+- Reports: `reports.view` is a default view grant. `reports.export` and `platform.operations.export` are Admin export grants
+- CRM, Support, Dashboard, ULIP, Bulk Upload, Print, and Export continue to enforce the matching permission on the server
 
 ## Owner Panel and Branch Panel
 
@@ -110,44 +119,19 @@ Session-based panel separation is unchanged.
 - Deactivated branches, roles, memberships, and assignments do not authorize access.
 - Subscription entitlements and enabled modules still gate navigation and mutation.
 - Cross-company and unassigned-branch access remains denied.
+- Operator and Viewer restrictions apply to direct HTTP requests.
 
 ## No-Freight restrictions
 
 `platform.operations.view_freight` is the freight visibility permission. No-Freight default roles do not receive it.
 
-Backend redaction, not CSS-only hiding, is required on list, view, search, dashboard, print, PDF, report, export, and Inertia/API payloads. This review closed these confirmed leaks:
-
-- Partload inward list and show freight totals and line freight
-- Partload stationery PDF ignored the actor and trusted a client `hide_freight` flag
-- Lorry hire register sorting by freight or outstanding amount
-- Trip profit payload `total_expenses`
-- Partload inward edit payloads
-- Quick Bilty lifecycle transporter-freight detail
-- Job card unit cost and labour amounts
-
-Existing redaction on bilty, invoice, print, dashboard, and profitability reports remains in place. Operator – No Freight can still create operational records. Amounts they type on an authorized entry form are data entry; stored freight is redacted on later reads.
+Backend redaction, not CSS-only hiding, is required on list, view, search, dashboard, print, PDF, report, export, and Inertia/API payloads. Operator – No Freight can still create operational records. Amounts they type on an authorized entry form are data entry; stored freight is redacted on later reads.
 
 Accounting screens stay unavailable to No-Freight roles because accounting requires freight visibility.
 
-## Issues found and corrections
+## Roles & Permissions register
 
-| Issue                                                                                                                  | Correction                                                                                                                     |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Default customer roles received only platform and support codes, so module screens were unusable after a fresh install | Fresh default roles now receive the implemented module matrix                                                                  |
-| `RbacSeeder` used record counts as a baseline and re-inserted missing default grants on every run                      | Reseed registers catalogue rows and assigns defaults only when the default role is created                                     |
-| Reseed could restore a revoked grant because uniqueness is active-only                                                 | Existing role assignments are left unchanged, including deactivated pivots                                                     |
-| Seeder did not invalidate the permission cache                                                                         | A real default-grant insert bumps the global permission generation                                                             |
-| Invoice soft-delete authorized cancel                                                                                  | Soft-delete now requires the workflow delete permission. Broker invoice delete uses explicit `platform.operations.delete`      |
-| Partload inward delete authorized create                                                                               | Delete now requires `platform.operations.delete`                                                                               |
-| Operational report exports reused view permission                                                                      | Broker, OwnFleet, Partload, accounting, and general-expense exports require an export permission                               |
-| GST, TDS, and State/City admin screens accepted any internal identity                                                  | Screens and mutations now require the matching internal permission. Super Admin still bypasses Permission Master               |
-| GST/TDS services checked customer `platform.operations.manage_settings`                                                | Mutations now check the internal GST/TDS permission                                                                            |
-| Party default charges were gated by the `customer.admin` role slug                                                     | Charges now require Company Owner or `platform.operations.manage_settings`                                                     |
-| Report export buttons remained visible to roles that the server now refuses                                            | Broker, OwnFleet, Partload, general-expense, and accounting screens hide export actions unless the actor has export permission |
-
-Unused or weakly enforced codes remain registered: `masters.*` runtime checks still use platform codes; `platform.operations.print` and `platform.operations.cancel` are catalogue actions while many screens authorize print through the module view/print code; `internal.users.edit` is registered for configurable assignment.
-
-Internal Admin still receives CRM access through the existing Internal Admin role policy in CRM screens. That access is not converted into automatic Permission Master grants.
+The register displays the count of active, non-deactivated permission assignments whose permission records are also active. Default roles show their approved description. A default role with no grant history is marked **Needs initialization**.
 
 ## Seeder execution and upgrade
 
@@ -157,29 +141,48 @@ Fresh installation:
 php artisan db:seed --class=RbacSeeder
 ```
 
-Safe to repeat. Repeated execution does not create duplicate permissions or roles, change IDs, delete custom roles, change user-role assignments, restore revoked grants, reactivate deactivated permissions or roles, or overwrite customized default-role grants.
+Safe to repeat. Repeated execution does not create duplicate permissions or roles, change IDs, delete custom roles, or change user-role assignments. Unmodified or uninitialized system roles are repaired to the approved matrix. Customized roles, including roles whose grants were deliberately revoked, are left unchanged.
 
-Existing installations that still have the historical platform-and-support baseline are **not** upgraded by ordinary reseed. Review first:
+Existing installations should register any new catalogue rows, then review and apply:
 
 ```bash
+php artisan db:seed --class=RbacSeeder
 php artisan rbac:upgrade-default-roles
-```
-
-Apply only to default roles whose active grants still exactly match that legacy baseline:
-
-```bash
 php artisan rbac:upgrade-default-roles --apply
 ```
 
-Roles that differ from both the legacy baseline and the current matrix are reported and left unchanged. Newly introduced permission codes are registered on reseed and are not silently granted to existing roles.
+The dry run reports current permission count, expected permission count, missing permissions, unexpected permissions, roles requiring initialization, and customized roles requiring review.
+
+The upgrade command recognizes:
+
+- the historical platform-and-support baseline
+- the previous implemented module matrix, which withheld Customer Admin Delete
+- previously unconfigured Internal Admin and Sales Executive roles with no grant history
+
+Reset one system role to the approved defaults without recreating user assignments:
+
+```bash
+php artisan rbac:upgrade-default-roles --reset=customer.admin
+php artisan rbac:upgrade-default-roles --reset=customer.admin --apply
+```
 
 Do not run destructive migrate or seed commands against production or the developer database `nexus`.
+
+## Production commands after deployment
+
+```bash
+php artisan db:seed --class=RbacSeeder
+php artisan rbac:upgrade-default-roles
+php artisan rbac:upgrade-default-roles --apply
+```
+
+Review any customized roles reported by the dry run before using `--reset=<slug> --apply`.
 
 ## Developer instructions for a new permission
 
 1. Add a stable code to `PermissionCodes` and the matching catalogue method.
 2. Register the name, description, module, and submodule in `RbacSeeder`.
-3. Add the code to `DefaultRolePermissionMatrix` only when the role matrix allows that action. Keep delete and sensitive financial permissions explicit.
+3. Add the code to `DefaultRolePermissionMatrix` only when the role matrix allows that action. Keep numbering adjustment, accounting approval/reversal, and fleet financial approval explicit.
 4. Enforce the code on the server. Hide or disable the corresponding UI from the same server permission payload.
 5. Redact freight and financial amounts in the backend when the actor lacks freight visibility.
 6. Add Pest coverage for grant, denial, and reseed safety.
@@ -191,20 +194,16 @@ Do not add a second RBAC architecture, hardcoded role-name checks, or a new pack
 
 Disposable databases only. Developer database `nexus` on port 5432 was not migrated or seeded.
 
-| Run                                                                                 | Result                     |
-| ----------------------------------------------------------------------------------- | -------------------------- |
-| PostgreSQL `:5433` `tests/Feature/Rbac`                                             | 40 passed, 1937 assertions |
-| PostgreSQL `:5433` no-freight, invoice delete, GST/TDS, geography, and seeder tests | 32 passed, 957 assertions  |
-| MySQL `:3307` matrix and no-freight/export authorization tests                      | 12 passed, 302 assertions  |
-| Pint, PHPStan, `npm run types:check`, `npm run check`, and `npm run build`          | Passed                     |
+| Run                                                                                              | Result                                       |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| PostgreSQL `:5433` `tests/Feature/Rbac`                                                          | 45 passed                                    |
+| PostgreSQL `:5433` Permission Master, DatabaseSeeder, Phase 4/5, financial statements, catalogue | 57 passed                                    |
+| PostgreSQL `:5433` related admin CRM/subscription and OwnFleet RBAC parity                       | 197 passed after promo-view assertion update |
 
-Covered behaviours include catalogue registration, default grants, custom-role preservation, reseed idempotency, revoked and deactivated persistence, viewer/operator denials, internal GST denial, domain isolation, cache generation bump on upgrade, and legacy-baseline upgrade versus customized roles.
+Covered behaviours include catalogue registration, default grants, Internal Admin and Sales Executive defaults, Customer Admin CRUD, Operator/Viewer denials, No-Freight restrictions, uninitialized-role repair, previous-matrix upgrade, customized-role preservation, reset without recreating assignments, register counts, reseed idempotency, cache invalidation, and tenant isolation.
 
 ## Remaining decisions
 
 - Whether `masters.*` should replace platform codes for master screens. Runtime checks still use platform permissions.
-- Whether Sales Executive should receive the recommended CRM and onboarding grants. They are not assigned automatically.
-- Internal Admin must be granted GST, TDS, and location permissions before those screens open. Super Admin access is unchanged.
-- Existing production roles that were customized, or that no longer match the legacy baseline, need authorized review before any grant is added.
-- Remaining secondary financial payloads should continue to use `FreightAmountPresentation` whenever a new screen is added. Confirmed leaks found in this review were corrected at the backend.
-- Local demo custom roles in `LocalDemoWorkspaceSeeder` are fixtures, not production defaults, and still grant some explicit delete and financial permissions for demonstration.
+- Remaining secondary financial payloads should continue to use `FreightAmountPresentation` whenever a new screen is added.
+- Local demo custom roles in `LocalDemoWorkspaceSeeder` are fixtures, not production defaults.

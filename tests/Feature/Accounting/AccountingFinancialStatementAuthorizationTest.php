@@ -23,6 +23,7 @@ afterEach(function () {
 
 test('profit and loss returns 403 without view financial and 200 with report view and view financial', function () {
     $ctx = tripWorkspace(['broker'], ['accounting']);
+    tripRevoke('customer.admin', PermissionCodes::BRANCH_ACCOUNTING_VIEW_FINANCIAL);
     foreach ([
         PermissionCodes::BRANCH_ACCOUNTING_VIEW,
         PermissionCodes::BRANCH_ACCOUNTING_REPORT_VIEW,

@@ -43,7 +43,7 @@ afterEach(function () {
     TenantContextHolder::clear();
 });
 
-test('phase5 trip permissions are registered and default admin receives operational trip grants without delete', function () {
+test('phase5 trip permissions are registered and default admin receives operational trip grants including delete', function () {
     $codes = collect(Permission::query()->where('code', 'like', 'trip.%')->pluck('code'));
 
     expect($codes)->toContain(PermissionCodes::TRIP_VIEW)
@@ -68,7 +68,7 @@ test('phase5 trip permissions are registered and default admin receives operatio
         ->exists();
 
     expect($granted)->toBe(3)
-        ->and($deleted)->toBeFalse();
+        ->and($deleted)->toBeTrue();
 });
 
 test('ownfleet lr creates exactly one pending trip with primary driver', function () {

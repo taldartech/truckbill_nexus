@@ -329,3 +329,11 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Module-wise summaries, product filters, and the full-width Quick Branch Access list were removed. Owner Enter Branch is a searchable header control that reuses the existing branch-entry confirmation and session restrictions.
 - KPI comparison uses the equal-length window immediately before the selected period. Operating contribution remains distinct from accounting profit. When operating revenue is present and recorded direct costs are zero, gross profit is omitted rather than shown as 100% margin.
 - Verification: focused dashboard, entitlement, workspace, and legacy dashboard Pest on PostgreSQL `:5433`; `npm run types:check`; PHPStan on changed dashboard services. Browser on `https://nexus.truckbill.test`: Owner dashboard, Enter Branch search and confirmation, Pune and Mumbai branch dashboards, financial-year monthly chart, outstanding report link, View all alerts, and mobile stacked layout. Commit: `6a56ba3b`. No push.
+
+## 2026-12-28 — Default RBAC permission matrix correction
+
+- Customer Admin defaults now include operational create, view, edit and delete, plus print, export, freight, accounting, reports, masters and operational settings. Operator and Viewer remain unable to edit or delete. No-Freight roles still cannot view restricted freight.
+- Internal Admin and Sales Executive now seed with usable defaults. Super Admin management, payment verification, RBAC administration and ULIP configuration stay restricted.
+- `RbacSeeder` and `rbac:upgrade-default-roles` initialize empty system roles, recognize previous default matrices, preserve customized roles and user assignments, and support `--reset=<slug>`.
+- Roles & Permissions counts now reflect active effective assignments, with default-role descriptions and an initialization indicator.
+- Production apply commands: `php artisan db:seed --class=RbacSeeder`, then `php artisan rbac:upgrade-default-roles` and `php artisan rbac:upgrade-default-roles --apply`. No push.

@@ -15,6 +15,7 @@ use App\Models\InternalRoleAssignment;
 use App\Models\PaymentIntent;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\RolePermission;
 use App\Models\State;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionBillingPeriod;
@@ -88,7 +89,14 @@ function catalogueSalesUser(User $superAdmin): User
     $sales = User::factory()->internal()->create();
     $role = Role::query()->where('domain', PermissionDomain::Internal->value)->where('slug', 'internal.sales_executive')->firstOrFail();
     $permission = Permission::query()->where('code', 'internal.crm.view')->firstOrFail();
-    app(PermissionMasterService::class)->assignPermissionToRole($superAdmin, $role, $permission, 'Sales may view CRM');
+    $alreadyGranted = RolePermission::query()
+        ->where('role_id', $role->id)
+        ->where('permission_id', $permission->id)
+        ->whereNull('deactivated_at')
+        ->exists();
+    if (! $alreadyGranted) {
+        app(PermissionMasterService::class)->assignPermissionToRole($superAdmin, $role, $permission, 'Sales may view CRM');
+    }
     InternalRoleAssignment::query()->create(['id' => (string) Str::uuid(), 'user_id' => $sales->id, 'role_id' => $role->id]);
 
     return $sales;

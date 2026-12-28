@@ -29,7 +29,7 @@ Security and tenant isolation → immutable financial/audit integrity → explic
 
 - Action permissions assigned to roles, not users; customer roles assigned per branch.
 - Owner designation separate.
-- Delete is explicit, never inferred from Admin/Owner.
+- Delete is an explicit permission, never inferred from a role name. Customer Admin receives applicable operational Delete permissions by default. Delete remains subject to module restrictions, mandatory remarks and audit logging.
 - Role cannot be deleted. Deactivated role cannot be newly assigned; affected users must be reassigned before branch access continues.
 - Permission changes immediate; cache invalidation.
 - Internal/customer permission domains separate.

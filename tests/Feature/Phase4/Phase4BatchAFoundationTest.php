@@ -230,7 +230,7 @@ test('conversion pivot allows multiple lr links without fixing cardinality', fun
     expect($conversion->lorryReceiptLinks()->count())->toBe(2);
 });
 
-test('phase 4 permissions are registered and default admin receives operational grants without delete', function () {
+test('phase 4 permissions are registered and default admin receives operational grants including delete', function () {
     $this->seed(RbacSeeder::class);
     $this->seed(RbacSeeder::class);
 
@@ -249,9 +249,9 @@ test('phase 4 permissions are registered and default admin receives operational 
 
     expect($adminCodes)->toContain(PermissionCodes::LR_VIEW)
         ->and($adminCodes)->toContain(PermissionCodes::ENQUIRY_CREATE)
-        ->and($adminCodes)->not->toContain(PermissionCodes::PLATFORM_DELETE)
-        ->and($adminCodes)->not->toContain(PermissionCodes::ENQUIRY_DELETE)
-        ->and($adminCodes)->not->toContain(PermissionCodes::LR_DELETE)
+        ->and($adminCodes)->toContain(PermissionCodes::PLATFORM_DELETE)
+        ->and($adminCodes)->toContain(PermissionCodes::ENQUIRY_DELETE)
+        ->and($adminCodes)->toContain(PermissionCodes::LR_DELETE)
         ->and($adminCodes)->not->toContain(PermissionCodes::LR_NUMBER_ADJUST);
 });
 

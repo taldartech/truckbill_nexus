@@ -73,8 +73,15 @@ test('fresh default roles receive the implemented matrix and internal domains st
         expect(matrixActiveCodes($slug, PermissionDomain::Internal))->toEqualCanonicalizing($codes);
     }
 
-    expect(matrixActiveCodes('internal.admin', PermissionDomain::Internal))->toBe([])
-        ->and(matrixActiveCodes('internal.sales_executive', PermissionDomain::Internal))->toBe([]);
+    expect(matrixActiveCodes('internal.admin', PermissionDomain::Internal))->not->toBe([])
+        ->and(matrixActiveCodes('internal.sales_executive', PermissionDomain::Internal))->toContain(PermissionCodes::INTERNAL_CRM_VIEW)
+        ->and(matrixActiveCodes('internal.admin', PermissionDomain::Internal))->not->toContain(PermissionCodes::INTERNAL_SETTINGS_MANAGE)
+        ->and(matrixActiveCodes('internal.admin', PermissionDomain::Internal))->not->toContain(PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_VERIFY)
+        ->and(matrixActiveCodes('internal.admin', PermissionDomain::Internal))->not->toContain(PermissionCodes::INTERNAL_ULIP_MANAGE)
+        ->and(matrixActiveCodes('customer.admin'))->toContain(PermissionCodes::PLATFORM_DELETE)
+        ->and(matrixActiveCodes('customer.admin'))->toContain(PermissionCodes::LR_DELETE)
+        ->and(matrixActiveCodes('customer.operator'))->not->toContain(PermissionCodes::LR_EDIT)
+        ->and(matrixActiveCodes('customer.viewer'))->not->toContain(PermissionCodes::LR_CREATE);
 
     $customerCodes = PermissionCodes::customerAllCodes();
     foreach (['internal.admin', 'internal.sales_executive', 'internal.support_executive', 'internal.support_manager', 'internal.support_admin'] as $slug) {
@@ -131,7 +138,7 @@ test('repeated seeding keeps ids and does not restore revoked or deactivated rec
         ->and(RolePermission::query()->count())->toBe($pivotCount + 1);
 });
 
-test('ordinary reseed does not upgrade a legacy baseline and the explicit command does', function (): void {
+test('legacy baseline is recognized and the upgrade command applies approved defaults', function (): void {
     $legacy = DefaultRolePermissionMatrix::customerLegacyBaseline();
 
     foreach ($legacy as $slug => $codes) {
@@ -147,20 +154,49 @@ test('ordinary reseed does not upgrade a legacy baseline and the explicit comman
         }
     }
 
-    (new RbacSeeder)->run();
-
-    expect(matrixActiveCodes('customer.admin'))->toEqualCanonicalizing($legacy['customer.admin'])
-        ->and(matrixActiveCodes('customer.admin'))->not->toContain(PermissionCodes::LR_VIEW);
-
     $generation = app(PermissionCacheInvalidator::class)->globalGeneration();
 
     Artisan::call('rbac:upgrade-default-roles');
     expect(matrixActiveCodes('customer.admin'))->not->toContain(PermissionCodes::LR_VIEW);
 
+    $dryRun = Artisan::output();
+    expect($dryRun)->toContain('legacy_baseline')
+        ->and($dryRun)->toContain('Current');
+
     Artisan::call('rbac:upgrade-default-roles', ['--apply' => true]);
 
     expect(matrixActiveCodes('customer.admin'))->toEqualCanonicalizing(DefaultRolePermissionMatrix::customerDefaults()['customer.admin'])
         ->and(app(PermissionCacheInvalidator::class)->globalGeneration())->toBeGreaterThan($generation);
+});
+
+test('ordinary reseed upgrades an unmodified previous module matrix and leaves customized roles unchanged', function (): void {
+    $previous = DefaultRolePermissionMatrix::customerPreviousModuleMatrix();
+
+    foreach ($previous as $slug => $codes) {
+        $role = Role::query()->where('slug', $slug)->where('domain', PermissionDomain::Customer->value)->firstOrFail();
+        DB::table('role_permissions')->where('role_id', $role->id)->delete();
+
+        foreach ($codes as $code) {
+            RolePermission::query()->create([
+                'id' => (string) Str::uuid(),
+                'role_id' => $role->id,
+                'permission_id' => Permission::query()->where('code', $code)->value('id'),
+            ]);
+        }
+    }
+
+    $operator = Role::query()->where('slug', 'customer.operator')->firstOrFail();
+    RolePermission::query()->create([
+        'id' => (string) Str::uuid(),
+        'role_id' => $operator->id,
+        'permission_id' => Permission::query()->where('code', PermissionCodes::LR_EDIT)->value('id'),
+    ]);
+
+    (new RbacSeeder)->run();
+
+    expect(matrixActiveCodes('customer.admin'))->toEqualCanonicalizing(DefaultRolePermissionMatrix::customerDefaults()['customer.admin'])
+        ->and(matrixActiveCodes('customer.admin'))->toContain(PermissionCodes::LR_DELETE)
+        ->and(matrixActiveCodes('customer.operator'))->toContain(PermissionCodes::LR_EDIT);
 });
 
 test('upgrade leaves a customized default role unchanged and reports missing grants', function (): void {
@@ -227,8 +263,8 @@ test('ordinary internal users cannot open gst administration without the gst per
     app(RoleAssignmentService::class)->assignInternalRole(
         User::factory()->superAdmin()->create(),
         $internal,
-        Role::query()->where('slug', 'internal.admin')->where('domain', PermissionDomain::Internal->value)->firstOrFail(),
-        'Assign internal admin',
+        Role::query()->where('slug', 'internal.support_executive')->where('domain', PermissionDomain::Internal->value)->firstOrFail(),
+        'Assign support executive',
     );
 
     $this->actingAs($internal)

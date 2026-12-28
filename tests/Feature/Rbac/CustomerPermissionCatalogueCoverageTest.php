@@ -132,15 +132,17 @@ test('default customer role matrix matches the implemented module grants', funct
     foreach (DefaultRolePermissionMatrix::customerDefaults() as $slug => $codes) {
         $actual = activeCodesForRole(customerRoleBySlug($slug));
         expect($actual)->toEqualCanonicalizing($codes)
-            ->and($actual)->not->toContain(PermissionCodes::PLATFORM_DELETE)
             ->and($actual)->toContain(PermissionCodes::LR_VIEW);
     }
 
     expect(activeCodesForRole(customerRoleBySlug('customer.viewer')))->not->toContain(PermissionCodes::LR_CREATE)
         ->and(activeCodesForRole(customerRoleBySlug('customer.operator')))->not->toContain(PermissionCodes::LR_EDIT)
+        ->and(activeCodesForRole(customerRoleBySlug('customer.operator')))->not->toContain(PermissionCodes::PLATFORM_DELETE)
         ->and(activeCodesForRole(customerRoleBySlug('customer.operator_no_freight')))->not->toContain(PermissionCodes::PLATFORM_VIEW_FREIGHT)
         ->and(activeCodesForRole(customerRoleBySlug('customer.admin')))->toContain(PermissionCodes::LR_EDIT)
-        ->and(activeCodesForRole(customerRoleBySlug('customer.admin')))->not->toContain(PermissionCodes::BRANCH_ACCOUNTING_VIEW_FINANCIAL);
+        ->and(activeCodesForRole(customerRoleBySlug('customer.admin')))->toContain(PermissionCodes::PLATFORM_DELETE)
+        ->and(activeCodesForRole(customerRoleBySlug('customer.admin')))->toContain(PermissionCodes::BRANCH_ACCOUNTING_VIEW_FINANCIAL)
+        ->and(activeCodesForRole(customerRoleBySlug('customer.admin')))->not->toContain(PermissionCodes::LR_NUMBER_ADJUST);
 });
 
 test('each customer permission code can be granted and denied via authorizer for an isolated role', function () {

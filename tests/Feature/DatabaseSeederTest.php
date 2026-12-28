@@ -103,7 +103,7 @@ test('default database seeder seeds rbac with valid uuids and expected customer 
 
     $adminCodes = rolePermissionCodes('customer.admin');
     expect($adminCodes)->toEqualCanonicalizing(expectedAdminPermissionCodes())
-        ->and($adminCodes)->not->toContain(PermissionCodes::PLATFORM_DELETE);
+        ->and($adminCodes)->toContain(PermissionCodes::PLATFORM_DELETE);
 
     $defaults = DefaultRolePermissionMatrix::customerDefaults();
 
@@ -112,14 +112,8 @@ test('default database seeder seeds rbac with valid uuids and expected customer 
         ->and(rolePermissionCodes('customer.operator_no_freight'))->toEqualCanonicalizing($defaults['customer.operator_no_freight'])
         ->and(rolePermissionCodes('customer.viewer_no_freight'))->toEqualCanonicalizing($defaults['customer.viewer_no_freight']);
 
-    foreach (Role::query()->where('domain', PermissionDomain::Customer->value)->pluck('id') as $roleId) {
-        $codes = RolePermission::query()
-            ->where('role_id', $roleId)
-            ->whereNull('deactivated_at')
-            ->with('permission')
-            ->get()
-            ->pluck('permission.code');
-        expect($codes)->not->toContain(PermissionCodes::PLATFORM_DELETE);
+    foreach (['customer.operator', 'customer.viewer', 'customer.operator_no_freight', 'customer.viewer_no_freight'] as $slug) {
+        expect(rolePermissionCodes($slug))->not->toContain(PermissionCodes::PLATFORM_DELETE);
     }
 });
 

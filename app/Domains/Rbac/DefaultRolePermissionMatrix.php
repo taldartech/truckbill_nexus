@@ -5,9 +5,10 @@ namespace App\Domains\Rbac;
 /**
  * Default customer and internal role grants derived from implemented module actions.
  *
- * Delete, financial approval, accounting reversal, financial statements and
- * restricted numbering adjustments stay explicit. Existing installations are
- * upgraded only through the explicit legacy-baseline upgrade path.
+ * Customer Admin receives operational CRUD, including Delete. Restricted numbering,
+ * accounting approval/reversal, and fleet financial approval stay explicit.
+ * Existing installations are upgraded only when a system role is uninitialized
+ * or still matches a recognized previous default matrix.
  */
 final class DefaultRolePermissionMatrix
 {
@@ -22,6 +23,25 @@ final class DefaultRolePermissionMatrix
 
         return [
             'customer.admin' => $admin,
+            'customer.operator' => $operator,
+            'customer.viewer' => $viewer,
+            'customer.operator_no_freight' => self::withoutFreightVisibility($operator),
+            'customer.viewer_no_freight' => self::withoutFreightVisibility($viewer),
+        ];
+    }
+
+    /**
+     * Implemented module matrix used immediately before this correction.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function customerPreviousModuleMatrix(): array
+    {
+        $operator = self::operatorCodes();
+        $viewer = self::viewerCodes();
+
+        return [
+            'customer.admin' => self::previousAdminCodes(),
             'customer.operator' => $operator,
             'customer.viewer' => $viewer,
             'customer.operator_no_freight' => self::withoutFreightVisibility($operator),
@@ -87,6 +107,8 @@ final class DefaultRolePermissionMatrix
     public static function internalDefaults(): array
     {
         return [
+            'internal.admin' => self::internalAdminCodes(),
+            'internal.sales_executive' => self::salesExecutiveCodes(),
             'internal.support_executive' => [
                 PermissionCodes::INTERNAL_SUPPORT_VIEW,
                 PermissionCodes::INTERNAL_SUPPORT_REPLY,
@@ -110,13 +132,72 @@ final class DefaultRolePermissionMatrix
     }
 
     /**
-     * Internal Admin and Sales Executive remain configurable and seed with no grants.
+     * Previous internal defaults: support roles were seeded; Admin and Sales were empty.
      *
+     * @return array<string, list<string>>
+     */
+    public static function internalPreviousDefaults(): array
+    {
+        $current = self::internalDefaults();
+
+        return [
+            'internal.admin' => [],
+            'internal.sales_executive' => [],
+            'internal.support_executive' => $current['internal.support_executive'],
+            'internal.support_manager' => $current['internal.support_manager'],
+            'internal.support_admin' => $current['internal.support_admin'],
+        ];
+    }
+
+    /**
      * @return array<string, list<string>>
      */
     public static function internalLegacyBaseline(): array
     {
-        return self::internalDefaults();
+        return self::internalPreviousDefaults();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function defaultRoleDescriptions(): array
+    {
+        return [
+            'internal.admin' => 'Day-to-day CRM, customer management, support, authorized subscription administration, and platform masters.',
+            'internal.sales_executive' => 'CRM lead creation, updates, follow-ups, and permitted onboarding visibility.',
+            'internal.support_executive' => 'View and respond to platform support tickets.',
+            'internal.support_manager' => 'Support tickets, assignments, escalations, and support reports.',
+            'internal.support_admin' => 'Complete support module administration, including configuration.',
+            'customer.admin' => 'Manage operations in authorized branches: view, create, edit, delete, print, export, freight, accounting, and operational settings.',
+            'customer.operator' => 'Create and view operational records, view freight, and print authorized documents. Cannot edit or delete.',
+            'customer.viewer' => 'View operational records and freight, and print authorized documents. Cannot create or modify records.',
+            'customer.operator_no_freight' => 'Operator permissions without stored freight, rates, profitability, or related financial visibility.',
+            'customer.viewer_no_freight' => 'Viewer permissions without stored freight, rates, profitability, or related financial visibility.',
+        ];
+    }
+
+    /**
+     * Recognized unmodified grant sets for a default role, excluding the current matrix.
+     *
+     * @return list<list<string>>
+     */
+    public static function recognizedPreviousMatrices(string $slug): array
+    {
+        $matrices = [];
+
+        if (isset(self::customerPreviousModuleMatrix()[$slug])) {
+            $matrices[] = self::customerPreviousModuleMatrix()[$slug];
+        }
+
+        if (isset(self::customerLegacyBaseline()[$slug])) {
+            $matrices[] = self::customerLegacyBaseline()[$slug];
+        }
+
+        if (isset(self::internalPreviousDefaults()[$slug])) {
+            $matrices[] = self::internalPreviousDefaults()[$slug];
+        }
+
+        return $matrices;
     }
 
     /**
@@ -138,22 +219,31 @@ final class DefaultRolePermissionMatrix
      */
     private static function adminCodes(): array
     {
-        $withheld = [
+        return self::except(PermissionCodes::customerAllCodes(), [
+            PermissionCodes::LR_NUMBER_ADJUST,
+            PermissionCodes::BRANCH_ACCOUNTING_APPROVE,
+            PermissionCodes::BRANCH_ACCOUNTING_REVERSE,
+            PermissionCodes::FLEET_FINANCIAL_APPROVE,
+        ]);
+    }
+
+    /**
+     * Previous Customer Admin defaults withheld Delete and financial-statement visibility.
+     *
+     * @return list<string>
+     */
+    private static function previousAdminCodes(): array
+    {
+        return self::except(self::adminCodes(), [
             PermissionCodes::PLATFORM_DELETE,
             PermissionCodes::ENQUIRY_DELETE,
             PermissionCodes::LR_DELETE,
-            PermissionCodes::LR_NUMBER_ADJUST,
             PermissionCodes::TRIP_DELETE,
             PermissionCodes::GENERAL_EXPENSE_DELETE,
             PermissionCodes::INVOICE_DELETE,
             PermissionCodes::PARTLOAD_DR_DELETE,
-            PermissionCodes::BRANCH_ACCOUNTING_APPROVE,
-            PermissionCodes::BRANCH_ACCOUNTING_REVERSE,
             PermissionCodes::BRANCH_ACCOUNTING_VIEW_FINANCIAL,
-            PermissionCodes::FLEET_FINANCIAL_APPROVE,
-        ];
-
-        return self::except(PermissionCodes::customerAllCodes(), $withheld);
+        ]);
     }
 
     /**
@@ -277,6 +367,63 @@ final class DefaultRolePermissionMatrix
     }
 
     /**
+     * @return list<string>
+     */
+    private static function internalAdminCodes(): array
+    {
+        return [
+            PermissionCodes::INTERNAL_CRM_VIEW,
+            PermissionCodes::INTERNAL_CRM_CREATE,
+            PermissionCodes::INTERNAL_CRM_EDIT,
+            PermissionCodes::INTERNAL_CRM_MANAGE,
+            PermissionCodes::INTERNAL_ONBOARDING_VIEW,
+            PermissionCodes::INTERNAL_ONBOARDING_MANAGE,
+            PermissionCodes::INTERNAL_SUPPORT_VIEW,
+            PermissionCodes::INTERNAL_SUPPORT_REPLY,
+            PermissionCodes::INTERNAL_SUPPORT_ASSIGN,
+            PermissionCodes::INTERNAL_SUPPORT_MANAGE,
+            PermissionCodes::INTERNAL_SUPPORT_REPORTS,
+            PermissionCodes::INTERNAL_USERS_VIEW,
+            PermissionCodes::INTERNAL_MASTERS_VIEW,
+            PermissionCodes::INTERNAL_MASTERS_CREATE,
+            PermissionCodes::INTERNAL_MASTERS_EDIT,
+            PermissionCodes::INTERNAL_MASTERS_MANAGE,
+            PermissionCodes::INTERNAL_GST_VIEW,
+            PermissionCodes::INTERNAL_GST_CREATE,
+            PermissionCodes::INTERNAL_GST_EDIT,
+            PermissionCodes::INTERNAL_GST_MANAGE,
+            PermissionCodes::INTERNAL_TDS_VIEW,
+            PermissionCodes::INTERNAL_TDS_CREATE,
+            PermissionCodes::INTERNAL_TDS_EDIT,
+            PermissionCodes::INTERNAL_TDS_MANAGE,
+            PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_VIEW,
+            PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE,
+            PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_VIEW,
+            PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_RECORD,
+            PermissionCodes::INTERNAL_SUBSCRIPTION_PROMOS_VIEW,
+            PermissionCodes::INTERNAL_SETTINGS_VIEW,
+            PermissionCodes::INTERNAL_AUDIT_VIEW,
+            PermissionCodes::INTERNAL_ULIP_VIEW,
+            PermissionCodes::INTERNAL_ULIP_MCA_SEARCH,
+            PermissionCodes::INTERNAL_ULIP_MCA_EXECUTE,
+            PermissionCodes::INTERNAL_ULIP_LOGS,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function salesExecutiveCodes(): array
+    {
+        return [
+            PermissionCodes::INTERNAL_CRM_VIEW,
+            PermissionCodes::INTERNAL_CRM_CREATE,
+            PermissionCodes::INTERNAL_CRM_EDIT,
+            PermissionCodes::INTERNAL_ONBOARDING_VIEW,
+        ];
+    }
+
+    /**
      * Accounting and fleet-cost visibility require freight permission in navigation.
      *
      * @param  list<string>  $codes
@@ -289,6 +436,7 @@ final class DefaultRolePermissionMatrix
             PermissionCodes::BRANCH_ACCOUNTING_VIEW,
             PermissionCodes::BRANCH_ACCOUNTING_VOUCHER_CREATE,
             PermissionCodes::BRANCH_ACCOUNTING_REPORT_VIEW,
+            PermissionCodes::BRANCH_ACCOUNTING_VIEW_FINANCIAL,
             PermissionCodes::FLEET_EXPENSE_VIEW,
         ]);
     }

@@ -112,7 +112,7 @@ test('branch inertia share exposes read-only company and branch names without sw
     $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('company.name', 'Readonly Context Co')
+            ->component('branch/dashboard')
             ->where('branch.name', 'Pune')
             ->where('workspace.active_company_name', 'Readonly Context Co')
             ->where('workspace.active_branch_name', 'Pune')
