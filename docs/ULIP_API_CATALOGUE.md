@@ -3,24 +3,24 @@
 **Source:** Registered in `ulip_apis` via `UlipApiCatalogueSeeder`.  
 **Rule:** Only APIs implemented in `UlipService` and operationally enabled can execute. Spec shapes for Future APIs are intentionally minimal until technical documents are reviewed.
 
-| API Code     | Category   | Name                 | Implementation         | Staging verified | Production authorized | Operational  |
-| ------------ | ---------- | -------------------- | ---------------------- | ---------------- | --------------------- | ------------ |
-| ECHALLAN_01  | E-Challan  | E-Challan lookup     | Implemented (code)     | Pending live     | No                    | Configurable |
-| EWAYBILL_01  | E-Way Bill | E-Way Bill lookup    | Implemented (code)     | Pending live     | No                    | Configurable |
-| FASTAG_01    | FASTag     | FASTag API 01        | Pending Implementation | No               | No                    | Disabled     |
-| FASTAG_02    | FASTag     | FASTag API 02        | Pending Implementation | No               | No                    | Disabled     |
-| GST_01       | GST        | GST lookup           | Implemented (code)     | Pending live     | No                    | Configurable |
-| MCA_03       | MCA        | Company information  | Implemented (code)     | Pending live     | No                    | Configurable |
-| MCA_04       | MCA        | Company directors    | Implemented (code)     | Pending live     | No                    | Configurable |
-| MCA_05       | MCA        | Director information | Implemented (code)     | Pending live     | No                    | Configurable |
-| SARATHI_01   | SARATHI    | SARATHI API 01       | Implemented (code)     | Pending live     | No                    | Configurable |
-| SARATHI_02   | SARATHI    | SARATHI API 02       | Implemented (code)     | Pending live     | No                    | Configurable |
-| TGSARATHI_01 | TGSARATHI  | TG SARATHI           | Implemented (code)     | Pending live     | No                    | Configurable |
-| TGVAHAN_01   | TGVAHAN    | TG VAHAN             | Implemented (code)     | Pending live     | No                    | Configurable |
-| TOLL_01      | Toll       | Toll charges         | Pending Implementation | No               | No                    | Disabled     |
-| UDYAM_01     | Udyam      | Udyam lookup         | Implemented (code)     | Pending live     | No                    | Configurable |
-| VAHAN_04     | VAHAN      | VAHAN vehicle lookup | Implemented (code)     | Pending live     | No                    | Configurable |
-| VAHAN_05     | VAHAN      | VAHAN chassis lookup | Implemented (code)     | Pending live     | No                    | Configurable |
+| API Code     | Category   | Name                  | Implementation     | Staging verified | Production authorized | Operational  |
+| ------------ | ---------- | --------------------- | ------------------ | ---------------- | --------------------- | ------------ |
+| ECHALLAN_01  | E-Challan  | E-Challan lookup      | Implemented (code) | Pending live     | No                    | Configurable |
+| EWAYBILL_01  | E-Way Bill | E-Way Bill lookup     | Implemented (code) | Pending live     | No                    | Configurable |
+| FASTAG_01    | FASTag     | FASTag toll crossings | Implemented (code) | Pending live     | No                    | Configurable |
+| FASTAG_02    | FASTag     | FASTag details        | Implemented (code) | Pending live     | No                    | Configurable |
+| GST_01       | GST        | GST lookup            | Implemented (code) | Pending live     | No                    | Configurable |
+| MCA_03       | MCA        | Company information   | Implemented (code) | Pending live     | No                    | Configurable |
+| MCA_04       | MCA        | Company directors     | Implemented (code) | Pending live     | No                    | Configurable |
+| MCA_05       | MCA        | Director information  | Implemented (code) | Pending live     | No                    | Configurable |
+| SARATHI_01   | SARATHI    | SARATHI API 01        | Implemented (code) | Pending live     | No                    | Configurable |
+| SARATHI_02   | SARATHI    | SARATHI API 02        | Implemented (code) | Pending live     | No                    | Configurable |
+| TGSARATHI_01 | TGSARATHI  | TG SARATHI            | Implemented (code) | Pending live     | No                    | Configurable |
+| TGVAHAN_01   | TGVAHAN    | TG VAHAN              | Implemented (code) | Pending live     | No                    | Configurable |
+| TOLL_01      | Toll       | Toll charges          | Implemented (code) | Pending live     | No                    | Configurable |
+| UDYAM_01     | Udyam      | Udyam lookup          | Implemented (code) | Pending live     | No                    | Configurable |
+| VAHAN_04     | VAHAN      | VAHAN vehicle lookup  | Implemented (code) | Pending live     | No                    | Configurable |
+| VAHAN_05     | VAHAN      | VAHAN chassis lookup  | Implemented (code) | Pending live     | No                    | Configurable |
 
 ## MCA contracts (from ULIP MCA v4.0 — verify on staging)
 
@@ -155,3 +155,13 @@ Source: ULIP VAHAN Integration Requirement Document Version 7.0 (15/10/2026). Ch
 | Lookup  | `TgvahanLookupService` via `POST /tgvahan-lookup` (`vehicle_number`, optional `vehicle_id`) |
 
 Source: ULIP Telangana VAHAN Integration Requirement Document Version 2.0 (30/03/2026). Vehicle numbers must match `^[A-Z0-9]{5,11}$` and start with `TG`. Truck Create Fetch Details automatically calls TGVAHAN/01 when the truck number starts with `TG`, and VAHAN/04 for every other state registration. No separate Telangana checkbox is shown. Matching truck fields are filled automatically. Document-type checkboxes then appear for supported types that have enough RC data. Selected types are registered through Vehicle Documents after the Own truck is saved. Changing the truck number clears the pending fetch and previously fetched truck fields. Documented dates such as `Apr 23 2024 4:07PM` are converted to ISO dates for the form. Success data arrives as XML inside `response[0].response`, with `<isError>N</isError>`. HTTP 200 XML with `<isError>Y</isError>` / `No data found` is No Data. An outer `error: "true"` / `code: "400"` body keeps the provider message. Truck Create Fetch maps every official TGVAHAN field that has a matching Truck Create or Vehicle Document field: registration date, vehicle type, make, model, manufacture year, chassis number, and engine number, plus RC, insurance, fitness, PUC, road tax, and National Permit (`PERMIT_TYPE` `NP`) values. PUC `PUCCVALIDFROM` maps to issue and effective dates when present. `GVW` and `ULW` are not converted into Capacity (MT). Owner name, addresses, mobile number, and other fields with no matching UI control are not shown or stored. Workspace users may call VAHAN_04, VAHAN_05, and TGVAHAN_01 when they can create or edit the branch, or when they can manage Vehicle Documents. Customer VAHAN lookup in production stays off (`ulip.vahan_lookup_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. Customer Telangana VAHAN lookup in production stays off (`ulip.tgvahan_lookup_purpose_enabled` is false in config, not an environment variable) until that use case is authorized. Live sandbox verification is still required before production use.
+
+## FASTAG_01, FASTAG_02 and TOLL_01
+
+| Code      | Path                     | Body                                                        | Service                   |
+| --------- | ------------------------ | ----------------------------------------------------------- | ------------------------- |
+| FASTAG_01 | `/ulip/v1.0.0/FASTAG/01` | `{ "vehiclenumber": "MH12AB1234" }`                         | `UlipService::fastag01()` |
+| FASTAG_02 | `/ulip/v1.0.0/FASTAG/02` | `{ "vehiclenumber": "MP09HF4987", "tagid": "" }`            | `UlipService::fastag02()` |
+| TOLL_01   | `/ulip/v1.0.0/TOLL/01`   | `{ "tollCode": "180001", "tollName": "", "stateName": "" }` | `UlipService::toll01()`   |
+
+FASTAG_01 supplies the last 72 hours of toll crossings for OwnFleet trips, FASTAG_02 supplies FASTag details on Truck Master, and TOLL_01 supplies published toll tariffs. Each API has its own RBAC permission. Customer production use stays off (`ulip.fastag_lookup_purpose_enabled` and `ulip.toll_lookup_purpose_enabled` are false in config) until authorized. See `docs/ULIP_FASTAG_TOLL_INTEGRATION.md`.

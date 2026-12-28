@@ -351,3 +351,12 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Broker, OwnFleet, and Partload Bilties accept optional `client_reference_number`. The Bilty view shows it when present. Invoice lines snapshot the value so later Bilty edits do not rewrite issued invoices.
 - Print, preview, HTML attachments, and Unified PDF show `Reference Number` immediately under the Bilty number. Multi-Bilty invoices keep a reference per line. No extra table column was added.
 - Verification: `InvoicePrintTermsTest.php` and `BiltyClientReferenceNumberTest.php` on PostgreSQL `:5433`; `npm run types:check`; `npm run check`. Authenticated browser QA was blocked because developer DB demo password hashes did not match `LOCAL_DEMO_PASSWORD`. Credentials were not reset and that database was not seeded. Forward migration applied on local `nexus`. Commit: `7443cbd7`. No push.
+
+## 2026-12-28 — ULIP FASTag and toll charges integration
+
+- `UlipService` now supports `FASTAG_01`, `FASTAG_02` and `TOLL_01`, each with its own RBAC permission.
+- Truck Master shows FASTag details. OwnFleet Trip Details and Manage Expenses show Toll Transactions with estimated published tariffs.
+- Confirmed toll expenses use the existing trip expense and accounting flow and cannot be recorded twice for one crossing.
+- Automatic toll sync and customer production use remain disabled until ULIP authorizes them.
+- Verification: targeted ULIP, RBAC and demo seeder Pest files on PostgreSQL `:5433`; browser QA with mocked ULIP on a disposable database. No live ULIP calls. See `docs/ULIP_FASTAG_TOLL_INTEGRATION.md`.
+- Commits: `64cf7c92`, `8d7c0bbf`, `fe3c878d`, `ffac90ab`, `361f11ef`, `f538d6df`, `f92ba775`, `d3661b42`, `290ca8ab`, `05ce7b22`. No push.
