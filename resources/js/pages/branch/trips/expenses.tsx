@@ -59,6 +59,10 @@ import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { LrfPage } from '@/pages/branch/lorry-receipts/lr-form-sections';
 import { todayIsoDate } from '@/lib/dates';
+import {
+    TripTollTransactions,
+    type TripTollTransactionsPayload,
+} from '@/components/ulip/trip-toll-transactions';
 import { formatAmount, formatPercent, formatRate } from '@/lib/display-format';
 import {
     expenseCategoryIsFuel,
@@ -239,6 +243,7 @@ type VendorPayablesSummary = {
 };
 
 type Props = {
+    tollTransactions?: TripTollTransactionsPayload | null;
     trip: TripSummary;
     expenses: ExpenseRow[];
     profit: TripProfitProps;
@@ -315,6 +320,7 @@ export default function TripExpensesWorkspace({
     documentDrawer = null,
     lrDocumentDrawer = null,
     podAttachments = [],
+    tollTransactions = null,
 }: Props) {
     const page = usePage<{
         flash?: { success?: string; info?: string };
@@ -1703,6 +1709,11 @@ export default function TripExpensesWorkspace({
                             </div>
                         </div>
                     </section>
+
+                    <TripTollTransactions
+                        tripId={trip.id}
+                        tolls={tollTransactions}
+                    />
 
                     {/* Legacy Profitability + Diesel Variance Row */}
                     <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

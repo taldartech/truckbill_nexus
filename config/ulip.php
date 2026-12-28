@@ -105,6 +105,13 @@ return [
      */
     'toll_lookup_purpose_enabled' => false,
 
+    /**
+     * Automatic FASTAG_01 synchronization for active OwnFleet trips.
+     * Disabled until ULIP approves scheduled usage. This is not an environment variable.
+     */
+    'fastag_auto_sync_enabled' => false,
+    'fastag_auto_sync_interval_hours' => 12,
+
     'purposes' => [
         'internal_lead_identification' => 'Internal lead identification and verification',
         'internal_staging_test' => 'Authorized Internal Team staging test',

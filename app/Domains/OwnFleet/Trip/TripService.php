@@ -13,6 +13,7 @@ use App\Domains\OwnFleet\Driver\DriverAdvanceService;
 use App\Domains\OwnFleet\Driver\VehicleDriverAssignmentService;
 use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Domains\OwnFleet\Enums\TripTimingPerformance;
+use App\Domains\OwnFleet\Toll\TripTollAutoSync;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripConflictException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripDomainException;
@@ -853,6 +854,7 @@ final class TripService
                     $timing === TripTimingPerformance::Delayed,
                     $actor,
                 );
+                app(TripTollAutoSync::class)->afterCompletion($fresh);
 
                 return $fresh;
             });

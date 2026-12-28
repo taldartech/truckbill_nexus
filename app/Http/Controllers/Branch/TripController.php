@@ -17,6 +17,7 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyOptionQuery;
 use App\Domains\OwnFleet\Driver\DriverAdvanceService;
 use App\Domains\OwnFleet\Enums\TripStatus;
+use App\Domains\OwnFleet\Toll\TripTollPresenter;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripConflictException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripDomainException;
@@ -361,13 +362,10 @@ class TripController extends Controller
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
-        return Inertia::render('branch/trips/show', $this->tripWorkspaceProps(
-            $actor,
-            $company,
-            $branch,
-            $trip,
-            $maySeeFreight,
-        ));
+        return Inertia::render('branch/trips/show', [
+            ...$this->tripWorkspaceProps($actor, $company, $branch, $trip, $maySeeFreight),
+            'tollTransactions' => app(TripTollPresenter::class)->present($actor, $company, $branch, $trip, $maySeeFreight),
+        ]);
     }
 
     /**
@@ -447,13 +445,10 @@ class TripController extends Controller
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
-        return Inertia::render('branch/trips/expenses', $this->tripExpenseWorkspaceProps(
-            $actor,
-            $company,
-            $branch,
-            $trip,
-            $maySeeFreight,
-        ));
+        return Inertia::render('branch/trips/expenses', [
+            ...$this->tripExpenseWorkspaceProps($actor, $company, $branch, $trip, $maySeeFreight),
+            'tollTransactions' => app(TripTollPresenter::class)->present($actor, $company, $branch, $trip, $maySeeFreight),
+        ]);
     }
 
     public function printDriverSettlement(Request $request, Trip $trip, Company $company, Branch $branch): Response

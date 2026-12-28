@@ -27,3 +27,8 @@ Schedule::command('ulip:archive-audit-logs')
     ->dailyAt('03:20')
     ->timezone('Asia/Kolkata')
     ->withoutOverlapping();
+
+Schedule::command('ulip:sync-trip-tolls')
+    ->hourly()
+    ->withoutOverlapping()
+    ->when(fn (): bool => (bool) config('ulip.fastag_auto_sync_enabled', false));

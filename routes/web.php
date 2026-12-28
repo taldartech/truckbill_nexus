@@ -113,6 +113,7 @@ use App\Http\Controllers\Branch\SupportTicketController as BranchSupportTicketCo
 use App\Http\Controllers\Branch\TransporterBookBalanceController;
 use App\Http\Controllers\Branch\TransporterVoucherController;
 use App\Http\Controllers\Branch\TripController;
+use App\Http\Controllers\Branch\TripTollController;
 use App\Http\Controllers\Branch\TyreLayoutController;
 use App\Http\Controllers\Branch\VehicleController;
 use App\Http\Controllers\Branch\VehicleDriverController;
@@ -825,6 +826,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::delete('/trips/{trip}/drops/{drop}', [TripController::class, 'destroyDrop'])->name('branch.trips.drops.destroy');
             Route::post('/trips/{trip}/allocations', [TripController::class, 'storeAllocation'])->name('branch.trips.allocations.store');
             Route::delete('/trips/{trip}/allocations/{allocation}', [TripController::class, 'destroyAllocation'])->name('branch.trips.allocations.destroy');
+            Route::middleware(['ulip.enabled:fastag_crossings', 'company.capability:ownfleet.trips,mutate'])->group(function () {
+                Route::post('/trips/{trip}/tolls/fetch', [TripTollController::class, 'fetch'])
+                    ->middleware('throttle:30,1')
+                    ->name('branch.trips.tolls.fetch');
+                Route::post('/trips/{trip}/tolls/{transaction}/assign', [TripTollController::class, 'confirmAssignment'])
+                    ->whereUuid('transaction')
+                    ->name('branch.trips.tolls.assign');
+            });
             Route::post('/trips/{trip}/expenses', [TripController::class, 'storeExpense'])->name('branch.trips.expenses.store');
             Route::patch('/trips/{trip}/expenses/{expense}', [TripController::class, 'updateExpense'])->name('branch.trips.expenses.update');
             Route::delete('/trips/{trip}/expenses/{expense}', [TripController::class, 'destroyExpense'])->name('branch.trips.expenses.destroy');
