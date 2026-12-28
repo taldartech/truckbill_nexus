@@ -43,6 +43,8 @@ final class DocumentSamplePreviewService
         ?bool $showLogoWatermark = null,
         ?bool $invoiceTermsEnabled = null,
         ?string $invoiceTerms = null,
+        mixed $invoicePrintPhone = null,
+        mixed $invoicePrintEmail = null,
     ): ?string {
         $type = $this->registry->normalizeType($documentType);
         $document = $this->registry->document($type);
@@ -147,6 +149,8 @@ final class DocumentSamplePreviewService
             'invoiceTerms' => $company !== null && $this->isInvoiceDocumentType($type)
                 ? (new InvoicePrintTerms)->textForCompanyPreview($company, $invoiceTermsEnabled, $invoiceTerms)
                 : null,
+            'invoicePrintPhone' => $this->invoicePreviewContact($company, $type, $invoicePrintPhone, $invoicePrintEmail)['phone'],
+            'invoicePrintEmail' => $this->invoicePreviewContact($company, $type, $invoicePrintPhone, $invoicePrintEmail)['email'],
         ])->render();
     }
 
@@ -174,6 +178,8 @@ final class DocumentSamplePreviewService
         ?bool $showLogoWatermark = null,
         ?bool $invoiceTermsEnabled = null,
         ?string $invoiceTerms = null,
+        mixed $invoicePrintPhone = null,
+        mixed $invoicePrintEmail = null,
     ): array {
         $type = $this->registry->normalizeType($documentType);
         $document = $this->registry->document($type);
@@ -237,16 +243,23 @@ final class DocumentSamplePreviewService
             $previewTerms = $company !== null
                 ? (new InvoicePrintTerms)->textForCompanyPreview($company, $invoiceTermsEnabled, $invoiceTerms)
                 : null;
+            $previewContact = $this->invoicePreviewContact($company, $type, $invoicePrintPhone, $invoicePrintEmail);
             $payload['invoice_terms'] = $previewTerms;
+            $payload['invoice_print_phone'] = $previewContact['phone'];
+            $payload['invoice_print_email'] = $previewContact['email'];
             foreach ($payload['pages'] as $pageIndex => $page) {
                 if (! is_array($page)) {
                     continue;
                 }
                 if (isset($page['standard_party_bill']) && is_array($page['standard_party_bill'])) {
                     $payload['pages'][$pageIndex]['standard_party_bill']['invoice_terms'] = $previewTerms;
+                    $payload['pages'][$pageIndex]['standard_party_bill']['invoice_print_phone'] = $previewContact['phone'];
+                    $payload['pages'][$pageIndex]['standard_party_bill']['invoice_print_email'] = $previewContact['email'];
                 }
                 if (isset($page['classic_party_bill']) && is_array($page['classic_party_bill'])) {
                     $payload['pages'][$pageIndex]['classic_party_bill']['invoice_terms'] = $previewTerms;
+                    $payload['pages'][$pageIndex]['classic_party_bill']['invoice_print_phone'] = $previewContact['phone'];
+                    $payload['pages'][$pageIndex]['classic_party_bill']['invoice_print_email'] = $previewContact['email'];
                 }
             }
         }
@@ -638,6 +651,18 @@ final class DocumentSamplePreviewService
         }
 
         return app(PrivateFileService::class)->readCompanyFileBytes($file, $company->id);
+    }
+
+    /**
+     * @return array{phone: string|null, email: string|null}
+     */
+    private function invoicePreviewContact(?Company $company, string $type, mixed $phone, mixed $email): array
+    {
+        if ($company === null || ! $this->isInvoiceDocumentType($type)) {
+            return ['phone' => null, 'email' => null];
+        }
+
+        return (new InvoicePrintTerms)->contactForCompanyPreview($company, $phone, $email);
     }
 
     private function isInvoiceDocumentType(string $type): bool

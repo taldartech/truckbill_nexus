@@ -23,7 +23,7 @@ use Illuminate\Support\Str;
  * @property array<string, mixed>|null $custom_invoice_details
  * @property string|null $remark
  * @property array<string, mixed>|null $gst_rate_snapshot
- * @property array{enabled?: bool, terms?: string|null}|null $print_terms_snapshot
+ * @property array{enabled?: bool, terms?: string|null, phone?: string|null, email?: string|null}|null $print_terms_snapshot
  * @property string|null $lorry_hire_id
  * @property-read Party|null $billingCustomer
  * @property-read Branch|null $branch

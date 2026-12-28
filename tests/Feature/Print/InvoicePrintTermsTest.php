@@ -633,3 +633,159 @@ test('subscription invoices print billing profile snapshot terms and ignore late
         ->and($html)->not->toContain('Mutated profile terms.')
         ->and($invoice->fresh()->supplier_snapshot['print_invoice_terms'])->toBeTrue();
 });
+
+test('owner can save optional invoice print phone and email without changing company contacts', function (): void {
+    $owner = User::factory()->customer()->create([
+        'password' => Hash::make('owner-secret'),
+        'email_verified_at' => now(),
+    ]);
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Print Contact Co');
+    $company->forceFill([
+        'mobile' => '9811111111',
+        'email' => 'company@example.com',
+    ])->save();
+    invoiceTermsAuthOwner($owner);
+
+    $this->get(route('owner.print-configuration.index', ['company' => $company->id]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('invoiceTerms.invoice_print_phone', '')
+            ->where('invoiceTerms.invoice_print_email', ''));
+
+    $this->post(route('owner.print-configuration.invoice-terms'), [
+        'company' => $company->id,
+        'invoice_terms_enabled' => true,
+        'invoice_terms' => 'Payment is subject to agreed credit terms.',
+        'invoice_print_phone' => '+91 98765 43210',
+        'invoice_print_email' => 'accounts@example.com',
+    ])->assertRedirect(route('owner.print-configuration.index', ['company' => $company->id]));
+
+    $fresh = $company->fresh();
+    expect($fresh->invoice_print_phone)->toBe('9876543210')
+        ->and($fresh->invoice_print_email)->toBe('accounts@example.com')
+        ->and($fresh->mobile)->toBe('9811111111')
+        ->and($fresh->email)->toBe('company@example.com');
+
+    $this->post(route('owner.print-configuration.invoice-terms'), [
+        'company' => $company->id,
+        'invoice_terms_enabled' => true,
+        'invoice_terms' => 'Payment is subject to agreed credit terms.',
+        'invoice_print_phone' => '',
+        'invoice_print_email' => 'billing@example.com',
+    ])->assertRedirect();
+
+    expect($company->fresh()->invoice_print_phone)->toBeNull()
+        ->and($company->fresh()->invoice_print_email)->toBe('billing@example.com');
+});
+
+test('invoice print phone and email reject invalid values', function (): void {
+    $owner = User::factory()->customer()->create([
+        'password' => Hash::make('owner-secret'),
+        'email_verified_at' => now(),
+    ]);
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Invalid Print Contact Co');
+    invoiceTermsAuthOwner($owner);
+
+    $this->from(route('owner.print-configuration.index', ['company' => $company->id]))
+        ->post(route('owner.print-configuration.invoice-terms'), [
+            'company' => $company->id,
+            'invoice_terms_enabled' => false,
+            'invoice_terms' => '',
+            'invoice_print_phone' => '12345',
+            'invoice_print_email' => 'not-an-email',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasErrors(['invoice_print_phone', 'invoice_print_email']);
+
+    expect($company->fresh()->invoice_print_phone)->toBeNull()
+        ->and($company->fresh()->invoice_print_email)->toBeNull();
+});
+
+test('issued invoices print snapshot phone and email after company configuration changes', function (): void {
+    $ctx = brokerWorkspace();
+    $ctx['company']->forceFill([
+        'invoice_terms_enabled' => true,
+        'invoice_terms' => 'Payment is subject to agreed credit terms.',
+        'invoice_print_phone' => '9876543210',
+        'invoice_print_email' => 'accounts@example.com',
+    ])->save();
+
+    $issued = invoiceTermsCreateBrokerInvoice($ctx, 'CTC');
+    expect($issued->print_terms_snapshot['phone'] ?? null)->toBe('9876543210')
+        ->and($issued->print_terms_snapshot['email'] ?? null)->toBe('accounts@example.com');
+
+    $ctx['company']->forceFill([
+        'invoice_print_phone' => '9812345678',
+        'invoice_print_email' => 'later@example.com',
+    ])->save();
+
+    invoiceTermsAuthBranch($ctx);
+    $this->get(route('branch.broker.invoices.print', $issued))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('invoice.invoice_terms', 'Payment is subject to agreed credit terms.')
+            ->where('invoice.invoice_print_phone', '9876543210')
+            ->where('invoice.invoice_print_email', 'accounts@example.com'));
+
+    $document = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'broker_invoice',
+        subjectId: $issued->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'standard',
+    );
+
+    expect($document['invoice_print_phone'] ?? null)->toBe('9876543210')
+        ->and($document['invoice_print_email'] ?? null)->toBe('accounts@example.com');
+
+    $attachments = app(DocumentPrintAttachmentService::class);
+    $html = (new ReflectionMethod($attachments, 'renderTemplateHtml'))->invoke(
+        $attachments,
+        $document,
+        $ctx['company']->id,
+        (string) ($ctx['company']->city ?? ''),
+        (string) ($ctx['company']->mobile ?? ''),
+        null,
+        'broker_invoice',
+        $issued->id,
+        $ctx['branch'],
+    );
+
+    expect($html)->toContain('Phone: 9876543210')
+        ->and($html)->toContain('Email: accounts@example.com')
+        ->and($html)->not->toContain('later@example.com');
+
+    $pdfBytes = (new UnifiedPdfRenderer)->render($document);
+    expect(invoiceTermsPdfText($pdfBytes))->toContain('Phone: 9876543210')
+        ->and(invoiceTermsPdfText($pdfBytes))->toContain('Email: accounts@example.com')
+        ->and(invoiceTermsPdfText($pdfBytes))->not->toContain('later@example.com');
+});
+
+test('print configuration preview uses draft invoice print phone and email', function (): void {
+    $owner = User::factory()->customer()->create([
+        'password' => Hash::make('owner-secret'),
+        'email_verified_at' => now(),
+    ]);
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Preview Contact Co');
+    tripActivatePaidModules($owner, $company, [
+        SubscriptionModule::Broker->value,
+    ]);
+    invoiceTermsAuthOwner($owner);
+
+    $html = $this->get(route('owner.print-configuration.preview', [
+        'company' => $company->id,
+        'document_type' => PrintDocumentType::CustomerInvoice->value,
+        'template_key' => 'standard',
+        'paper_size' => 'A4',
+        'orientation' => 'portrait',
+        'invoice_terms_enabled' => '1',
+        'invoice_terms' => 'Preview contact terms.',
+        'invoice_print_phone' => '9876543210',
+        'invoice_print_email' => 'preview@example.com',
+    ]));
+
+    $html->assertOk();
+    expect($html->getContent())->toContain('Phone: 9876543210')
+        ->and($html->getContent())->toContain('Email: preview@example.com');
+});

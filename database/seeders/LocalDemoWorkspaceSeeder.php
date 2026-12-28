@@ -3946,6 +3946,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'from_text' => $pendingFrom,
                 'external_gr_number' => $pendingFrom,
                 'client_invoice_number' => 'DEMO-INV-PENDING',
+                'client_reference_number' => 'PO-2026/458',
                 'lc_number' => 'DEMO-LC-1001',
                 'lc_date' => now()->subDays(2)->toDateString(),
                 'seal_number' => 'SEAL-DEMO-01',
@@ -5475,6 +5476,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $company->forceFill([
             'invoice_terms_enabled' => true,
             'invoice_terms' => "1. Payment is due within the agreed credit period.\n2. Interest may apply on overdue invoices.\n3. Subject to local jurisdiction.",
+            'invoice_print_phone' => '9876543210',
+            'invoice_print_email' => 'accounts@example.com',
         ])->save();
 
         $snapshot = app(InvoicePrintTerms::class)->snapshotForCompany($company->fresh() ?? $company);

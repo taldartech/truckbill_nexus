@@ -143,6 +143,7 @@ type PartloadBiltyCreateDraft = {
     advancePaymentMode: string;
     externalGrNumber: string;
     clientInvoiceNumber: string;
+    clientReferenceNumber: string;
     lcNumber: string;
     lcDate: string;
     sealNumber: string;
@@ -164,6 +165,7 @@ type BiltyDetail = {
     goods_value: string | null;
     external_gr_number?: string | null;
     client_invoice_number?: string | null;
+    client_reference_number?: string | null;
     lc_number?: string | null;
     lc_date?: string | null;
     seal_number?: string | null;
@@ -277,6 +279,7 @@ const BILTY_COMPARISON_FIELDS: { key: string; label: string }[] = [
     { key: 'gstPayableBy', label: 'GST Payable By' },
     { key: 'grNumber', label: 'GR No.' },
     { key: 'clientInvoiceNumber', label: 'Client Invoice No.' },
+    { key: 'clientReferenceNumber', label: 'Client Reference Number' },
     { key: 'lcNumber', label: 'LC Number' },
     { key: 'lcDate', label: 'LC Date' },
     { key: 'sealNumber', label: 'Seal Number' },
@@ -730,6 +733,9 @@ export default function PartloadBiltyForm({
     const [clientInvoiceNumber, setClientInvoiceNumber] = useState(
         restored?.clientInvoiceNumber ?? bilty?.client_invoice_number ?? '',
     );
+    const [clientReferenceNumber, setClientReferenceNumber] = useState(
+        restored?.clientReferenceNumber ?? bilty?.client_reference_number ?? '',
+    );
     const [lcNumber, setLcNumber] = useState(
         restored?.lcNumber ?? bilty?.lc_number ?? '',
     );
@@ -803,6 +809,7 @@ export default function PartloadBiltyForm({
             advancePaymentMode,
             externalGrNumber,
             clientInvoiceNumber,
+            clientReferenceNumber,
             lcNumber,
             lcDate,
             sealNumber,
@@ -836,6 +843,7 @@ export default function PartloadBiltyForm({
                 advancePaymentMode,
                 externalGrNumber,
                 clientInvoiceNumber,
+                clientReferenceNumber,
                 lcNumber,
                 lcDate,
                 sealNumber,
@@ -1223,6 +1231,7 @@ export default function PartloadBiltyForm({
             goods_value: goodsValue.trim() || null,
             external_gr_number: externalGrNumber.trim() || null,
             client_invoice_number: clientInvoiceNumber.trim() || null,
+            client_reference_number: clientReferenceNumber.trim() || null,
             lc_number: lcNumber.trim() || null,
             lc_date: lcDate.trim() || null,
             seal_number: sealNumber.trim() || null,
@@ -1315,6 +1324,7 @@ export default function PartloadBiltyForm({
                 : '',
             grNumber: externalGrNumber.trim(),
             clientInvoiceNumber: clientInvoiceNumber.trim(),
+            clientReferenceNumber: clientReferenceNumber.trim(),
             lcNumber: lcNumber.trim(),
             lcDate: lcDate.trim() ? formatDisplayDate(lcDate.trim()) : '',
             sealNumber: sealNumber.trim(),
@@ -1412,6 +1422,7 @@ export default function PartloadBiltyForm({
             to: toStationName,
             grNumber: externalGrNumber.trim(),
             clientInvoiceNumber: clientInvoiceNumber.trim(),
+            clientReferenceNumber: clientReferenceNumber.trim(),
             lcNumber: lcNumber.trim(),
             lcDate: lcDate.trim(),
             sealNumber: sealNumber.trim(),
@@ -2662,6 +2673,20 @@ export default function PartloadBiltyForm({
                                         setClientInvoiceNumber(e.target.value)
                                     }
                                     placeholder="Optional"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="client_reference_number">
+                                    Client Reference Number
+                                </Label>
+                                <Input
+                                    id="client_reference_number"
+                                    value={clientReferenceNumber}
+                                    onChange={(e) =>
+                                        setClientReferenceNumber(e.target.value)
+                                    }
+                                    placeholder="Optional"
+                                    maxLength={100}
                                 />
                             </div>
                             <div className="space-y-1">

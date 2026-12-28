@@ -91,6 +91,8 @@ type Props = {
     invoiceTerms?: {
         invoice_terms_enabled: boolean;
         invoice_terms: string;
+        invoice_print_phone: string;
+        invoice_print_email: string;
     } | null;
     links: {
         index: string;
@@ -227,6 +229,12 @@ export default function OwnerPrintTemplatesIndex({
     const [termsText, setTermsText] = useState(
         invoiceTerms?.invoice_terms ?? '',
     );
+    const [termsPhone, setTermsPhone] = useState(
+        invoiceTerms?.invoice_print_phone ?? '',
+    );
+    const [termsEmail, setTermsEmail] = useState(
+        invoiceTerms?.invoice_print_email ?? '',
+    );
     const [savingTerms, setSavingTerms] = useState(false);
 
     useEffect(() => {
@@ -240,6 +248,8 @@ export default function OwnerPrintTemplatesIndex({
     useEffect(() => {
         setTermsEnabled(invoiceTerms?.invoice_terms_enabled ?? false);
         setTermsText(invoiceTerms?.invoice_terms ?? '');
+        setTermsPhone(invoiceTerms?.invoice_print_phone ?? '');
+        setTermsEmail(invoiceTerms?.invoice_print_email ?? '');
     }, [invoiceTerms]);
 
     useEffect(() => {
@@ -491,6 +501,8 @@ export default function OwnerPrintTemplatesIndex({
         ) {
             params.set('invoice_terms_enabled', termsEnabled ? '1' : '0');
             params.set('invoice_terms', termsText);
+            params.set('invoice_print_phone', termsPhone);
+            params.set('invoice_print_email', termsEmail);
         }
         if (previewDoc.supports_copy_config) {
             if (previewCopyKey !== '') {
@@ -517,6 +529,8 @@ export default function OwnerPrintTemplatesIndex({
         company?.id,
         termsEnabled,
         termsText,
+        termsPhone,
+        termsEmail,
     ]);
 
     const invoicePreviewDoc =
@@ -536,6 +550,8 @@ export default function OwnerPrintTemplatesIndex({
                 company: company.id,
                 invoice_terms_enabled: termsEnabled,
                 invoice_terms: termsText,
+                invoice_print_phone: termsPhone,
+                invoice_print_email: termsEmail,
             },
             {
                 preserveScroll: true,
@@ -715,6 +731,52 @@ export default function OwnerPrintTemplatesIndex({
                                     {errors.invoice_terms}
                                 </p>
                             ) : null}
+                        </div>
+                        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="invoice-print-phone">
+                                    Phone Number (Optional)
+                                </Label>
+                                <input
+                                    id="invoice-print-phone"
+                                    type="tel"
+                                    maxLength={20}
+                                    disabled={!canManage}
+                                    className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                    placeholder="Invoice print phone"
+                                    value={termsPhone}
+                                    onChange={(event) =>
+                                        setTermsPhone(event.target.value)
+                                    }
+                                />
+                                {errors?.invoice_print_phone ? (
+                                    <p className="text-sm text-destructive">
+                                        {errors.invoice_print_phone}
+                                    </p>
+                                ) : null}
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="invoice-print-email">
+                                    Email Address (Optional)
+                                </Label>
+                                <input
+                                    id="invoice-print-email"
+                                    type="email"
+                                    maxLength={255}
+                                    disabled={!canManage}
+                                    className="h-9 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                    placeholder="Invoice print email"
+                                    value={termsEmail}
+                                    onChange={(event) =>
+                                        setTermsEmail(event.target.value)
+                                    }
+                                />
+                                {errors?.invoice_print_email ? (
+                                    <p className="text-sm text-destructive">
+                                        {errors.invoice_print_email}
+                                    </p>
+                                ) : null}
+                            </div>
                         </div>
                         <div className="mt-4 flex flex-wrap gap-2">
                             {canManage ? (

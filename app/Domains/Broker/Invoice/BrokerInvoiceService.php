@@ -643,6 +643,7 @@ final class BrokerInvoiceService
                             'pod_number' => $line['pod_number'],
                             'lc_number' => $line['lc_number'],
                             'lc_date' => $line['lc_date'],
+                            'client_reference_number' => $line['client_reference_number'],
                             'description' => 'LR '.$line['lr_number'],
                             'freight_amount' => $line['freight_amount'],
                             'charges_amount' => $line['charges_amount'],
@@ -824,6 +825,7 @@ final class BrokerInvoiceService
                                 'pod_number' => $line['pod_number'],
                                 'lc_number' => $line['lc_number'],
                                 'lc_date' => $line['lc_date'],
+                                'client_reference_number' => $line['client_reference_number'],
                                 'description' => 'LR '.$line['lr_number'],
                                 'freight_amount' => $line['freight_amount'],
                                 'charges_amount' => $line['charges_amount'],
@@ -1429,6 +1431,7 @@ final class BrokerInvoiceService
                 'pod_number' => $receipt->delivery?->pod_number,
                 'lc_number' => $receipt->lc_number,
                 'lc_date' => $receipt->lc_date?->toDateString(),
+                'client_reference_number' => $receipt->client_reference_number,
                 ...$amounts,
             ];
             $taxableBase = bcadd($taxableBase, $this->storedDecimal($amounts['line_total']), 2);

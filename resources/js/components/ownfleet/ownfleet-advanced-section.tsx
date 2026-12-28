@@ -17,6 +17,8 @@ type Props = {
     onChangePlanning: (patch: Partial<OwnFleetTripPlanningState>) => void;
     clientInvoiceNumber: string;
     onClientInvoiceNumberChange: (value: string) => void;
+    clientReferenceNumber: string;
+    onClientReferenceNumberChange: (value: string) => void;
     lcNumber: string;
     onLcNumberChange: (value: string) => void;
     lcDate: string;
@@ -39,6 +41,8 @@ export function OwnFleetAdvancedSection({
     onChangePlanning,
     clientInvoiceNumber,
     onClientInvoiceNumberChange,
+    clientReferenceNumber,
+    onClientReferenceNumberChange,
     lcNumber,
     onLcNumberChange,
     lcDate,
@@ -59,6 +63,7 @@ export function OwnFleetAdvancedSection({
         Boolean(
             planning.ending_odometer ||
             clientInvoiceNumber ||
+            clientReferenceNumber ||
             lcNumber ||
             lcDate ||
             sealNumber ||
@@ -165,6 +170,28 @@ export function OwnFleetAdvancedSection({
                             className="trf-input h-9"
                         />
                         <InputError message={errors.client_invoice_number} />
+                    </div>
+
+                    <div className="trf-lf">
+                        <label
+                            htmlFor="client_reference_number"
+                            className="trf-lf__lbl text-xs"
+                        >
+                            Client Reference Number
+                        </label>
+                        <input
+                            id="client_reference_number"
+                            name="client_reference_number"
+                            type="text"
+                            maxLength={100}
+                            value={clientReferenceNumber}
+                            onChange={(e) =>
+                                onClientReferenceNumberChange(e.target.value)
+                            }
+                            placeholder="Optional"
+                            className="trf-input h-9"
+                        />
+                        <InputError message={errors.client_reference_number} />
                     </div>
 
                     <div className="trf-lf">

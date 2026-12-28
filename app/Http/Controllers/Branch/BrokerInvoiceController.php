@@ -441,6 +441,9 @@ class BrokerInvoiceController extends Controller
         $printInvoice = $this->detailPayload($brokerInvoice, $maySeeFreight, $hideGstDetails);
         $printInvoice['show_gst_details'] = ! $hideGstDetails;
         $printInvoice['invoice_terms'] = $this->invoicePrintTerms->textForInvoice($brokerInvoice);
+        $printContact = $this->invoicePrintTerms->contactForInvoice($brokerInvoice);
+        $printInvoice['invoice_print_phone'] = $printContact['phone'];
+        $printInvoice['invoice_print_email'] = $printContact['email'];
         $company->loadMissing(['branches']);
         $defaultBank = BankCashAccount::query()
             ->where('company_id', $company->id)
@@ -834,6 +837,7 @@ class BrokerInvoiceController extends Controller
                     'client_invoice_number' => $lr?->client_invoice_number,
                     'lc_number' => $line->lc_number,
                     'lc_date' => $line->lc_date?->format('d-m-Y'),
+                    'client_reference_number' => $line->client_reference_number,
                     'packages' => $packagesTotal > 0 ? $packagesTotal : null,
                     'weight_kg' => $chargedKg > 0 ? number_format($chargedKg, 3, '.', '') : null,
                     'weight_mt' => $chargedKg > 0 ? number_format($chargedKg / 1000, 2, '.', '') : null,

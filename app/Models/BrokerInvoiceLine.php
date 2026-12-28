@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 
 /**
  * @property Carbon|null $lc_date
+ * @property string|null $client_reference_number
  * @property string|null $lorry_receipt_id
  * @property-read LorryReceipt|null $lorryReceipt
  */
@@ -22,7 +23,7 @@ class BrokerInvoiceLine extends Model
 
     protected $fillable = [
         'id', 'company_id', 'broker_invoice_id', 'lorry_receipt_id', 'trip_route_leg_id', 'trip_drop_pickup_allocation_id', 'lorry_hire_id',
-        'memo_number', 'pod_number', 'lc_number', 'lc_date', 'description', 'freight_amount', 'charges_amount',
+        'memo_number', 'pod_number', 'lc_number', 'lc_date', 'client_reference_number', 'description', 'freight_amount', 'charges_amount',
         'shortage_damage_amount', 'line_total', 'amount', 'position',
     ];
 

@@ -447,6 +447,7 @@ final class LorryReceiptService
                     'goods_value' => $normalized['goods_value'],
                     'external_gr_number' => filled($normalized['external_gr_number']) ? $normalized['external_gr_number'] : $lrNumber,
                     'client_invoice_number' => $normalized['client_invoice_number'],
+                    'client_reference_number' => $normalized['client_reference_number'],
                     'lc_number' => $normalized['lc_number'],
                     'lc_date' => $normalized['lc_date'],
                     'seal_number' => $normalized['seal_number'],
@@ -489,6 +490,7 @@ final class LorryReceiptService
                         'workflow_context' => $lr->workflow_context->value,
                         'status' => LrStatus::Pending->value,
                         'freight_total' => $lr->freight_total,
+                        'client_reference_number' => $lr->client_reference_number,
                         'lc_number' => $lr->lc_number,
                         'lc_date' => $lr->lc_date?->toDateString(),
                         'seal_number' => $lr->seal_number,
@@ -589,6 +591,7 @@ final class LorryReceiptService
                     'lr_number' => $lorryReceipt->lr_number,
                     'status' => $lorryReceipt->status->value,
                     'freight_total' => $lorryReceipt->freight_total,
+                    'client_reference_number' => $lorryReceipt->client_reference_number,
                     'lc_number' => $lorryReceipt->lc_number,
                     'lc_date' => $lorryReceipt->lc_date?->toDateString(),
                     'seal_number' => $lorryReceipt->seal_number,
@@ -616,6 +619,7 @@ final class LorryReceiptService
                     'goods_value' => $normalized['goods_value'],
                     'external_gr_number' => filled($normalized['external_gr_number']) ? $normalized['external_gr_number'] : $lorryReceipt->lr_number,
                     'client_invoice_number' => $normalized['client_invoice_number'],
+                    'client_reference_number' => $normalized['client_reference_number'],
                     'lc_number' => $normalized['lc_number'],
                     'lc_date' => $normalized['lc_date'],
                     'seal_number' => $normalized['seal_number'],
@@ -649,6 +653,7 @@ final class LorryReceiptService
                         'lr_number' => $lorryReceipt->lr_number,
                         'status' => $lorryReceipt->status->value,
                         'freight_total' => $lorryReceipt->freight_total,
+                        'client_reference_number' => $lorryReceipt->client_reference_number,
                         'lc_number' => $lorryReceipt->lc_number,
                         'lc_date' => $lorryReceipt->lc_date?->toDateString(),
                         'seal_number' => $lorryReceipt->seal_number,
@@ -1101,6 +1106,7 @@ final class LorryReceiptService
             'goods_value' => $resolvedGoodsValue,
             'external_gr_number' => $this->optionalTrimmedString($payload['external_gr_number'] ?? null, 100),
             'client_invoice_number' => $this->optionalTrimmedString($payload['client_invoice_number'] ?? null, 100),
+            'client_reference_number' => $this->optionalClientReferenceNumber($payload['client_reference_number'] ?? null),
             'lc_number' => $this->optionalTrimmedString($payload['lc_number'] ?? null, 100),
             'lc_date' => $this->normalizeDate($payload['lc_date'] ?? null, 'lc_date'),
             'seal_number' => $this->optionalTrimmedString($payload['seal_number'] ?? null, 100),
@@ -2180,6 +2186,22 @@ final class LorryReceiptService
         }
 
         return mb_substr($trimmed, 0, $maxLength);
+    }
+
+    private function optionalClientReferenceNumber(mixed $value): ?string
+    {
+        $normalized = $this->optionalTrimmedString($value, 100);
+        if ($normalized === null) {
+            return null;
+        }
+
+        if (preg_match('/^[A-Za-z0-9\/\-]+$/', $normalized) !== 1) {
+            throw ValidationException::withMessages([
+                'client_reference_number' => 'Client Reference Number may contain letters, numbers, hyphens, and slashes only.',
+            ]);
+        }
+
+        return $normalized;
     }
 
     private function normalizeFreightPaymentTerm(mixed $value, LrWorkflowContext $context): ?string

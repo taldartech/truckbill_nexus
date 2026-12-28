@@ -17,19 +17,26 @@ final class CompanyInvoiceTermsService
     ) {}
 
     /**
-     * @return array{invoice_terms_enabled: bool, invoice_terms: string}
+     * @return array{invoice_terms_enabled: bool, invoice_terms: string, invoice_print_phone: string, invoice_print_email: string}
      */
     public function present(Company $company): array
     {
         return [
             'invoice_terms_enabled' => (bool) $company->invoice_terms_enabled,
             'invoice_terms' => (string) ($company->invoice_terms ?? ''),
+            'invoice_print_phone' => (string) ($company->invoice_print_phone ?? ''),
+            'invoice_print_email' => (string) ($company->invoice_print_email ?? ''),
         ];
     }
 
-    public function save(Company $company, bool $enabled, mixed $terms): Company
-    {
-        return DB::transaction(function () use ($company, $enabled, $terms): Company {
+    public function save(
+        Company $company,
+        bool $enabled,
+        mixed $terms,
+        mixed $phone = null,
+        mixed $email = null,
+    ): Company {
+        return DB::transaction(function () use ($company, $enabled, $terms, $phone, $email): Company {
             /** @var Company $locked */
             $locked = Company::query()->whereKey($company->id)->lockForUpdate()->firstOrFail();
             $before = $this->present($locked);
@@ -37,6 +44,8 @@ final class CompanyInvoiceTermsService
             $locked->forceFill([
                 'invoice_terms_enabled' => $enabled,
                 'invoice_terms' => $this->terms->normalize(is_string($terms) ? $terms : null),
+                'invoice_print_phone' => $this->terms->normalizePhone($phone),
+                'invoice_print_email' => $this->terms->normalizeEmail($email),
             ])->save();
 
             $fresh = $locked->fresh() ?? $locked;

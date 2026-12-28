@@ -347,6 +347,8 @@ class OwnerPrintTemplatesController extends Controller
             'show_logo_watermark' => ['nullable', 'boolean'],
             'invoice_terms_enabled' => ['nullable', 'boolean'],
             'invoice_terms' => ['nullable', 'string', 'max:'.InvoicePrintTerms::MAX_LENGTH],
+            'invoice_print_phone' => ['nullable', 'string', 'max:'.InvoicePrintTerms::PHONE_MAX_LENGTH],
+            'invoice_print_email' => ['nullable', 'string', 'max:'.InvoicePrintTerms::EMAIL_MAX_LENGTH],
             'copies' => ['nullable'],
         ]);
 
@@ -396,6 +398,12 @@ class OwnerPrintTemplatesController extends Controller
                 invoiceTerms: array_key_exists('invoice_terms', $validated)
                     ? (is_string($validated['invoice_terms']) ? $validated['invoice_terms'] : null)
                     : null,
+                invoicePrintPhone: array_key_exists('invoice_print_phone', $validated)
+                    ? (is_string($validated['invoice_print_phone']) ? $validated['invoice_print_phone'] : null)
+                    : null,
+                invoicePrintEmail: array_key_exists('invoice_print_email', $validated)
+                    ? (is_string($validated['invoice_print_email']) ? $validated['invoice_print_email'] : null)
+                    : null,
             );
 
             if ($html !== null) {
@@ -426,6 +434,12 @@ class OwnerPrintTemplatesController extends Controller
                     : null,
                 invoiceTerms: array_key_exists('invoice_terms', $validated)
                     ? (is_string($validated['invoice_terms']) ? $validated['invoice_terms'] : null)
+                    : null,
+                invoicePrintPhone: array_key_exists('invoice_print_phone', $validated)
+                    ? (is_string($validated['invoice_print_phone']) ? $validated['invoice_print_phone'] : null)
+                    : null,
+                invoicePrintEmail: array_key_exists('invoice_print_email', $validated)
+                    ? (is_string($validated['invoice_print_email']) ? $validated['invoice_print_email'] : null)
                     : null,
             );
         } catch (InvalidArgumentException $e) {
@@ -465,6 +479,8 @@ class OwnerPrintTemplatesController extends Controller
             $company,
             (bool) $validated['invoice_terms_enabled'],
             $validated['invoice_terms'] ?? null,
+            $validated['invoice_print_phone'] ?? null,
+            $validated['invoice_print_email'] ?? null,
         );
 
         return redirect()

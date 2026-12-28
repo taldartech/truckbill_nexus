@@ -366,6 +366,12 @@ final class DocumentPrintAttachmentService
             'invoiceTerms' => is_array($standardInvoiceData)
                 ? ($standardInvoiceData['invoice_terms'] ?? null)
                 : ($document['invoice_terms'] ?? null),
+            'invoicePrintPhone' => is_array($standardInvoiceData)
+                ? ($standardInvoiceData['invoice_print_phone'] ?? null)
+                : ($document['invoice_print_phone'] ?? null),
+            'invoicePrintEmail' => is_array($standardInvoiceData)
+                ? ($standardInvoiceData['invoice_print_email'] ?? null)
+                : ($document['invoice_print_email'] ?? null),
             'company' => [
                 'name' => (string) ($company['name'] ?? ''),
                 'gstin' => (string) ($company['gstin'] ?? ''),
@@ -536,6 +542,7 @@ final class DocumentPrintAttachmentService
             $rows[] = [
                 'sr' => $idx + 1,
                 'gr_memo' => $lr?->lr_number ?: ($line->description ?: '—'),
+                'client_reference_number' => filled($line->client_reference_number) ? (string) $line->client_reference_number : '',
                 'date' => $lr?->lr_date?->format('d-m-Y') ?: '—',
                 'truck_no' => $lr?->vehicle?->registration_number ?: '—',
                 'destination' => $lr?->toStation?->name ?: ($lr?->to_text ?: '—'),
@@ -569,6 +576,8 @@ final class DocumentPrintAttachmentService
             'hide_gst_details' => $hideGstDetails,
             'document_heading' => (new CustomerInvoiceGstPrintPolicy)->documentHeading($hideGstDetails),
             'invoice_terms' => (new InvoicePrintTerms)->textForInvoice($invoice),
+            'invoice_print_phone' => (new InvoicePrintTerms)->contactForInvoice($invoice)['phone'],
+            'invoice_print_email' => (new InvoicePrintTerms)->contactForInvoice($invoice)['email'],
         ];
     }
 

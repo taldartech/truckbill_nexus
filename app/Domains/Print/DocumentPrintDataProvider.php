@@ -1031,7 +1031,10 @@ final class DocumentPrintDataProvider
                 $vehicleNo = $lr->vehicle !== null ? $lr->vehicle->registration_number : null;
                 $classicRows[] = [
                     (string) ($idx + 1),
-                    (string) ($lr->lr_number ?? $line->description ?? '—'),
+                    InvoicePrintBiltyLabel::format(
+                        (string) ($lr->lr_number ?? $line->description ?? '—'),
+                        $line->client_reference_number,
+                    ),
                     $lr->lr_date?->format('d-m-Y') ?: '—',
                     (string) ($vehicleNo ?? '—'),
                     $from,
@@ -1121,13 +1124,18 @@ final class DocumentPrintDataProvider
                                 : 'GST charged under Forward Charge as applicable.'),
                         'signatory' => 'For '.($snapshotSupplierName ?? (string) $company->name),
                         'invoice_terms' => $this->invoicePrintTerms->textForInvoice($invoice),
+                        'invoice_print_phone' => $this->invoicePrintTerms->contactForInvoice($invoice)['phone'],
+                        'invoice_print_email' => $this->invoicePrintTerms->contactForInvoice($invoice)['email'],
                     ],
                 ]],
                 companyNameOverride: $snapshotSupplierName,
                 companyPanOverride: $snapshotSupplierPan,
                 companyAddressOverride: $snapshotSupplierAddress,
             );
+            $classicContact = $this->invoicePrintTerms->contactForInvoice($invoice);
             $classicDocument['invoice_terms'] = $this->invoicePrintTerms->textForInvoice($invoice);
+            $classicDocument['invoice_print_phone'] = $classicContact['phone'];
+            $classicDocument['invoice_print_email'] = $classicContact['email'];
 
             return $classicDocument;
         }
@@ -1162,7 +1170,10 @@ final class DocumentPrintDataProvider
             $vehicleNo = $lr->vehicle !== null ? $lr->vehicle->registration_number : null;
             $detailRows[] = [
                 (string) ($idx + 1),
-                (string) ($lr->lr_number ?? $line->description ?? '—'),
+                InvoicePrintBiltyLabel::format(
+                    (string) ($lr->lr_number ?? $line->description ?? '—'),
+                    $line->client_reference_number,
+                ),
                 $lr->lr_date?->format('d-m-Y') ?: '—',
                 (string) ($vehicleNo ?? '—'),
                 $this->shortPlaceLabel((string) ($lr->toStation->name ?? $lr->to_text ?? '—')),
@@ -1237,13 +1248,18 @@ final class DocumentPrintDataProvider
                             : 'Declaration: Services classified under SAC 996511 (Goods Transport Agency). GST charged under Forward Charge as applicable.'),
                     'signatory' => 'For '.($snapshotSupplierName ?? (string) $company->name).' · Authorised Signatory',
                     'invoice_terms' => $this->invoicePrintTerms->textForInvoice($invoice),
+                    'invoice_print_phone' => $this->invoicePrintTerms->contactForInvoice($invoice)['phone'],
+                    'invoice_print_email' => $this->invoicePrintTerms->contactForInvoice($invoice)['email'],
                 ],
             ]],
             companyNameOverride: $snapshotSupplierName,
             companyPanOverride: $snapshotSupplierPan,
             companyAddressOverride: $snapshotSupplierAddress,
         );
+        $standardContact = $this->invoicePrintTerms->contactForInvoice($invoice);
         $standardDocument['invoice_terms'] = $this->invoicePrintTerms->textForInvoice($invoice);
+        $standardDocument['invoice_print_phone'] = $standardContact['phone'];
+        $standardDocument['invoice_print_email'] = $standardContact['email'];
 
         return $standardDocument;
     }

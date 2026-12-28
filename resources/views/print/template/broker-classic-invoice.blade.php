@@ -78,7 +78,7 @@
         </tr>
         <tr>
             <td style="text-align:center;">1</td>
-            <td>LR-2026-0042</td>
+            <td style="white-space:pre-line;">LR-2026-0042</td>
             <td>09-12-2026</td>
             <td>MH12AB4567</td>
             <td>Mumbai</td>

@@ -247,6 +247,7 @@ trait PresentsBiltyForm
             'goods_value' => ['nullable', 'numeric', 'min:0'],
             'external_gr_number' => ['nullable', 'string', 'max:100'],
             'client_invoice_number' => ['nullable', 'string', 'max:100'],
+            'client_reference_number' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9\/\-]*$/'],
             'lc_number' => ['nullable', 'string', 'max:100'],
             'lc_date' => ['nullable', 'date'],
             'seal_number' => ['nullable', 'string', 'max:100'],
@@ -305,6 +306,7 @@ trait PresentsBiltyForm
             'goods.*.package_count.required_if' => 'Enter the No. of Units — it is required when the Rate Type is Per Unit.',
             'goods.*.package_count.integer' => 'No. of Units must be a whole number.',
             'goods.*.package_count.min' => 'No. of Units must be at least 1.',
+            'client_reference_number.regex' => 'Client Reference Number may contain letters, numbers, hyphens, and slashes only.',
         ];
     }
 
@@ -369,6 +371,7 @@ trait PresentsBiltyForm
             'goods_value' => $lr->goods_value,
             'external_gr_number' => $lr->external_gr_number,
             'client_invoice_number' => $lr->client_invoice_number,
+            'client_reference_number' => $lr->client_reference_number,
             'lc_number' => $lr->lc_number,
             'lc_date' => $lr->lc_date?->toDateString(),
             'seal_number' => $lr->seal_number,

@@ -225,6 +225,7 @@ type LrCreateDraft = {
     ewbs: EwbRow[];
     externalGrNumber: string;
     clientInvoiceNumber: string;
+    clientReferenceNumber: string;
     lcNumber: string;
     lcDate: string;
     sealNumber: string;
@@ -370,6 +371,7 @@ type LorryReceiptDetail = {
     goods_value: string | null;
     external_gr_number?: string | null;
     client_invoice_number?: string | null;
+    client_reference_number?: string | null;
     lc_number?: string | null;
     lc_date?: string | null;
     seal_number?: string | null;
@@ -1119,6 +1121,11 @@ export default function LrForm({
             lorryReceipt?.client_invoice_number ??
             '',
     );
+    const [clientReferenceNumber, setClientReferenceNumber] = useState(
+        restored?.clientReferenceNumber ??
+            lorryReceipt?.client_reference_number ??
+            '',
+    );
     const [lcNumber, setLcNumber] = useState(
         restored?.lcNumber ?? lorryReceipt?.lc_number ?? '',
     );
@@ -1246,6 +1253,7 @@ export default function LrForm({
             ewbs,
             externalGrNumber,
             clientInvoiceNumber,
+            clientReferenceNumber,
             lcNumber,
             lcDate,
             sealNumber,
@@ -1284,6 +1292,7 @@ export default function LrForm({
                 ewbs: [],
                 externalGrNumber: '',
                 clientInvoiceNumber: '',
+                clientReferenceNumber: '',
                 lcNumber: '',
                 lcDate: '',
                 sealNumber: '',
@@ -1334,6 +1343,7 @@ export default function LrForm({
                 ewbs,
                 externalGrNumber,
                 clientInvoiceNumber,
+                clientReferenceNumber,
                 lcNumber,
                 lcDate,
                 sealNumber,
@@ -3570,6 +3580,12 @@ export default function LrForm({
             additional.push({
                 label: 'Material Invoice Number',
                 value: clientInvoiceNumber.trim(),
+            });
+        }
+        if (clientReferenceNumber.trim() !== '') {
+            additional.push({
+                label: 'Client Reference Number',
+                value: clientReferenceNumber.trim(),
             });
         }
         if (lcNumber.trim() !== '') {
@@ -6161,6 +6177,12 @@ export default function LrForm({
                                             onClientInvoiceNumberChange={
                                                 setClientInvoiceNumber
                                             }
+                                            clientReferenceNumber={
+                                                clientReferenceNumber
+                                            }
+                                            onClientReferenceNumberChange={
+                                                setClientReferenceNumber
+                                            }
                                             lcNumber={lcNumber}
                                             onLcNumberChange={setLcNumber}
                                             lcDate={lcDate}
@@ -6245,6 +6267,25 @@ export default function LrForm({
                                                             )
                                                         }
                                                         placeholder="Client material / E-Way invoice"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <Label htmlFor="client_reference_number">
+                                                        Client Reference Number
+                                                    </Label>
+                                                    <Input
+                                                        id="client_reference_number"
+                                                        name="client_reference_number"
+                                                        value={
+                                                            clientReferenceNumber
+                                                        }
+                                                        onChange={(e) =>
+                                                            setClientReferenceNumber(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        placeholder="Optional"
+                                                        maxLength={100}
                                                     />
                                                 </div>
                                                 <div className="space-y-1">

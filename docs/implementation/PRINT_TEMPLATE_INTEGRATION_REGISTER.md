@@ -1,5 +1,7 @@
 # Print Template Integration Register
 
+**Verified update:** 2026-12-28 — customer invoices print optional invoice-print phone and email under Terms & Conditions, and show a snapshotted Client Reference Number under each Bilty number when present.
+
 **Verified update:** 2026-12-24 — customer invoices print optional company Terms & Conditions below totals. Issued invoices use the snapshot captured at issue time. Subscription invoices use Platform Billing Profile terms. Commit: `87d1f4c1`.
 
 **Verified update:** 2026-12-24 — subscription invoice PDF download and email attachments use the approved HTML layout rendered by Headless Chrome. Chrome failure returns HTTP 503 and does not fall back to the Unified PDF layout.
@@ -34,6 +36,8 @@ Resolution hierarchy: **branch override → company default → system default**
 | Print Preview & Browser Print | Standalone Inertia print shell + `PrintToolbar` (`Print` button + template badge) + `@media print` rules                     | `tests/e2e/certification/print-parity-nexus-capture.spec.ts` (22 / 22)            |
 | Dynamic weight display        | Print/PDF weights below 1 MT show KG; 1 MT and above show MT. Totals use original numeric values before formatting.          | `PrintWeightFormattingTest.php`; `DisplayNumberFormatterTest.php`                 |
 | Invoice Terms & Conditions    | Optional company terms print below invoice totals when enabled and non-empty. Issued invoices keep the snapshot.             | `InvoicePrintTermsTest.php`                                                       |
+| Invoice print phone and email | Optional invoice-print contacts print under Terms & Conditions. Empty values are hidden. Issued invoices keep the snapshot.  | `InvoicePrintTermsTest.php`                                                       |
+| Invoice Bilty reference       | Client Reference Number prints under the matching Bilty number when present. Issued invoices keep the line snapshot.         | `BiltyClientReferenceNumberTest.php`                                              |
 | PDF Download                  | Chromium A4 PDF export (`printBackground: true`) + deterministic server `%PDF-1.4` attachment generator                      | `docs/implementation/evidence/print-parity/*/*.pdf`                               |
 | Email Attachment              | `DocumentPrintAttachmentService` resolves active branch/company template; `OperationalCommunicationMail` attaches `%PDF-1.4` | `tests/Feature/Print/DocumentPrintFormatsAndAttachmentsTest.php` (`Mail::fake()`) |
 | WhatsApp Attachment (Sandbox) | `SandboxWhatsAppCommunicationProvider` resolves PDF attachment metadata deterministically without live sends                 | `tests/Feature/Print/DocumentPrintFormatsAndAttachmentsTest.php`                  |

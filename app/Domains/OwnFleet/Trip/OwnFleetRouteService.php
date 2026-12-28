@@ -604,6 +604,7 @@ final class OwnFleetRouteService
             'goods_value' => $leg['goods_value'],
             'external_gr_number' => $isLead ? ($topPayload['external_gr_number'] ?? null) : null,
             'client_invoice_number' => $isLead ? ($topPayload['client_invoice_number'] ?? null) : null,
+            'client_reference_number' => $isLead ? ($topPayload['client_reference_number'] ?? null) : null,
             'reference_by' => $isLead ? ($topPayload['reference_by'] ?? null) : null,
             'reference_by_party_id' => $isLead ? ($topPayload['reference_by_party_id'] ?? null) : null,
         ];

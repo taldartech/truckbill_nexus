@@ -337,3 +337,10 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - `RbacSeeder` and `rbac:upgrade-default-roles` initialize empty system roles, recognize previous default matrices, preserve customized roles and user assignments, and support `--reset=<slug>`.
 - Roles & Permissions counts now reflect active effective assignments, with default-role descriptions and an initialization indicator.
 - Production apply commands: `php artisan db:seed --class=RbacSeeder`, then `php artisan rbac:upgrade-default-roles` and `php artisan rbac:upgrade-default-roles --apply`. No push.
+
+## 2026-12-28 — Invoice print contacts and Bilty Client Reference Number
+
+- Invoice Print Configuration now stores optional phone and email for customer invoices. Values are company-level, snapshotted on issue, and printed under Terms & Conditions. Empty values are omitted. Company registered mobile and email are unchanged.
+- Broker, OwnFleet, and Partload Bilties accept optional `client_reference_number`. The Bilty view shows it when present. Invoice lines snapshot the value so later Bilty edits do not rewrite issued invoices.
+- Print, preview, HTML attachments, and Unified PDF show `Reference Number` immediately under the Bilty number. Multi-Bilty invoices keep a reference per line. No extra table column was added.
+- Verification: `InvoicePrintTermsTest.php` and `BiltyClientReferenceNumberTest.php` on PostgreSQL `:5433`; `npm run types:check`; `npm run check`. Authenticated browser QA was blocked because developer DB demo password hashes did not match `LOCAL_DEMO_PASSWORD`. Credentials were not reset and that database was not seeded. Forward migration applied on local `nexus`. No push.

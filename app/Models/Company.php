@@ -36,6 +36,8 @@ use Illuminate\Support\Str;
  * @property string|null $signature_file_id
  * @property bool $invoice_terms_enabled
  * @property string|null $invoice_terms
+ * @property string|null $invoice_print_phone
+ * @property string|null $invoice_print_email
  * @property int $owner_user_id
  * @property Carbon|null $deactivated_at
  * @property Carbon|null $deleted_at
@@ -77,6 +79,8 @@ class Company extends Model
         'signature_file_id',
         'invoice_terms_enabled',
         'invoice_terms',
+        'invoice_print_phone',
+        'invoice_print_email',
         'owner_user_id',
         'deactivated_at',
     ];

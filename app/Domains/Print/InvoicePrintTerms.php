@@ -7,6 +7,7 @@ namespace App\Domains\Print;
 use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\SubscriptionInvoice;
+use App\Rules\IndianMobileNumber;
 
 /**
  * Central invoice Terms & Conditions resolution for print, PDF, and attachments.
@@ -14,13 +15,21 @@ use App\Models\SubscriptionInvoice;
  * Issued customer invoices use the snapshot captured at issue time. Sample
  * previews use the company's live configuration. Subscription invoices use the
  * Platform Billing Profile snapshot, never company print settings.
+ *
+ * Invoice print phone and email are optional contact details for customer
+ * invoices. They are independent of the company's primary registered mobile
+ * and email.
  */
 final class InvoicePrintTerms
 {
     public const MAX_LENGTH = 4000;
 
+    public const PHONE_MAX_LENGTH = 20;
+
+    public const EMAIL_MAX_LENGTH = 255;
+
     /**
-     * @return array{enabled: bool, terms: string|null}
+     * @return array{enabled: bool, terms: string|null, phone: string|null, email: string|null}
      */
     public function snapshotForCompany(Company|string $company): array
     {
@@ -29,7 +38,7 @@ final class InvoicePrintTerms
             : Company::query()->whereKey($company)->first();
 
         if ($record === null) {
-            return ['enabled' => false, 'terms' => null];
+            return ['enabled' => false, 'terms' => null, 'phone' => null, 'email' => null];
         }
 
         $terms = $this->normalize($record->invoice_terms);
@@ -37,6 +46,8 @@ final class InvoicePrintTerms
         return [
             'enabled' => (bool) $record->invoice_terms_enabled && $terms !== null,
             'terms' => $terms,
+            'phone' => $this->normalizePhone($record->invoice_print_phone),
+            'email' => $this->normalizeEmail($record->invoice_print_email),
         ];
     }
 
@@ -54,6 +65,22 @@ final class InvoicePrintTerms
         return $this->normalize($snapshot['terms'] ?? null);
     }
 
+    /**
+     * @return array{phone: string|null, email: string|null}
+     */
+    public function contactForInvoice(BrokerInvoice $invoice): array
+    {
+        $snapshot = $invoice->print_terms_snapshot;
+        if (! is_array($snapshot)) {
+            return ['phone' => null, 'email' => null];
+        }
+
+        return [
+            'phone' => $this->normalizePhone($snapshot['phone'] ?? null),
+            'email' => $this->normalizeEmail($snapshot['email'] ?? null),
+        ];
+    }
+
     public function textForCompanyPreview(Company $company, ?bool $enabled = null, mixed $terms = null): ?string
     {
         $resolvedEnabled = $enabled ?? (bool) $company->invoice_terms_enabled;
@@ -64,6 +91,17 @@ final class InvoicePrintTerms
         }
 
         return $resolvedTerms;
+    }
+
+    /**
+     * @return array{phone: string|null, email: string|null}
+     */
+    public function contactForCompanyPreview(Company $company, mixed $phone = null, mixed $email = null): array
+    {
+        return [
+            'phone' => $this->normalizePhone($phone ?? $company->invoice_print_phone),
+            'email' => $this->normalizeEmail($email ?? $company->invoice_print_email),
+        ];
     }
 
     /**
@@ -103,5 +141,32 @@ final class InvoicePrintTerms
         $normalized = trim($normalized);
 
         return $normalized === '' ? null : $normalized;
+    }
+
+    public function normalizePhone(mixed $value): ?string
+    {
+        if (! is_string($value) && ! is_int($value)) {
+            return null;
+        }
+
+        $trimmed = trim((string) $value);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $digits = IndianMobileNumber::normalizeExternal($trimmed);
+
+        return IndianMobileNumber::isValid($digits) ? $digits : null;
+    }
+
+    public function normalizeEmail(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed === '' ? null : $trimmed;
     }
 }

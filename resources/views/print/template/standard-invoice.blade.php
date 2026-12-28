@@ -133,7 +133,12 @@
                     @foreach ($std['rows'] as $row)
                         <tr>
                             <td style="border:1px solid #334155; padding:4px 5px; text-align:center;">{{ $row['sr'] }}</td>
-                            <td style="border:1px solid #334155; padding:4px 5px;">{{ $row['gr_memo'] }}</td>
+                            <td style="border:1px solid #334155; padding:4px 5px;">
+                                {{ $row['gr_memo'] }}
+                                @if (! empty($row['client_reference_number']))
+                                    <div>Reference Number: {{ $row['client_reference_number'] }}</div>
+                                @endif
+                            </td>
                             <td style="border:1px solid #334155; padding:4px 5px;">{{ $row['date'] }}</td>
                             <td style="border:1px solid #334155; padding:4px 5px;">{{ $row['truck_no'] }}</td>
                             <td style="border:1px solid #334155; padding:4px 5px;">{{ $row['destination'] }}</td>
@@ -159,7 +164,7 @@
                         <tr>
                             @foreach ($row as $idx => $cell)
                                 @php $align = $tableColumns[$idx]['align'] ?? 'left'; @endphp
-                                <td style="border:1px solid #334155; padding:4px 5px; text-align:{{ $align }};">{{ $cell }}</td>
+                                <td style="border:1px solid #334155; padding:4px 5px; text-align:{{ $align }}; white-space:pre-line;">{{ $cell }}</td>
                             @endforeach
                         </tr>
                     @endforeach

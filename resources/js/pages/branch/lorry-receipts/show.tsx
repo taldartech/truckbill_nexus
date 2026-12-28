@@ -78,6 +78,7 @@ type LorryReceipt = {
     } | null;
     external_gr_number?: string | null;
     client_invoice_number?: string | null;
+    client_reference_number?: string | null;
     lc_number?: string | null;
     lc_date?: string | null;
     seal_number?: string | null;
@@ -617,6 +618,14 @@ export default function LorryReceiptShow({
                                             '—'
                                         }
                                     />
+                                    {lorryReceipt.client_reference_number ? (
+                                        <FbInfoItem
+                                            label="Client Reference Number"
+                                            value={
+                                                lorryReceipt.client_reference_number
+                                            }
+                                        />
+                                    ) : null}
                                     {lorryReceipt.lc_number ? (
                                         <FbInfoItem
                                             label="LC Number"

@@ -512,7 +512,13 @@ final class UnifiedPdfRenderer
                     'size' => 6.4,
                 ];
             }
-            $this->drawClassicPartyBillGridRow($cells, $cols, $x, $contentWidth, 12.0);
+            $rowHeight = $this->classicInvoiceBiltyRowHeight(
+                (string) ($row[1] ?? ''),
+                $contentWidth * (float) $cols[1],
+                6.4,
+                12.0,
+            );
+            $this->drawClassicPartyBillGridRow($cells, $cols, $x, $contentWidth, $rowHeight);
         }
 
         $totals = is_array($bill['totals'] ?? null) ? $bill['totals'] : [];
@@ -719,7 +725,13 @@ final class UnifiedPdfRenderer
                     'size' => 6.6,
                 ];
             }
-            $this->drawClassicPartyBillGridRow($cells, $lineCols, $innerX, $innerW, 13.0);
+            $rowHeight = $this->classicInvoiceBiltyRowHeight(
+                (string) ($row[1] ?? ''),
+                $innerW * (float) $lineCols[1],
+                6.6,
+                13.0,
+            );
+            $this->drawClassicPartyBillGridRow($cells, $lineCols, $innerX, $innerW, $rowHeight);
         }
         $this->cursorY -= 8.0;
 
@@ -888,7 +900,7 @@ final class UnifiedPdfRenderer
             $align = (string) ($cell['align'] ?? 'left');
             $valign = (string) ($cell['valign'] ?? 'middle');
             $raw = (string) $cell['text'];
-            $lines = preg_split("/\n/u", $raw) ?: [$raw];
+            $lines = $this->classicGridCellLines($raw, $fontSize, $bold, $width - 5.0);
             $lineGap = max($fontSize + 1.5, 9.0);
             $blockH = max(1, count($lines)) * $lineGap;
             if ($valign === 'top') {
@@ -899,7 +911,7 @@ final class UnifiedPdfRenderer
 
             $this->setFillColor(0.0, 0.0, 0.0);
             foreach ($lines as $lineIdx => $line) {
-                $fitted = $this->fitClassicMemoText(trim((string) $line), $fontSize, $bold, $width - 5.0);
+                $fitted = trim((string) $line);
                 $y = $textY - ($lineIdx * $lineGap);
                 if ($align === 'center') {
                     $this->drawCenteredText($fitted, $fontSize, $bold, $cx + ($width / 2.0), $y);
@@ -994,6 +1006,46 @@ final class UnifiedPdfRenderer
         $this->cursorY -= $height;
     }
 
+    /**
+     * @return list<string>
+     */
+    private function classicGridCellLines(string $text, float $fontSize, bool $bold, float $maxWidth): array
+    {
+        $segments = preg_split("/\n/u", $text) ?: [$text];
+        if (! str_contains($text, "\n")) {
+            return [$this->fitClassicMemoText(trim($text), $fontSize, $bold, $maxWidth)];
+        }
+
+        $font = $bold ? $this->boldFont : $this->regularFont;
+        $lines = [];
+        foreach ($segments as $segment) {
+            $trimmed = trim((string) $segment);
+            if ($trimmed === '') {
+                continue;
+            }
+            foreach ($font->wrapText($trimmed, $fontSize, max(8.0, $maxWidth)) as $wrapped) {
+                $lines[] = $wrapped;
+            }
+        }
+
+        return $lines === [] ? [''] : $lines;
+    }
+
+    private function classicInvoiceBiltyRowHeight(
+        string $label,
+        float $columnWidth,
+        float $fontSize,
+        float $baseHeight,
+    ): float {
+        if (! str_contains($label, "\n")) {
+            return $baseHeight;
+        }
+
+        $lineCount = count($this->classicGridCellLines($label, $fontSize, false, $columnWidth - 5.0));
+
+        return max($baseHeight, 4.0 + ($lineCount * 9.0));
+    }
+
     private function fitClassicMemoText(string $text, float $fontSize, bool $bold, float $maxWidth): string
     {
         $text = trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
@@ -1084,19 +1136,32 @@ final class UnifiedPdfRenderer
             $documentTerms = $document['invoice_terms'] ?? null;
             $text = is_string($documentTerms) ? trim($documentTerms) : '';
         }
-        if ($text === '') {
+        $phone = $document['invoice_print_phone'] ?? null;
+        $phone = is_string($phone) ? trim($phone) : '';
+        $email = $document['invoice_print_email'] ?? null;
+        $email = is_string($email) ? trim($email) : '';
+        if ($text === '' && $phone === '' && $email === '') {
             return;
         }
 
         $left = $x ?? self::MARGIN_X;
         $blockWidth = $width ?? $this->contentWidth();
-        $rawLines = preg_split("/\n/", str_replace(["\r\n", "\r"], "\n", $text)) ?: [];
-        $lines = ['Terms & Conditions'];
-        foreach ($rawLines as $rawLine) {
-            $wrapped = $this->regularFont->wrapText((string) $rawLine, 7.0, $blockWidth);
-            foreach ($wrapped as $wrappedLine) {
-                $lines[] = $wrappedLine;
+        $lines = [];
+        if ($text !== '') {
+            $rawLines = preg_split("/\n/", str_replace(["\r\n", "\r"], "\n", $text)) ?: [];
+            $lines[] = 'Terms & Conditions';
+            foreach ($rawLines as $rawLine) {
+                $wrapped = $this->regularFont->wrapText((string) $rawLine, 7.0, $blockWidth);
+                foreach ($wrapped as $wrappedLine) {
+                    $lines[] = $wrappedLine;
+                }
             }
+        }
+        if ($phone !== '') {
+            $lines[] = 'Phone: '.$phone;
+        }
+        if ($email !== '') {
+            $lines[] = 'Email: '.$email;
         }
 
         $lineHeight = 9.0;
@@ -1106,7 +1171,7 @@ final class UnifiedPdfRenderer
         foreach ($lines as $index => $line) {
             $this->ensureSpace($lineHeight + 4.0);
             $this->setFillColor(0.06, 0.09, 0.16);
-            $this->drawText($line, 7.0, $index === 0, $left, $this->cursorY);
+            $this->drawText($line, 7.0, $text !== '' && $index === 0, $left, $this->cursorY);
             $this->cursorY -= $lineHeight;
         }
         $this->cursorY -= 4.0;
