@@ -1289,31 +1289,36 @@ export default function LorryHireShow({
                                                 transferred.
                                             </p>
                                         )}
-                                        <div>
-                                            <Label htmlFor="cancel_reason">
-                                                Reason (required)
-                                            </Label>
-                                            <Input
-                                                id="cancel_reason"
-                                                className="mt-1"
-                                                value={cancelForm.data.reason}
-                                                onChange={(e) =>
-                                                    cancelForm.setData(
-                                                        'reason',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                required
-                                                maxLength={2000}
-                                            />
+                                        <div className="flex flex-wrap items-end gap-2">
+                                            <div className="min-w-0 flex-1">
+                                                <Label htmlFor="cancel_reason">
+                                                    Reason (required)
+                                                </Label>
+                                                <Input
+                                                    id="cancel_reason"
+                                                    className="mt-1"
+                                                    value={
+                                                        cancelForm.data.reason
+                                                    }
+                                                    onChange={(e) =>
+                                                        cancelForm.setData(
+                                                            'reason',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    required
+                                                    maxLength={2000}
+                                                />
+                                            </div>
+                                            <Button
+                                                type="submit"
+                                                variant="destructive"
+                                                className="shrink-0"
+                                                disabled={cancelForm.processing}
+                                            >
+                                                Review Cancellation
+                                            </Button>
                                         </div>
-                                        <Button
-                                            type="submit"
-                                            variant="destructive"
-                                            disabled={cancelForm.processing}
-                                        >
-                                            Review Cancellation
-                                        </Button>
                                     </form>
                                 </FbDetailCard>
                             ) : null}

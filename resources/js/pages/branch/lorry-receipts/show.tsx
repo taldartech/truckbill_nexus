@@ -279,6 +279,12 @@ export default function LorryReceiptShow({
     const [statusModalOpen, setStatusModalOpen] = useState(false);
     const isArchived = Boolean(is_archived);
     const isPending = lorryReceipt.status === 'pending';
+    const canCancelBilty =
+        permissions.can_cancel &&
+        lorryReceipt.status !== 'cancelled' &&
+        lorryReceipt.status !== 'delivered' &&
+        lorryReceipt.status !== 'invoiced';
+    const canDeleteBilty = permissions.can_delete && isPending;
     const mayViewFreight = permissions.can_view_freight !== false;
 
     const fromLabel =
@@ -1157,52 +1163,66 @@ export default function LorryReceiptShow({
                                             attachments={
                                                 documentDrawer.attachments
                                             }
+                                            layout="columns"
                                         />
                                     </div>
                                 </FbDetailCard>
                             ) : null}
 
-                            {permissions.can_cancel &&
-                            lorryReceipt.status !== 'cancelled' &&
-                            lorryReceipt.status !== 'delivered' &&
-                            lorryReceipt.status !== 'invoiced' ? (
-                                <FbDetailCard title="Cancel bilty">
-                                    <div className="space-y-3 px-4 py-3">
-                                        <p className="text-sm text-muted-foreground">
-                                            Cancellation requires a remark and
-                                            cannot be undone.
-                                        </p>
-                                        <Button
-                                            type="button"
-                                            variant="destructive"
-                                            onClick={() =>
-                                                setRemovalAction('cancel')
-                                            }
-                                        >
-                                            Cancel Bilty
-                                        </Button>
-                                    </div>
-                                </FbDetailCard>
-                            ) : null}
-
-                            {permissions.can_delete && isPending ? (
-                                <FbDetailCard title="Delete bilty">
-                                    <div className="space-y-3 px-4 py-3">
-                                        <p className="text-sm text-muted-foreground">
-                                            Pending Bilties can be deleted with
-                                            a remark. This cannot be undone.
-                                        </p>
-                                        <Button
-                                            type="button"
-                                            variant="destructive"
-                                            onClick={() =>
-                                                setRemovalAction('delete')
-                                            }
-                                        >
-                                            Delete Pending Bilty
-                                        </Button>
-                                    </div>
-                                </FbDetailCard>
+                            {canCancelBilty || canDeleteBilty ? (
+                                <div
+                                    className={
+                                        canCancelBilty && canDeleteBilty
+                                            ? 'grid gap-3 md:grid-cols-2'
+                                            : undefined
+                                    }
+                                >
+                                    {canCancelBilty ? (
+                                        <FbDetailCard title="Cancel bilty">
+                                            <div className="space-y-3 px-4 py-3">
+                                                <p className="text-sm text-muted-foreground">
+                                                    Cancellation requires a
+                                                    remark and cannot be undone.
+                                                </p>
+                                                <Button
+                                                    type="button"
+                                                    variant="destructive"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        setRemovalAction(
+                                                            'cancel',
+                                                        )
+                                                    }
+                                                >
+                                                    Cancel Bilty
+                                                </Button>
+                                            </div>
+                                        </FbDetailCard>
+                                    ) : null}
+                                    {canDeleteBilty ? (
+                                        <FbDetailCard title="Delete bilty">
+                                            <div className="space-y-3 px-4 py-3">
+                                                <p className="text-sm text-muted-foreground">
+                                                    Pending Bilties can be
+                                                    deleted with a remark. This
+                                                    cannot be undone.
+                                                </p>
+                                                <Button
+                                                    type="button"
+                                                    variant="destructive"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        setRemovalAction(
+                                                            'delete',
+                                                        )
+                                                    }
+                                                >
+                                                    Delete Pending Bilty
+                                                </Button>
+                                            </div>
+                                        </FbDetailCard>
+                                    ) : null}
+                                </div>
                             ) : null}
                         </>
                     }

@@ -8,7 +8,9 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { fileInputHighlightClassName } from '@/components/ui/input';
 import { getCsrfToken } from '@/lib/csrf';
+import { cn } from '@/lib/utils';
 
 type BulkUploadError = {
     row: number;
@@ -653,7 +655,10 @@ export function PartyBulkUploadDialog({
                                 type="file"
                                 accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                                 disabled={isUploading}
-                                className="block w-full text-sm"
+                                className={cn(
+                                    'block w-full text-sm',
+                                    fileInputHighlightClassName,
+                                )}
                                 onChange={(event) => {
                                     const file =
                                         event.target.files?.[0] ?? null;

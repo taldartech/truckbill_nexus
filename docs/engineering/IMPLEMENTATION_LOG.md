@@ -365,3 +365,38 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 
 - Toll estimates now use the published TOLL_01 single journey rate regardless of its effective and revision dates. Those dates are still stored with the crossing.
 - Verification: `TripTollRateTest.php` on PostgreSQL `:5433`. No push.
+
+## 2026-12-29 — Document drawer Choose File highlight
+
+- POD and Supporting Documents upload and replace file inputs now show **Choose File** as a light green button so the control is easier to see. Upload, replace, and file-type rules are unchanged.
+- Verification: opened the Bilty 00444 POD drawer in Chrome and confirmed the light highlight on Choose File. `npm run types:check` passed. Uncommitted. No push.
+
+## 2026-12-29 — Choose File highlight on every file field
+
+- Every visible **Choose File** control now uses the same light green button, including Memo / POD upload, fleet and accounting file fields, bulk upload, owner settings, and support attachments. Upload rules are unchanged. Hidden and screen-reader-only file inputs stay hidden.
+- Verification: Chrome confirmed the light green Choose File button on Memo / POD assignment, Bank Reconciliation CSV import, the Bilty 00444 POD drawer, and Party bulk upload. `npm run types:check` passed. Uncommitted. No push.
+
+## 2026-12-29 — Bilty cancel and delete actions on one row
+
+- Broker Bilty detail now places Cancel bilty and Delete bilty in the same row when both actions are available. The Cancel Bilty and Delete Pending Bilty buttons use the small size. Cancel and delete rules are unchanged.
+- Verification: opened Bilty 00444 in Chrome, confirmed the two cards sit side by side with small buttons, and opened then closed both confirmation dialogs without submitting. Uncommitted. No push.
+
+## 2026-12-29 — Bilty POD and Supporting Documents on one row
+
+- Broker Bilty detail now shows POD and Supporting Documents side by side. Upload, listing, and document rules are unchanged. The document drawer keeps the stacked list.
+- Verification: reloaded Bilty 00444 in Chrome and confirmed POD and Supporting Documents sit in one row. Upload drawer still opens. Uncommitted. No push.
+
+## 2026-12-29 — Good Hires selection spacing and table scroll
+
+- Good Hires now adds space above the selected Lorry Hire action bar. The register table scrolls horizontally so every row action button stays visible. Selection, Memo / POD, and voucher payment rules are unchanged.
+- Verification: Chrome on Good Hires confirmed space above the selected Lorry Hire bar. At 125% zoom the table showed a horizontal scrollbar and row action buttons remained reachable by scrolling. Uncommitted. No push.
+
+## 2026-12-29 — Voucher Payments Reset beside Filter
+
+- Voucher Payments now shows a Reset button next to Filter, matching Good Hires. Reset returns the register to the unfiltered index. Filter, payment, and status rules are unchanged.
+- Verification: Chrome on Voucher Payments confirmed Reset sits beside Filter. Clicking Reset cleared `status=pending` and loaded the unfiltered register. `npm run types:check` passed. Uncommitted. No push.
+
+## 2026-12-29 — Lorry Hire cancel reason and Review Cancellation on one row
+
+- Cancel Lorry Hire now places the Reason input and Review Cancellation button on the same row. Required reason, review dialog, and cancellation rules are unchanged.
+- Verification: Chrome on Lorry Hire 13 confirmed the Reason input and Review Cancellation sit on one line. Empty submit still asked for the reason. Review Cancellation opened the confirmation dialog and Go Back closed it without cancelling. `npm run types:check` passed. Uncommitted. No push.

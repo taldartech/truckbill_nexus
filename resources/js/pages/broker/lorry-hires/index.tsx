@@ -583,7 +583,7 @@ export default function LorryHiresIndex({
                     </BulkSelectionToolbar>
 
                     <div
-                        className="overflow-x-auto"
+                        className="min-w-0 overflow-x-auto"
                         data-testid="good-hires-register"
                     >
                         <table
