@@ -921,8 +921,10 @@ test('gst payable ownfleet bilty keeps aligned signature space with and without 
     $emptyHtml = ownFleetGstPrintHtml($ctx, $lr);
 
     expect($emptyHtml)->toContain('of-sign-slot')
-        ->and($emptyHtml)->toContain('height: 72px')
-        ->and($emptyHtml)->toContain('max-height: 72px')
+        ->and($emptyHtml)->toContain('height: 96px')
+        ->and($emptyHtml)->toContain('max-height: 96px')
+        ->and($emptyHtml)->not->toContain('height: 72px')
+        ->and($emptyHtml)->not->toContain('max-height: 72px')
         ->and($emptyHtml)->not->toContain('max-height: 32px')
         ->and($emptyHtml)->not->toContain('alt="Authorized signature"')
         ->and($emptyHtml)->toContain('Consignor&#039;s Signature')
@@ -957,7 +959,9 @@ test('gst payable ownfleet bilty keeps aligned signature space with and without 
 
     expect($signedHtml)->toContain('alt="Authorized signature"')
         ->and($signedHtml)->toContain('class="of-sign-img"')
-        ->and($signedHtml)->toContain('height: 72px')
+        ->and($signedHtml)->toContain('height: 96px')
+        ->and($signedHtml)->toContain('max-height: 96px')
+        ->and($signedHtml)->not->toContain('height: 72px')
         ->and($signedHtml)->not->toContain('max-height: 32px')
         ->and($signedHtml)->toContain('Digitally Managed by TruckBill (www.truckbill.in)')
         ->and(substr_count($signedHtml, 'class="of-sign-slot"'))->toBe(6)

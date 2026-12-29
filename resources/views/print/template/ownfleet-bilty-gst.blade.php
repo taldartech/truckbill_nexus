@@ -26,12 +26,12 @@
     .of-section-head td { background: #fff; color: #000; font-weight: 700; font-size: 10px; letter-spacing: 0.4px; padding: 6px 10px; border: 1px solid #000; }
     .of-grid-label { width: 22%; font-weight: 700; background: #fff; border: 1px solid #000; padding: 5px 8px; }
     .of-grid-val { width: 28%; border: 1px solid #000; padding: 5px 8px; }
-    .of-sign-wrap { width: 100%; border-collapse: collapse; margin-top: 16px; }
-    .of-sign-wrap td { width: 50%; vertical-align: bottom; padding: 0 18px 8px; border: none; }
-    .of-sign-slot { height: 72px; display: flex; align-items: flex-end; justify-content: center; margin: 0; padding: 0; }
+    .of-sign-wrap { width: 100%; border-collapse: collapse; margin-top: 4px; }
+    .of-sign-wrap td { width: 50%; vertical-align: bottom; padding: 0 18px 4px; border: none; }
+    .of-sign-slot { height: 96px; display: flex; align-items: flex-end; justify-content: center; margin: 0; padding: 0; }
     .of-sign-line { border-top: 1px solid #000; padding-top: 5px; text-align: center; font-weight: 700; font-size: 10px; }
     .of-sign-meta { font-size: 9px; line-height: 1.7; margin-top: 4px; color: #000; }
-    .of-sign-img { display: block; width: auto; height: auto; max-width: 100%; max-height: 72px; margin: 0; padding: 0; object-fit: contain; }
+    .of-sign-img { display: block; width: auto; height: auto; max-width: 100%; max-height: 96px; margin: 0; padding: 0; object-fit: contain; }
 </style>
 @endpush
 

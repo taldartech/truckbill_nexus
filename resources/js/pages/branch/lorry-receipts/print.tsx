@@ -593,12 +593,12 @@ function OwnFleetGstSignatureSlot({ src }: { src?: string | null }) {
     }, [src]);
 
     return (
-        <div className="flex h-[72px] items-end justify-center">
+        <div className="flex h-[96px] items-end justify-center">
             {displaySrc ? (
                 <img
                     src={displaySrc}
                     alt="Authorized signature"
-                    className="h-auto max-h-[72px] w-auto max-w-full object-contain"
+                    className="h-auto max-h-[96px] w-auto max-w-full object-contain"
                 />
             ) : null}
         </div>
@@ -1410,7 +1410,7 @@ function SingleLorryReceiptPrint({
                                       ) : null}
 
                                       {isOwnFleetBiltyGst ? (
-                                          <div className="mt-4 grid grid-cols-2 items-end gap-6 px-3 pb-2 text-[9px]">
+                                          <div className="mt-1 grid grid-cols-2 items-end gap-6 px-3 pb-1 text-[9px]">
                                               {copy.key === 'consignor' ||
                                               copy.key === 'consignee' ? (
                                                   <>
