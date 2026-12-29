@@ -1,3 +1,4 @@
+import type { AppFooterShare } from '@/types/app-footer';
 import type { Auth } from '@/types/auth';
 import type { UlipShare } from '@/types/ulip';
 import type { WorkspaceShare } from '@/types/workspace';
@@ -16,6 +17,7 @@ declare module '@inertiajs/core' {
             sidebarOpen: boolean;
             workspace: WorkspaceShare;
             ulip: UlipShare;
+            appFooter: AppFooterShare;
             [key: string]: unknown;
         };
     }
