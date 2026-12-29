@@ -219,6 +219,8 @@ test('production seeder inventory remains explicit and demo stays separate', fun
         'SupportCategorySeeder.php',
         'TdsReferenceRulesSeeder.php',
         'UlipApiCatalogueSeeder.php',
+        'WorkflowDemoCompanySeeder.php',
     ])->and(File::exists(database_path('seeders/LocalDemoUserSeeder.php')))->toBeFalse()
-        ->and(File::exists(database_path('seeders/DemoDatabaseSeeder.php')))->toBeFalse();
+        ->and(File::exists(database_path('seeders/DemoDatabaseSeeder.php')))->toBeFalse()
+        ->and(str_contains((string) file_get_contents(database_path('seeders/DatabaseSeeder.php')), 'WorkflowDemoCompanySeeder::class'))->toBeFalse();
 });

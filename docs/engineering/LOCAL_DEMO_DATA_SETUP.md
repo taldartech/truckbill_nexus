@@ -1,8 +1,10 @@
 # Local Demo Workspace Data Setup
 
-**Authoritative demo seeder (only one):** `Database\Seeders\LocalDemoWorkspaceSeeder`
+**Authoritative local demo workspace seeder:** `Database\Seeders\LocalDemoWorkspaceSeeder`
 
 `LocalDemoUserSeeder` has been **removed**. Do not add module-specific demo seeders (`CrmDemoSeeder`, `OwnFleetDemoSeeder`, etc.). Every authorized feature batch must extend this seeder with valid fixtures in the same delivery.
+
+**Additional opt-in workflow demo seeder (Product Owner request):** `Database\Seeders\WorkflowDemoCompanySeeder`. This seeder is independent of the local demo workspace. It is never called by `DatabaseSeeder`.
 
 **Command:**
 
@@ -99,3 +101,41 @@ Covers production refusal, password requirement, isolation, idempotency, no mail
 ## Relation to default `DatabaseSeeder`
 
 `DatabaseSeeder` seeds RBAC, geography, payment modes, GST rates, TDS rules, subscription catalogue, and the initial Internal Super Admin only. It never calls this demo seeder. Run demo seeding explicitly as shown above after `migrate --seed` when local demo personas are required.
+
+---
+
+## Workflow demo companies (opt-in)
+
+Use this seeder when a demonstration needs three dedicated companies, each subscribed to one workflow.
+
+```bash
+LOCAL_DEMO_PASSWORD='your-local-secret' \
+php artisan db:seed --class=WorkflowDemoCompanySeeder
+```
+
+**Safety:** Runs in `local` or `testing`. Other environments require `WORKFLOW_DEMO_SEED_ALLOWED=true`. Refuses production. Never called by `DatabaseSeeder`. Does not call a payment gateway, send mail/SMS, or create subscription invoices, bilties, challans, invoices, or expenses. Idempotent: re-running does not duplicate companies, subscriptions, branches, or masters, and does not reset active subscription dates or an existing owner password.
+
+### Companies
+
+| Company                 | Module   | Plan             | Tenure | Status |
+| ----------------------- | -------- | ---------------- | ------ | ------ |
+| Demo Broker Logistics   | Broker   | Broker Starter   | Yearly | Active |
+| Demo Partload Transport | Partload | Partload Starter | Yearly | Active |
+| Demo OwnFleet Logistics | OwnFleet | OwnFleet Starter | Yearly | Active |
+
+Each company has a complete profile, Head Office, GST configuration, bank and cash accounts, current financial year, bilty numbering, default print template, accounting ledgers, and the masters needed to start that workflow. Paid Active subscriptions take precedence over any first-company trial, so trial expiry is not shown.
+
+### Demo account access
+
+| Account                    | When it is used                                                                                      |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `owner.alpha@demo.test`    | Reused when the local demo workspace owner already exists. The seeder does not change that password. |
+| `owner.workflow@demo.test` | Created only when `owner.alpha@demo.test` is absent. Password is the value of `LOCAL_DEMO_PASSWORD`. |
+
+Log in as the owner, open Owner Panel, and switch among the three companies. Each company shows only its subscribed workflow plus common masters, accounting, and settings.
+
+### Verification tests
+
+```bash
+php artisan test --compact tests/Feature/WorkflowDemoCompanySeederTest.php
+```

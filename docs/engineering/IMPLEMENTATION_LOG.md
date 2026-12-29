@@ -365,3 +365,10 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 
 - Toll estimates now use the published TOLL_01 single journey rate regardless of its effective and revision dates. Those dates are still stored with the crossing.
 - Verification: `TripTollRateTest.php` on PostgreSQL `:5433`. No push.
+
+## 2026-12-29 — Workflow demo companies seeder
+
+- Added opt-in `WorkflowDemoCompanySeeder` for Demo Broker Logistics, Demo Partload Transport, and Demo OwnFleet Logistics.
+- Each company gets a yearly Starter subscription, Head Office access, GST/bank/cash/ledgers/financial year/numbering/print defaults, and workflow masters. No operational transactions or payment receipts are created.
+- The seeder reuses `owner.alpha@demo.test` when present, otherwise creates `owner.workflow@demo.test` from `LOCAL_DEMO_PASSWORD`. It refuses production and is not called by `DatabaseSeeder`.
+- Verification: `WorkflowDemoCompanySeederTest.php` and `DatabaseSeederTest.php`. No push.

@@ -130,6 +130,13 @@ php artisan db:seed --class=LocalDemoWorkspaceSeeder
 
 Never wired into `DatabaseSeeder`. See `docs/engineering/LOCAL_DEMO_DATA_SETUP.md`.
 
+Workflow-specific demo companies (Broker, Partload, OwnFleet) are also opt-in and never wired into `DatabaseSeeder`:
+
+```bash
+LOCAL_DEMO_PASSWORD='your-local-secret' \
+php artisan db:seed --class=WorkflowDemoCompanySeeder
+```
+
 ### Secure credential management
 
 - Keep `INTERNAL_SUPER_ADMIN_*` and `LOCAL_DEMO_PASSWORD` out of git.

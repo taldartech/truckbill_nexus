@@ -13,6 +13,8 @@ use Illuminate\Database\Seeder;
  * Does **not** seed demo Owners, Companies, Branches, or operational transactions.
  * Opt-in local demo data: {@see LocalDemoWorkspaceSeeder}
  * (`php artisan db:seed --class=LocalDemoWorkspaceSeeder`) — never invoked here.
+ * Opt-in workflow demo companies: {@see WorkflowDemoCompanySeeder}
+ * (`php artisan db:seed --class=WorkflowDemoCompanySeeder`) — never invoked here.
  *
  * Order matters: RBAC → geography → financial masters → TDS → subscription → Super Admin.
  */
