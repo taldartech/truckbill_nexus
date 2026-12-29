@@ -8,20 +8,32 @@ use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\AccountingPeriod;
+use App\Models\AccountingVoucher;
 use App\Models\BankCashAccount;
 use App\Models\BranchAssignment;
 use App\Models\BranchRoleAssignment;
+use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\CompanySubscription;
 use App\Models\DocumentNumberConfiguration;
+use App\Models\Enquiry;
+use App\Models\GeneralExpense;
 use App\Models\GlLedger;
+use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\OwnerCatalogueItem;
+use App\Models\PartloadChallan;
+use App\Models\PartloadDeliveryReceipt;
+use App\Models\PartloadInwardRegister;
 use App\Models\Party;
 use App\Models\PrintTemplateConfiguration;
 use App\Models\Station;
 use App\Models\SubscriptionInvoice;
+use App\Models\TransporterVoucher;
+use App\Models\Trip;
+use App\Models\TripExpense;
+use App\Models\Tyre;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Support\Tenant\TenantContextHolder;
@@ -103,7 +115,7 @@ test('workflow demo seeder refuses unapproved non-local environments', function 
     App::detectEnvironment(fn () => 'testing');
 });
 
-test('workflow demo seeder creates three isolated starter companies idempotently', function (): void {
+test('workflow demo seeder creates three isolated business companies with operations idempotently', function (): void {
     $existingOwner = User::factory()->customer()->create([
         'name' => 'Existing Demo Owner',
         'email' => 'existing.owner@demo.test',
@@ -121,21 +133,40 @@ test('workflow demo seeder creates three isolated starter companies idempotently
         ->and($broker->gstin)->not->toBeNull()
         ->and($partload->email)->toBe('partload.demo@demo.test')
         ->and($ownfleet->branches()->where('name', 'Head Office')->where('is_head_office', true)->exists())->toBeTrue()
-        ->and(BankCashAccount::query()->where('company_id', $broker->id)->count())->toBe(2)
+        ->and(BankCashAccount::query()->where('company_id', $broker->id)->count())->toBe(3)
         ->and(GlLedger::query()->where('company_id', $ownfleet->id)->count())->toBeGreaterThan(0)
         ->and(AccountingPeriod::query()->where('company_id', $broker->id)->exists())->toBeTrue()
         ->and(DocumentNumberConfiguration::query()->where('company_id', $partload->id)->where('document_type', 'lorry_receipt')->exists())->toBeTrue()
         ->and(PrintTemplateConfiguration::query()->where('company_id', $ownfleet->id)->where('document_type', 'ownfleet_bilty')->exists())->toBeTrue()
-        ->and(Station::query()->where('owner_user_id', $owner->id)->count())->toBe(4)
-        ->and(OwnerCatalogueItem::query()->where('owner_user_id', $owner->id)->where('catalogue_type', 'goods_type')->count())->toBeGreaterThanOrEqual(2)
+        ->and(Station::query()->where('owner_user_id', $owner->id)->count())->toBe(15)
+        ->and(OwnerCatalogueItem::query()->where('owner_user_id', $owner->id)->where('catalogue_type', 'goods_type')->count())->toBeGreaterThanOrEqual(8)
         ->and(OwnerCatalogueItem::query()->where('owner_user_id', $owner->id)->where('catalogue_type', 'package_type')->count())->toBeGreaterThanOrEqual(2)
-        ->and(Party::query()->where('company_id', $broker->id)->count())->toBeGreaterThanOrEqual(3)
-        ->and(Party::query()->where('company_id', $partload->id)->count())->toBeGreaterThanOrEqual(3)
-        ->and(Party::query()->where('company_id', $ownfleet->id)->whereHas('roles', fn ($query) => $query->where('role', 'pump_vendor'))->exists())->toBeTrue()
-        ->and(Vehicle::query()->where('company_id', $ownfleet->id)->where('ownership', 'own')->count())->toBe(1)
-        ->and(Vehicle::query()->where('company_id', $broker->id)->where('ownership', 'market')->count())->toBe(1)
-        ->and(Vehicle::query()->where('company_id', $partload->id)->where('ownership', 'market')->count())->toBe(1)
-        ->and(LorryReceipt::query()->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])->count())->toBe(0)
+        ->and(Party::query()->where('company_id', $broker->id)->where('name', 'like', '% Customer %')->count())->toBe(10)
+        ->and(Party::query()->where('company_id', $partload->id)->where('name', 'like', '% Transporter %')->count())->toBe(5)
+        ->and(Party::query()->where('company_id', $ownfleet->id)->whereHas('roles', fn ($query) => $query->where('role', 'pump_vendor'))->count())->toBe(3)
+        ->and(Vehicle::query()->where('company_id', $ownfleet->id)->where('ownership', 'own')->count())->toBe(5)
+        ->and(Vehicle::query()->where('company_id', $broker->id)->where('ownership', 'market')->count())->toBe(8)
+        ->and(Vehicle::query()->where('company_id', $partload->id)->where('ownership', 'market')->count())->toBe(8)
+        ->and(Enquiry::query()->where('company_id', $broker->id)->count())->toBe(5)
+        ->and(LorryReceipt::query()->where('company_id', $broker->id)->count())->toBe(12)
+        ->and(LorryHire::query()->where('company_id', $broker->id)->count())->toBe(10)
+        ->and(LorryReceipt::query()->where('company_id', $partload->id)->count())->toBe(20)
+        ->and(PartloadChallan::query()->where('company_id', $partload->id)->count())->toBe(5)
+        ->and(PartloadInwardRegister::query()->where('company_id', $partload->id)->count())->toBe(3)
+        ->and(Trip::query()->where('company_id', $ownfleet->id)->count())->toBe(12)
+        ->and(BrokerInvoice::query()->where('company_id', $broker->id)->count())->toBe(4)
+        ->and(BrokerInvoice::query()->where('company_id', $partload->id)->count())->toBe(4)
+        ->and(BrokerInvoice::query()->where('company_id', $ownfleet->id)->count())->toBe(4)
+        ->and(TransporterVoucher::query()->where('company_id', $broker->id)->count())->toBe(8)
+        ->and(PartloadDeliveryReceipt::query()->where('company_id', $partload->id)->count())->toBe(5)
+        ->and(TripExpense::query()->where('company_id', $ownfleet->id)->count())->toBe(20)
+        ->and(GeneralExpense::query()->where('company_id', $ownfleet->id)->count())->toBe(5)
+        ->and(GeneralExpense::query()->whereIn('company_id', [$broker->id, $partload->id])->count())->toBe(0)
+        ->and(Tyre::query()->where('company_id', $ownfleet->id)->count())->toBe(4)
+        ->and(AccountingVoucher::query()->where('company_id', $broker->id)->count())->toBeGreaterThan(0)
+        ->and(AccountingVoucher::query()->where('company_id', $partload->id)->count())->toBeGreaterThan(0)
+        ->and(AccountingVoucher::query()->where('company_id', $ownfleet->id)->count())->toBeGreaterThan(0)
+        ->and(LorryReceipt::query()->where('company_id', $partload->id)->where('workflow_context', 'broker')->count())->toBe(0)
         ->and(SubscriptionInvoice::query()->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])->count())->toBe(0)
         ->and(Company::query()->whereKey($unaffected->id)->exists())->toBeTrue()
         ->and($unaffected->fresh()->name)->toBe('Unaffected Existing Company');
@@ -147,10 +178,10 @@ test('workflow demo seeder creates three isolated starter companies idempotently
     $capabilities = app(CompanyCapabilityResolver::class);
 
     foreach ([
-        [$broker, SubscriptionModule::Broker, 1200, 'branch.lorry-receipts.index', ['branch.partload.bilties.index', 'branch.ownfleet.reports.index']],
-        [$partload, SubscriptionModule::Partload, 2000, 'branch.partload.bilties.index', ['branch.lorry-receipts.index', 'branch.ownfleet.reports.index']],
-        [$ownfleet, SubscriptionModule::OwnFleet, 15, 'branch.lorry-receipts.index', ['branch.partload.bilties.index', 'branch.broker.reports.index']],
-    ] as [$company, $module, $capacity, $allowedRoute, $deniedRoutes]) {
+        [$broker, SubscriptionModule::Broker, 10000, 'branch.lorry-receipts.index', ['branch.partload.bilties.index', 'branch.ownfleet.reports.index'], 'branch.broker.lorry-hires.index'],
+        [$partload, SubscriptionModule::Partload, 18000, 'branch.partload.bilties.index', ['branch.lorry-receipts.index', 'branch.ownfleet.reports.index'], 'branch.partload.challans.index'],
+        [$ownfleet, SubscriptionModule::OwnFleet, 100, 'branch.lorry-receipts.index', ['branch.partload.bilties.index', 'branch.broker.reports.index'], 'branch.fleet.tyres.index'],
+    ] as [$company, $module, $capacity, $allowedRoute, $deniedRoutes, $addonRoute]) {
         $subscription = CompanySubscription::query()
             ->where('company_id', $company->id)
             ->where('status', 'active')
@@ -165,8 +196,9 @@ test('workflow demo seeder creates three isolated starter companies idempotently
         expect($resolver->entitledModules($company))->toBe([$module])
             ->and($capabilities->resolve($company)['lifecycle_status'])->toBe(SubscriptionLifecycleStatus::Active->value)
             ->and($subscription->tenure)->toBe('yearly')
-            ->and($subscription->items()->where('item_type', 'plan')->where('code', 'starter')->where('module', $module->value)->exists())->toBeTrue()
+            ->and($subscription->items()->where('item_type', 'plan')->where('code', 'business')->where('module', $module->value)->exists())->toBeTrue()
             ->and($subscription->items()->where('item_type', 'plan')->count())->toBe(1)
+            ->and($subscription->items()->where('item_type', 'addon')->where('code', 'accounting')->exists())->toBeTrue()
             ->and((int) $subscription->items()->where('item_type', 'plan')->value('capacity_units_snapshot'))->toBe($capacity)
             ->and($subscription->paid_through_date?->toDateString())->toBe(now('Asia/Kolkata')->addYear()->toDateString())
             ->and(BranchAssignment::query()->where('company_membership_id', $membership->id)->where('branch_id', $head->id)->whereNull('deactivated_at')->exists())->toBeTrue()
@@ -175,6 +207,8 @@ test('workflow demo seeder creates three isolated starter companies idempotently
         loginWorkflowDemoOwner($owner);
         enterBranchWorkspace($company, $head)->assertRedirect();
         $this->get(route($allowedRoute))->assertOk();
+        $this->get(route($addonRoute))->assertOk();
+        $this->get(route('branch.accounting.reports.trial-balance'))->assertOk();
         foreach ($deniedRoutes as $deniedRoute) {
             $this->get(route($deniedRoute))->assertForbidden();
         }
@@ -195,6 +229,9 @@ test('workflow demo seeder creates three isolated starter companies idempotently
 
     $companyCount = Company::query()->where('owner_user_id', $owner->id)->count();
     $partyCount = Party::query()->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])->count();
+    $receiptCount = LorryReceipt::query()->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])->count();
+    $invoiceCount = BrokerInvoice::query()->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])->count();
+    $voucherCount = AccountingVoucher::query()->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])->count();
     $subscriptionDates = CompanySubscription::query()
         ->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])
         ->orderBy('id')
@@ -206,6 +243,9 @@ test('workflow demo seeder creates three isolated starter companies idempotently
 
     expect(Company::query()->where('owner_user_id', $owner->id)->count())->toBe($companyCount)
         ->and(Party::query()->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])->count())->toBe($partyCount)
+        ->and(LorryReceipt::query()->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])->count())->toBe($receiptCount)
+        ->and(BrokerInvoice::query()->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])->count())->toBe($invoiceCount)
+        ->and(AccountingVoucher::query()->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])->count())->toBe($voucherCount)
         ->and(CompanySubscription::query()->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])->where('status', 'active')->count())->toBe(3)
         ->and(CompanySubscription::query()->whereIn('company_id', [$broker->id, $partload->id, $ownfleet->id])->orderBy('id')->get()->map(fn (CompanySubscription $subscription): ?string => $subscription->paid_through_date?->toDateString())->all())->toBe($subscriptionDates)
         ->and(User::query()->where('email', WorkflowDemoCompanySeeder::FALLBACK_OWNER_EMAIL)->count())->toBe(1);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Domains\Accounting\AccountingActivationLifecycleService;
 use App\Domains\Accounting\AccountingPeriodService;
 use App\Domains\Accounting\ChartOfAccountsBootstrapService;
 use App\Domains\Company\CompanyAccessService;
@@ -27,6 +28,7 @@ use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\PrintTemplateConfigurationService;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\RoleAssignmentService;
+use App\Domains\Subscription\Capacity\CommercialCapacityResolver;
 use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
@@ -47,6 +49,8 @@ use App\Models\Party;
 use App\Models\PrintTemplateConfiguration;
 use App\Models\Role;
 use App\Models\Station;
+use App\Models\SubscriptionAddon;
+use App\Models\SubscriptionCatalogueVersion;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Models\Vehicle;
@@ -61,7 +65,7 @@ use RuntimeException;
 /**
  * Opt-in workflow demo companies for local, testing, and explicitly approved demo environments.
  *
- * Never called by DatabaseSeeder. Does not create bilties, challans, invoices, or expenses.
+ * Never called by DatabaseSeeder. Operational demo transactions are created through domain services.
  *
  *   LOCAL_DEMO_PASSWORD=... php artisan db:seed --class=WorkflowDemoCompanySeeder
  */
@@ -250,7 +254,7 @@ class WorkflowDemoCompanySeeder extends Seeder
 
         $head = $this->ensureHeadOffice($workspace, $company);
         $this->ensureOwnerBranchAccess($owner, $company, $head);
-        $this->ensureStarterSubscription($owner, $company, $definition['module']);
+        $this->ensureFeatureSubscription($owner, $company, $definition['module']);
 
         Auth::login($owner);
         app(CompanyAccessService::class)->activateContext($owner, $company, $head);
@@ -262,6 +266,8 @@ class WorkflowDemoCompanySeeder extends Seeder
         $this->ensureDocumentNumbering($owner, $company);
         $this->ensurePrintTemplate($owner, $company, $definition);
         $this->ensureWorkflowMasters($owner, $company, $definition['module']);
+        app(AccountingActivationLifecycleService::class)->ensureCutoverState($company, $owner);
+        (new WorkflowDemoOperationsSeeder)->seedCompany($owner, $company, $head, $definition['module']);
 
         CompanyCapabilityResolver::invalidate($company);
     }
@@ -370,8 +376,33 @@ class WorkflowDemoCompanySeeder extends Seeder
         );
     }
 
-    private function ensureStarterSubscription(User $owner, Company $company, string $module): void
+    private function ensureFeatureSubscription(User $owner, Company $company, string $module): void
     {
+        $catalogue = app(EffectiveCatalogueResolver::class)->resolveLiveOrFail();
+        $plan = SubscriptionPlan::query()
+            ->where('catalogue_version_id', $catalogue->id)
+            ->where('module', $module)
+            ->where('code', 'business')
+            ->where('is_active', true)
+            ->first();
+
+        if ($plan === null) {
+            throw new RuntimeException('Business plan is missing for module '.$module.'.');
+        }
+
+        $addonIds = [];
+        foreach ($this->addonCodesFor($module) as $code) {
+            $addon = SubscriptionAddon::query()
+                ->where('catalogue_version_id', $catalogue->id)
+                ->where('code', $code)
+                ->where('is_active', true)
+                ->first();
+            if ($addon === null) {
+                throw new RuntimeException('Add-on '.$code.' is missing for module '.$module.'.');
+            }
+            $addonIds[] = (string) $addon->id;
+        }
+
         $active = CompanySubscription::query()
             ->where('company_id', $company->id)
             ->where('status', 'active')
@@ -379,6 +410,7 @@ class WorkflowDemoCompanySeeder extends Seeder
             ->first();
 
         if ($active !== null) {
+            $this->ensureActiveSubscriptionFeatures($active, $company, $plan, $this->addonCodesFor($module));
             CompanyCapabilityResolver::invalidate($company);
 
             return;
@@ -393,18 +425,6 @@ class WorkflowDemoCompanySeeder extends Seeder
             ->first();
 
         if ($open === null) {
-            $catalogue = app(EffectiveCatalogueResolver::class)->resolveLiveOrFail();
-            $plan = SubscriptionPlan::query()
-                ->where('catalogue_version_id', $catalogue->id)
-                ->where('module', $module)
-                ->where('code', 'starter')
-                ->where('is_active', true)
-                ->first();
-
-            if ($plan === null) {
-                throw new RuntimeException('Starter plan is missing for module '.$module.'.');
-            }
-
             $open = app(CompanySubscriptionContractService::class)->createDraftContract(
                 actor: $owner,
                 company: $company,
@@ -412,8 +432,8 @@ class WorkflowDemoCompanySeeder extends Seeder
                 planIds: [(string) $plan->id],
                 tenure: SubscriptionTenure::Yearly,
                 commonRenewalDate: $paidThrough,
-                addonIds: [],
-                remark: 'Workflow demo: yearly starter subscription draft',
+                addonIds: $addonIds,
+                remark: 'Workflow demo: yearly business subscription draft',
             );
         }
 
@@ -421,8 +441,89 @@ class WorkflowDemoCompanySeeder extends Seeder
             $open,
             $paidThrough,
             $owner,
-            'Workflow demo: activate yearly starter subscription without payment gateway',
+            'Workflow demo: activate yearly business subscription without payment gateway',
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function addonCodesFor(string $module): array
+    {
+        return match ($module) {
+            'broker' => ['lorry_hire_voucher', 'invoice', 'accounting'],
+            'partload' => ['challan_main_challan', 'inward_dr', 'accounting'],
+            'ownfleet' => [
+                'advanced_expense',
+                'vehicle_documents',
+                'tyre',
+                'battery',
+                'vehicle_maintenance',
+                'spare_parts_store',
+                'workshop_job_cards',
+                'accounting',
+            ],
+            default => throw new RuntimeException('Unknown workflow demo module '.$module.'.'),
+        };
+    }
+
+    /**
+     * Keep paid-through dates and attach missing demo entitlements on an already-active contract.
+     *
+     * @param  list<string>  $addonCodes
+     */
+    private function ensureActiveSubscriptionFeatures(
+        CompanySubscription $subscription,
+        Company $company,
+        SubscriptionPlan $plan,
+        array $addonCodes,
+    ): void {
+        $planItem = $subscription->items()->where('item_type', 'plan')->where('module', $plan->module)->first();
+        if ($planItem !== null && $planItem->code !== $plan->code) {
+            $planItem->forceFill([
+                'plan_id' => $plan->id,
+                'code' => $plan->code,
+                'name' => $plan->name,
+                'annual_price_snapshot' => $plan->annual_price,
+                'period_price_snapshot' => $plan->annual_price,
+                'capacity_units_snapshot' => $plan->capacity_units,
+            ])->save();
+        }
+
+        foreach ($addonCodes as $code) {
+            if ($subscription->items()->where('item_type', 'addon')->where('code', $code)->exists()) {
+                continue;
+            }
+
+            $addon = SubscriptionAddon::query()
+                ->where('catalogue_version_id', $subscription->catalogue_version_id)
+                ->where('code', $code)
+                ->where('is_active', true)
+                ->first();
+            if ($addon === null) {
+                continue;
+            }
+
+            $subscription->items()->create([
+                'id' => (string) Str::uuid(),
+                'company_id' => $company->id,
+                'item_type' => 'addon',
+                'addon_id' => $addon->id,
+                'code' => $addon->code,
+                'name' => $addon->name,
+                'quantity' => 1,
+                'annual_price_snapshot' => $addon->annual_price,
+                'period_price_snapshot' => $addon->annual_price,
+                'parent_mode_snapshot' => $addon->parent_mode,
+                'required_parent_modules_snapshot' => $addon->required_parent_modules,
+                'required_parent_addon_codes_snapshot' => $addon->required_parent_addon_codes,
+            ]);
+        }
+
+        $catalogue = SubscriptionCatalogueVersion::query()->find($subscription->catalogue_version_id);
+        $snapshot = is_array($subscription->contract_snapshot) ? $subscription->contract_snapshot : [];
+        $snapshot['included_capacity'] = app(CommercialCapacityResolver::class)->resolve($catalogue, collect([$plan]));
+        $subscription->forceFill(['contract_snapshot' => $snapshot])->save();
     }
 
     /**
@@ -442,6 +543,18 @@ class WorkflowDemoCompanySeeder extends Seeder
                 'account_holder_name' => $definition['name'],
                 'is_active' => true,
             ], 'Workflow demo: operating bank account');
+        }
+
+        if (! BankCashAccount::query()->where('company_id', $company->id)->where('account_kind', 'bank')->where('name', 'Demo Collections Account')->exists()) {
+            $accounts->create($owner, $company, $head, [
+                'account_kind' => 'bank',
+                'name' => 'Demo Collections Account',
+                'bank_name' => 'Demo Bank of India',
+                'account_number' => $definition['bank_account'].'9',
+                'ifsc' => 'DEMO0001234',
+                'account_holder_name' => $definition['name'],
+                'is_active' => true,
+            ], 'Workflow demo: collections bank account');
         }
 
         if (! BankCashAccount::query()->where('company_id', $company->id)->where('account_kind', 'cash')->where('name', 'Demo Cash Account')->exists()) {
@@ -507,9 +620,20 @@ class WorkflowDemoCompanySeeder extends Seeder
     {
         foreach ([
             ['Mumbai Yard', 'Maharashtra', 'Mumbai'],
+            ['Mumbai Port', 'Maharashtra', 'Mumbai'],
             ['Pune Hub', 'Maharashtra', 'Pune'],
+            ['Pune Chakan', 'Maharashtra', 'Pune'],
             ['Ahmedabad Depot', 'Gujarat', 'Ahmedabad'],
+            ['Ahmedabad Naroda', 'Gujarat', 'Ahmedabad'],
             ['Surat Yard', 'Gujarat', 'Surat'],
+            ['Surat Ring', 'Gujarat', 'Surat'],
+            ['Thane Hub', 'Maharashtra', 'Thane'],
+            ['Nagpur Depot', 'Maharashtra', 'Nagpur'],
+            ['Nashik Yard', 'Maharashtra', 'Nashik'],
+            ['Vadodara Yard', 'Gujarat', 'Vadodara'],
+            ['Rajkot Hub', 'Gujarat', 'Rajkot'],
+            ['Kolhapur Yard', 'Maharashtra', 'Kolhapur'],
+            ['Aurangabad Hub', 'Maharashtra', 'Aurangabad'],
         ] as [$name, $state, $city]) {
             $this->ensureStation($owner, $name, $state, $city);
         }
@@ -517,21 +641,31 @@ class WorkflowDemoCompanySeeder extends Seeder
 
     private function ensureOwnerCatalogues(User $owner): void
     {
-        $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'General Cargo', '2523');
-        $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, 'Ceramic Tiles', '6907');
+        foreach ([
+            ['General Cargo', '2523'],
+            ['Ceramic Tiles', '6907'],
+            ['Steel Coils', '7208'],
+            ['Polymer Bags', '3901'],
+            ['Auto Parts', '8708'],
+            ['Packaged Foods', '1905'],
+            ['Cotton Bales', '5201'],
+            ['Machinery', '8479'],
+        ] as [$name, $hsn]) {
+            $this->ensureCatalogue($owner, OwnerCatalogueType::GoodsType, $name, $hsn);
+        }
         $this->ensureCatalogue($owner, OwnerCatalogueType::PackageType, 'Bag');
         $this->ensureCatalogue($owner, OwnerCatalogueType::PackageType, 'Box');
+        $this->ensureCatalogue($owner, OwnerCatalogueType::PackageType, 'Drum');
         $this->ensureCatalogue($owner, OwnerCatalogueType::TruckType, 'Tata 407');
+        $this->ensureCatalogue($owner, OwnerCatalogueType::TruckType, 'Eicher 14 Feet');
     }
 
     private function ensureWorkflowMasters(User $owner, Company $company, string $module): void
     {
         $parties = app(PartyService::class);
         $prefix = 'workflow-demo:'.$company->id;
+        $cities = ['Mumbai', 'Pune', 'Ahmedabad', 'Surat', 'Thane'];
 
-        $this->ensureParty($parties, $owner, $company, $prefix.':customer', $company->name.' Customer', [
-            ['role' => PartyRoleType::Customer->value, 'attributes' => []],
-        ], 'Mumbai');
         $this->ensureParty($parties, $owner, $company, $prefix.':consignor', $company->name.' Consignor', [
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
         ], 'Pune');
@@ -539,75 +673,92 @@ class WorkflowDemoCompanySeeder extends Seeder
             ['role' => PartyRoleType::Customer->value, 'attributes' => []],
         ], 'Ahmedabad');
 
-        // Broker bilty create requires a driver even though Broker demos do not list drivers as a separate master.
-        if ($module === 'broker' || $module === 'partload') {
-            $transporter = $this->ensureParty($parties, $owner, $company, $prefix.':transporter', $company->name.' Transporter', [
-                [
-                    'role' => PartyRoleType::TruckOwner->value,
-                    'attributes' => [
-                        'pan' => 'TRNPA'.str_pad(substr((string) abs(crc32($company->id)), 0, 4), 4, '0').'K',
-                        'pan_status' => 'active',
-                        'declaration' => true,
-                        'goods_vehicles_count' => 2,
-                    ],
-                ],
-                [
-                    'role' => PartyRoleType::Transporter->value,
-                    'attributes' => [
-                        'pan' => 'TRNPA'.str_pad(substr((string) abs(crc32($company->id)), 0, 4), 4, '0').'K',
-                        'pan_status' => 'active',
-                        'declaration' => true,
-                        'goods_vehicles_count' => 2,
-                    ],
-                ],
-            ], 'Mumbai');
+        for ($i = 1; $i <= 10; $i++) {
+            $this->ensureParty($parties, $owner, $company, $prefix.':customer:'.$i, $company->name.' Customer '.$i, [
+                ['role' => PartyRoleType::Customer->value, 'attributes' => []],
+            ], $cities[($i - 1) % count($cities)]);
+        }
 
-            $driver = $this->ensureParty($parties, $owner, $company, $prefix.':driver', $company->name.' Driver', [
+        for ($i = 1; $i <= 5; $i++) {
+            $this->ensureParty($parties, $owner, $company, $prefix.':vendor:'.$i, $company->name.' Vendor '.$i, [
+                ['role' => PartyRoleType::GeneralVendor->value, 'attributes' => []],
+            ], $cities[($i - 1) % count($cities)]);
+        }
+
+        $driverType = $module === 'ownfleet' ? 'permanent' : 'temporary';
+        $drivers = [];
+        $driverCount = $module === 'broker' ? 4 : 8;
+        for ($i = 1; $i <= $driverCount; $i++) {
+            $drivers[] = $this->ensureParty($parties, $owner, $company, $prefix.':driver:'.$i, $company->name.' Driver '.$i, [
                 [
                     'role' => PartyRoleType::Driver->value,
                     'attributes' => [
-                        'driver_type' => 'temporary',
-                        'license_number' => 'MH12DEM'.str_pad(substr((string) abs(crc32($company->id.'driver')), 0, 5), 5, '0'),
+                        'driver_type' => $driverType,
+                        'license_number' => 'MH12D'.$i.str_pad(substr((string) abs(crc32($company->id.'driver'.$i)), 0, 5), 5, '0'),
                         'license_expiry' => CarbonImmutable::now()->addYears(3)->toDateString(),
                     ],
                 ],
-            ], 'Mumbai');
+            ], $module === 'ownfleet' ? 'Pune' : 'Mumbai');
+        }
 
-            $this->ensureVehicle(
-                $owner,
-                $company,
-                $module === 'broker' ? 'MH12BR1001' : 'GJ01PL1001',
-                VehicleOwnership::Market,
-                $transporter->id,
-                $driver->id,
-            );
+        if ($module === 'broker' || $module === 'partload') {
+            $transporters = [];
+            for ($i = 1; $i <= 5; $i++) {
+                $pan = 'TRNP'.chr(64 + $i).str_pad(substr((string) abs(crc32($company->id.'trn'.$i)), 0, 4), 4, '0').'K';
+                $transporters[] = $this->ensureParty($parties, $owner, $company, $prefix.':transporter:'.$i, $company->name.' Transporter '.$i, [
+                    [
+                        'role' => PartyRoleType::TruckOwner->value,
+                        'attributes' => [
+                            'pan' => $pan,
+                            'pan_status' => 'active',
+                            'declaration' => true,
+                            'goods_vehicles_count' => 4,
+                        ],
+                    ],
+                    [
+                        'role' => PartyRoleType::Transporter->value,
+                        'attributes' => [
+                            'pan' => $pan,
+                            'pan_status' => 'active',
+                            'declaration' => true,
+                            'goods_vehicles_count' => 4,
+                        ],
+                    ],
+                ], 'Mumbai');
+            }
+
+            $regPrefix = $module === 'broker' ? 'MH12BR' : 'GJ01PL';
+            for ($i = 1; $i <= 8; $i++) {
+                $this->ensureVehicle(
+                    $owner,
+                    $company,
+                    $regPrefix.str_pad((string) (1000 + $i), 4, '0', STR_PAD_LEFT),
+                    VehicleOwnership::Market,
+                    $transporters[($i - 1) % 5]->id,
+                    $drivers[($i - 1) % count($drivers)]->id,
+                );
+            }
         }
 
         if ($module === 'ownfleet') {
-            $driver = $this->ensureParty($parties, $owner, $company, $prefix.':driver', $company->name.' Driver', [
-                [
-                    'role' => PartyRoleType::Driver->value,
-                    'attributes' => [
-                        'driver_type' => 'permanent',
-                        'license_number' => 'MH12OF'.str_pad(substr((string) abs(crc32($company->id.'driver')), 0, 6), 6, '0'),
-                        'license_expiry' => CarbonImmutable::now()->addYears(3)->toDateString(),
-                    ],
-                ],
-            ], 'Pune');
+            for ($i = 1; $i <= 3; $i++) {
+                $this->ensureParty($parties, $owner, $company, $prefix.':fuel:'.$i, $company->name.' Fuel Vendor '.$i, [
+                    ['role' => PartyRoleType::PumpVendor->value, 'attributes' => []],
+                ], 'Pune');
+            }
 
-            $this->ensureParty($parties, $owner, $company, $prefix.':fuel', $company->name.' Fuel Vendor', [
-                ['role' => PartyRoleType::PumpVendor->value, 'attributes' => []],
-            ], 'Pune');
-
-            $this->ensureVehicle(
-                $owner,
-                $company,
-                'MH12OF1001',
-                VehicleOwnership::Own,
-                null,
-                $driver->id,
-                $this->ensureTyreLayout($owner, $company)->id,
-            );
+            $layoutId = $this->ensureTyreLayout($owner, $company)->id;
+            for ($i = 1; $i <= 5; $i++) {
+                $this->ensureVehicle(
+                    $owner,
+                    $company,
+                    'MH12OF'.str_pad((string) (1000 + $i), 4, '0', STR_PAD_LEFT),
+                    VehicleOwnership::Own,
+                    null,
+                    $drivers[($i - 1) % count($drivers)]->id,
+                    $layoutId,
+                );
+            }
         }
     }
 
@@ -651,7 +802,7 @@ class WorkflowDemoCompanySeeder extends Seeder
                 'contact_number' => '98'.str_pad(substr((string) abs(crc32($fixtureKey)), 0, 8), 8, '0'),
                 'email' => $email,
                 'pan' => $pan,
-                'state' => in_array($city, ['Ahmedabad', 'Surat'], true) ? 'Gujarat' : 'Maharashtra',
+                'state' => in_array($city, ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot'], true) ? 'Gujarat' : 'Maharashtra',
                 'city' => $city,
                 'address' => 'Demo address for '.$name,
                 'is_gst_applicable' => false,
@@ -669,14 +820,14 @@ class WorkflowDemoCompanySeeder extends Seeder
         ?string $ownerPartyId,
         ?string $driverPartyId,
         ?string $tyreLayoutId = null,
-    ): void {
+    ): Vehicle {
         $existing = Vehicle::query()
             ->where('company_id', $company->id)
             ->where('registration_number', $registration)
             ->first();
 
         if ($existing !== null) {
-            return;
+            return $existing;
         }
 
         $truckTypeId = OwnerCatalogueItem::query()
@@ -685,7 +836,7 @@ class WorkflowDemoCompanySeeder extends Seeder
             ->where('name', 'Tata 407')
             ->value('id');
 
-        app(VehicleService::class)->create($owner, $company, null, [
+        return app(VehicleService::class)->create($owner, $company, null, [
             'registration_number' => $registration,
             'ownership' => $ownership->value,
             'truck_type_id' => $truckTypeId,

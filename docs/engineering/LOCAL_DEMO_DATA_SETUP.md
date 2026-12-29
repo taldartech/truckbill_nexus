@@ -113,17 +113,19 @@ LOCAL_DEMO_PASSWORD='your-local-secret' \
 php artisan db:seed --class=WorkflowDemoCompanySeeder
 ```
 
-**Safety:** Runs in `local` or `testing`. Other environments require `WORKFLOW_DEMO_SEED_ALLOWED=true`. Refuses production. Never called by `DatabaseSeeder`. Does not call a payment gateway, send mail/SMS, or create subscription invoices, bilties, challans, invoices, or expenses. Idempotent: re-running does not duplicate companies, subscriptions, branches, or masters, and does not reset active subscription dates or an existing owner password.
+**Safety:** Runs in `local` or `testing`. Other environments require `WORKFLOW_DEMO_SEED_ALLOWED=true`. Refuses production. Never called by `DatabaseSeeder`. Does not call Razorpay, ULIP, mail, SMS, or WhatsApp, and does not create subscription payment invoices. Operational demo documents are created through domain services. Idempotent: re-running does not duplicate companies, subscriptions, branches, masters, or marked demo transactions, and does not reset active subscription dates or an existing owner password. Manually created records outside the demo markers are left unchanged.
 
 ### Companies
 
-| Company                 | Module   | Plan             | Tenure | Status |
-| ----------------------- | -------- | ---------------- | ------ | ------ |
-| Demo Broker Logistics   | Broker   | Broker Starter   | Yearly | Active |
-| Demo Partload Transport | Partload | Partload Starter | Yearly | Active |
-| Demo OwnFleet Logistics | OwnFleet | OwnFleet Starter | Yearly | Active |
+| Company                 | Module   | Plan              | Add-ons                                                                                                                    | Tenure | Status |
+| ----------------------- | -------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------- | ------ | ------ |
+| Demo Broker Logistics   | Broker   | Broker Business   | Lorry Hire/Voucher, Invoice, Accounting                                                                                    | Yearly | Active |
+| Demo Partload Transport | Partload | Partload Business | Challan/Main Challan, Inward/DR, Accounting                                                                                | Yearly | Active |
+| Demo OwnFleet Logistics | OwnFleet | OwnFleet Business | Advanced Expense, Vehicle Documents, Tyre, Battery, Vehicle Maintenance, Spare Parts/Store, Workshop/Job Cards, Accounting | Yearly | Active |
 
-Each company has a complete profile, Head Office, GST configuration, bank and cash accounts, current financial year, bilty numbering, default print template, accounting ledgers, and the masters needed to start that workflow. Paid Active subscriptions take precedence over any first-company trial, so trial expiry is not shown.
+Each company stays on its own core workflow. An existing yearly Starter contract is upgraded in place to the Business plan and missing eligible add-ons, without changing the paid-through date. Each company has a complete profile, Head Office, GST configuration, two bank accounts and cash, current financial year, bilty numbering, default print template, accounting ledgers, and workflow masters. Paid Active subscriptions take precedence over any first-company trial, so trial expiry is not shown.
+
+Operational fixtures use identifiable `workflow-demo:` markers and Asia/Kolkata dates across the previous 90 days, including today, the last 7 days, the current month, and the previous month. Broker, Partload, and OwnFleet transactions post through the same services used by the Branch Panel, so dashboards, outstanding reports, registers, trial balance, and financial statements read those postings. General Expenses are an OwnFleet capability, so they are seeded only for Demo OwnFleet Logistics. Partload collections are Delivery Receipt cash, bank, and due receipts plus customer invoice receipts; Partload has no Broker Voucher Payments menu. OwnFleet POD numbers are recorded on delivery; a POD file is attached only when one is uploaded.
 
 ### Demo account access
 
@@ -132,7 +134,7 @@ Each company has a complete profile, Head Office, GST configuration, bank and ca
 | `owner.alpha@demo.test`    | Reused when the local demo workspace owner already exists. The seeder does not change that password. |
 | `owner.workflow@demo.test` | Created only when `owner.alpha@demo.test` is absent. Password is the value of `LOCAL_DEMO_PASSWORD`. |
 
-Log in as the owner, open Owner Panel, and switch among the three companies. Each company shows only its subscribed workflow plus common masters, accounting, and settings.
+Log in as the owner, open Owner Panel, and switch among the three companies. Each company shows only its subscribed workflow plus the eligible add-on menus, common masters, accounting, reports, and settings.
 
 ### Verification tests
 

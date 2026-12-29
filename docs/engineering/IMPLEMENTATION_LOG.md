@@ -372,3 +372,10 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Each company gets a yearly Starter subscription, Head Office access, GST/bank/cash/ledgers/financial year/numbering/print defaults, and workflow masters. No operational transactions or payment receipts are created.
 - The seeder reuses `owner.alpha@demo.test` when present, otherwise creates `owner.workflow@demo.test` from `LOCAL_DEMO_PASSWORD`. It refuses production and is not called by `DatabaseSeeder`.
 - Verification: `WorkflowDemoCompanySeederTest.php` and `DatabaseSeederTest.php`. No push.
+
+## 2026-12-29 — Workflow demo companies operational seed
+
+- Enhanced `WorkflowDemoCompanySeeder` so each demo company uses its Business plan plus eligible add-ons, including Accounting. Existing Starter contracts are upgraded in place and keep their paid-through date.
+- Added `WorkflowDemoOperationsSeeder` for Broker, Partload, and OwnFleet masters already expanded by the company seeder, plus operational transactions, fleet assets, and accounting postings through domain services.
+- General Expenses remain OwnFleet-only. Partload payment activity is Delivery Receipt and invoice receipt collection. No Razorpay, ULIP, mail, or WhatsApp calls.
+- Verification: `WorkflowDemoCompanySeederTest.php` and the DatabaseSeeder inventory assertion. No push.
