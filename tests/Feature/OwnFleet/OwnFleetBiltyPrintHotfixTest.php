@@ -24,12 +24,14 @@ use App\Models\LrEwayBill;
 use App\Models\LrGoodsRow;
 use App\Models\Party;
 use App\Models\Station;
+use App\Support\Files\PrivateFileService;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 
 require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
@@ -904,6 +906,72 @@ function ownFleetGstPrintHtml(array $ctx, LorryReceipt $lr): string
         $ctx['branch'],
     );
 }
+
+test('gst payable ownfleet bilty keeps aligned signature space with and without an uploaded signature', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+
+    [$lr] = ownFleetGstPrintFixture($ctx);
+    $emptyHtml = ownFleetGstPrintHtml($ctx, $lr);
+
+    expect($emptyHtml)->toContain('of-sign-slot')
+        ->and($emptyHtml)->toContain('height: 72px')
+        ->and($emptyHtml)->toContain('max-height: 72px')
+        ->and($emptyHtml)->not->toContain('max-height: 32px')
+        ->and($emptyHtml)->not->toContain('alt="Authorized signature"')
+        ->and($emptyHtml)->toContain('Consignor&#039;s Signature')
+        ->and($emptyHtml)->toContain('Consignee&#039;s Signature')
+        ->and($emptyHtml)->toContain('Transporter&#039;s Signature')
+        ->and($emptyHtml)->toContain('Digitally Managed by TruckBill (www.truckbill.in)')
+        ->and($emptyHtml)->not->toContain('truckbill-logo')
+        ->and(substr_count($emptyHtml, 'class="of-sign-slot"'))->toBe(6);
+
+    $image = imagecreatetruecolor(240, 120);
+    expect($image)->not->toBeFalse();
+    imagealphablending($image, false);
+    imagesavealpha($image, true);
+    $transparent = imagecolorallocatealpha($image, 0, 0, 0, 127);
+    $ink = imagecolorallocatealpha($image, 10, 10, 10, 0);
+    expect($transparent)->not->toBeFalse();
+    expect($ink)->not->toBeFalse();
+    imagefill($image, 0, 0, $transparent);
+    imageline($image, 70, 55, 170, 70, $ink);
+    ob_start();
+    imagepng($image);
+    $png = (string) ob_get_clean();
+    imagedestroy($image);
+
+    $tmp = tempnam(sys_get_temp_dir(), 'tb_gst_sig_');
+    file_put_contents($tmp, $png);
+    $upload = new UploadedFile($tmp, 'company-signature.png', 'image/png', null, true);
+    $stored = app(PrivateFileService::class)->storeCompanyImage($upload, $ctx['company']->id);
+    $ctx['company']->forceFill(['signature_file_id' => $stored->id])->save();
+
+    $signedHtml = ownFleetGstPrintHtml($ctx, $lr->fresh());
+
+    expect($signedHtml)->toContain('alt="Authorized signature"')
+        ->and($signedHtml)->toContain('class="of-sign-img"')
+        ->and($signedHtml)->toContain('height: 72px')
+        ->and($signedHtml)->not->toContain('max-height: 32px')
+        ->and($signedHtml)->toContain('Digitally Managed by TruckBill (www.truckbill.in)')
+        ->and(substr_count($signedHtml, 'class="of-sign-slot"'))->toBe(6)
+        ->and(substr_count($signedHtml, 'alt="Authorized signature"'))->toBe(4)
+        ->and($signedHtml)->toMatch('/of-sign-slot">\s*<img class="of-sign-img"/');
+
+    preg_match('/src="data:image\/png;base64,([^"]+)" alt="Authorized signature"/', $signedHtml, $signatureMatch);
+    $embedded = imagecreatefromstring((string) base64_decode($signatureMatch[1] ?? '', true));
+    expect($embedded)->not->toBeFalse()
+        ->and(imagesx($embedded))->toBeLessThan(240)
+        ->and(imagesy($embedded))->toBeLessThan(120)
+        ->and(imagesx($embedded))->toBeGreaterThan(80)
+        ->and(imagesy($embedded))->toBeGreaterThan(10);
+});
 
 test('gst ownfleet bilty print shows the bilty billing customer even when it matches the consignor', function (): void {
     $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);

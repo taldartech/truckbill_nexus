@@ -1,6 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { Download } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { GstPayableByTicks } from '@/components/bilty/gst-payable-by-ticks';
 import { Button } from '@/components/ui/button';
 import { LegacyPartloadBiltyCopy } from '@/components/partload/legacy-partload-bilty-copy';
@@ -20,6 +20,7 @@ import {
 import { goodsDescriptionWithHsn } from '@/lib/bilty-goods';
 import { formatPostalAddressLine } from '@/lib/postal-address';
 import { formatDisplayDayMonYear } from '@/lib/dates';
+import { trimSignatureImageDataUrl } from '@/lib/signature-image';
 
 type PrintCopy = {
     key: string;
@@ -559,6 +560,48 @@ export default function LorryReceiptPrint(props: Props) {
                 </div>
             ))}
         </>
+    );
+}
+
+function OwnFleetGstSignatureSlot({ src }: { src?: string | null }) {
+    const [displaySrc, setDisplaySrc] = useState(src ?? null);
+
+    useEffect(() => {
+        setDisplaySrc(src ?? null);
+        if (!src) {
+            return;
+        }
+
+        let cancelled = false;
+        const image = new Image();
+        image.onload = () => {
+            if (cancelled) {
+                return;
+            }
+
+            try {
+                setDisplaySrc(trimSignatureImageDataUrl(image) ?? src);
+            } catch {
+                setDisplaySrc(src);
+            }
+        };
+        image.src = src;
+
+        return () => {
+            cancelled = true;
+        };
+    }, [src]);
+
+    return (
+        <div className="flex h-[72px] items-end justify-center">
+            {displaySrc ? (
+                <img
+                    src={displaySrc}
+                    alt="Authorized signature"
+                    className="h-auto max-h-[72px] w-auto max-w-full object-contain"
+                />
+            ) : null}
+        </div>
     );
 }
 
@@ -1367,11 +1410,12 @@ function SingleLorryReceiptPrint({
                                       ) : null}
 
                                       {isOwnFleetBiltyGst ? (
-                                          <div className="mt-9 grid grid-cols-2 gap-6 px-3 pb-2 text-[9px]">
+                                          <div className="mt-4 grid grid-cols-2 items-end gap-6 px-3 pb-2 text-[9px]">
                                               {copy.key === 'consignor' ||
                                               copy.key === 'consignee' ? (
                                                   <>
                                                       <div>
+                                                          <OwnFleetGstSignatureSlot />
                                                           <div className="border-t border-black pt-1 text-center font-bold">
                                                               {copy.key ===
                                                               'consignor'
@@ -1385,15 +1429,11 @@ function SingleLorryReceiptPrint({
                                                           </div>
                                                       </div>
                                                       <div>
-                                                          {company.signature_url ? (
-                                                              <img
-                                                                  src={
-                                                                      company.signature_url
-                                                                  }
-                                                                  alt="Authorized signature"
-                                                                  className="mx-auto mb-1 h-8 object-contain"
-                                                              />
-                                                          ) : null}
+                                                          <OwnFleetGstSignatureSlot
+                                                              src={
+                                                                  company.signature_url
+                                                              }
+                                                          />
                                                           <div className="border-t border-black pt-1 text-center font-bold">
                                                               {company.name}
                                                           </div>
@@ -1409,15 +1449,11 @@ function SingleLorryReceiptPrint({
                                                   <>
                                                       <div />
                                                       <div>
-                                                          {company.signature_url ? (
-                                                              <img
-                                                                  src={
-                                                                      company.signature_url
-                                                                  }
-                                                                  alt="Authorized signature"
-                                                                  className="mx-auto mb-1 h-8 object-contain"
-                                                              />
-                                                          ) : null}
+                                                          <OwnFleetGstSignatureSlot
+                                                              src={
+                                                                  company.signature_url
+                                                              }
+                                                          />
                                                           <div className="border-t border-black pt-1 text-center font-bold">
                                                               Transporter's
                                                               Signature

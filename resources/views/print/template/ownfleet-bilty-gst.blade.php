@@ -26,11 +26,12 @@
     .of-section-head td { background: #fff; color: #000; font-weight: 700; font-size: 10px; letter-spacing: 0.4px; padding: 6px 10px; border: 1px solid #000; }
     .of-grid-label { width: 22%; font-weight: 700; background: #fff; border: 1px solid #000; padding: 5px 8px; }
     .of-grid-val { width: 28%; border: 1px solid #000; padding: 5px 8px; }
-    .of-sign-wrap { width: 100%; border-collapse: collapse; margin-top: 36px; }
-    .of-sign-wrap td { width: 33.33%; vertical-align: top; padding: 0 18px 12px; border: none; }
+    .of-sign-wrap { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    .of-sign-wrap td { width: 50%; vertical-align: bottom; padding: 0 18px 8px; border: none; }
+    .of-sign-slot { height: 72px; display: flex; align-items: flex-end; justify-content: center; margin: 0; padding: 0; }
     .of-sign-line { border-top: 1px solid #000; padding-top: 5px; text-align: center; font-weight: 700; font-size: 10px; }
     .of-sign-meta { font-size: 9px; line-height: 1.7; margin-top: 4px; color: #000; }
-    .of-sign-img { display: block; max-height: 32px; margin: 0 auto 4px auto; object-fit: contain; }
+    .of-sign-img { display: block; width: auto; height: auto; max-width: 100%; max-height: 72px; margin: 0; padding: 0; object-fit: contain; }
 </style>
 @endpush
 
@@ -220,22 +221,27 @@
                 <tr>
                     @if ($showCompanySignatureBesideParty)
                     <td style="width:50%;">
+                        <div class="of-sign-slot"></div>
                         <div class="of-sign-line">{{ $partySignatureLabel }}</div>
                         <div class="of-sign-meta">Company<br>Date</div>
                     </td>
                     <td style="width:50%;">
-                        @if ($sigUri !== '')
-                            <img class="of-sign-img" src="{{ $sigUri }}" alt="Authorized signature">
-                        @endif
+                        <div class="of-sign-slot">
+                            @if ($sigUri !== '')
+                                <img class="of-sign-img" src="{{ $sigUri }}" alt="Authorized signature">
+                            @endif
+                        </div>
                         <div class="of-sign-line">{{ $company['name'] }}</div>
                         <div class="of-sign-meta">Authorized Signatory<br>Date</div>
                     </td>
                     @else
                     <td style="width:50%;"></td>
                     <td style="width:50%;">
-                        @if ($sigUri !== '')
-                            <img class="of-sign-img" src="{{ $sigUri }}" alt="Authorized signature">
-                        @endif
+                        <div class="of-sign-slot">
+                            @if ($sigUri !== '')
+                                <img class="of-sign-img" src="{{ $sigUri }}" alt="Authorized signature">
+                            @endif
+                        </div>
                         <div class="of-sign-line">{{ $partySignatureLabel }}</div>
                         <div class="of-sign-meta">{{ $company['name'] }}<br>Date</div>
                     </td>

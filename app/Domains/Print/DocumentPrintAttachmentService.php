@@ -24,6 +24,7 @@ use App\Models\User;
 use App\Support\Formatting\DisplayNumberFormatter;
 use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\PostalAddressFormatter;
+use App\Support\Print\SignatureImageTrimmer;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -287,6 +288,9 @@ final class DocumentPrintAttachmentService
             ? 'data:image/png;base64,'.base64_encode($logoBytes)
             : null;
         $signatureBytes = $company['signature_bytes'] ?? null;
+        if ($templateKey === 'ownfleet_bilty_gst' && is_string($signatureBytes) && $signatureBytes !== '') {
+            $signatureBytes = SignatureImageTrimmer::trim($signatureBytes);
+        }
         $signatureDataUri = (is_string($signatureBytes) && $signatureBytes !== '')
             ? 'data:image/png;base64,'.base64_encode($signatureBytes)
             : null;
