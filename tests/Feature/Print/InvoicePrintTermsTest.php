@@ -928,7 +928,7 @@ test('print configuration preview uses draft invoice print phone and email', fun
         ->and($classicHtml->getContent())->toContain('Email: preview@example.com')
         ->and($classicHtml->getContent())->not->toContain('Phone: 9876543210');
 
-    $modernPdf = $this->get(route('owner.print-configuration.preview', [
+    $modernHtml = $this->get(route('owner.print-configuration.preview', [
         'company' => $company->id,
         'document_type' => PrintDocumentType::CustomerInvoice->value,
         'template_key' => 'legacy_modern',
@@ -939,9 +939,9 @@ test('print configuration preview uses draft invoice print phone and email', fun
         'invoice_print_phone' => '9876543210',
         'invoice_print_email' => 'preview@example.com',
     ]));
-    $modernPdf->assertOk();
-    $modernText = invoiceTermsPdfText($modernPdf->getContent());
-    expect($modernText)->toContain('Mob: 9876543210')
-        ->and($modernText)->toContain('Email: preview@example.com')
-        ->and($modernText)->not->toContain('Phone: 9876543210');
+    $modernHtml->assertOk();
+    expect($modernHtml->getContent())->toContain('Mob: 9876543210')
+        ->and($modernHtml->getContent())->toContain('Email: preview@example.com')
+        ->and($modernHtml->getContent())->toContain('Preview contact terms.')
+        ->and($modernHtml->getContent())->not->toContain('Phone: 9876543210');
 });

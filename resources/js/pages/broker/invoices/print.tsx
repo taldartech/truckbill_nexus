@@ -149,7 +149,9 @@ function reverseChargeLabel(taxLiability: string | null | undefined): string {
         return 'Yes (RCM)';
     }
 
-    return taxLiability === 'reverse_charge' ? 'Yes' : 'No';
+    return taxLiability === 'reverse_charge' || taxLiability === 'rcm'
+        ? 'Yes'
+        : 'No';
 }
 
 function companyAddressLine(company: Props['company']): string {
@@ -364,10 +366,10 @@ export default function BrokerInvoicePrint({
                     </span>
                 ) : null}
             </td>
-            <td className="border border-black/60 px-1 py-1">
+            <td className="border border-black/60 px-1 py-1 whitespace-nowrap">
                 {line.lr_date ?? '—'}
             </td>
-            <td className="border border-black/60 px-1 py-1">
+            <td className="border border-black/60 px-1 py-1 whitespace-nowrap">
                 {line.vehicle_registration ?? '—'}
             </td>
             <td className="border border-black/60 px-1 py-1">
@@ -376,23 +378,23 @@ export default function BrokerInvoicePrint({
             <td className="border border-black/60 px-1 py-1">
                 {line.client_invoice_number ?? '—'}
             </td>
-            <td className="border border-black/60 px-1 py-1 text-right tabular-nums">
+            <td className="border border-black/60 px-1 py-1 text-right whitespace-nowrap tabular-nums">
                 {line.weight_kg
                     ? formatPrintWeightFromKg(line.weight_kg)
                     : line.packages
                       ? `${formatQuantity(line.packages)} pkgs`
                       : '—'}
             </td>
-            <td className="border border-black/60 px-1 py-1 text-right tabular-nums">
+            <td className="border border-black/60 px-1 py-1 text-right whitespace-nowrap tabular-nums">
                 {formatAmount(line.freight_amount)}
             </td>
-            <td className="border border-black/60 px-1 py-1 text-right tabular-nums">
+            <td className="border border-black/60 px-1 py-1 text-right whitespace-nowrap tabular-nums">
                 {formatAmount(line.charges_amount)}
             </td>
-            <td className="border border-black/60 px-1 py-1 text-right tabular-nums">
+            <td className="border border-black/60 px-1 py-1 text-right whitespace-nowrap tabular-nums">
                 {formatAmount(line.shortage_damage_amount)}
             </td>
-            <td className="border border-black/60 px-1 py-1 text-right font-semibold tabular-nums">
+            <td className="border border-black/60 px-1 py-1 text-right font-semibold whitespace-nowrap tabular-nums">
                 {formatAmount(line.line_total)}
             </td>
         </tr>
@@ -403,6 +405,7 @@ export default function BrokerInvoicePrint({
             Declaration: Services classified under SAC 996511 (Goods Transport
             Agency).{' '}
             {invoice.tax_liability === 'reverse_charge' ||
+            invoice.tax_liability === 'rcm' ||
             !invoice.tax_liability
                 ? 'GST under Reverse Charge Mechanism is payable by the recipient.'
                 : 'GST charged under Forward Charge as applicable.'}
@@ -749,11 +752,17 @@ export default function BrokerInvoicePrint({
                                                             }
                                                         </span>
                                                     ) : null}
+                                                    {line.memo_number ? (
+                                                        <span className="block text-[7pt] text-slate-600">
+                                                            Memo:{' '}
+                                                            {line.memo_number}
+                                                        </span>
+                                                    ) : null}
                                                 </td>
-                                                <td className="border border-black px-1 py-1">
+                                                <td className="border border-black px-1 py-1 whitespace-nowrap">
                                                     {line.lr_date ?? '—'}
                                                 </td>
-                                                <td className="border border-black px-1 py-1">
+                                                <td className="border border-black px-1 py-1 whitespace-nowrap">
                                                     {line.vehicle_registration ??
                                                         '—'}
                                                 </td>

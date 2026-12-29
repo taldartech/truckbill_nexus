@@ -517,12 +517,18 @@ final class UnifiedPdfRenderer
                     'size' => 6.4,
                 ];
             }
-            $rowHeight = $this->classicInvoiceBiltyRowHeight(
-                (string) ($row[1] ?? ''),
-                $contentWidth * (float) $cols[1],
-                6.4,
-                12.0,
-            );
+            $rowHeight = 12.0;
+            for ($i = 0; $i < 11; $i++) {
+                $rowHeight = max(
+                    $rowHeight,
+                    $this->classicInvoiceBiltyRowHeight(
+                        (string) ($row[$i] ?? ''),
+                        $contentWidth * (float) $cols[$i],
+                        6.4,
+                        12.0,
+                    ),
+                );
+            }
             $this->drawClassicPartyBillGridRow($cells, $cols, $x, $contentWidth, $rowHeight);
         }
 
@@ -700,7 +706,7 @@ final class UnifiedPdfRenderer
 
         // Line items — closed table box only (preview parity)
         /** @var list<float> $lineCols */
-        $lineCols = [0.04, 0.12, 0.09, 0.10, 0.11, 0.09, 0.08, 0.09, 0.08, 0.08, 0.12];
+        $lineCols = [0.04, 0.16, 0.11, 0.12, 0.10, 0.08, 0.08, 0.09, 0.07, 0.07, 0.08];
         $headers = ['Sr.', 'GR / Memo No.', 'Date', 'Truck No.', 'Destination', 'Party Inv.', 'Wt / Pkgs', 'Freight', 'Charges', 'Shrt/Dmg', 'Amount (₹)'];
         $headerCells = [];
         foreach ($headers as $i => $label) {
@@ -733,12 +739,18 @@ final class UnifiedPdfRenderer
                     'size' => 6.6,
                 ];
             }
-            $rowHeight = $this->classicInvoiceBiltyRowHeight(
-                (string) ($row[1] ?? ''),
-                $innerW * (float) $lineCols[1],
-                6.6,
-                13.0,
-            );
+            $rowHeight = 13.0;
+            for ($i = 0; $i < 11; $i++) {
+                $rowHeight = max(
+                    $rowHeight,
+                    $this->classicInvoiceBiltyRowHeight(
+                        (string) ($row[$i] ?? ''),
+                        $innerW * (float) $lineCols[$i],
+                        6.6,
+                        13.0,
+                    ),
+                );
+            }
             $this->drawClassicPartyBillGridRow($cells, $lineCols, $innerX, $innerW, $rowHeight);
         }
         $this->cursorY -= 8.0;
@@ -797,9 +809,10 @@ final class UnifiedPdfRenderer
         $this->drawInvoicePrintTerms($document, $bill['invoice_terms'] ?? null, $innerX, $innerW);
 
         $signatory = (string) ($bill['signatory'] ?? ('For '.$companyName.' · Authorised Signatory'));
+        $signWidth = min($innerW * 0.48, max(140.0, $this->boldFont->measureWidth($signatory, 8.5) + 8.0));
         $this->setStrokeColor(0.20, 0.25, 0.33);
         $this->currentStream .= "0.7 w\n";
-        $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $innerX, $this->cursorY + 10.0, $innerX + $innerW, $this->cursorY + 10.0);
+        $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $innerX + $innerW - $signWidth, $this->cursorY + 10.0, $innerX + $innerW, $this->cursorY + 10.0);
         $this->setFillColor(0.06, 0.09, 0.16);
         $this->drawRightAlignedText($signatory, 8.5, true, $innerX + $innerW, $this->cursorY);
         $this->cursorY -= 14.0;
@@ -1020,10 +1033,6 @@ final class UnifiedPdfRenderer
     private function classicGridCellLines(string $text, float $fontSize, bool $bold, float $maxWidth): array
     {
         $segments = preg_split("/\n/u", $text) ?: [$text];
-        if (! str_contains($text, "\n")) {
-            return [$this->fitClassicMemoText(trim($text), $fontSize, $bold, $maxWidth)];
-        }
-
         $font = $bold ? $this->boldFont : $this->regularFont;
         $lines = [];
         foreach ($segments as $segment) {
@@ -1045,10 +1054,6 @@ final class UnifiedPdfRenderer
         float $fontSize,
         float $baseHeight,
     ): float {
-        if (! str_contains($label, "\n")) {
-            return $baseHeight;
-        }
-
         $lineCount = count($this->classicGridCellLines($label, $fontSize, false, $columnWidth - 5.0));
 
         return max($baseHeight, 4.0 + ($lineCount * 9.0));
