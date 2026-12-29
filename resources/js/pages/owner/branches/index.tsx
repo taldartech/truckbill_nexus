@@ -197,7 +197,7 @@ export default function OwnerBranchesIndex({
                                                 <BranchContextEnterControl
                                                     company={company}
                                                     branch={branch}
-                                                    redirect="/operations"
+                                                    redirect="/dashboard"
                                                     label="Enter Branch Panel"
                                                 />
                                             ) : null}

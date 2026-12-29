@@ -7,7 +7,6 @@ namespace App\Models;
 use App\Domains\CustomerInvoice\Enums\InvoiceAdjustmentEntryKind;
 use App\Domains\CustomerInvoice\Enums\InvoiceAdjustmentTaxTreatment;
 use App\Domains\OwnFleet\Invoice\Enums\TripInvoiceChargeType;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;

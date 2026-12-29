@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\User;
+use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Database\Eloquent\RelationNotFoundException;
 
 /**
@@ -21,6 +22,7 @@ final class QuickBiltyOverviewAssembler
         private readonly QuickBiltyFinancialSummary $financial = new QuickBiltyFinancialSummary,
         private readonly QuickBiltyDetailDashboardBuilder $dashboard = new QuickBiltyDetailDashboardBuilder,
         private readonly ConnectedRecordsBuilder $connected = new ConnectedRecordsBuilder,
+        private readonly FreightAmountPresentation $freightPresentation = new FreightAmountPresentation,
     ) {}
 
     /**
@@ -125,7 +127,10 @@ final class QuickBiltyOverviewAssembler
             // Keep going with whatever relations loaded; projection is defensive.
         }
 
-        $lifecycle = $this->lifecycle->project($lr);
+        $lifecycle = $this->redactLifecycleFreight(
+            $this->lifecycle->project($lr),
+            $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch),
+        );
         $financial = $this->financial->summarize($actor, $company, $branch, $lr);
         $dashboard = $this->dashboard->build($actor, $company, $branch, $lr);
         $connected = $this->connected->build($actor, $company, $branch, $lr);
@@ -141,5 +146,24 @@ final class QuickBiltyOverviewAssembler
             'dashboard' => $dashboard,
             'connected' => $connected,
         ];
+    }
+
+    /**
+     * @param  array{stages: list<array{key: string, label: string, status: string, status_label: string, detail: string|null}>, path: string|null}  $lifecycle
+     * @return array{stages: list<array{key: string, label: string, status: string, status_label: string, detail: string|null}>, path: string|null}
+     */
+    private function redactLifecycleFreight(array $lifecycle, bool $maySeeFreight): array
+    {
+        if ($maySeeFreight) {
+            return $lifecycle;
+        }
+
+        foreach ($lifecycle['stages'] as $index => $stage) {
+            if ($stage['key'] === 'transporter_freight') {
+                $lifecycle['stages'][$index]['detail'] = null;
+            }
+        }
+
+        return $lifecycle;
     }
 }

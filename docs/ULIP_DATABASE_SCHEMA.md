@@ -21,3 +21,7 @@ Raw ULIP bodies and secrets are **not** stored.
 - Columns `ulip_apis.default_daily_limit` / `default_monthly_limit`
 
 Historical request logs are preserved. Usage statistics are queried from `ulip_api_requests`.
+
+## FASTag and toll business tables
+
+`vehicle_fastags`, `toll_plazas`, `toll_plaza_mappings` and `trip_toll_transactions` hold normalized FASTag and toll data. See `docs/ULIP_FASTAG_TOLL_INTEGRATION.md`.

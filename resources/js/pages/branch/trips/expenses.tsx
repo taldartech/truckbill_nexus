@@ -58,6 +58,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { LrfPage } from '@/pages/branch/lorry-receipts/lr-form-sections';
+import { todayIsoDate } from '@/lib/dates';
+import {
+    TripTollTransactions,
+    type TripTollTransactionsPayload,
+} from '@/components/ulip/trip-toll-transactions';
 import { formatAmount, formatPercent, formatRate } from '@/lib/display-format';
 import {
     expenseCategoryIsFuel,
@@ -238,6 +243,7 @@ type VendorPayablesSummary = {
 };
 
 type Props = {
+    tollTransactions?: TripTollTransactionsPayload | null;
     trip: TripSummary;
     expenses: ExpenseRow[];
     profit: TripProfitProps;
@@ -282,12 +288,7 @@ type Props = {
 };
 
 function todayIsoLocal(): string {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-
-    return `${y}-${m}-${d}`;
+    return todayIsoDate();
 }
 
 function expenseTableHeaders(mutable: boolean): string[] {
@@ -319,6 +320,7 @@ export default function TripExpensesWorkspace({
     documentDrawer = null,
     lrDocumentDrawer = null,
     podAttachments = [],
+    tollTransactions = null,
 }: Props) {
     const page = usePage<{
         flash?: { success?: string; info?: string };
@@ -1707,6 +1709,12 @@ export default function TripExpensesWorkspace({
                             </div>
                         </div>
                     </section>
+
+                    <TripTollTransactions
+                        tripId={trip.id}
+                        tolls={tollTransactions}
+                        paymentOptions={formOptions}
+                    />
 
                     {/* Legacy Profitability + Diesel Variance Row */}
                     <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { e2eArtisanEnv, e2eProcessEnv } from '../e2e-environment';
 import { loginAs } from '../fixtures/auth';
+import { restoreSharedDemoWorkspace } from '../fixtures/restore-demo-workspace';
 import {
     DEMO_OWNER_EMAIL,
     enterDemoAlphaBranch,
@@ -19,10 +21,8 @@ test.describe('Official TruckBill favicon verification', () => {
     }) => {
         test.setTimeout(120_000);
 
-        if (
-            process.env.DB_DATABASE === 'nexus_test' ||
-            process.env.APP_ENV === 'testing'
-        ) {
+        const env = e2eProcessEnv();
+        if (env.DB_DATABASE === 'nexus_test' || env.APP_ENV === 'testing') {
             execFileSync(
                 'php',
                 [
@@ -33,7 +33,7 @@ test.describe('Official TruckBill favicon verification', () => {
                 ],
                 {
                     cwd: process.cwd(),
-                    env: { ...process.env, LOCAL_DEMO_PASSWORD: DEMO_PASSWORD },
+                    env: e2eArtisanEnv({ LOCAL_DEMO_PASSWORD: DEMO_PASSWORD }),
                     stdio: 'pipe',
                 },
             );
@@ -88,7 +88,7 @@ test.describe('Official TruckBill favicon verification', () => {
         await loginAs(page, DEMO_OWNER_EMAIL, DEMO_PASSWORD, {
             forceFreshLogin: true,
         });
-        await page.goto('/management', { waitUntil: 'networkidle' });
+        await page.goto('/dashboard', { waitUntil: 'networkidle' });
         await assertFaviconDom('owner');
 
         await enterDemoAlphaBranch(page);
@@ -103,5 +103,6 @@ test.describe('Official TruckBill favicon verification', () => {
             waitUntil: 'networkidle',
         });
         await assertFaviconDom('admin');
+        restoreSharedDemoWorkspace();
     });
 });

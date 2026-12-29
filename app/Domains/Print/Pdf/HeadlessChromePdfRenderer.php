@@ -175,16 +175,38 @@ final class HeadlessChromePdfRenderer
                 continue;
             }
 
+            if ($this->isSnapBrowser($candidate, $real)) {
+                $this->lastFailureReason = 'Snap Chromium cannot be used for PDF rendering by the PHP process user. Install Google Chrome or a non-snap Chromium binary.';
+
+                continue;
+            }
+
             return $real;
         }
 
         if ($configured !== '') {
-            $this->lastFailureReason = 'Configured Headless Chrome binary is missing or not executable: '.$configured;
+            $this->lastFailureReason ??= 'Configured Headless Chrome binary is missing or not executable: '.$configured;
         } else {
-            $this->lastFailureReason = 'Headless Chrome executable was not found in the allowlisted install paths.';
+            $this->lastFailureReason ??= 'Headless Chrome executable was not found in the allowlisted install paths.';
         }
 
         return null;
+    }
+
+    private function isSnapBrowser(string $candidate, string $real): bool
+    {
+        if (str_starts_with($candidate, '/snap/') || str_starts_with($real, '/snap/') || $real === '/usr/lib/snapd/snapd') {
+            return true;
+        }
+
+        $size = is_readable($real) ? filesize($real) : false;
+        if ($size === false || $size > 16384) {
+            return false;
+        }
+
+        $head = (string) file_get_contents($real, false, null, 0, 4096);
+
+        return str_contains($head, 'snap') && str_contains($head, 'chromium');
     }
 
     private function isAllowlistedBinary(string $path): bool

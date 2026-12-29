@@ -20,6 +20,9 @@ const DISABLED: UlipShare = {
         vahan_lookup: false,
         vahan_chassis_lookup: false,
         tgvahan_lookup: false,
+        fastag_crossings: false,
+        fastag_details: false,
+        toll_rates: false,
     },
 };
 
@@ -46,6 +49,9 @@ export function readUlipShare(props: unknown): UlipShare {
             vahan_lookup: Boolean(ulip.features?.vahan_lookup),
             vahan_chassis_lookup: Boolean(ulip.features?.vahan_chassis_lookup),
             tgvahan_lookup: Boolean(ulip.features?.tgvahan_lookup),
+            fastag_crossings: Boolean(ulip.features?.fastag_crossings),
+            fastag_details: Boolean(ulip.features?.fastag_details),
+            toll_rates: Boolean(ulip.features?.toll_rates),
         },
     };
 }

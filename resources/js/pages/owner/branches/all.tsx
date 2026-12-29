@@ -167,8 +167,8 @@ export default function OwnerBranchesAll({
     const createHref =
         links.create_branch ??
         (company
-            ? `/management/companies/${company}/branches/create`
-            : '/management/branches/create');
+            ? `/companies/${company}/branches/create`
+            : '/branches/create');
 
     return (
         <>
@@ -187,7 +187,7 @@ export default function OwnerBranchesAll({
                             <Link
                                 href={
                                     company
-                                        ? `/management/companies/${company}/branches/create`
+                                        ? `/companies/${company}/branches/create`
                                         : createHref
                                 }
                             >
@@ -275,8 +275,7 @@ export default function OwnerBranchesAll({
                                         branch.urls.enter_branch_context
                                     }
                                     redirect={
-                                        branch.urls.enter_branch ??
-                                        '/operations'
+                                        branch.urls.enter_branch ?? '/dashboard'
                                     }
                                     icon={LogIn}
                                     label="Enter Branch Panel"

@@ -134,10 +134,10 @@ test.describe('Driver Type is module specific on a single Driver Master', () => 
         await page.keyboard.press('Escape');
 
         await page
-            .locator('div.md\\:col-span-2', {
-                has: page.locator('#primary_driver_party_id-trigger'),
-            })
-            .getByRole('button', { name: 'Add', exact: true })
+            .locator(
+                '[data-searchable-combobox-label-row="primary_driver_party_id"]',
+            )
+            .locator('[data-quick-add-action]')
             .click();
         const sheet = page.getByRole('dialog');
         await expect(sheet.locator('#quick-party-name')).toBeVisible();
@@ -178,7 +178,7 @@ test.describe('Driver Type is module specific on a single Driver Master', () => 
         await page.setViewportSize({ width: 1366, height: 900 });
         const { password } = demoCredentials();
         await loginAs(page, 'owner.broker@demo.test', password);
-        await page.goto('/management/branches');
+        await page.goto('/branches');
         await page
             .locator('#company')
             .selectOption({ label: 'Demo Broker Express' });
@@ -193,7 +193,7 @@ test.describe('Driver Type is module specific on a single Driver Master', () => 
             .getByRole('dialog')
             .getByRole('button', { name: /^Enter branch$/i })
             .click();
-        await expect(page).toHaveURL(/\/operations\/?$/, { timeout: 20_000 });
+        await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 20_000 });
 
         const name = `E2E Broker Only ${Date.now().toString().slice(-6)}`;
         await page.goto('/drivers/create');

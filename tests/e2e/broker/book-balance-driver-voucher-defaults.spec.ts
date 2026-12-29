@@ -237,7 +237,7 @@ test.describe('Book Balance, Broker Driver Master, and Voucher Blank Amount Defa
         // 2. Driver Master register columns + Add Driver (no GST/tax/declaration fields) + Edit + Delete
         await page.goto('/drivers');
         await expect(
-            page.getByRole('heading', { name: 'Driver Master' }),
+            page.getByRole('heading', { name: 'Drivers' }),
         ).toBeVisible({ timeout: 15_000 });
         for (const col of [
             'Driver Name',
@@ -312,12 +312,11 @@ test.describe('Book Balance, Broker Driver Master, and Voucher Blank Amount Defa
         await expect(
             page.getByRole('heading', { name: /Create Vehicle|Add Vehicle/i }),
         ).toBeVisible({ timeout: 15_000 });
-        const driverSelectGroup = page
-            .locator('#primary_driver_party_id-trigger')
-            .locator('xpath=ancestor::div[contains(@class,"space-y-2")]')
-            .first();
-        await driverSelectGroup
-            .getByRole('button', { name: 'Add', exact: true })
+        await page
+            .locator(
+                '[data-searchable-combobox-label-row="primary_driver_party_id"]',
+            )
+            .locator('[data-quick-add-action]')
             .click();
 
         const sheet = page.getByRole('dialog');

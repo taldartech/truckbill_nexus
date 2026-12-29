@@ -26,7 +26,7 @@ test.describe('LR context resolution and Party Master', () => {
             waitUntil: 'networkidle',
         });
         // Context POST via goto may 405 — use Branches enter when needed.
-        await page.goto('/management/branches');
+        await page.goto('/branches');
         await page.locator('#company').selectOption(fixture.shared.company_id);
         await page.getByRole('button', { name: /apply/i }).click();
         await expect(page).toHaveURL(new RegExp(fixture.shared.company_id));
@@ -35,7 +35,7 @@ test.describe('LR context resolution and Party Master', () => {
             .first()
             .click();
         await confirmBranchEntryDialog(page);
-        await expect(page).toHaveURL(/\/operations\/?$/);
+        await expect(page).toHaveURL(/\/dashboard\/?$/);
 
         await page.goto('/lorry-receipts');
         await expect(
@@ -81,7 +81,7 @@ test.describe('LR context resolution and Party Master', () => {
         await loginAs(page, e2eEmails.owner, e2ePassword());
         const fixture = loadOwnerGlobalPanelFixture();
 
-        await page.goto('/management/branches');
+        await page.goto('/branches');
         await page.locator('#company').selectOption(fixture.shared.company_id);
         await page.getByRole('button', { name: /apply/i }).click();
         await expect(page).toHaveURL(new RegExp(fixture.shared.company_id));
@@ -90,7 +90,7 @@ test.describe('LR context resolution and Party Master', () => {
             .first()
             .click();
         await confirmBranchEntryDialog(page);
-        await expect(page).toHaveURL(/\/operations\/?$/);
+        await expect(page).toHaveURL(/\/dashboard\/?$/);
 
         await page.goto(partyCreateUrl());
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(

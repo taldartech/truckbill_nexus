@@ -57,6 +57,8 @@ type OwnerWorkspaceCompany = {
     paid_through_date: string | null;
     plan_summary: string | null;
     renewal_date: string | null;
+    display_date_label: string | null;
+    display_date: string | null;
     active_subscription: {
         id: string;
         status: string;
@@ -188,6 +190,19 @@ type Props = {
             invoice_date: string | null;
             show_url: string;
         }[];
+        invoice_first?: {
+            id: string;
+            invoice_number: string | null;
+            invoice_date: string | null;
+            customer_name: string;
+            status: string;
+            payment_status: string;
+            total_amount: string;
+            received_amount: string;
+            outstanding_amount: string;
+            subscription_status: string | null;
+            show_url: string;
+        }[];
     };
     support_summary: {
         open_ticket_count: number;
@@ -216,6 +231,7 @@ type Props = {
         invite_revoke: string;
         destroy?: string;
         direct_payment?: string | null;
+        invoice?: string | null;
     };
     ulip_verify?: {
         can_verify: boolean;
@@ -890,11 +906,12 @@ export default function CrmLeadShow({
                                                     Plan: {company.plan_summary}
                                                 </span>
                                             ) : null}
-                                            {company.renewal_date ? (
+                                            {company.display_date_label &&
+                                            company.display_date ? (
                                                 <span className="text-muted-foreground">
-                                                    Renewal{' '}
+                                                    {company.display_date_label}{' '}
                                                     {formatDisplayDateSmart(
-                                                        company.renewal_date,
+                                                        company.display_date,
                                                     )}
                                                 </span>
                                             ) : null}
@@ -1018,19 +1035,70 @@ export default function CrmLeadShow({
                         columns={1}
                         compact
                     >
-                        {can_record_direct_payment && urls.direct_payment ? (
-                            <div className="mb-3">
+                        <div className="mb-3 flex flex-wrap gap-2">
+                            {urls.invoice ? (
                                 <Button
                                     asChild
                                     size="sm"
+                                    className="h-8 text-xs"
+                                >
+                                    <a href={urls.invoice}>Create Invoice</a>
+                                </Button>
+                            ) : null}
+                            {can_record_direct_payment &&
+                            urls.direct_payment ? (
+                                <Button
+                                    asChild
+                                    size="sm"
+                                    variant="outline"
                                     className="h-8 text-xs"
                                 >
                                     <a href={urls.direct_payment}>
                                         Record Payment & Activate Subscription
                                     </a>
                                 </Button>
-                            </div>
-                        ) : null}
+                            ) : null}
+                        </div>
+                        <div className="mb-3">
+                            <p className="mb-2 text-xs font-medium">
+                                Invoice-first tax invoices
+                            </p>
+                            {(billing_summary.invoice_first ?? []).length ===
+                            0 ? (
+                                <p className="text-xs text-muted-foreground">
+                                    No invoice-first tax invoices generated.
+                                </p>
+                            ) : (
+                                <ul className="space-y-2">
+                                    {(billing_summary.invoice_first ?? []).map(
+                                        (invoice) => (
+                                            <li
+                                                key={invoice.id}
+                                                className="rounded-md border px-2 py-1.5 text-xs"
+                                            >
+                                                <a
+                                                    href={invoice.show_url}
+                                                    className="font-medium underline-offset-2 hover:underline"
+                                                >
+                                                    {invoice.invoice_number ||
+                                                        'Pending approval'}
+                                                </a>
+                                                <span className="text-muted-foreground">
+                                                    {' '}
+                                                    · {invoice.status} ·{' '}
+                                                    {invoice.payment_status} ·
+                                                    outstanding{' '}
+                                                    {invoice.outstanding_amount}
+                                                    {invoice.subscription_status
+                                                        ? ` · subscription ${invoice.subscription_status}`
+                                                        : ''}
+                                                </span>
+                                            </li>
+                                        ),
+                                    )}
+                                </ul>
+                            )}
+                        </div>
                         <div className="grid gap-3 lg:grid-cols-2">
                             <div>
                                 <p className="mb-2 text-xs font-medium">

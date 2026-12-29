@@ -4,9 +4,9 @@ namespace App\Models;
 
 use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Domains\OwnFleet\Enums\TripTimingPerformance;
+use Carbon\CarbonImmutable;
 use Database\Factories\TripFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -21,6 +21,8 @@ use Illuminate\Support\Str;
  * @property Carbon|null $actual_arrival_at
  * @property Carbon|null $expected_end_at
  * @property Carbon|null $cancelled_at
+ * @property CarbonImmutable|null $toll_last_fetched_at
+ * @property bool $toll_history_incomplete
  * @property-read LorryReceipt|null $lorryReceipt
  * @property-read Vehicle|null $vehicle
  * @property-read Party|null $driver
@@ -88,6 +90,8 @@ class Trip extends Model
             'actual_arrival_at' => 'immutable_datetime',
             'expected_end_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
+            'toll_last_fetched_at' => 'immutable_datetime',
+            'toll_history_incomplete' => 'boolean',
         ];
     }
 

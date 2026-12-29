@@ -43,7 +43,7 @@ import { NumericInput } from '@/components/numeric-input';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { formatDisplayToday } from '@/lib/dates';
+import { formatDisplayToday, todayIsoDate } from '@/lib/dates';
 import { formatAmount, formatPercent } from '@/lib/display-format';
 
 type Props = {
@@ -763,7 +763,7 @@ function PaymentsPanel({
     const [reversing, setReversing] = useState(false);
     const [reversalError, setReversalError] = useState<string | null>(null);
 
-    const todayIso = new Date().toLocaleDateString('en-CA');
+    const todayIso = todayIsoDate();
     const tdsBasis = Number(
         invoice.tds_basis_freight ?? invoice.taxable_total ?? 0,
     );

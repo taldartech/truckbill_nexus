@@ -23,9 +23,16 @@ function localDay(value: string): number | null {
 }
 
 function today(): number {
-    const now = new Date();
-
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    return (
+        localDay(
+            new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Kolkata',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+            }).format(new Date()),
+        ) ?? 0
+    );
 }
 
 /**

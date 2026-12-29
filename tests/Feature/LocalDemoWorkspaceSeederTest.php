@@ -22,8 +22,10 @@ use App\Models\RolePermission;
 use App\Models\TransporterBookBalanceEntry;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
+use App\Models\TripTollTransaction;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\VehicleFastag;
 use App\Support\Database\SoftDeleteUniqueIndex;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\LocalDemoWorkspaceSeeder;
@@ -185,7 +187,7 @@ test('local demo seeder creates isolated companies roles masters and enquiries i
         ->whereNull('deactivated_at')
         ->whereHas('permission', fn ($q) => $q->where('code', 'enquiry.create'))
         ->count();
-    expect($adminEnquiryGrants)->toBe(0);
+    expect($adminEnquiryGrants)->toBe(1);
 
     $companyACount = Company::query()->where('name', LocalDemoWorkspaceSeeder::COMPANY_A_NAME)->count();
     $companyBrokerCount = Company::query()->where('name', LocalDemoWorkspaceSeeder::COMPANY_BROKER_NAME)->count();
@@ -237,7 +239,9 @@ test('local demo seeder creates isolated companies roles masters and enquiries i
         ->and(BankCashAccount::query()->where('company_id', $companyA->id)->where('name', 'Demo Operating Account')->count())->toBe(1)
         ->and(BankCashAccount::query()->where('company_id', $companyA->id)->where('name', 'Demo Broker Settlement Account')->count())->toBe(1)
         ->and(BankCashAccount::query()->where('name', 'like', 'Demo Operating Account demo-bank:%')->exists())->toBeFalse()
-        ->and(BankCashAccount::query()->where('name', 'like', 'demo-bank:%')->exists())->toBeFalse();
+        ->and(BankCashAccount::query()->where('name', 'like', 'demo-bank:%')->exists())->toBeFalse()
+        ->and(TripTollTransaction::query()->where('company_id', $companyA->id)->count())->toBe(2)
+        ->and(VehicleFastag::query()->where('company_id', $companyA->id)->count())->toBe(1);
 
     Http::assertNothingSent();
     Mail::assertNothingSent();
@@ -285,6 +289,17 @@ test('local demo seeder upgrades existing workspace with unpaid linked bilty gro
     expect($upgradedVouchers)->toHaveCount(2)
         ->and($upgradedVouchers->pluck('amount')->all())->toBe(['310.00', '190.00'])
         ->and($linkedGroup->fresh('members')->members->pluck('share_amount')->sort()->values()->all())->toBe(['190.00', '310.00']);
+});
+
+test('local demo seeder realigns existing sales persona password', function () {
+    runLocalDemoSeeder('small');
+
+    $sales = User::query()->where('email', 'sales.demo@demo.test')->firstOrFail();
+    $sales->forceFill(['password' => Hash::make('stale-demo-password')])->save();
+
+    runLocalDemoSeeder('small');
+
+    expect(Hash::check(demoPassword(), $sales->fresh()->password))->toBeTrue();
 });
 
 test('database seeder does not invoke local demo workspace seeder', function () {

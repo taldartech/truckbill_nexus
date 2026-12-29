@@ -3,6 +3,7 @@ import {
     loginAndEnterBrokerBranch,
     selectMarketVehicle,
 } from '../fixtures/broker-workflow';
+import { quickAddAction } from '../fixtures/quick-add';
 
 const SCREENSHOTS = 'storage/visual-certification/quick-add';
 const PANEL = '[data-searchable-combobox-panel]';
@@ -24,18 +25,15 @@ const SHEET_WIDTH = {
 type SheetSize = keyof typeof SHEET_WIDTH;
 
 function addButtonFor(scope: Page | Locator, fieldId: string): Locator {
-    return scope
-        .locator(`#${fieldId}-trigger`)
-        .locator('xpath=ancestor::div[.//button[normalize-space()="Add"]][1]')
-        .getByRole('button', { name: 'Add', exact: true });
+    return quickAddAction(scope, fieldId);
 }
 
-/** The `+ Add` action in the label row of the field holding `controlSelector`. */
+/** The Quick Add action in the label row of the field holding `controlSelector`. */
 function inlineAddFor(scope: Page | Locator, controlSelector: string): Locator {
     return scope
         .locator(controlSelector)
-        .locator('xpath=ancestor::div[.//button[normalize-space()="+ Add"]][1]')
-        .getByRole('button', { name: '+ Add', exact: true })
+        .locator('xpath=ancestor::*[.//*[@data-quick-add-action]][1]')
+        .locator('[data-quick-add-action]')
         .first();
 }
 
@@ -314,7 +312,7 @@ test.describe('Quick Add form standard', () => {
             await page.locator('#consignor_party_id-trigger').click();
             await addButtonFor(page, 'consignor_party_id').click();
             const consignorSheet = page.getByRole('dialog', {
-                name: /Add Consignor/i,
+                name: /Add Customer/i,
             });
             await expectQuickAddLayout(
                 page,
@@ -324,7 +322,7 @@ test.describe('Quick Add form standard', () => {
             );
             await expect(
                 consignorSheet.getByTestId('party-role-options'),
-            ).toContainText('Consignor');
+            ).toContainText('Customer');
             await expect(
                 consignorSheet.getByRole('heading', {
                     name: 'Tax and Compliance',
@@ -342,14 +340,7 @@ test.describe('Quick Add form standard', () => {
             ).toBeFocused();
 
             // Goods Type — compact supporting master.
-            await page
-                .locator('div.space-y-1')
-                .filter({
-                    has: page.getByText('Goods Type', { exact: true }),
-                })
-                .getByRole('button', { name: '+ Add', exact: true })
-                .first()
-                .click();
+            await addButtonFor(page, 'goods_0_goods_type').click();
             const goodsSheet = page.getByRole('dialog', {
                 name: 'Add Goods Type',
             });

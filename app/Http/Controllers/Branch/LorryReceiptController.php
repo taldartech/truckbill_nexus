@@ -197,8 +197,8 @@ class LorryReceiptController extends Controller
                 'sort_dir' => $sortDir,
             ],
             'defaultDateRange' => [
-                'from_date' => now()->startOfMonth()->toDateString(),
-                'to_date' => now()->toDateString(),
+                'from_date' => CompanyBusinessClock::now($company)->startOfMonth()->toDateString(),
+                'to_date' => CompanyBusinessClock::today($company),
             ],
             'filterOptions' => $this->lorryReceipts->registerFilterOptions(
                 $company,
@@ -973,7 +973,8 @@ class LorryReceiptController extends Controller
     {
         return [
             'can_view' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_VIEW),
-            'can_create' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_CREATE),
+            'can_create' => $branch->isActive()
+                && $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_CREATE),
             'can_edit' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_EDIT),
             'can_cancel' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_CANCEL),
             'can_delete' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_DELETE),

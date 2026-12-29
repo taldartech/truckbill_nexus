@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Domains\Auth\WebSessionService;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Models\CustomerWebSession;
 use App\Models\Ulip\UlipApiRequest;
@@ -274,6 +275,7 @@ test('vahan failure keeps the created truck and does not register documents', fu
 test('document manage denial skips vahan document create after the truck is saved', function () {
     $ctx = vahanDocumentWorkspace();
 
+    tripRevoke('customer.admin', PermissionCodes::FLEET_DOCUMENT_MANAGE);
     actAsVahanDocumentUser($ctx['member']);
     seedBranchSession($ctx['company'], $ctx['branch']);
 

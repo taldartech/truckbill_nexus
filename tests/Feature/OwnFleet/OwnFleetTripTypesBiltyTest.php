@@ -197,6 +197,85 @@ test('one way ownfleet bilty creates and edits trip atomically without posting f
         ->and($trip->diesel_budget)->toBe('10000.00');
 });
 
+test('one way bilty stays whole-lr when the posted leg customer matches the receipt customer', function () {
+    $ctx = tripWorkspace();
+    tripActivate($ctx['company'], $ctx['branch']);
+    $customer = tripCreateBillingCustomer($ctx, 'AACCP1099Z');
+
+    ownFleetHttpAs($ctx['member'], $ctx);
+    $this->post(route('branch.lorry-receipts.store'), [
+        'form_mode' => 'truck',
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'billing_customer_party_id' => $customer->id,
+        'lr_date' => tripCompanyToday($ctx),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'trip_type' => 'one_way',
+        'route_legs' => [[
+            'from_station_id' => $ctx['fromStation']->id,
+            'to_station_id' => $ctx['toStation']->id,
+            'billing_customer_party_id' => $customer->id,
+            'is_empty_leg' => false,
+            'goods_type_id' => $ctx['goodsType']->id,
+            'package_type_id' => $ctx['packageType']->id,
+            'goods_description' => 'One way copied receipt customer',
+            'package_count' => 4,
+            'actual_weight' => '2000.000',
+            'charged_weight' => '2000.000',
+            'freight_rate_type' => FreightRateType::FixedAmount->value,
+            'freight_rate' => '8000',
+        ]],
+    ])->assertRedirect();
+
+    $lr = LorryReceipt::query()
+        ->where('company_id', $ctx['company']->id)
+        ->latest('created_at')
+        ->firstOrFail();
+
+    expect($lr->billing_scope)->toBe('whole_lr');
+});
+
+test('one way bilty is leg-wise when a loaded leg bills a different customer', function () {
+    $ctx = tripWorkspace();
+    tripActivate($ctx['company'], $ctx['branch']);
+    $customer = tripCreateBillingCustomer($ctx, 'AACCP1088Y');
+    $otherCustomer = tripCreateBillingCustomer($ctx, 'AACCP1077X');
+
+    ownFleetHttpAs($ctx['member'], $ctx);
+    $this->post(route('branch.lorry-receipts.store'), [
+        'form_mode' => 'truck',
+        'vehicle_id' => $ctx['vehicle']->id,
+        'driver_party_id' => $ctx['primaryDriver']->id,
+        'billing_customer_party_id' => $customer->id,
+        'lr_date' => tripCompanyToday($ctx),
+        'from_station_id' => $ctx['fromStation']->id,
+        'to_station_id' => $ctx['toStation']->id,
+        'trip_type' => 'one_way',
+        'route_legs' => [[
+            'from_station_id' => $ctx['fromStation']->id,
+            'to_station_id' => $ctx['toStation']->id,
+            'billing_customer_party_id' => $otherCustomer->id,
+            'is_empty_leg' => false,
+            'goods_type_id' => $ctx['goodsType']->id,
+            'package_type_id' => $ctx['packageType']->id,
+            'goods_description' => 'One way stop-wise customer',
+            'package_count' => 4,
+            'actual_weight' => '2000.000',
+            'charged_weight' => '2000.000',
+            'freight_rate_type' => FreightRateType::FixedAmount->value,
+            'freight_rate' => '8000',
+        ]],
+    ])->assertRedirect();
+
+    $lr = LorryReceipt::query()
+        ->where('company_id', $ctx['company']->id)
+        ->latest('created_at')
+        ->firstOrFail();
+
+    expect($lr->billing_scope)->toBe('leg_wise');
+});
+
 test('round trip ownfleet validates closed sequential legs, supports empty and loaded return, and edits cleanly', function () {
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);

@@ -19,6 +19,8 @@ export type RoleRow = {
     is_active: boolean;
     assigned_user_count: number;
     permission_count: number;
+    expected_permission_count?: number;
+    requires_initialization?: boolean;
     edit_url: string;
     toggle_url: string;
 };
@@ -180,6 +182,19 @@ export function RoleMatrixPanel({
                                     <p className="font-mono text-[11px] text-muted-foreground">
                                         {role.slug}
                                     </p>
+                                    {role.description ? (
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                            {role.description}
+                                        </p>
+                                    ) : null}
+                                    {role.requires_initialization ? (
+                                        <Badge
+                                            variant="outline"
+                                            className="mt-1"
+                                        >
+                                            Needs initialization
+                                        </Badge>
+                                    ) : null}
                                 </td>
                                 <td className="px-3 py-2.5 text-xs">
                                     {role.is_system ? (
@@ -198,6 +213,13 @@ export function RoleMatrixPanel({
                                 </td>
                                 <td className="px-3 py-2.5 text-right font-medium">
                                     {role.permission_count}
+                                    {role.is_default &&
+                                    role.expected_permission_count ? (
+                                        <span className="block text-[11px] font-normal text-muted-foreground">
+                                            of {role.expected_permission_count}{' '}
+                                            defaults
+                                        </span>
+                                    ) : null}
                                 </td>
                                 <td className="px-3 py-2.5">
                                     <WorkspaceStatusBadge

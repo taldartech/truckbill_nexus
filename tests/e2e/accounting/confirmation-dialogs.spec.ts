@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { demoCredentials, loginAs } from '../fixtures/auth';
 import { certifyConfirmation } from '../fixtures/confirmation-certification';
 import { enterDemoAlphaBranch } from '../fixtures/demo-workspace';
+import { todayIsoDate } from '../fixtures/ist-dates';
 
 /**
  * Accounting confirmations (Area E): ledger review, balance blocking and
@@ -53,9 +54,7 @@ async function fillVoucher(
         timeout: 20_000,
     });
     await page.locator('#voucher_type').selectOption(type);
-    await page
-        .locator('#voucher_date')
-        .fill(new Date().toISOString().slice(0, 10));
+    await page.locator('#voucher_date').fill(todayIsoDate());
     await page.locator('#narration').fill(LONG_NARRATION);
     await pickLedger(page, 0, 0);
     await pickLedger(page, 1, 1);

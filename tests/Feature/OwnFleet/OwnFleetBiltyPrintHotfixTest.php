@@ -12,6 +12,7 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Master\Party\PartyService;
 use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Print\DocumentPrintDataProvider;
+use App\Domains\Print\DocumentSamplePreviewService;
 use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\PrintTemplateConfigurationService;
 use App\Domains\Rbac\PermissionCodes;
@@ -19,6 +20,7 @@ use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Http\Middleware\EnforceWebSessionPolicy;
 use App\Models\CustomerWebSession;
 use App\Models\LorryReceipt;
+use App\Models\LrEwayBill;
 use App\Models\LrGoodsRow;
 use App\Models\Party;
 use App\Models\Station;
@@ -696,7 +698,7 @@ test('original and cloned ownfleet bilty pdf html render gst payable by ticks', 
         ->and($cloneHtml)->toContain('LC Number')
         ->and($cloneHtml)->toContain('LC Date')
         ->and($cloneHtml)->toContain('LC-KEEP-OFF-GST-PRINT')
-        ->and($cloneHtml)->toContain('10-12-2026')
+        ->and($cloneHtml)->toContain('10-Dec-2026')
         ->and($cloneHtml)->toContain('Digitally Managed by TruckBill (www.truckbill.in)')
         ->and($cloneHtml)->not->toContain('TruckBill Nexus')
         ->and($cloneHtml)->not->toContain('truckbill-logo')
@@ -704,6 +706,128 @@ test('original and cloned ownfleet bilty pdf html render gst payable by ticks', 
         ->and($cloneHtml)->toContain('GSTIN: 08BBBBB0000B1Z5')
         ->and($originalHtml)->toContain('Consignor Signature')
         ->and($originalHtml)->toContain('Consignee Signature');
+});
+
+test('gst payable ownfleet bilty renders e-way bill compliance above shipment details on every copy', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+    $ctx['company']->forceFill([
+        'gst_registration_type' => GstRegistrationType::Regular,
+        'tax_liability' => TaxLiability::Fcm,
+    ])->save();
+
+    [$lr] = ownFleetGstPrintFixture($ctx);
+    $service = app(DocumentPrintAttachmentService::class);
+    $reflect = new ReflectionClass($service);
+    $htmlMethod = $reflect->getMethod('renderTemplateHtml');
+    $htmlMethod->setAccessible(true);
+
+    $original = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'lorry_receipt',
+        subjectId: $lr->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'ownfleet_bilty',
+    );
+    $gst = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'lorry_receipt',
+        subjectId: $lr->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'ownfleet_bilty_gst',
+    );
+
+    $originalHtml = (string) $htmlMethod->invoke($service, $original, $ctx['company']->id, '', '', true, 'lorry_receipt', $lr->id, $ctx['branch']);
+    $gstHtml = (string) $htmlMethod->invoke($service, $gst, $ctx['company']->id, '', '', true, 'lorry_receipt', $lr->id, $ctx['branch']);
+    $previewHtml = (string) app(DocumentSamplePreviewService::class)->renderSampleHtml(
+        company: $ctx['company'],
+        documentType: PrintDocumentType::OwnfleetBilty->value,
+        templateKey: 'ownfleet_bilty_gst',
+        paperSize: 'A4',
+        orientation: 'portrait',
+    );
+
+    expectOwnFleetCopySectionOrder($originalHtml, eWayBeforeShipment: false);
+    expectOwnFleetCopySectionOrder($gstHtml, eWayBeforeShipment: true);
+    expectOwnFleetCopySectionOrder($previewHtml, eWayBeforeShipment: true);
+});
+
+test('gst payable ownfleet bilty prints populated dates as DD-MMM-YYYY on every copy', function (): void {
+    $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
+    tripActivate($ctx['company'], $ctx['branch']);
+    tripEnsureCompanyGstSnapshot($ctx['company']);
+    tripGrantMany('customer.admin', [
+        PermissionCodes::LR_VIEW,
+        PermissionCodes::LR_CREATE,
+        PermissionCodes::PLATFORM_VIEW_FREIGHT,
+    ]);
+
+    [$lr] = ownFleetGstPrintFixture($ctx);
+    $lr->forceFill([
+        'lr_date' => '2026-12-25',
+        'lc_number' => 'LC-DATE-0042',
+        'lc_date' => '2026-12-16',
+        'client_invoice_number' => 'INV-OF-009',
+    ])->save();
+    LrEwayBill::query()->create([
+        'company_id' => $ctx['company']->id,
+        'lorry_receipt_id' => $lr->id,
+        'ewb_number' => '331009876543',
+        'ewb_date' => '2026-12-02',
+        'valid_until' => '2026-12-15',
+    ]);
+
+    $service = app(DocumentPrintAttachmentService::class);
+    $reflect = new ReflectionClass($service);
+    $htmlMethod = $reflect->getMethod('renderTemplateHtml');
+    $htmlMethod->setAccessible(true);
+
+    $original = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'lorry_receipt',
+        subjectId: $lr->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'ownfleet_bilty',
+    );
+    $gst = app(DocumentPrintDataProvider::class)->build(
+        company: $ctx['company'],
+        branch: $ctx['branch'],
+        subjectType: 'lorry_receipt',
+        subjectId: $lr->fresh()->id,
+        actor: $ctx['member'],
+        previewTemplateKey: 'ownfleet_bilty_gst',
+    );
+
+    $originalHtml = (string) $htmlMethod->invoke($service, $original, $ctx['company']->id, '', '', true, 'lorry_receipt', $lr->id, $ctx['branch']);
+    $gstHtml = (string) $htmlMethod->invoke($service, $gst, $ctx['company']->id, '', '', true, 'lorry_receipt', $lr->id, $ctx['branch']);
+    $previewHtml = (string) app(DocumentSamplePreviewService::class)->renderSampleHtml(
+        company: $ctx['company'],
+        documentType: PrintDocumentType::OwnfleetBilty->value,
+        templateKey: 'ownfleet_bilty_gst',
+        paperSize: 'A4',
+        orientation: 'portrait',
+    );
+
+    expect($gstHtml)->toContain('25-Dec-2026')
+        ->and($gstHtml)->toContain('16-Dec-2026')
+        ->and($gstHtml)->toContain('02-Dec-2026')
+        ->and($gstHtml)->toContain('15-Dec-2026')
+        ->and($gstHtml)->not->toContain('2026-12-25')
+        ->and($gstHtml)->not->toContain('2026-12-16')
+        ->and($gstHtml)->not->toContain('2026-12-02')
+        ->and($previewHtml)->toContain('09-Dec-2026')
+        ->and($previewHtml)->toContain('15-Dec-2026')
+        ->and($originalHtml)->toContain('2026-12-25')
+        ->and($originalHtml)->not->toContain('25-Dec-2026');
 });
 
 test('cloned ownfleet bilty shows only the signature for the selected copy', function (string $copyKey, string $expected, array $absent): void {
@@ -1054,3 +1178,49 @@ test('gst ownfleet bilty print keeps a soft-deleted billing customer name', func
     expect($html)->toContain('Billing Customer')
         ->and($html)->toContain($customer->name);
 });
+
+/**
+ * @return list<int>
+ */
+function ownFleetPrintHeadingPositions(string $html, string $heading): array
+{
+    $positions = [];
+    $offset = 0;
+    $length = strlen($heading);
+
+    while (($position = strpos($html, $heading, $offset)) !== false) {
+        $positions[] = $position;
+        $offset = $position + $length;
+    }
+
+    return $positions;
+}
+
+function expectOwnFleetCopySectionOrder(string $html, bool $eWayBeforeShipment): void
+{
+    $ewayPositions = ownFleetPrintHeadingPositions($html, 'E-WAY BILL &amp; COMPLIANCE');
+    $shipmentPositions = ownFleetPrintHeadingPositions($html, 'SHIPMENT DETAILS');
+    $gstPositions = ownFleetPrintHeadingPositions($html, 'GST PAYABLE BY');
+
+    expect($ewayPositions)->not->toBeEmpty()
+        ->and($shipmentPositions)->toHaveCount(count($ewayPositions));
+
+    if ($eWayBeforeShipment) {
+        expect($gstPositions)->toHaveCount(count($ewayPositions));
+    }
+
+    foreach ($ewayPositions as $index => $ewayPosition) {
+        $shipmentPosition = $shipmentPositions[$index];
+
+        if ($eWayBeforeShipment) {
+            expect($ewayPosition)->toBeLessThan($shipmentPosition)
+                ->and($shipmentPosition)->toBeLessThan($gstPositions[$index]);
+        } else {
+            expect($shipmentPosition)->toBeLessThan($ewayPosition);
+
+            if (isset($gstPositions[$index])) {
+                expect($ewayPosition)->toBeLessThan($gstPositions[$index]);
+            }
+        }
+    }
+}

@@ -334,8 +334,8 @@ test('simplified subscription purchase, prorated upgrade, accounting add-on, imm
 
     // Owner Panel MUST NOT see or download unapproved invoice (switch active management company to Company B).
     $this->post(route('workspace.context.company', $companyB))->assertRedirect();
-    $this->get(route('owner.subscription.invoices.show', $invoiceB))->assertForbidden();
-    $this->get(route('owner.subscription.invoices.download', $invoiceB))->assertForbidden();
+    $this->get(route('owner.companies.subscription.invoices.show', ['company' => $companyB, 'invoice' => $invoiceB]))->assertForbidden();
+    $this->get(route('owner.companies.subscription.invoices.download', ['company' => $companyB, 'invoice' => $invoiceB]))->assertForbidden();
 
     // Super Admin approves Invoice B with Billing Profile + manual invoice number.
     sbLoginAs($superAdmin);
@@ -356,7 +356,7 @@ test('simplified subscription purchase, prorated upgrade, accounting add-on, imm
     // Owner Panel download now works after approval.
     sbLoginAs($owner);
     $this->post(route('workspace.context.company', $companyB))->assertRedirect();
-    $this->get(route('owner.subscription.invoices.download', $invoiceB))
+    $this->get(route('owner.companies.subscription.invoices.download', ['company' => $companyB, 'invoice' => $invoiceB]))
         ->assertOk()
         ->assertSee('TruckBill SaaS Platform Pvt Ltd')
         ->assertSee('Gujarat Freight Movers')

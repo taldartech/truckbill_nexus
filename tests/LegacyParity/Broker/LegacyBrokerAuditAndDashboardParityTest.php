@@ -311,12 +311,16 @@ test('[LEG-BRO-00196..00197, 00200..00201] nexus decision dashboards and role li
     brokerGroupCLogin($ctx['member'], 'member-secret');
     $this->post(route('workspace.context.branch', ['company' => $ctx['company'], 'branch' => $ctx['branch']]))->assertRedirect();
 
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('branch/dashboard')
-            ->where('broker.metrics.bilty_awaiting_hire', 1)
-            ->where('links.bilty_register', route('branch.lorry-receipts.index', absolute: false))
+            ->where('insights.alerts', function ($alerts): bool {
+                $pendingHire = collect($alerts)->firstWhere('key', 'pending_lorry_hire');
+
+                return is_array($pendingHire) && (int) $pendingHire['count'] === 1;
+            })
+            ->where('workspace.navigation.bilty_register', true)
             ->where('workspace.navigation.accounting', true));
 
     $this->get(route('branch.lorry-receipts.index', ['status' => 'pending']))
@@ -325,15 +329,15 @@ test('[LEG-BRO-00196..00197, 00200..00201] nexus decision dashboards and role li
             ->where('lorryReceipts.data.0.lr_number', 'LR-DASH-PEND'));
 
     // Without accounting view permission, accounting link is hidden from dashboard modules & navigation
+    tripRevoke('customer.viewer', PermissionCodes::BRANCH_ACCOUNTING_VIEW);
     brokerGroupCLogin($ctx['viewer'], 'viewer-secret');
     $this->post(route('workspace.context.branch', ['company' => $ctx['company'], 'branch' => $ctx['branch']]))->assertRedirect();
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(function (AssertableInertia $page): void {
             $props = $page->toArray()['props'];
-            $keys = collect($props['modules'])->pluck('key')->all();
-            expect($keys)->not->toContain('accounting')
-                ->and($props['workspace']['navigation']['accounting'])->toBeFalse();
+            expect($props['workspace']['navigation']['accounting'])->toBeFalse()
+                ->and($props['insights'])->not->toHaveKey('modules');
         });
 
     // LEG-BRO-00201: Owner Dashboard scores owned companies & excludes foreign companies
@@ -341,12 +345,11 @@ test('[LEG-BRO-00196..00197, 00200..00201] nexus decision dashboards and role li
     app(CompanyWorkspaceService::class)->createCompany($otherOwner, 'Foreign Owner Co');
 
     brokerGroupCLogin($ctx['owner'], 'owner-secret');
-    $this->get(route('owner.home'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('owner/home')
-            ->where('totals.companies', 1)
-            ->where('companies.0.name', $ctx['company']->name));
+            ->where('insights.branch_access.0.company_name', $ctx['company']->name));
 
     // LEG-BRO-00188, 00198 & 00202: Internal Summary Dashboard supports period change, inverted range swap, and flags expired plans
     $internal = User::factory()->internal()->create(['password' => Hash::make('internal-secret')]);

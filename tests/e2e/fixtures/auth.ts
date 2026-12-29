@@ -40,7 +40,7 @@ export async function loginAs(
                 });
                 const html = res ? await res.text().catch(() => '') : '';
                 const expectedSnippet = `"email":${JSON.stringify(email.toLowerCase())}`;
-                const matchedInDom = await page
+                const cachedSession = await page
                     .evaluate((expectedEmail: string) => {
                         const raw =
                             document.querySelector('script[data-page]')
@@ -49,28 +49,48 @@ export async function loginAs(
                                 .getElementById('app')
                                 ?.getAttribute('data-page');
                         if (!raw) {
-                            return false;
+                            return {
+                                matchedEmail: false,
+                                activeBranchId: null as string | null,
+                            };
                         }
                         try {
                             const parsed = JSON.parse(raw) as {
                                 props?: {
                                     auth?: { user?: { email?: string } };
+                                    workspace?: {
+                                        active_branch_id?: string | null;
+                                    };
                                 };
                             };
-                            return (
-                                parsed.props?.auth?.user?.email?.toLowerCase() ===
-                                expectedEmail.toLowerCase()
-                            );
+                            return {
+                                matchedEmail:
+                                    parsed.props?.auth?.user?.email?.toLowerCase() ===
+                                    expectedEmail.toLowerCase(),
+                                activeBranchId:
+                                    parsed.props?.workspace?.active_branch_id ??
+                                    null,
+                            };
                         } catch {
-                            return false;
+                            return {
+                                matchedEmail: false,
+                                activeBranchId: null as string | null,
+                            };
                         }
                     }, email)
-                    .catch(() => false);
+                    .catch(() => ({
+                        matchedEmail: false,
+                        activeBranchId: null as string | null,
+                    }));
 
+                // Cached cookies reuse the Laravel session. A previous journey
+                // may have entered a branch, which blocks Owner /branches.
                 if (
                     !/\/login(?:\?|$)/.test(page.url()) &&
-                    (matchedInDom ||
-                        html.toLowerCase().includes(expectedSnippet))
+                    (cachedSession.matchedEmail ||
+                        html.toLowerCase().includes(expectedSnippet)) &&
+                    (cachedSession.activeBranchId === null ||
+                        cachedSession.activeBranchId === '')
                 ) {
                     return;
                 }

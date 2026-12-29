@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import type { DocumentCommunicationHistoryRow } from '@/components/communications/types';
 import { Button } from '@/components/ui/button';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
+import { formatDisplayDateTime } from '@/lib/dates';
 
 type Props = {
     history: DocumentCommunicationHistoryRow[];
@@ -55,7 +56,7 @@ export function DocumentCommunicationHistory({ history }: Props) {
                             <td className="px-3 py-2">{row.initiated_by}</td>
                             <td className="px-3 py-2 whitespace-nowrap">
                                 {row.created_at
-                                    ? new Date(row.created_at).toLocaleString()
+                                    ? formatDisplayDateTime(row.created_at)
                                     : '—'}
                             </td>
                             <td className="px-3 py-2">

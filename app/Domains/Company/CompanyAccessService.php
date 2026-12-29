@@ -137,7 +137,8 @@ final class CompanyAccessService
                 return true;
             }
 
-            return $branch->company_id === $company->id && $branch->isActive();
+            // Owner may enter a deactivated branch of an active company to resolve leftover work.
+            return $branch->company_id === $company->id && ! $branch->trashed();
         }
 
         $membership = $this->activeMembership($user, $company);

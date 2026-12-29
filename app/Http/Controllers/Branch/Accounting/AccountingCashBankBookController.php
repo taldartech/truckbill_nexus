@@ -102,7 +102,7 @@ class AccountingCashBankBookController extends Controller
                 'clear' => route('branch.accounting.reports.bank-reconciliation.clear', absolute: false),
                 'import' => route('branch.accounting.reports.bank-reconciliation.import', absolute: false),
             ],
-            'export_urls' => $this->accountingReportExportUrls('bank_reconciliation', [
+            'export_urls' => $this->authorizedAccountingReportExportUrls($actor, $company, $branch, $this->authorizer, 'bank_reconciliation', [
                 'ledger_id' => $selectedLedger->id,
                 'from_date' => $reconciliation['from_date'],
                 'to_date' => $reconciliation['to_date'],
@@ -220,7 +220,7 @@ class AccountingCashBankBookController extends Controller
                     ? route('branch.accounting.reports.cash-book', absolute: false)
                     : route('branch.accounting.reports.bank-book', absolute: false),
             ],
-            'export_urls' => $this->accountingReportExportUrls('cash_bank_book', [
+            'export_urls' => $this->authorizedAccountingReportExportUrls($actor, $company, $branch, $this->authorizer, 'cash_bank_book', [
                 'book' => $ledgerName === 'Bank' ? 'bank' : 'cash',
                 'from_date' => $from,
                 'to_date' => $to,

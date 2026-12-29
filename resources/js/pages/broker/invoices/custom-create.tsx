@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import { InvoiceConfirmationDialog } from '@/components/broker/invoice-confirmation-dialog';
 import { ConfirmationSummaryCards } from '@/components/form-confirmation/confirmation-financials';
 import type { ConfirmationInfoItem } from '@/components/form-confirmation/confirmation-layout';
@@ -14,7 +15,12 @@ import {
     LrfSection,
 } from '@/pages/branch/lorry-receipts/lr-form-sections';
 import { formatDisplayDate, todayIsoDate } from '@/lib/dates';
+import { CREATE_FORM_KEYS } from '@/lib/create-form-draft';
 import { formatRate } from '@/lib/display-format';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 
 type Props = {
     billingCustomers: Array<{ id: string; name: string }>;
@@ -54,21 +60,35 @@ export default function BrokerCustomInvoiceCreate({
     const [lrSummary, setLrSummary] = useState<string | null>(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
+    const restored = useRestoredCreateFormDraft<CustomInvoiceFormData>(
+        true,
+        CREATE_FORM_KEYS.customInvoices,
+    );
 
     const form = useForm<CustomInvoiceFormData>({
-        custom_invoice_type: typeOptions[0]?.value ?? 'rate_difference',
-        lr_number: '',
-        billing_customer_party_id: '',
-        amount: '',
-        manual_invoice_number: '',
-        invoice_date: todayIsoDate(),
-        due_date: '',
-        portal_rate: '',
-        diff: '',
-        damage_qty: '',
-        damage_rate: '',
-        shortage_qty: '',
-        remark: '',
+        custom_invoice_type:
+            restored?.custom_invoice_type ??
+            typeOptions[0]?.value ??
+            'rate_difference',
+        lr_number: restored?.lr_number ?? '',
+        billing_customer_party_id: restored?.billing_customer_party_id ?? '',
+        amount: restored?.amount ?? '',
+        manual_invoice_number: restored?.manual_invoice_number ?? '',
+        invoice_date: restored?.invoice_date ?? todayIsoDate(),
+        due_date: restored?.due_date ?? '',
+        portal_rate: restored?.portal_rate ?? '',
+        diff: restored?.diff ?? '',
+        damage_qty: restored?.damage_qty ?? '',
+        damage_rate: restored?.damage_rate ?? '',
+        shortage_qty: restored?.shortage_qty ?? '',
+        remark: restored?.remark ?? '',
+    });
+    const draft = useCreateFormDraftAutosave({
+        enabled: true,
+        formKey: CREATE_FORM_KEYS.customInvoices,
+        formId: 'broker-custom-invoice-form',
+        watch: form.data,
+        getSnapshot: () => form.data,
     });
 
     const handleLrLookup = async () => {
@@ -131,7 +151,10 @@ export default function BrokerCustomInvoiceCreate({
 
     const submitInvoice = () => {
         form.post(urls.store, {
-            onSuccess: () => setConfirmOpen(false),
+            onSuccess: () => {
+                draft.markSubmittedSuccessfully();
+                setConfirmOpen(false);
+            },
             onError: (errors) =>
                 setConfirmErrors([...new Set(Object.values(errors))]),
         });
@@ -179,7 +202,11 @@ export default function BrokerCustomInvoiceCreate({
                 backHref={urls.index}
                 backLabel="Invoices"
             >
-                <form onSubmit={openConfirmation} className="space-y-4">
+                <form
+                    id="broker-custom-invoice-form"
+                    onSubmit={openConfirmation}
+                    className="space-y-4"
+                >
                     <LrfSection
                         step={1}
                         tone="receipt"
@@ -478,6 +505,11 @@ export default function BrokerCustomInvoiceCreate({
                     </LrfSection>
 
                     <div className="flex items-center justify-end gap-3">
+                        <CreateFormDraftClearButton
+                            enabled
+                            disabled={form.processing}
+                            onClear={draft.clearDraftAndReload}
+                        />
                         <Button asChild variant="outline">
                             <Link href={urls.index}>Cancel</Link>
                         </Button>

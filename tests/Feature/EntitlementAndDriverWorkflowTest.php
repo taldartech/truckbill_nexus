@@ -233,7 +233,7 @@ test('broker-only company allows market vehicles only, blocks ownfleet and partl
     tripGrant('customer.admin', PermissionCodes::BROKER_LORRY_HIRE_VIEW);
     tripGrant('customer.admin', PermissionCodes::PARTLOAD_CHALLAN_VIEW);
     asBranchHttp($ctx['member'], $ctx['company'], $ctx['branch']);
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(function ($page) {
             $nav = $page->toArray()['props']['workspace']['navigation'];
@@ -253,7 +253,7 @@ test('broker-only company allows market vehicles only, blocks ownfleet and partl
     tripActivate($entitled['company'], $entitled['branch']);
     tripGrant('customer.admin', PermissionCodes::BROKER_LORRY_HIRE_VIEW);
     asBranchHttp($entitled['member'], $entitled['company'], $entitled['branch']);
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(function ($page) {
             $nav = $page->toArray()['props']['workspace']['navigation'];

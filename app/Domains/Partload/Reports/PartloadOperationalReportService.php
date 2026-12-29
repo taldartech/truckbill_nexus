@@ -13,6 +13,7 @@ use App\Support\Database\CaseInsensitiveLike;
 use App\Support\Export\SpreadsheetFormulaSanitizer;
 use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\FreightAmountPresentation;
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -115,7 +116,7 @@ final class PartloadOperationalReportService
      */
     private function biltyRegister(Company $company, Branch $branch, array $filters, bool $maySeeFreight): array
     {
-        [$fromDate, $toDate] = $this->resolveReportDateRange($filters);
+        [$fromDate, $toDate] = $this->resolveReportDateRange($company, $filters);
 
         $query = LorryReceipt::query()
             ->where('company_id', $company->id)
@@ -236,7 +237,7 @@ final class PartloadOperationalReportService
      */
     private function challanRegister(Company $company, Branch $branch, array $filters, bool $maySeeFreight): array
     {
-        [$fromDate, $toDate] = $this->resolveReportDateRange($filters);
+        [$fromDate, $toDate] = $this->resolveReportDateRange($company, $filters);
 
         $query = PartloadChallan::query()
             ->where('company_id', $company->id)
@@ -330,7 +331,7 @@ final class PartloadOperationalReportService
      */
     private function customerBilling(Company $company, Branch $branch, array $filters, bool $maySeeFreight): array
     {
-        [$fromDate, $toDate] = $this->resolveReportDateRange($filters);
+        [$fromDate, $toDate] = $this->resolveReportDateRange($company, $filters);
 
         $query = BrokerInvoice::query()
             ->where('company_id', $company->id)
@@ -420,14 +421,14 @@ final class PartloadOperationalReportService
      * @param  array{from_date?: string|null, to_date?: string|null}  $filters
      * @return array{0: string, 1: string}
      */
-    private function resolveReportDateRange(array $filters): array
+    private function resolveReportDateRange(Company $company, array $filters): array
     {
         $fromDate = filled($filters['from_date'] ?? null)
             ? (string) $filters['from_date']
-            : now()->startOfMonth()->toDateString();
+            : CompanyBusinessClock::now($company)->startOfMonth()->toDateString();
         $toDate = filled($filters['to_date'] ?? null)
             ? (string) $filters['to_date']
-            : now()->toDateString();
+            : CompanyBusinessClock::today($company);
 
         return [$fromDate, $toDate];
     }

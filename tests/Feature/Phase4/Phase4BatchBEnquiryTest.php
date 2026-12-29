@@ -87,6 +87,20 @@ function batchBGrantRolePermission(string $roleSlug, string $permissionCode): vo
     Cache::flush();
 }
 
+function batchBRevokeRolePermission(string $roleSlug, string $permissionCode): void
+{
+    $role = batchBCustomerRole($roleSlug);
+    $permission = Permission::query()->where('code', $permissionCode)->firstOrFail();
+
+    RolePermission::query()
+        ->where('role_id', $role->id)
+        ->where('permission_id', $permission->id)
+        ->whereNull('deactivated_at')
+        ->update(['deactivated_at' => now()]);
+
+    Cache::flush();
+}
+
 /**
  * @return array{
  *     owner: User,
@@ -113,6 +127,8 @@ function batchBWorkspace(bool $withEnquiryCreate = true): array
         batchBGrantRolePermission('customer.admin', PermissionCodes::ENQUIRY_EDIT);
         batchBGrantRolePermission('customer.admin', PermissionCodes::ENQUIRY_VIEW);
         batchBGrantRolePermission('customer.admin', PermissionCodes::ENQUIRY_ASSIGN);
+    } else {
+        batchBRevokeRolePermission('customer.admin', PermissionCodes::ENQUIRY_CREATE);
     }
 
     $owner = User::factory()->customer()->create(['password' => Hash::make('owner-secret')]);
@@ -305,10 +321,10 @@ test('unauthorized viewer wrong branch inactive company and missing enquiry.crea
     $this->postJson(route('branch.enquiries.store'), batchBManualPayload($ws))
         ->assertForbidden();
 
-    // Cross-company branch context must not authorize the member.
+    // Cross-company branch context is cleared; unsafe requests without a valid branch abort.
     batchBActingAs($ws['member'], $ws['otherCompany'], $ws['otherBranch']);
     $this->postJson(route('branch.enquiries.store'), batchBManualPayload($ws))
-        ->assertForbidden();
+        ->assertStatus(409);
 
     app(CompanyWorkspaceService::class)->deactivateCompany(
         User::factory()->superAdmin()->create(),
@@ -317,7 +333,7 @@ test('unauthorized viewer wrong branch inactive company and missing enquiry.crea
     );
     batchBActingAs($ws['member'], $ws['company'], $ws['branch']);
     $this->postJson(route('branch.enquiries.store'), batchBManualPayload($ws))
-        ->assertForbidden();
+        ->assertStatus(409);
 });
 
 test('platform permissions alone do not grant enquiry.create', function () {

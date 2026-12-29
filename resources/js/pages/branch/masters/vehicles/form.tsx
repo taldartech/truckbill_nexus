@@ -1,5 +1,6 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import { Fragment, useMemo, useState } from 'react';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import type { ChangeReview } from '@/components/form-confirmation/types';
 import { useFormConfirmation } from '@/components/form-confirmation/use-form-confirmation';
@@ -35,6 +36,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import {
+    CREATE_FORM_KEYS,
+    namedFormChecked,
+    snapshotNamedForm,
+    type NamedFormFields,
+} from '@/lib/create-form-draft';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
+import {
     isValidVehicleRegistration,
     normalizeVehicleRegistration,
     vehicleRegistrationInvalidMessage,
@@ -43,6 +54,33 @@ import {
 const VEHICLE_FORM_ID = 'vehicle-master-form';
 
 type VehicleFormDraft = Record<string, string | boolean>;
+
+/** Technical specifications captured only for Own (OwnFleet) vehicles. */
+const OWN_FLEET_FIELDS = [
+    ['vehicle_type', 'Vehicle type'],
+    ['make', 'Make'],
+    ['model', 'Model'],
+    ['manufacture_year', 'Manufacture year'],
+    ['chassis_number', 'Chassis number'],
+    ['engine_number', 'Engine number'],
+    ['capacity_mt', 'Capacity (MT)'],
+    ['default_mileage_km_per_liter', 'Default Mileage (KM/LTR)'],
+    ['fuel_tank_capacity_ltr', 'Fuel Tank Capacity (LTR)'],
+] as const;
+
+type OwnFleetFieldName = (typeof OWN_FLEET_FIELDS)[number][0];
+
+type VehicleCreateDraft = {
+    fields: NamedFormFields;
+    ownership: string;
+    truckTypeId: string;
+    tyreLayoutId: string;
+    ownerPartyId: string;
+    registrationNumber: string;
+    registrationDate: string;
+    ownFleetValues: Record<OwnFleetFieldName, string>;
+    primaryDriverPartyId: string;
+};
 
 type Vehicle = {
     id: string;
@@ -67,18 +105,6 @@ type Vehicle = {
 
 type Option = { id: string; name: string };
 
-/** Technical specifications captured only for Own (OwnFleet) vehicles. */
-const OWN_FLEET_FIELDS = [
-    ['vehicle_type', 'Vehicle type'],
-    ['make', 'Make'],
-    ['model', 'Model'],
-    ['manufacture_year', 'Manufacture year'],
-    ['chassis_number', 'Chassis number'],
-    ['engine_number', 'Engine number'],
-    ['capacity_mt', 'Capacity (MT)'],
-    ['default_mileage_km_per_liter', 'Default Mileage (KM/LTR)'],
-    ['fuel_tank_capacity_ltr', 'Fuel Tank Capacity (LTR)'],
-] as const satisfies ReadonlyArray<readonly [keyof Vehicle, string]>;
 type OwnershipOption = { value: string; label: string };
 
 type Props = {
@@ -123,12 +149,17 @@ export default function VehicleForm({
     links,
 }: Props) {
     const action = mode === 'create' ? links.store! : links.update!;
+    const restored = useRestoredCreateFormDraft<VehicleCreateDraft>(
+        mode === 'create',
+        CREATE_FORM_KEYS.vehicles,
+    );
     const singleOwnership =
         formOptions.ownershipOptions.length === 1
             ? formOptions.ownershipOptions[0]
             : null;
     const [ownership, setOwnership] = useState(
-        singleOwnership?.value ??
+        restored?.ownership ??
+            singleOwnership?.value ??
             vehicle?.ownership ??
             formOptions.ownershipOptions[0]?.value ??
             'own',
@@ -136,34 +167,40 @@ export default function VehicleForm({
     const [truckTypes, setTruckTypes] = useState(formOptions.truckTypes);
     const [tyreLayouts, setTyreLayouts] = useState(formOptions.tyreLayouts);
     const [truckTypeId, setTruckTypeId] = useState(
-        vehicle?.truck_type_id ?? '',
+        restored?.truckTypeId ?? vehicle?.truck_type_id ?? '',
     );
     const [tyreLayoutId, setTyreLayoutId] = useState(
-        vehicle?.tyre_layout_id ?? '',
+        restored?.tyreLayoutId ?? vehicle?.tyre_layout_id ?? '',
     );
     const [ownerPartyId, setOwnerPartyId] = useState(
-        vehicle?.owner_party_id ?? '',
+        restored?.ownerPartyId ?? vehicle?.owner_party_id ?? '',
     );
     const [registrationNumber, setRegistrationNumber] = useState(
-        vehicle?.registration_number ?? '',
+        restored?.registrationNumber ?? vehicle?.registration_number ?? '',
     );
     const [registrationDate, setRegistrationDate] = useState(
-        vehicle?.registration_date ?? '',
+        restored?.registrationDate ?? vehicle?.registration_date ?? '',
     );
     const [ownFleetValues, setOwnFleetValues] = useState<
-        Record<(typeof OWN_FLEET_FIELDS)[number][0], string>
-    >({
-        vehicle_type: vehicle?.vehicle_type ?? '',
-        make: vehicle?.make ?? '',
-        model: vehicle?.model ?? '',
-        manufacture_year: vehicle?.manufacture_year?.toString() ?? '',
-        chassis_number: vehicle?.chassis_number ?? '',
-        engine_number: vehicle?.engine_number ?? '',
-        capacity_mt: vehicle?.capacity_mt?.toString() ?? '',
-        default_mileage_km_per_liter:
-            vehicle?.default_mileage_km_per_liter?.toString() ?? '',
-        fuel_tank_capacity_ltr:
-            vehicle?.fuel_tank_capacity_ltr?.toString() ?? '',
+        Record<OwnFleetFieldName, string>
+    >(() => {
+        const initial = {
+            vehicle_type: vehicle?.vehicle_type ?? '',
+            make: vehicle?.make ?? '',
+            model: vehicle?.model ?? '',
+            manufacture_year: vehicle?.manufacture_year?.toString() ?? '',
+            chassis_number: vehicle?.chassis_number ?? '',
+            engine_number: vehicle?.engine_number ?? '',
+            capacity_mt: vehicle?.capacity_mt?.toString() ?? '',
+            default_mileage_km_per_liter:
+                vehicle?.default_mileage_km_per_liter?.toString() ?? '',
+            fuel_tank_capacity_ltr:
+                vehicle?.fuel_tank_capacity_ltr?.toString() ?? '',
+        };
+
+        return restored?.ownFleetValues
+            ? { ...initial, ...restored.ownFleetValues }
+            : initial;
     });
     const [registrationClientError, setRegistrationClientError] = useState<
         string | null
@@ -186,7 +223,9 @@ export default function VehicleForm({
         'vahan' | 'tgvahan' | 'vahan05'
     >('vahan');
     const [primaryDriverPartyId, setPrimaryDriverPartyId] = useState(
-        vehicle?.primary_driver_party_id ?? '',
+        restored?.primaryDriverPartyId ??
+            vehicle?.primary_driver_party_id ??
+            '',
     );
     const [quickCreate, setQuickCreate] = useState<'truck' | 'tyre' | null>(
         null,
@@ -203,6 +242,33 @@ export default function VehicleForm({
             }
         });
         setDraft(next);
+    });
+    const createDraft = useCreateFormDraftAutosave({
+        enabled: mode === 'create',
+        formKey: CREATE_FORM_KEYS.vehicles,
+        formId: VEHICLE_FORM_ID,
+        watch: {
+            ownership,
+            truckTypeId,
+            tyreLayoutId,
+            ownerPartyId,
+            registrationNumber,
+            registrationDate,
+            ownFleetValues,
+            primaryDriverPartyId,
+        },
+        getSnapshot: () =>
+            ({
+                fields: snapshotNamedForm(VEHICLE_FORM_ID),
+                ownership,
+                truckTypeId,
+                tyreLayoutId,
+                ownerPartyId,
+                registrationNumber,
+                registrationDate,
+                ownFleetValues,
+                primaryDriverPartyId,
+            }) satisfies VehicleCreateDraft,
     });
     const isOwn = ownership === 'own';
     const isMarket = ownership === 'market';
@@ -581,6 +647,10 @@ export default function VehicleForm({
                     action={action}
                     method={mode === 'create' ? 'post' : 'patch'}
                     className="space-y-3"
+                    onSuccess={() => {
+                        createDraft.markSubmittedSuccessfully();
+                        confirmation.formProps.onSuccess();
+                    }}
                 >
                     {({ errors, processing }) => (
                         <>
@@ -1121,9 +1191,11 @@ export default function VehicleForm({
                                             type="checkbox"
                                             name="is_active"
                                             value="1"
-                                            defaultChecked={
-                                                vehicle?.is_active ?? true
-                                            }
+                                            defaultChecked={namedFormChecked(
+                                                restored?.fields,
+                                                'is_active',
+                                                vehicle?.is_active ?? true,
+                                            )}
                                         />
                                         Active
                                     </label>
@@ -1143,6 +1215,13 @@ export default function VehicleForm({
                                         </div>
                                     ) : null}
                                     <div className="flex gap-3">
+                                        <CreateFormDraftClearButton
+                                            enabled={mode === 'create'}
+                                            disabled={processing}
+                                            onClear={
+                                                createDraft.clearDraftAndReload
+                                            }
+                                        />
                                         <Button
                                             type="submit"
                                             variant="primary"

@@ -1,3 +1,4 @@
+import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -151,11 +152,19 @@ function normalizeAddLabel(label: string): string {
     return `+ ${trimmed}`;
 }
 
+function isAbortError(error: unknown): boolean {
+    return (
+        typeof error === 'object' &&
+        error !== null &&
+        'name' in error &&
+        error.name === 'AbortError'
+    );
+}
+
 async function fetchSelectOptions(
     searchUrl: string,
     params: URLSearchParams,
     mapResponse: (json: unknown) => ComboboxOption[],
-    signal?: AbortSignal,
 ): Promise<ComboboxOption[]> {
     const response = await fetch(`${searchUrl}?${params.toString()}`, {
         headers: {
@@ -163,7 +172,6 @@ async function fetchSelectOptions(
             'X-Requested-With': 'XMLHttpRequest',
         },
         credentials: 'same-origin',
-        signal,
     });
     if (!response.ok) {
         throw new Error('Search failed.');
@@ -222,6 +230,8 @@ export function SearchableCombobox({
     const [optionCache, setOptionCache] = useState<
         Record<string, ComboboxOption>
     >({});
+    const [preloadNonce, setPreloadNonce] = useState(0);
+    const retriedOpenPreloadRef = useRef(false);
     const { container: panelContainer, position: panelPosition } =
         useAnchoredPanel({
             open,
@@ -233,6 +243,8 @@ export function SearchableCombobox({
         });
 
     const selected = value ?? internalValue;
+    const selectedRef = useRef(selected);
+    selectedRef.current = selected;
     const fieldNoun = (label ?? 'option').toLowerCase();
     const resolvedPlaceholder =
         placeholder ?? `Search and select ${fieldNoun}...`;
@@ -331,16 +343,17 @@ export function SearchableCombobox({
                         merged[option.id] = option;
                     }
                 }
-                if (selected !== '') {
-                    const current = findOption(next, selected);
+                const currentSelected = selectedRef.current;
+                if (currentSelected !== '') {
+                    const current = findOption(next, currentSelected);
                     if (current) {
-                        merged[selected] = current;
+                        merged[currentSelected] = current;
                     }
                 }
                 return merged;
             });
         },
-        [allowCustomValue, selected],
+        [allowCustomValue],
     );
 
     useEffect(() => {
@@ -370,7 +383,7 @@ export function SearchableCombobox({
             return;
         }
 
-        const controller = new AbortController();
+        let cancelled = false;
         const seq = ++requestSeqRef.current;
         const dedupeKey = `${scopeKeyForFetch(scope)}::preload`;
 
@@ -380,28 +393,22 @@ export function SearchableCombobox({
         }
         setSearchError(null);
 
+        // Keep shared preloads alive across remounts; aborting one waiter
+        // would fail the others and surface a false search error.
         void dedupeSelectFetch(dedupeKey, () =>
-            fetchSelectOptions(
-                searchUrl,
-                params,
-                mapResponse,
-                controller.signal,
-            ),
+            fetchSelectOptions(searchUrl, params, mapResponse),
         )
             .then((next) => {
-                if (seq !== requestSeqRef.current) {
+                writeInitialSelectOptions(scope, next);
+                if (cancelled || seq !== requestSeqRef.current) {
                     return;
                 }
-                writeInitialSelectOptions(scope, next);
                 setInitialRemoteOptions(next);
                 mergeCache(next);
                 setSettledQuery('');
             })
             .catch((fetchError: unknown) => {
-                if (
-                    fetchError instanceof DOMException &&
-                    fetchError.name === 'AbortError'
-                ) {
+                if (cancelled || isAbortError(fetchError)) {
                     return;
                 }
                 if (seq !== requestSeqRef.current) {
@@ -411,18 +418,44 @@ export function SearchableCombobox({
                 setSettledQuery(null);
             })
             .finally(() => {
-                if (seq === requestSeqRef.current) {
+                if (!cancelled && seq === requestSeqRef.current) {
                     setLoading(false);
                 }
             });
 
         return () => {
-            controller.abort();
+            cancelled = true;
         };
         // selected is intentionally omitted from deps so selection changes do
         // not re-issue the initial page request.
         // eslint-disable-next-line react-hooks/exhaustive-deps -- preload once per endpoint/scope
-    }, [buildSearchParams, cacheScopeBase, mapResponse, mergeCache, searchUrl]);
+    }, [
+        buildSearchParams,
+        cacheScopeBase,
+        mapResponse,
+        mergeCache,
+        preloadNonce,
+        searchUrl,
+    ]);
+
+    useEffect(() => {
+        if (!open) {
+            retriedOpenPreloadRef.current = false;
+            return;
+        }
+
+        if (
+            !searchUrl ||
+            initialRemoteOptions !== null ||
+            loading ||
+            retriedOpenPreloadRef.current
+        ) {
+            return;
+        }
+
+        retriedOpenPreloadRef.current = true;
+        setPreloadNonce((current) => current + 1);
+    }, [initialRemoteOptions, loading, open, searchUrl]);
 
     // Debounced remote search only when the user types a query.
     useEffect(() => {
@@ -454,7 +487,7 @@ export function SearchableCombobox({
             return;
         }
 
-        const controller = new AbortController();
+        let cancelled = false;
         const seq = ++requestSeqRef.current;
         const timer = window.setTimeout(() => {
             setLoading(true);
@@ -463,27 +496,19 @@ export function SearchableCombobox({
 
             const dedupeKey = `${scopeKeyForFetch(scope)}::q=${trimmed}`;
             void dedupeSelectFetch(dedupeKey, () =>
-                fetchSelectOptions(
-                    searchUrl,
-                    params,
-                    mapResponse,
-                    controller.signal,
-                ),
+                fetchSelectOptions(searchUrl, params, mapResponse),
             )
                 .then((next) => {
-                    if (seq !== requestSeqRef.current) {
+                    writeSearchSelectOptions(scope, trimmed, next);
+                    if (cancelled || seq !== requestSeqRef.current) {
                         return;
                     }
-                    writeSearchSelectOptions(scope, trimmed, next);
                     setSearchRemoteOptions(next);
                     mergeCache(next);
                     setSettledQuery(trimmed);
                 })
                 .catch((fetchError: unknown) => {
-                    if (
-                        fetchError instanceof DOMException &&
-                        fetchError.name === 'AbortError'
-                    ) {
+                    if (cancelled || isAbortError(fetchError)) {
                         return;
                     }
                     if (seq !== requestSeqRef.current) {
@@ -493,14 +518,14 @@ export function SearchableCombobox({
                     setSettledQuery(null);
                 })
                 .finally(() => {
-                    if (seq === requestSeqRef.current) {
+                    if (!cancelled && seq === requestSeqRef.current) {
                         setLoading(false);
                     }
                 });
         }, 200);
 
         return () => {
-            controller.abort();
+            cancelled = true;
             window.clearTimeout(timer);
         };
     }, [
@@ -778,9 +803,12 @@ export function SearchableCombobox({
         ) : null;
 
     const showSearchingIndicator =
-        loading &&
         filtered.length === 0 &&
-        (query.trim() !== '' || initialRemoteOptions === null);
+        ((loading && (query.trim() !== '' || initialRemoteOptions === null)) ||
+            (Boolean(searchUrl) &&
+                query.trim() === '' &&
+                initialRemoteOptions === null &&
+                searchError === null));
 
     const panel =
         open && panelContainer !== null
@@ -872,7 +900,7 @@ export function SearchableCombobox({
                                 ))
                               : null}
                       </div>
-                      {searchError ? (
+                      {searchError && filtered.length === 0 ? (
                           <p
                               className="shrink-0 border-t border-input px-2 py-2 text-xs text-destructive"
                               role="alert"
@@ -921,11 +949,7 @@ export function SearchableCombobox({
                 >
                     <option value="">{resolvedPlaceholder}</option>
                 </select>
-                {error ? (
-                    <p className="text-sm text-destructive" role="alert">
-                        {error}
-                    </p>
-                ) : null}
+                <InputError id={`${id}-error`} message={error} />
             </div>
         );
     }
@@ -1013,15 +1037,7 @@ export function SearchableCombobox({
             <span id={`${id}-label`} className="sr-only">
                 {label}
             </span>
-            {error ? (
-                <p
-                    id={`${id}-error`}
-                    className="text-sm text-destructive"
-                    role="alert"
-                >
-                    {error}
-                </p>
-            ) : null}
+            <InputError id={`${id}-error`} message={error} />
         </div>
     );
 }

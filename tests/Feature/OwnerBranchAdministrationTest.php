@@ -69,7 +69,7 @@ test('owner can list create edit and enter branch management screens', function 
     enterManagementCompany($company)->assertRedirect();
 
     $this->get(route('owner.branches'))
-        ->assertRedirect(route('owner.branches.all', ['company' => $company->id]));
+        ->assertRedirect('/branches');
 
     $this->get(route('owner.branches.all', ['company' => $company->id]))
         ->assertOk()
@@ -78,7 +78,7 @@ test('owner can list create edit and enter branch management screens', function 
             ->has('branches.data', 1));
 
     $this->get(route('owner.branches.create'))
-        ->assertRedirect(route('owner.companies.branches.create', ['company' => $company]));
+        ->assertRedirect('/branches/create');
 
     $this->get(route('owner.companies.branches.create', ['company' => $company]))
         ->assertOk()

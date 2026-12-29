@@ -10,7 +10,9 @@ use App\Models\Company;
 use App\Models\CustomerWebSession;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\RolePermission;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 
@@ -42,6 +44,25 @@ if (! function_exists('rbacGrantRolePermissions')) {
     function rbacGrantRolePermissions(string $roleSlug, array $permissionCodes): void
     {
         tripGrantMany($roleSlug, $permissionCodes);
+    }
+}
+
+if (! function_exists('rbacRevokeRolePermission')) {
+    function rbacRevokeRolePermission(string $roleSlug, string $permissionCode): void
+    {
+        $role = Role::query()
+            ->where('domain', PermissionDomain::Customer->value)
+            ->where('slug', $roleSlug)
+            ->firstOrFail();
+        $permission = Permission::query()->where('code', $permissionCode)->firstOrFail();
+
+        RolePermission::query()
+            ->where('role_id', $role->id)
+            ->where('permission_id', $permission->id)
+            ->whereNull('deactivated_at')
+            ->update(['deactivated_at' => now()]);
+
+        Cache::flush();
     }
 }
 

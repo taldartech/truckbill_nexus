@@ -305,7 +305,7 @@ final class CompanyCapabilityResolver
         if ($decision['status'] === SubscriptionLifecycleStatus::Trial) {
             $trialEndsAt = CompanySubscriptionTrial::query()->where('company_id', $company->id)->value('ends_at');
             if ($trialEndsAt !== null) {
-                $trialEndsTs = CarbonImmutable::parse($trialEndsAt)->timezone(config('subscription.timezone', 'UTC'))->getTimestamp();
+                $trialEndsTs = CarbonImmutable::parse($trialEndsAt)->timezone(config('subscription.timezone', 'Asia/Kolkata'))->getTimestamp();
             }
         }
 

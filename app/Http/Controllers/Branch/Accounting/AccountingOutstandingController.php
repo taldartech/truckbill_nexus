@@ -98,7 +98,7 @@ class AccountingOutstandingController extends Controller
                     : route('branch.accounting.reports.outstanding', absolute: false),
                 'tds_periods' => route('branch.accounting.tds-periods.index', absolute: false),
             ],
-            'export_urls' => $this->accountingReportExportUrls($kind === 'tax' ? 'tax_summary' : 'outstanding', [
+            'export_urls' => $this->authorizedAccountingReportExportUrls($actor, $company, $branch, $this->authorizer, $kind === 'tax' ? 'tax_summary' : 'outstanding', [
                 'as_of' => $asOf,
                 'from_date' => $request->string('from_date')->toString() ?: null,
                 'to_date' => $request->string('to_date')->toString() ?: null,

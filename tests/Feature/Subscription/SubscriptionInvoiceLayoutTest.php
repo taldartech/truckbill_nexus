@@ -23,6 +23,7 @@ use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\Support\Payments\HarnessPaymentGateway;
+use Tests\Support\PdfTextExtractor;
 
 beforeEach(function () {
     TenantContextHolder::clear();
@@ -212,8 +213,7 @@ test('approved subscription invoice html follows the sample tax invoice layout',
         ->toContain('₹1,180.00')
         ->toContain('www.truckbill.in')
         ->toContain('Notes / Terms')
-        ->toContain('Fees are payable in advance and non-refundable once activated.')
-        ->toContain('Governed by Indian law; jurisdiction: Udaipur, Rajasthan.')
+        ->toContain('Layout terms remain snapshot locked.')
         ->toContain('Bank Details :')
         ->toContain('A/C No. : 1234567890 || IFSC : HDFC0001234')
         ->toContain('max-height: 120px')
@@ -227,7 +227,7 @@ test('approved subscription invoice html follows the sample tax invoice layout',
         ->not->toContain('using a bank payment')
         ->not->toContain('https://layout.truckbill.test')
         ->not->toContain('https://www.truckbill.in')
-        ->not->toContain('Layout terms remain snapshot locked.')
+        ->not->toContain('Fees are payable in advance and non-refundable once activated.')
         ->not->toContain('Payment Due:')
         ->not->toContain('Amount Due (INR)')
         ->not->toContain('998314')
@@ -367,7 +367,7 @@ test('owner preview and html download expose the sample invoice layout', functio
     }
     enterManagementCompany($fixture['company'])->assertRedirect();
 
-    $this->get(route('owner.subscription.invoices.show', ['invoice' => $invoice]))
+    $this->get(route('owner.companies.subscription.invoices.show', ['company' => $fixture['company'], 'invoice' => $invoice]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/subscription/invoice-preview')
@@ -376,7 +376,7 @@ test('owner preview and html download expose the sample invoice layout', functio
             ->has('document.layout.items', 1)
         );
 
-    $download = $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice]));
+    $download = $this->get(route('owner.companies.subscription.invoices.download', ['company' => $fixture['company'], 'invoice' => $invoice]));
     $download->assertOk()
         ->assertSee('BILL TO', false)
         ->assertSee('LAY-OWNER-1', false)
@@ -384,7 +384,7 @@ test('owner preview and html download expose the sample invoice layout', functio
         ->assertSee('998315', false)
         ->assertSee('www.truckbill.in', false)
         ->assertSee('IGST 18%:', false)
-        ->assertSee('Fees are payable in advance and non-refundable once activated.', false)
+        ->assertSee('Layout terms remain snapshot locked.', false)
         ->assertSee('max-height: 120px', false)
         ->assertSee('max-width: 290px', false)
         ->assertDontSee('Amount Due (INR)', false)
@@ -392,23 +392,23 @@ test('owner preview and html download expose the sample invoice layout', functio
         ->assertDontSee('Payment on', false)
         ->assertDontSee('https://layout.truckbill.test', false);
 
-    $print = $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice, 'print' => 1]));
+    $print = $this->get(route('owner.companies.subscription.invoices.download', ['company' => $fixture['company'], 'invoice' => $invoice, 'print' => 1]));
     $print->assertOk()->assertSee('window.print()', false);
 
     if (! enableSubscriptionInvoiceChromeInTests()) {
-        $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice, 'format' => 'pdf']))
+        $this->get(route('owner.companies.subscription.invoices.download', ['company' => $fixture['company'], 'invoice' => $invoice, 'format' => 'pdf']))
             ->assertStatus(503)
             ->assertSee('The subscription invoice PDF could not be generated.', false);
 
         return;
     }
 
-    $pdf = $this->get(route('owner.subscription.invoices.download', ['invoice' => $invoice, 'format' => 'pdf']));
+    $pdf = $this->get(route('owner.companies.subscription.invoices.download', ['company' => $fixture['company'], 'invoice' => $invoice, 'format' => 'pdf']));
     $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect((string) $pdf->headers->get('content-disposition'))
         ->toContain('attachment')
         ->toContain('LAY-OWNER-1.pdf');
-    expect(subscriptionInvoiceChromePdfText((string) $pdf->getContent()))
+    expect(PdfTextExtractor::extract((string) $pdf->getContent()))
         ->toContain('LAY-OWNER-1')
         ->toContain('TAX INVOICE')
         ->toContain('SAC Code:')
@@ -580,7 +580,7 @@ test('subscription invoice pdf download and email attachment use the approved ht
     ]));
     $download->assertOk()->assertHeader('Content-Type', 'application/pdf');
 
-    $pdfText = subscriptionInvoiceChromePdfText((string) $download->getContent());
+    $pdfText = PdfTextExtractor::extract((string) $download->getContent());
     expect($pdfText)
         ->toContain('LAY-PDF-LAYOUT')
         ->toContain('TAX INVOICE')
@@ -605,7 +605,7 @@ test('subscription invoice pdf download and email attachment use the approved ht
 
     expect($emailPdf)->not->toBeNull()
         ->and($emailPdf['bytes'] ?? '')->toStartWith('%PDF')
-        ->and(subscriptionInvoiceChromePdfText((string) ($emailPdf['bytes'] ?? '')))
+        ->and(PdfTextExtractor::extract((string) ($emailPdf['bytes'] ?? '')))
         ->toContain('LAY-PDF-LAYOUT')
         ->toContain('www.truckbill.in')
         ->not->toContain('EMAILED');
@@ -643,26 +643,11 @@ function subscriptionInvoicePdfPageCount(string $pdfBytes): int
 function enableSubscriptionInvoiceChromeInTests(): bool
 {
     $chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-    if (! is_executable($chrome) && ! is_executable('/usr/bin/google-chrome') && ! is_executable('/usr/bin/chromium')) {
+    if (! is_executable($chrome) && ! is_executable('/usr/bin/google-chrome') && ! is_executable('/usr/bin/google-chrome-stable') && ! is_executable('/usr/bin/chromium')) {
         return false;
     }
 
     config(['print.chrome_in_tests' => true]);
 
     return true;
-}
-
-function subscriptionInvoiceChromePdfText(string $pdfBytes): string
-{
-    $path = tempnam(sys_get_temp_dir(), 'tb-invoice-pdf-');
-    if ($path === false) {
-        return '';
-    }
-
-    file_put_contents($path, $pdfBytes);
-    $script = 'from pypdf import PdfReader; import sys; reader = PdfReader(sys.argv[1]); print("\\n".join((page.extract_text() or "") for page in reader.pages))';
-    $output = shell_exec('python3 -c '.escapeshellarg($script).' '.escapeshellarg($path).' 2>/dev/null');
-    @unlink($path);
-
-    return is_string($output) ? $output : '';
 }

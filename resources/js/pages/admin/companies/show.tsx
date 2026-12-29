@@ -69,6 +69,16 @@ type Props = {
         created_at: string | null;
     }[];
     branches?: { id: string; name: string }[];
+    unresolved?: {
+        blocked: boolean;
+        message: string | null;
+        branches: Array<{
+            id: string;
+            name: string;
+            status: string;
+            message: string | null;
+        }>;
+    };
     enquiries_entitled?: boolean;
     enquiry_webhook_endpoint?: string;
     enquiry_webhook_credentials?: {
@@ -113,6 +123,7 @@ export default function AdminCompanyShow({
     transfers,
     audit_entries,
     branches = [],
+    unresolved,
     enquiries_entitled = false,
     enquiry_webhook_endpoint,
     enquiry_webhook_credentials = [],
@@ -206,6 +217,38 @@ export default function AdminCompanyShow({
                         ) : null}
                     </dl>
                 </FormSection>
+
+                {unresolved?.blocked ? (
+                    <FormSection
+                        title="Unresolved operational work"
+                        description="Company deactivation is blocked until these transactions are completed or cancelled. If the company is already deactivated, reactivate it so the Owner can resolve leftover work."
+                        columns={1}
+                    >
+                        {unresolved.message ? (
+                            <p
+                                role="status"
+                                className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm"
+                            >
+                                {unresolved.message}
+                            </p>
+                        ) : null}
+                        <ul className="space-y-2" role="list">
+                            {unresolved.branches.map((branch) => (
+                                <li
+                                    key={branch.id}
+                                    className="rounded-lg border border-border px-3 py-2 text-sm"
+                                >
+                                    <div className="font-medium">
+                                        {branch.name} · {branch.status}
+                                    </div>
+                                    <div className="text-muted-foreground">
+                                        {branch.message}
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    </FormSection>
+                ) : null}
 
                 <FormSection
                     title={

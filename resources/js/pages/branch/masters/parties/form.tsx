@@ -1,5 +1,6 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { useMemo, useRef, useState } from 'react';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import {
     AppFormCard,
     AppFormPage,
@@ -33,7 +34,18 @@ import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import type { DriverType } from '@/lib/driver-type';
+import {
+    CREATE_FORM_KEYS,
+    mergeCreateFormDraft,
+    namedFormText,
+    snapshotNamedForm,
+    type NamedFormFields,
+} from '@/lib/create-form-draft';
 import { readCanQuickCreateGeography } from '@/lib/geography-permissions';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 
 type Party = {
     id: string;
@@ -90,6 +102,71 @@ type Props = {
 };
 
 const TDS_PREVIEW_URL = '/parties/tds-preview';
+const PARTY_FORM_ID = 'party-master-form';
+const PARTY_DRAFT_CHARGE_FIELD_NAMES = [
+    'default_bilty_charge',
+    'default_bilty_charge_type',
+    'default_surcharge',
+    'default_surcharge_type',
+    'default_handling_charge',
+    'default_handling_charge_type',
+] as const;
+
+type PartyCreateDraft = {
+    fields?: NamedFormFields;
+    selectedRoles: string[];
+    basic: PartyBasicValues;
+    transporter: TransporterAttrs;
+    driver: DriverAttrs;
+    stateId: string;
+    cityId: string;
+};
+
+function partyDraftContext(defaultRoles?: string[] | null): string | null {
+    const roles = (defaultRoles ?? [])
+        .map((role) => role.trim())
+        .filter((role) => role !== '')
+        .sort();
+
+    return roles.length > 0 ? roles.join(',') : null;
+}
+
+function sanitizePartyDraftBasic(basic: PartyBasicValues): PartyBasicValues {
+    return {
+        ...basic,
+        contact_number: '',
+        email: '',
+        address: '',
+        gstin: '',
+        pan: '',
+        bank_account_number: '',
+        bank_ifsc: '',
+    };
+}
+
+function sanitizePartyDraftDriver(driver: DriverAttrs): DriverAttrs {
+    return {
+        ...driver,
+        license_number: '',
+        aadhaar: '',
+        pan: '',
+        emergency_contact_mobile: '',
+    };
+}
+
+function partyDraftChargeFields(formId: string): NamedFormFields {
+    const snapshot = snapshotNamedForm(formId);
+    const charges: NamedFormFields = {};
+
+    for (const name of PARTY_DRAFT_CHARGE_FIELD_NAMES) {
+        const value = snapshot[name];
+        if (typeof value === 'string' && value.trim() !== '') {
+            charges[name] = value;
+        }
+    }
+
+    return charges;
+}
 
 function initialBasic(party: Party | null): PartyBasicValues {
     if (party === null) {
@@ -154,30 +231,56 @@ export default function PartyForm({
     const canQuickCreateGeography = readCanQuickCreateGeography(
         usePage().props,
     );
+    const draftFormKey = driverMasterContext
+        ? CREATE_FORM_KEYS.drivers
+        : CREATE_FORM_KEYS.parties;
+    const draftContext = driverMasterContext
+        ? null
+        : partyDraftContext(defaultRoles);
+    const restored = useRestoredCreateFormDraft<PartyCreateDraft>(
+        mode === 'create',
+        draftFormKey,
+        draftContext,
+    );
     const submitAllowed = useRef(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [reviewRemark, setReviewRemark] = useState('');
     const [confirmErrors, setConfirmErrors] = useState<string[]>([]);
 
-    const [selectedRoles, setSelectedRoles] = useState<string[]>(() =>
-        initialRoles(mode, party, defaultRoles),
+    const [selectedRoles, setSelectedRoles] = useState<string[]>(
+        () =>
+            restored?.selectedRoles ?? initialRoles(mode, party, defaultRoles),
     );
     const [basic, setBasic] = useState<PartyBasicValues>(() =>
-        initialBasic(party),
+        mergeCreateFormDraft(
+            initialBasic(party),
+            restored?.basic ? sanitizePartyDraftBasic(restored.basic) : null,
+        ),
     );
     const [transporter, setTransporter] = useState<TransporterAttrs>(() =>
-        initialTransporter(party?.roles),
+        mergeCreateFormDraft(
+            initialTransporter(party?.roles),
+            restored?.transporter,
+        ),
     );
     const [driver, setDriver] = useState<DriverAttrs>(() => {
         const initial = initialDriver(party?.roles);
-        if (mode === 'create') {
-            return { ...initial, driver_type: defaultDriverType };
-        }
-        return initial;
+        const fallback =
+            mode === 'create'
+                ? { ...initial, driver_type: defaultDriverType }
+                : initial;
+        return mergeCreateFormDraft(
+            fallback,
+            restored?.driver ? sanitizePartyDraftDriver(restored.driver) : null,
+        );
     });
     const [pan, setPan] = useState(party?.pan ?? '');
-    const [stateId, setStateId] = useState(party?.state_id ?? '');
-    const [cityId, setCityId] = useState(party?.city_id ?? '');
+    const [stateId, setStateId] = useState(
+        restored?.stateId ?? party?.state_id ?? '',
+    );
+    const [cityId, setCityId] = useState(
+        restored?.cityId ?? party?.city_id ?? '',
+    );
     const [state, setState] = useState(party?.state ?? '');
     const [city, setCity] = useState(party?.city ?? '');
 
@@ -259,7 +362,7 @@ export default function PartyForm({
 
     const handleBeforeSubmit = (): boolean => {
         if (!submitAllowed.current) {
-            const form = document.getElementById('party-master-form');
+            const form = document.getElementById(PARTY_FORM_ID);
             if (form instanceof HTMLFormElement) {
                 openConfirmation(form);
             }
@@ -272,11 +375,36 @@ export default function PartyForm({
     const handleConfirm = () => {
         submitAllowed.current = true;
         setConfirmErrors([]);
-        const form = document.getElementById('party-master-form');
+        const form = document.getElementById(PARTY_FORM_ID);
         if (form instanceof HTMLFormElement) {
             form.requestSubmit();
         }
     };
+
+    const draft = useCreateFormDraftAutosave({
+        enabled: mode === 'create',
+        formKey: draftFormKey,
+        contextId: draftContext,
+        formId: PARTY_FORM_ID,
+        watch: {
+            selectedRoles,
+            basic,
+            transporter,
+            driver,
+            stateId,
+            cityId,
+        },
+        getSnapshot: () =>
+            ({
+                fields: partyDraftChargeFields(PARTY_FORM_ID),
+                selectedRoles,
+                basic: sanitizePartyDraftBasic(basic),
+                transporter,
+                driver: sanitizePartyDraftDriver(driver),
+                stateId,
+                cityId,
+            }) satisfies PartyCreateDraft,
+    });
 
     const title = driverMasterContext
         ? mode === 'create'
@@ -312,7 +440,10 @@ export default function PartyForm({
                     method={method}
                     className="space-y-6"
                     onBefore={handleBeforeSubmit}
-                    onSuccess={() => setConfirmOpen(false)}
+                    onSuccess={() => {
+                        draft.markSubmittedSuccessfully();
+                        setConfirmOpen(false);
+                    }}
                     onError={(errors) =>
                         setConfirmErrors(errorMessages(errors))
                     }
@@ -393,17 +524,21 @@ export default function PartyForm({
                                                         min={0}
                                                         id="default_bilty_charge"
                                                         name="default_bilty_charge"
-                                                        defaultValue={
+                                                        defaultValue={namedFormText(
+                                                            restored?.fields,
+                                                            'default_bilty_charge',
                                                             party?.default_bilty_charge ??
-                                                            ''
-                                                        }
+                                                                '',
+                                                        )}
                                                     />
                                                     <select
                                                         name="default_bilty_charge_type"
-                                                        defaultValue={
+                                                        defaultValue={namedFormText(
+                                                            restored?.fields,
+                                                            'default_bilty_charge_type',
                                                             party?.default_bilty_charge_type ??
-                                                            'fixed'
-                                                        }
+                                                                'fixed',
+                                                        )}
                                                         className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                                                     >
                                                         <option value="fixed">
@@ -425,17 +560,21 @@ export default function PartyForm({
                                                         min={0}
                                                         id="default_surcharge"
                                                         name="default_surcharge"
-                                                        defaultValue={
+                                                        defaultValue={namedFormText(
+                                                            restored?.fields,
+                                                            'default_surcharge',
                                                             party?.default_surcharge ??
-                                                            ''
-                                                        }
+                                                                '',
+                                                        )}
                                                     />
                                                     <select
                                                         name="default_surcharge_type"
-                                                        defaultValue={
+                                                        defaultValue={namedFormText(
+                                                            restored?.fields,
+                                                            'default_surcharge_type',
                                                             party?.default_surcharge_type ??
-                                                            'fixed'
-                                                        }
+                                                                'fixed',
+                                                        )}
                                                         className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                                                     >
                                                         <option value="fixed">
@@ -457,17 +596,21 @@ export default function PartyForm({
                                                         min={0}
                                                         id="default_handling_charge"
                                                         name="default_handling_charge"
-                                                        defaultValue={
+                                                        defaultValue={namedFormText(
+                                                            restored?.fields,
+                                                            'default_handling_charge',
                                                             party?.default_handling_charge ??
-                                                            ''
-                                                        }
+                                                                '',
+                                                        )}
                                                     />
                                                     <select
                                                         name="default_handling_charge_type"
-                                                        defaultValue={
+                                                        defaultValue={namedFormText(
+                                                            restored?.fields,
+                                                            'default_handling_charge_type',
                                                             party?.default_handling_charge_type ??
-                                                            'fixed'
-                                                        }
+                                                                'fixed',
+                                                        )}
                                                         className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                                                     >
                                                         <option value="fixed">
@@ -508,6 +651,11 @@ export default function PartyForm({
                             ) : null}
 
                             <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-background/95 py-3 backdrop-blur supports-backdrop-filter:bg-background/80">
+                                <CreateFormDraftClearButton
+                                    enabled={mode === 'create'}
+                                    disabled={processing}
+                                    onClear={draft.clearDraftAndReload}
+                                />
                                 <Button asChild variant="outline">
                                     <Link href={links.show ?? links.index}>
                                         Cancel

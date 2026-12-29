@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
 test('correlation id is generated when missing', function () {
     $response = $this->get('/');
 
-    $response->assertOk();
+    $response->assertRedirect(route('login'));
     $header = $response->headers->get(CorrelationId::HEADER);
     expect($header)->not->toBeNull();
     expect(strlen((string) $header))->toBeGreaterThan(7);
@@ -26,14 +26,14 @@ test('valid correlation id is preserved', function () {
 
     $response = $this->withHeader(CorrelationId::HEADER, $id)->get('/');
 
-    $response->assertOk();
+    $response->assertRedirect(route('login'));
     expect($response->headers->get(CorrelationId::HEADER))->toBe($id);
 });
 
 test('invalid correlation id is replaced safely', function () {
     $response = $this->withHeader(CorrelationId::HEADER, 'bad id with spaces!!!')->get('/');
 
-    $response->assertOk();
+    $response->assertRedirect(route('login'));
     $header = (string) $response->headers->get(CorrelationId::HEADER);
     expect($header)->not->toBe('bad id with spaces!!!');
     expect(preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$/', $header))->toBe(1);

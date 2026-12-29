@@ -46,8 +46,7 @@ test('owner can open subscription and branch admin without management company se
     $this->get(route('owner.companies.settings', $company))->assertOk();
 
     $this->get(route('owner.subscription'))
-        ->assertRedirect(route('owner.companies.index'))
-        ->assertSessionHas('error');
+        ->assertRedirect('/subscriptions');
 });
 
 test('owner companies audit route redirects to global audit filter', function (): void {

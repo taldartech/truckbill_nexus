@@ -110,11 +110,13 @@ export function OwnFleetTripSubjectSection({
     tone = 'business',
     extra = [],
     columns = 3,
+    compact = false,
 }: {
     subject: OwnFleetTripSubject;
     tone?: ConfirmationSectionTone;
     extra?: ConfirmationInfoItem[];
     columns?: 2 | 3 | 4;
+    compact?: boolean;
 }) {
     const biltyLabel =
         subject.biltyNumbers.length > 1
@@ -126,6 +128,7 @@ export function OwnFleetTripSubjectSection({
             title="Trip"
             icon={Truck}
             tone={tone}
+            className={compact ? 'space-y-1 p-2' : undefined}
             aside={
                 <span className="flex flex-wrap gap-1.5">
                     <ConfirmationBadge tone="info">
@@ -139,6 +142,7 @@ export function OwnFleetTripSubjectSection({
         >
             <ConfirmationInfoGrid
                 columns={columns}
+                compact={compact}
                 items={[
                     {
                         label: biltyLabel,

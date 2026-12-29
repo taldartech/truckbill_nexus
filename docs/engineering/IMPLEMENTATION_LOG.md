@@ -271,8 +271,14 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 
 - Production subscription invoice PDF downloads were using the Unified PDF fallback whenever Headless Chrome failed or was skipped. That fallback produced a different green-header layout, duplicated invoice number/date, and printed status labels such as EMAILED.
 - Download PDF and email attachments now render the same approved HTML invoice used by Internal Admin preview, Owner Portal preview, and browser print. Chrome failure is logged with the real reason and returns HTTP 503 instead of a visually different PDF.
-- Renderer configuration now reads `config/print.php`, supports common Linux Chrome/Chromium paths, sets a writable HOME for the PHP process, and can run with `--no-sandbox` on servers. Deployment steps are in `docs/engineering/OPERATIONS_RUNBOOK.md`, including ARM Ubuntu hosts that must use Chromium because Google Chrome packages are amd64-only. Production must keep `APP_ENV=production` and `APP_DEBUG=false`.
+- Renderer configuration now reads `config/print.php`, supports common Linux Chrome/Chromium paths, sets a writable HOME for the PHP process, and can run with `--no-sandbox` on servers. Deployment steps are in `docs/engineering/OPERATIONS_RUNBOOK.md`. Production must keep `APP_ENV=production` and `APP_DEBUG=false`.
 - Verification: targeted Pest for approved Chrome PDF text, email attachment parity, overflow pagination, and Chrome-unavailable 503. Historical invoice numbers, tax amounts, snapshots, payments, and subscriptions are unchanged.
+
+## 2026-12-24 — ARM Ubuntu Chrome for invoice PDFs
+
+- Production ARM Ubuntu hosts cannot use Ubuntu `chromium-browser` for PHP-FPM PDF rendering. That package is a Snap wrapper, and `www-data` cannot run Snap applications.
+- The renderer now rejects Snap Chromium. ARM hosts install Google Chrome from `google-chrome-stable_current_arm64.deb` and set `PRINT_CHROME_BINARY=/usr/bin/google-chrome`. Runbook commands are in `docs/engineering/OPERATIONS_RUNBOOK.md`.
+- Verification: targeted Pest for subscription invoice PDF layout, Chrome-unavailable 503, and related print attachments. Production still needs the Chrome `.deb` install, configuration cache, and a `www-data` smoke render.
 
 ## 2026-12-24 — Dynamic print and PDF weight formatting
 
@@ -280,3 +286,82 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Central helpers `DisplayNumberFormatter::printWeightFromKg()` / `printWeightFromMt()` and the matching TypeScript formatters convert from the verified source unit. Canonical operational storage remains KG. Memo loading/unloading values stored in MT use the MT entry point. Totals are calculated from original numeric weights before display formatting.
 - Static print headings such as `Weight (MT)` are now `Weight` where each value carries its unit. Interactive forms, report indexes, freight calculations, rates, accounting, and stored weights are unchanged.
 - Verification: `DisplayNumberFormatterTest`, `PrintWeightFormattingTest`, `PrintFormatCorrectionsTest`, Partload KG parity, stationery print, and document attachment tests. Branch print/PDF QA covered OwnFleet `1.2 MT`, Broker `285 KG`, Partload `400 KG`, challan/main challan `800 KG`, invoice `1 MT`, hire `12 MT`, memo `8 MT`, delivery receipt `400 KG`, and loading report `400 KG`. Commit: `a4b76066`. No push.
+
+## 2026-12-24 — Invoice Terms & Conditions print configuration
+
+- Company Owners configure optional customer-invoice Terms & Conditions from Company Settings → Print Configurations. Each company stores its own enable flag and multiline terms. Print templates do not hardcode company terms.
+- Newly issued Broker, OwnFleet, and Partload invoices snapshot the applicable terms. Later configuration changes do not rewrite issued invoices. Invoices issued before this feature keep a null snapshot and hide the section.
+- Browser print, preview, PDF, email, and WhatsApp attachments use the shared resolver. The Terms & Conditions block appears below invoice totals in a compact font, preserves line breaks, and is omitted when printing is disabled or the terms are empty.
+- Subscription invoices use Platform Billing Profile Notes/Terms and a Print Terms toggle. Issued subscription snapshots keep the profile terms captured at approval. Historical snapshots without the print flag keep the previous hardcoded Terms text.
+- Verification: `InvoicePrintTermsTest` 13/13, `SubscriptionInvoiceLayoutTest` 12/12, `BillingProfilesApprovalAndAuthRoutingTest` 3/3. Owner settings, print preview, issued invoice print, classic/modern/compact layouts, and downloaded PDF were checked in the browser. Amounts, GST, accounting, and numbering are unchanged. Commit: `87d1f4c1`. No push.
+
+## 2026-12-26 — Session-based Owner and Branch panels
+
+- Owner Panel and Branch Panel are mutually exclusive session contexts. The selected branch ID is the only operational session authority; company is resolved from the branch.
+- Both panels use `/dashboard`. Canonical Owner URLs are unprefixed. `/management` and `/operations` remain compatibility redirects and still hit panel middleware.
+- `owner.panel` denies Owner routes while a valid branch session exists. `branch.workspace` requires a valid session branch. Exit Branch is Owner-only.
+- Verification: focused Pest including `PanelSessionArchitectureTest` 15/15, entitlement and legacy parity suites listed in `SESSION_BASED_OWNER_BRANCH_PANEL_ARCHITECTURE.md`, `npm run types:check`, `npm run check`, `npm run build`, and PHPStan on affected application files. Commits: `754de304`, `12ffd0b7`, `44545c32`. No push.
+
+## 2026-12-27 — Asia/Kolkata business clocks and CI authorization fixes
+
+- Default customer roles now follow the approved permission matrix. Viewer grants stay view/print/freight. Delete, financial approval, and numbering adjustment stay explicit. Denial tests revoke the specific permission or use a restricted role. Unauthorized Broker invoice deletion returns HTTP 403. Voucher payout export requires export permission.
+- Application, scheduler, and subscription clocks use Asia/Kolkata. Absolute timestamps continue to persist in UTC. Query-builder DateTime writes convert to UTC. Password reset tokens are validated against UTC `created_at` values. Historical timestamps are not rewritten.
+- Verification: `scripts/verify-local.sh` passed. PostgreSQL Pest excluding concurrency: 2,799 passed, 3 skipped. MySQL compatibility: 58 passed. Concurrency: 19 passed on PostgreSQL and 19 passed on MySQL. See `docs/APPLICATION_TIMEZONE.md`. Commits: `31e41653`, `1fb757de`, `97a1164c`. No push.
+
+## 2026-12-27 — Compact Owner and Branch dashboards
+
+- Session `/dashboard` now shows a compact business summary, one operating performance chart, fleet counts, subscribed module summaries, and non-zero alerts. Recent registers, duplicate KPIs, extra charts, and unused dashboard queries were removed.
+- Owner Dashboard adds Quick Branch Access for authorized active branches, grouped by company, using the existing branch-entry session flow. Operational branch actions stay on the Branch Panel.
+- Profit cards distinguish operating contribution from accounting profit. Invoice and hire figures stay on existing aggregation services. See `docs/DASHBOARD_CALCULATIONS.md`.
+- Verification: focused dashboard, RBAC, and branch-context Pest on PostgreSQL `:5433` (179 passed). `npm run types:check` passed. Demo users exist on developer DB `nexus`, but the stored password hashes do not match `LOCAL_DEMO_PASSWORD`, so browser dashboard login was blocked. Credentials were not reset and that database was not seeded. Commit: `d77a91cf`. No push.
+
+## 2026-12-27 — Root redirect and rupee-safe icons
+
+- `/` no longer serves a public welcome page. Unauthenticated visitors redirect to login. Authenticated users reuse `PostLoginLandingResolver` through workspace landing: Internal and Owner dashboards, Branch dashboard when a branch session exists, or authorized workspace selection.
+- Active branch session keys are preserved. Existing session policy still expires deactivated identities to login. Login, password reset, invitations, and onboarding welcome mail remain.
+- Dollar-style Lucide icons were replaced by function: Service Credits `CreditCard`, payment confirmations `Wallet`, customer receipt/collection dialogs `ArrowDownLeft`. No remaining `DollarSign`, `Banknote`, `HandCoins`, or `Coins` imports in application source.
+- Partload challan print totals now use the existing INR `formatAmount` helper.
+- Verification: focused Pest on PostgreSQL `:5433` including root redirects, session policy, authentication, observability, and legacy root-route parity; `npm run types:check`; `npm run check`. Browser: unauthenticated `/` and the login logo both land on `/login` without a loop; forgot-password remains available. Authenticated browser dashboards were not re-checked because developer DB demo password hashes previously did not match `LOCAL_DEMO_PASSWORD`. Commits: `3e46c243`, `47c2e391`. No push.
+
+## 2026-12-28 — Unified visual Owner and Branch dashboards
+
+- Session `/dashboard` is a unified management view: Revenue, Expenses, Gross Profit, and Total Bilties with previous-period comparison; a profitability chart grouped daily or monthly for the selected range; outstanding balances with receivables ageing; fleet status with exclusive vehicle counts; and a Needs Attention panel limited to six alerts with View all and All clear.
+- Module-wise summaries, product filters, and the full-width Quick Branch Access list were removed. Owner Enter Branch is a searchable header control that reuses the existing branch-entry confirmation and session restrictions.
+- KPI comparison uses the equal-length window immediately before the selected period. Operating contribution remains distinct from accounting profit. When operating revenue is present and recorded direct costs are zero, gross profit is omitted rather than shown as 100% margin.
+- Verification: focused dashboard, entitlement, workspace, and legacy dashboard Pest on PostgreSQL `:5433`; `npm run types:check`; PHPStan on changed dashboard services. Browser on `https://nexus.truckbill.test`: Owner dashboard, Enter Branch search and confirmation, Pune and Mumbai branch dashboards, financial-year monthly chart, outstanding report link, View all alerts, and mobile stacked layout. Commit: `6a56ba3b`. No push.
+
+## 2026-12-28 — Default RBAC permission matrix correction
+
+- Customer Admin defaults now include operational create, view, edit and delete, plus print, export, freight, accounting, reports, masters and operational settings. Operator and Viewer remain unable to edit or delete. No-Freight roles still cannot view restricted freight.
+- Internal Admin and Sales Executive now seed with usable defaults. Super Admin management, payment verification, RBAC administration and ULIP configuration stay restricted.
+- `RbacSeeder` and `rbac:upgrade-default-roles` initialize empty system roles, recognize previous default matrices, preserve customized roles and user assignments, and support `--reset=<slug>`.
+- Roles & Permissions counts now reflect active effective assignments, with default-role descriptions and an initialization indicator.
+- Production apply commands: `php artisan db:seed --class=RbacSeeder`, then `php artisan rbac:upgrade-default-roles` and `php artisan rbac:upgrade-default-roles --apply`. No push.
+
+## 2026-12-28 — Invoice header contact placement
+
+- Customer invoice headers now print phone and email in the company details section. Invoice-print contacts override branch contacts, then company contacts, independently. Empty values are hidden.
+- Terms & Conditions no longer print Phone Number or Email Address.
+- Print preview, HTML print, and Unified PDF use the same header contact resolution. Company and branch master contacts are unchanged.
+- Verification: `InvoicePrintTermsTest.php` on PostgreSQL `:5433`; `npm run types:check`. Standard and classic print-preview HTML plus sample PDFs showed header contacts and Terms without phone or email lines. Authenticated browser login was not retried because developer DB demo hashes previously did not match `LOCAL_DEMO_PASSWORD`. Commit: `f2faa592`. No push.
+
+## 2026-12-28 — Invoice print contacts and Bilty Client Reference Number
+
+- Invoice Print Configuration now stores optional phone and email for customer invoices. Values are company-level, snapshotted on issue, and printed under Terms & Conditions. Empty values are omitted. Company registered mobile and email are unchanged.
+- Broker, OwnFleet, and Partload Bilties accept optional `client_reference_number`. The Bilty view shows it when present. Invoice lines snapshot the value so later Bilty edits do not rewrite issued invoices.
+- Print, preview, HTML attachments, and Unified PDF show `Reference Number` immediately under the Bilty number. Multi-Bilty invoices keep a reference per line. No extra table column was added.
+- Verification: `InvoicePrintTermsTest.php` and `BiltyClientReferenceNumberTest.php` on PostgreSQL `:5433`; `npm run types:check`; `npm run check`. Authenticated browser QA was blocked because developer DB demo password hashes did not match `LOCAL_DEMO_PASSWORD`. Credentials were not reset and that database was not seeded. Forward migration applied on local `nexus`. Commit: `7443cbd7`. No push.
+
+## 2026-12-28 — ULIP FASTag and toll charges integration
+
+- `UlipService` now supports `FASTAG_01`, `FASTAG_02` and `TOLL_01`, each with its own RBAC permission.
+- Truck Master shows FASTag details. OwnFleet Trip Details and Manage Expenses show Toll Transactions with estimated published tariffs.
+- Confirmed toll expenses use the existing trip expense and accounting flow and cannot be recorded twice for one crossing.
+- Automatic toll sync and customer production use remain disabled until ULIP authorizes them.
+- Verification: targeted ULIP, RBAC and demo seeder Pest files on PostgreSQL `:5433`; browser QA with mocked ULIP on a disposable database. No live ULIP calls. See `docs/ULIP_FASTAG_TOLL_INTEGRATION.md`.
+- Commits: `64cf7c92`, `8d7c0bbf`, `fe3c878d`, `ffac90ab`, `361f11ef`, `f538d6df`, `f92ba775`, `d3661b42`, `290ca8ab`, `05ce7b22`. No push.
+
+## 2026-12-28 — Toll estimates use the available tariff
+
+- Toll estimates now use the published TOLL_01 single journey rate regardless of its effective and revision dates. Those dates are still stored with the crossing.
+- Verification: `TripTollRateTest.php` on PostgreSQL `:5433`. No push.

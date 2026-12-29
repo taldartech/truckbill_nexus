@@ -629,7 +629,7 @@ test('[LEG-BRO-00282] super admin without branch session unauthorized role and g
     CustomerWebSession::query()->where('user_id', $ctx['owner']->id)->delete();
     test()->actingAs($ctx['owner']);
     session()->forget(WebSessionService::SESSION_VERSION_KEY);
-    $this->get('/lorry-receipts')->assertRedirect('/workspace');
+    $this->get('/lorry-receipts')->assertRedirect(route('dashboard'));
 
     // User without LR_VIEW permission is forbidden
     lrParityActAs($ctx, $noPermUser);

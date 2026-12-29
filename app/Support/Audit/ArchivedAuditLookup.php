@@ -43,13 +43,7 @@ final class ArchivedAuditLookup
             ->orderByDesc('id')
             ->get(['subject_type', 'subject_id', 'actor_id', 'remark', 'created_at']);
 
-        $actorIds = $entries
-            ->pluck('actor_id')
-            ->filter(fn (mixed $id): bool => filled($id))
-            ->map(fn (mixed $id): string => (string) $id)
-            ->unique()
-            ->values()
-            ->all();
+        $actorIds = UserActorIds::numeric($entries->pluck('actor_id'));
 
         $actorNames = $actorIds === []
             ? collect()

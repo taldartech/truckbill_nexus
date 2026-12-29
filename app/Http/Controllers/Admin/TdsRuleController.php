@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domains\Rbac\InternalAuthorization;
+use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Tax\Enums\PanStatus;
 use App\Domains\Tax\Exceptions\TaxDomainException;
 use App\Domains\Tax\Exceptions\TdsNoMatchException;
@@ -10,7 +12,6 @@ use App\Domains\Tax\TdsRuleEvaluator;
 use App\Domains\Tax\TdsRuleService;
 use App\Http\Controllers\Controller;
 use App\Models\TdsRule;
-use App\Models\User;
 use App\Support\Database\CaseInsensitiveLike;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,11 +31,15 @@ class TdsRuleController extends Controller
         private readonly TdsRuleService $tds = new TdsRuleService,
         private readonly TdsRuleEvaluator $evaluator = new TdsRuleEvaluator,
         private readonly TdsConditionPresenter $presenter = new TdsConditionPresenter,
+        private readonly InternalAuthorization $internalAuth = new InternalAuthorization,
     ) {}
 
     public function index(Request $request): Response
     {
-        $this->assertPlatformOperator($request);
+        $this->internalAuth->authorizeAnyOrAbort($request, [
+            PermissionCodes::INTERNAL_TDS_VIEW,
+            PermissionCodes::INTERNAL_TDS_MANAGE,
+        ]);
 
         $search = trim($request->string('q')->toString());
         $status = trim($request->string('status')->toString());
@@ -80,7 +85,7 @@ class TdsRuleController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $actor = $this->assertPlatformOperator($request);
+        $actor = $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_TDS_CREATE);
 
         $validated = $request->validate([
             'code' => ['nullable', 'string', 'max:64'],
@@ -150,7 +155,7 @@ class TdsRuleController extends Controller
 
     public function update(Request $request, TdsRule $rule): RedirectResponse
     {
-        $actor = $this->assertPlatformOperator($request);
+        $actor = $this->internalAuth->authorizeOrAbort($request, PermissionCodes::INTERNAL_TDS_EDIT);
 
         $validated = $request->validate([
             'name' => ['sometimes', 'string', 'max:160'],
@@ -191,7 +196,10 @@ class TdsRuleController extends Controller
 
     public function evaluate(Request $request): RedirectResponse
     {
-        $this->assertPlatformOperator($request);
+        $this->internalAuth->authorizeAnyOrAbort($request, [
+            PermissionCodes::INTERNAL_TDS_VIEW,
+            PermissionCodes::INTERNAL_TDS_MANAGE,
+        ]);
 
         $validated = $request->validate([
             'pan_status' => ['nullable', Rule::enum(PanStatus::class)],
@@ -295,16 +303,5 @@ class TdsRuleController extends Controller
         $names = $higher->take(3)->map(fn (TdsRule $rule): string => $rule->name.' (priority '.$rule->priority.')')->implode(', ');
 
         return 'Higher-priority active rule(s) evaluate first: '.$names.'. Confirm this new rule is still reachable.';
-    }
-
-    private function assertPlatformOperator(Request $request): User
-    {
-        /** @var User|null $actor */
-        $actor = $request->user();
-        if ($actor === null || ! $actor->isInternal() || ! $actor->isActive()) {
-            abort(403, 'Internal platform operator required.');
-        }
-
-        return $actor;
     }
 }

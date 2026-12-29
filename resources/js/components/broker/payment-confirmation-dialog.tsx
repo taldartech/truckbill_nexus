@@ -1,4 +1,4 @@
-import { Banknote, Truck } from 'lucide-react';
+import { Truck, Wallet } from 'lucide-react';
 import { ConfirmationBadge } from '@/components/form-confirmation/confirmation-badges';
 import { ConfirmationDataTable } from '@/components/form-confirmation/confirmation-data-table';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
@@ -179,7 +179,7 @@ export function PaymentConfirmationDialog({
                 </ConfirmationSection>
                 <ConfirmationSection
                     title="Payment Details"
-                    icon={Banknote}
+                    icon={Wallet}
                     tone="financial"
                 >
                     <ConfirmationInfoGrid

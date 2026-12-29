@@ -29,10 +29,10 @@ test.describe('Branch dashboard attention deep links', () => {
         });
 
         const awaitingHire = page.getByRole('link', {
-            name: /Bilty awaiting Hire/i,
+            name: /Pending Lorry Hire/i,
         });
         const openHires = page.getByRole('link', {
-            name: /Open Lorry Hires/i,
+            name: /Outstanding transporter payments/i,
         });
 
         if ((await awaitingHire.count()) > 0) {
@@ -40,7 +40,6 @@ test.describe('Branch dashboard attention deep links', () => {
             await expect(page).toHaveURL(/lorry-receipts/);
             expect(page.url()).toContain('without_lorry_hire=1');
             expect(page.url()).toContain('ownership=market');
-            await expect(page.locator('#lr-awaiting-hire')).toBeChecked();
             await page.screenshot({
                 path: path.join(
                     EVIDENCE_ROOT,

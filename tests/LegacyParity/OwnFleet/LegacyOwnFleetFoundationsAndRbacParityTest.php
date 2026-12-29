@@ -235,11 +235,12 @@ test('[LEG-OWN-01014] branch operational dashboard renders without missing route
     $ctx = tripWorkspace();
     rbacHttpAs($ctx['member'], ['company' => $ctx['company'], 'branch' => $ctx['branch']]);
 
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('branch/dashboard')
-            ->has('ownFleet.metrics'));
+            ->has('insights.fleet')
+            ->missing('insights.modules'));
 });
 
 test('[LEG-OWN-00483..00488] web authentication handles redirects, login, logout, single-session invalidation, and credential errors', function () {
@@ -300,14 +301,14 @@ test('[LEG-OWN-01015..01017, 01021..01022] login branch workspace routing valida
     $this->actingAs($ctx['member']);
     session()->forget(WebSessionService::SESSION_VERSION_KEY);
     $this->post(route('workspace.branches.enter', [$ctx['company'], $ctx['branch']]))
-        ->assertRedirect(route('branch.dashboard'));
+        ->assertRedirect(route('dashboard'));
 
     // Owner can access management panel without selecting a branch.
     $this->flushSession();
     CustomerWebSession::query()->where('user_id', $ctx['owner']->id)->delete();
     $this->actingAs($ctx['owner']);
     session()->forget(WebSessionService::SESSION_VERSION_KEY);
-    $this->get(route('owner.home'))
+    $this->get(route('dashboard'))
         ->assertOk();
 });
 
@@ -370,7 +371,7 @@ test('[LEG-OWN-00489, 00490..00492] SubscriptionStatusEvaluator evaluates active
     session()->forget(WebSessionService::SESSION_VERSION_KEY);
     seedManagementSession($company);
 
-    $this->get(route('owner.subscription'))
+    $this->get(route('owner.companies.subscription', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('owner/subscription/overview'));
 });
@@ -559,7 +560,7 @@ test('[LEG-OWN-00837..00838, 00840..00843] Owner global dashboard scopes portfol
     $freshOwner = User::factory()->customer()->create();
 
     ownFleetOwnerHttpAs($freshOwner);
-    $this->get(route('owner.home'))
+    $this->get(route('owner.companies.index'))
         ->assertForbidden();
 
     ownFleetOwnerHttpAs($freshOwner);
@@ -567,10 +568,10 @@ test('[LEG-OWN-00837..00838, 00840..00843] Owner global dashboard scopes portfol
         ->assertOk();
 
     ownFleetOwnerHttpAs($ctx['owner']);
-    $this->get(route('owner.home'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('companies', fn ($list) => collect($list)->pluck('id')->contains($ctx['company']->id)
+            ->where('filterOptions.companies', fn ($list) => collect($list)->pluck('id')->contains($ctx['company']->id)
                 && ! collect($list)->pluck('id')->contains($otherCtx['company']->id)));
 
     ownFleetOwnerHttpAs($ctx['owner']);
@@ -579,7 +580,7 @@ test('[LEG-OWN-00837..00838, 00840..00843] Owner global dashboard scopes portfol
 
     // Non-owner cannot enter management portal.
     ownFleetOwnerHttpAs($ctx['member']);
-    $this->get(route('owner.home'))->assertForbidden();
+    $this->get(route('owner.companies.index'))->assertForbidden();
 });
 
 test('[LEG-OWN-00496] company tenant isolation keeps operational records strictly separated across companies', function () {

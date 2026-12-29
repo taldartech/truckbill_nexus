@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
@@ -111,7 +111,7 @@ class VehicleDriverAssignment extends Model
      */
     public function scopeActivePrimaryOn(Builder $query, ?string $asOfDate = null): void
     {
-        $asOf = $asOfDate ?? Carbon::today()->toDateString();
+        $asOf = $asOfDate ?? CompanyBusinessClock::today(null);
 
         $query->where('is_primary', true)
             ->whereNull('deleted_at')

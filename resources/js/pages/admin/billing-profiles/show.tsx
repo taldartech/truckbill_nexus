@@ -31,6 +31,7 @@ type Props = {
         bank_ifsc: string;
         website: string;
         notes_terms: string;
+        print_invoice_terms: boolean;
         is_active: boolean;
         created_at: string | null;
         updated_at: string | null;
@@ -87,6 +88,10 @@ export default function BillingProfileShow({
         ['IFSC Code', profile.bank_ifsc || '—'],
         ['Website', profile.website || '—'],
         ['Notes / Terms', profile.notes_terms || '—'],
+        [
+            'Print Terms & Conditions',
+            profile.print_invoice_terms ? 'Enabled' : 'Disabled',
+        ],
     ];
 
     return (

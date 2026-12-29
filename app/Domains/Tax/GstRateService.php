@@ -37,7 +37,7 @@ final class GstRateService
      */
     public function createVersion(User $actor, array $attributes, string $remark = 'Create GST rate version'): GstRate
     {
-        $this->assertPlatformMutate($actor);
+        $this->assertPlatformMutate($actor, PermissionCodes::INTERNAL_GST_CREATE);
 
         $rate = $attributes['rate_percent'] ?? null;
         if ($rate === null || $rate === '') {
@@ -93,7 +93,7 @@ final class GstRateService
 
     public function deactivate(User $actor, GstRate $rate, string $remark): GstRate
     {
-        $this->assertPlatformMutate($actor);
+        $this->assertPlatformMutate($actor, PermissionCodes::INTERNAL_GST_MANAGE);
 
         return $this->withPlatformTenant(function () use ($rate, $remark): GstRate {
             return $this->auditedTransaction->run(function () use ($rate, $remark): GstRate {
@@ -179,13 +179,13 @@ final class GstRateService
         return number_format($value, 3, '.', '');
     }
 
-    private function assertPlatformMutate(User $actor): void
+    private function assertPlatformMutate(User $actor, string $permissionCode): void
     {
         if (! $actor->isInternal()) {
             throw new TaxDomainException('Only internal platform operators may mutate central GST rates.');
         }
 
-        if (! $this->authorizer->allowsInternal($actor, PermissionCodes::PLATFORM_MANAGE_SETTINGS)) {
+        if (! $this->authorizer->allowsInternal($actor, $permissionCode)) {
             throw new TaxDomainException('Not authorized to manage central GST rates.');
         }
     }

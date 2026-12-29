@@ -45,7 +45,7 @@ test('authorized excel export of trial balance contains the title and balanced t
 
 test('unauthorized user cannot export accounting reports', function () {
     $ctx = brokerWorkspace(['accounting']);
-    accountingActAs($ctx, $ctx['member'], 'member-secret');
+    accountingActAs($ctx, $ctx['viewer'], 'member-secret');
 
     $this->get(route('branch.accounting.reports.export', [
         'report' => 'trial_balance',

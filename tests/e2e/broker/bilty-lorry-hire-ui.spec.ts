@@ -63,13 +63,13 @@ test.describe('Bilty UI + Lorry Hire financial workflow', () => {
             page.getByRole('heading', { name: 'Bilty Register' }),
         ).toBeVisible();
         await expect(
-            page.getByRole('columnheader', { name: 'Bilty No' }),
+            page.getByRole('columnheader', { name: 'Bilty Number' }),
         ).toBeVisible();
         await expect(
-            page.getByRole('columnheader', { name: 'Truck No' }),
+            page.getByRole('columnheader', { name: 'Truck' }),
         ).toBeVisible();
         await expect(
-            page.getByRole('columnheader', { name: 'Actions' }),
+            page.getByRole('columnheader', { name: 'Action' }),
         ).toBeVisible();
         await assertNoPageHorizontalOverflow(page);
 
@@ -96,7 +96,10 @@ test.describe('Bilty UI + Lorry Hire financial workflow', () => {
 
         await selectMarketVehicle(page);
         await expect(page.getByText('Goods Description').first()).toBeVisible();
-        await expect(page.getByText('(optional)').first()).toBeVisible();
+        await expect(page.getByText('Rate*').first()).toBeVisible();
+        await expect(
+            page.getByText('Goods Description').first(),
+        ).not.toContainText('*');
         await expect(page.getByText('Wt./Unit (MT)').first()).toBeVisible();
         await expect(
             page.getByText('Actual Weight (MT)').first(),
@@ -171,6 +174,11 @@ test.describe('Bilty UI + Lorry Hire financial workflow', () => {
         await capture(page, 'lorry-hire-detail', VIEWPORTS[3]);
 
         await page.goto('/lorry-receipts');
-        await expect(page.getByText(lr.lrNumber!).first()).toBeVisible();
+        await expect(
+            page
+                .getByRole('table')
+                .getByText(lr.lrNumber!, { exact: true })
+                .first(),
+        ).toBeVisible();
     });
 });

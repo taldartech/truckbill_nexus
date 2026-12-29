@@ -140,7 +140,7 @@ class VehicleDriverController extends Controller
                 'parties_options' => route('branch.parties.options', absolute: false),
                 'parties_store' => route('branch.parties.store', absolute: false),
                 'vehicles_index' => route('branch.vehicles.index', absolute: false),
-                'dashboard' => route('branch.dashboard', absolute: false),
+                'dashboard' => route('dashboard', absolute: false),
             ],
         ]);
     }

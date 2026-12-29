@@ -105,20 +105,15 @@ class HandleInertiaRequests extends Middleware
         $navigation = app(WorkspaceNavigationService::class);
 
         $routeCompany = $request->route('company');
-        $routeBranch = $request->route('branch');
 
-        $activeCompanyId = $routeCompany instanceof Company
-            ? $routeCompany->id
-            : WorkspaceSession::companyId($request);
+        $sessionBranch = WorkspaceSession::branch($request);
+        $activeBranchId = $sessionBranch?->id;
+        $activeCompanyId = $sessionBranch?->company_id;
 
-        // Owner chrome hides branch in shared props only — never mutate session here.
-        // Prefetch / background GETs to owner.* must not destroy an active Branch Panel.
-        if ($request->routeIs('owner.*')) {
-            $activeBranchId = null;
-        } else {
-            $activeBranchId = $routeBranch instanceof Branch
-                ? $routeBranch->id
-                : WorkspaceSession::branchId($request);
+        // Owner Panel resource URLs may identify the company being administered.
+        // They never override an active branch session — those routes are denied.
+        if ($activeBranchId === null && $routeCompany instanceof Company) {
+            $activeCompanyId = $routeCompany->id;
         }
 
         $activeCompany = $activeCompanyId === null
@@ -127,6 +122,11 @@ class HandleInertiaRequests extends Middleware
         $activeBranch = $activeBranchId === null
             ? null
             : Branch::query()->whereKey($activeBranchId)->whereNull('deleted_at')->first();
+
+        $ownsCompany = Company::query()
+            ->where('owner_user_id', $user->id)
+            ->whereNull('deleted_at')
+            ->exists();
 
         $capabilityPayload = null;
         $branchNavigation = null;
@@ -178,6 +178,9 @@ class HandleInertiaRequests extends Middleware
             'active_branch_status' => $activeBranch === null
                 ? null
                 : ($activeBranch->isActive() ? 'Active' : 'Deactivated'),
+            'panel' => $activeBranchId !== null
+                ? 'branch'
+                : ($ownsCompany ? 'owner' : 'workspace'),
             'context_version' => WorkspaceSession::version($request),
             'can_create_company' => true,
             'create_company_url' => route('owner.companies.create'),

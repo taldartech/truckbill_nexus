@@ -4,10 +4,10 @@ namespace App\Models;
 
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\OwnFleetAssets\Enums\VehicleOperationalStatus;
+use App\Domains\Ulip\Enums\TollCategory;
 use Database\Factories\VehicleFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
  * @property VehicleOperationalStatus $operational_status
  * @property Carbon|null $registration_date
  * @property Carbon|null $odometer_updated_at
+ * @property TollCategory|null $toll_category
  */
 class Vehicle extends Model
 {
@@ -70,6 +71,7 @@ class Vehicle extends Model
             'current_odometer_km' => 'decimal:1',
             'odometer_updated_at' => 'datetime',
             'battery_slot_count' => 'integer',
+            'toll_category' => TollCategory::class,
         ];
     }
 

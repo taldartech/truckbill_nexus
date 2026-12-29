@@ -3,10 +3,10 @@
 namespace App\Models\Crm;
 
 use App\Domains\Crm\InterestedProductModules;
+use App\Models\Model;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 

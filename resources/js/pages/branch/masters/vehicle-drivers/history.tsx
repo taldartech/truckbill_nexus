@@ -9,7 +9,7 @@ import {
 import type { PartyOption } from '@/components/searchable-party-select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { formatDisplayDate } from '@/lib/dates';
+import { formatDisplayDate, todayIsoDate } from '@/lib/dates';
 
 type AssignmentRow = {
     id: string;
@@ -63,7 +63,7 @@ export default function VehicleDriverHistory({
     const [assignOpen, setAssignOpen] = useState(false);
     const [removeOpen, setRemoveOpen] = useState(false);
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIsoDate();
 
     return (
         <>

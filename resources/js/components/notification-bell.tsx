@@ -9,6 +9,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { formatDisplayDateTime } from '@/lib/dates';
 
 type NotificationRow = {
     id: string;
@@ -111,7 +112,7 @@ export function NotificationBell() {
                                         <p className="text-[11px] text-muted-foreground">
                                             {row.category}
                                             {row.created_at
-                                                ? ` · ${new Date(row.created_at).toLocaleString()}`
+                                                ? ` · ${formatDisplayDateTime(row.created_at)}`
                                                 : ''}
                                         </p>
                                     </div>

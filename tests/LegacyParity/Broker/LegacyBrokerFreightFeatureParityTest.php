@@ -410,12 +410,12 @@ test('LEG-BRO-00136 guest unauthorized user and cross-branch user are blocked fr
 
     $this->get(route('branch.broker.lorry-hires.show', [$hire]))->assertNotFound();
 
-    // Missing branch session redirects authenticated user to workspace landing
+    // Missing branch session redirects a company owner to the Owner Panel dashboard
     test()->flushSession();
     CustomerWebSession::query()->where('user_id', $outsider->id)->delete();
     test()->actingAs($outsider);
     session()->forget(WebSessionService::SESSION_VERSION_KEY);
-    $this->get(route('branch.broker.lorry-hires.index'))->assertRedirect(route('workspace.landing'));
+    $this->get(route('branch.broker.lorry-hires.index'))->assertRedirect(route('dashboard'));
 });
 
 test('LEG-BRO-00137 LEG-BRO-00138 store creates hire from bilty and ignores client financial totals', function () {

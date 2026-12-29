@@ -648,12 +648,12 @@ test('[LEG-BRO-00227] internal super admin can access summary dashboard', functi
 
 test('[LEG-BRO-00228] internal user without onboarding permission cannot access summary dashboard', function () {
     $sa = User::factory()->superAdmin()->create();
-    $salesRole = Role::query()->where('slug', 'internal.sales_executive')->where('domain', PermissionDomain::Internal->value)->firstOrFail();
+    $supportRole = Role::query()->where('slug', 'internal.support_executive')->where('domain', PermissionDomain::Internal->value)->firstOrFail();
     $salesUser = app(RoleAssignmentService::class)->createInternalUser($sa, [
-        'name' => 'Sales Restricted',
-        'email' => 'sales-summary-denied@example.com',
+        'name' => 'Support Restricted',
+        'email' => 'support-summary-denied@example.com',
         'password' => 'password',
-    ], $salesRole);
+    ], $supportRole);
 
     $this->actingAs($salesUser);
 

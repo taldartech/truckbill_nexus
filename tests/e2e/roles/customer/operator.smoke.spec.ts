@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { demoCredentials, loginAs } from '../../fixtures/auth';
-import {
-    DEMO_OPERATOR_EMAIL,
-    enterDemoAlphaBranch,
-} from '../../fixtures/demo-workspace';
+import { DEMO_OPERATOR_EMAIL } from '../../fixtures/demo-workspace';
 
 /**
  * Operator persona smoke — credentials via env only (no committed secrets).
@@ -25,9 +22,12 @@ test.describe('Customer Operator persona smoke', () => {
 
         await loginAs(page, DEMO_OPERATOR_EMAIL, password);
 
-        await enterDemoAlphaBranch(page);
+        await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 20_000 });
         await expect(page.getByRole('navigation').first()).toBeVisible({
             timeout: 20_000,
         });
+        await expect(
+            page.getByRole('button', { name: /Exit Branch/i }).first(),
+        ).toHaveCount(0);
     });
 });

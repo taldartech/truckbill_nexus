@@ -342,7 +342,7 @@ test('company users listing redirects to global register with company filter', f
     enterManagementCompany($company)->assertRedirect();
 
     $this->get(route('owner.users'))
-        ->assertRedirect(route('owner.users.all', ['company' => $company->id]));
+        ->assertRedirect('/users');
 });
 
 test('company row action urls use filtered global registers without session', function () {

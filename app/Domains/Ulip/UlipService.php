@@ -13,6 +13,7 @@ use App\Domains\Ulip\DTOs\UlipAdapterResult;
 use App\Domains\Ulip\DTOs\UlipExecutionContext;
 use App\Domains\Ulip\DTOs\UlipHttpResponse;
 use App\Domains\Ulip\DTOs\UlipResult;
+use App\Domains\Ulip\Enums\TollCategory;
 use App\Domains\Ulip\Enums\UlipDispatchState;
 use App\Domains\Ulip\Enums\UlipEnvironment;
 use App\Domains\Ulip\Enums\UlipImplementationStatus;
@@ -23,6 +24,7 @@ use App\Domains\Ulip\Support\DlNumberNormalizer;
 use App\Domains\Ulip\Support\EchallanResponseSupport;
 use App\Domains\Ulip\Support\EchallanVehicleNumber;
 use App\Domains\Ulip\Support\EwbNormalizer;
+use App\Domains\Ulip\Support\FastagIdentifier;
 use App\Domains\Ulip\Support\GstAddressFormatter;
 use App\Domains\Ulip\Support\GstinNormalizer;
 use App\Domains\Ulip\Support\McaResponseSupport;
@@ -37,6 +39,8 @@ use App\Domains\Ulip\Support\VahanResponseSupport;
 use App\Domains\Ulip\Support\VahanVehicleNumber;
 use App\Models\Ulip\UlipApi;
 use App\Models\Ulip\UlipApiRequest;
+use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
@@ -76,6 +80,9 @@ final class UlipService
         'VAHAN_04' => ['path' => '/ulip/v1.0.0/VAHAN/04', 'method' => 'POST'],
         'VAHAN_05' => ['path' => '/ulip/v1.0.0/VAHAN/05', 'method' => 'POST'],
         'TGVAHAN_01' => ['path' => '/ulip/v1.0.0/TGVAHAN/01', 'method' => 'POST'],
+        'FASTAG_01' => ['path' => '/ulip/v1.0.0/FASTAG/01', 'method' => 'POST'],
+        'FASTAG_02' => ['path' => '/ulip/v1.0.0/FASTAG/02', 'method' => 'POST'],
+        'TOLL_01' => ['path' => '/ulip/v1.0.0/TOLL/01', 'method' => 'POST'],
     ];
 
     public function __construct(
@@ -401,6 +408,34 @@ final class UlipService
     public function tgvahan01(UlipExecutionContext $context, string $vehicleNumber): UlipResult
     {
         return $this->execute($context, 'TGVAHAN_01', ['vehiclenumber' => $vehicleNumber]);
+    }
+
+    /**
+     * FASTAG_01 — toll crossings of a vehicle during the previous 72 hours.
+     */
+    public function fastag01(UlipExecutionContext $context, string $vehicleNumber): UlipResult
+    {
+        return $this->execute($context, 'FASTAG_01', ['vehiclenumber' => $vehicleNumber]);
+    }
+
+    /**
+     * FASTAG_02 — FASTag details by vehicle number or FASTag ID (exactly one).
+     */
+    public function fastag02(UlipExecutionContext $context, string $vehicleNumber = '', string $tagId = ''): UlipResult
+    {
+        return $this->execute($context, 'FASTAG_02', ['vehiclenumber' => $vehicleNumber, 'tagid' => $tagId]);
+    }
+
+    /**
+     * TOLL_01 — published toll tariffs by toll code, toll name or state name (exactly one).
+     */
+    public function toll01(UlipExecutionContext $context, string $tollCode = '', string $tollName = '', string $stateName = ''): UlipResult
+    {
+        return $this->execute($context, 'TOLL_01', [
+            'tollCode' => $tollCode,
+            'tollName' => $tollName,
+            'stateName' => $stateName,
+        ]);
     }
 
     public function credentialsConfigured(): bool
@@ -1010,6 +1045,9 @@ final class UlipService
             'VAHAN_04' => $this->validateVahanVehicleNumber($input),
             'VAHAN_05' => $this->validateVahanChassisEngine($input),
             'TGVAHAN_01' => $this->validateTgvahanVehicleNumber($input),
+            'FASTAG_01' => $this->validateFastag01($input),
+            'FASTAG_02' => $this->validateFastag02($input),
+            'TOLL_01' => $this->validateToll01($input),
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
@@ -1035,7 +1073,17 @@ final class UlipService
                 'chasisnumber' => $validated['chassis_number'],
                 'enginenumber' => $validated['engine_number'],
             ],
-            'TGVAHAN_01' => ['vehiclenumber' => $validated['vehicle_number']],
+            'TGVAHAN_01', 'FASTAG_01' => ['vehiclenumber' => $validated['vehicle_number']],
+            'FASTAG_02' => [
+                'vehiclenumber' => $validated['vehicle_number'] ?? '',
+                'tagid' => $validated['tag_id'] ?? '',
+            ],
+            'TOLL_01' => [
+                'tollCode' => '',
+                'tollName' => '',
+                'stateName' => '',
+                (string) $validated['toll_field'] => $validated['toll_search'],
+            ],
             default => throw new InvalidArgumentException('API is not implemented.'),
         };
     }
@@ -1060,6 +1108,9 @@ final class UlipService
             'VAHAN_04' => $this->parseVahan04($raw, $httpStatus, (string) ($validated['vehicle_number'] ?? '')),
             'VAHAN_05' => $this->parseVahan05($raw, $httpStatus),
             'TGVAHAN_01' => $this->parseTgvahan01($raw, $httpStatus, (string) ($validated['vehicle_number'] ?? '')),
+            'FASTAG_01' => $this->parseFastag01($raw, $httpStatus, (string) ($validated['vehicle_number'] ?? '')),
+            'FASTAG_02' => $this->parseFastag02($raw, $httpStatus, $validated),
+            'TOLL_01' => $this->parseToll01($raw, $httpStatus),
             default => new UlipAdapterResult(
                 status: UlipResultStatus::NotImplemented,
                 data: null,
@@ -2772,6 +2823,475 @@ final class UlipService
         };
     }
 
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{vehicle_number: string}
+     */
+    private function validateFastag01(array $input): array
+    {
+        $vehicleNumber = FastagIdentifier::normalize($input['vehiclenumber'] ?? $input['vehicle_number'] ?? '');
+        if (! FastagIdentifier::isValidVehicle($vehicleNumber)) {
+            throw new InvalidArgumentException('Enter a vehicle number using 5 to 11 or 17 to 20 letters or digits.');
+        }
+
+        return ['vehicle_number' => $vehicleNumber];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{vehicle_number: string}|array{tag_id: string}
+     */
+    private function validateFastag02(array $input): array
+    {
+        $vehicleNumber = FastagIdentifier::normalize($input['vehiclenumber'] ?? $input['vehicle_number'] ?? '');
+        $tagId = FastagIdentifier::normalize($input['tagid'] ?? $input['tag_id'] ?? '');
+
+        if (($vehicleNumber === '') === ($tagId === '')) {
+            throw new InvalidArgumentException('Provide either a vehicle number or a FASTag ID.');
+        }
+
+        if ($tagId !== '') {
+            if (! FastagIdentifier::isValidTag($tagId)) {
+                throw new InvalidArgumentException('Enter a FASTag ID using up to 25 letters or digits.');
+            }
+
+            return ['tag_id' => $tagId];
+        }
+
+        return $this->validateFastag01(['vehiclenumber' => $vehicleNumber]);
+    }
+
+    /**
+     * Unwrap the shared FASTAG envelope. Returns the nested vehicle payload or a failure result.
+     *
+     * @param  array<string, mixed>  $raw
+     * @return array{body: array<string, mixed>, vehicle: array<string, mixed>}|UlipAdapterResult
+     */
+    private function fastagEnvelope(array $raw, int $httpStatus, string $notFoundCode, string $notFoundMessage): array|UlipAdapterResult
+    {
+        $failure = $this->sarathiHttpOrProviderFailure($raw, $httpStatus, 'FASTag lookup');
+        if ($failure !== null) {
+            return $failure;
+        }
+
+        $item = $this->firstNestedResult($raw);
+        if ($item === null) {
+            return $this->providerFailure('FASTag lookup returned an unexpected response.', 'invalid_response');
+        }
+
+        $body = $item['response'] ?? null;
+        if (strtoupper((string) ($item['responseStatus'] ?? '')) !== 'SUCCESS' || ! is_array($body)) {
+            return $this->providerFailure('FASTag lookup could not be completed.', 'provider_error');
+        }
+
+        $vehicle = is_array($body['vehicle'] ?? null) ? $body['vehicle'] : [];
+        $result = strtoupper((string) ($body['result'] ?? ''));
+        $responseCode = (string) ($body['respCode'] ?? '');
+        $errorCode = (string) ($vehicle['errCode'] ?? '');
+
+        if ($result !== 'SUCCESS' || $responseCode !== '000' || $errorCode !== '000') {
+            if ($errorCode === $notFoundCode || $responseCode === $notFoundCode) {
+                return new UlipAdapterResult(
+                    status: UlipResultStatus::NoData,
+                    data: null,
+                    message: $notFoundMessage,
+                    errorClassification: 'record_not_found',
+                );
+            }
+
+            return $this->providerFailure('FASTag lookup could not be completed.', 'provider_error');
+        }
+
+        return ['body' => $body, 'vehicle' => $vehicle];
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     */
+    private function parseFastag01(array $raw, int $httpStatus, string $requestedVehicle): UlipAdapterResult
+    {
+        $envelope = $this->fastagEnvelope(
+            $raw,
+            $httpStatus,
+            '740',
+            'No FASTag transactions were found for this vehicle.',
+        );
+        if ($envelope instanceof UlipAdapterResult) {
+            return $envelope;
+        }
+
+        $list = $envelope['vehicle']['vehltxnList'] ?? null;
+        if (! is_array($list)) {
+            return $this->providerFailure('FASTag lookup returned an unexpected response.', 'invalid_response');
+        }
+
+        $rows = $this->listOfRows($list['txn'] ?? []);
+        $transactions = [];
+        $skipped = 0;
+        foreach ($rows as $row) {
+            $transaction = $this->normalizeFastagTransaction($row, $requestedVehicle);
+            if ($transaction === null) {
+                $skipped++;
+
+                continue;
+            }
+            $transactions[$transaction['seq_no']] = $transaction;
+        }
+
+        $inMessage = $this->optionalCount($list['totalTagsInMsg'] ?? null);
+        $inResponse = $this->optionalCount($list['totalTagsInresponse'] ?? null);
+        $messageNumber = $this->optionalCount($list['msgNum'] ?? null);
+        $totalMessages = $this->optionalCount($list['totalMsg'] ?? null);
+
+        $isComplete = $skipped === 0
+            && ($totalMessages === null || $totalMessages <= 1)
+            && ($messageNumber === null || $totalMessages === null || $messageNumber === $totalMessages)
+            && ($inMessage === null || $inMessage === count($rows))
+            && ($inResponse === null || $inResponse === count($rows));
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: [
+                'vehicle_number' => $requestedVehicle,
+                'is_complete' => $isComplete,
+                'transactions' => array_values($transactions),
+            ],
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>|null
+     */
+    private function normalizeFastagTransaction(array $row, string $requestedVehicle): ?array
+    {
+        $sequence = $this->scalarText($row['seqNo'] ?? null, 128);
+        $plazaName = $this->scalarText($row['tollPlazaName'] ?? null, 255);
+        $crossedAt = $this->fastagTimestamp($row['readerReadTime'] ?? null);
+        if ($sequence === null || $plazaName === null || $crossedAt === null) {
+            return null;
+        }
+
+        $registration = FastagIdentifier::normalize($row['vehicleRegNo'] ?? '');
+        if ($registration !== '' && $registration !== $requestedVehicle && strlen($requestedVehicle) <= 11) {
+            return null;
+        }
+
+        $geocode = $this->scalarText($row['tollPlazaGeocode'] ?? null, 64);
+        [$latitude, $longitude] = $this->fastagCoordinates($geocode);
+
+        return [
+            'seq_no' => $sequence,
+            'crossed_at' => $crossedAt->utc()->toIso8601String(),
+            'lane_direction' => $this->scalarText($row['laneDirection'] ?? null, 16),
+            'toll_plaza_geocode' => $geocode,
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+            'toll_plaza_name' => $plazaName,
+            'vehicle_type' => $this->scalarText($row['vehicleType'] ?? null, 32),
+            'vehicle_reg_no' => $registration !== '' ? $registration : $requestedVehicle,
+        ];
+    }
+
+    /**
+     * NETC reader timestamps carry no offset and are Indian Standard Time.
+     * An explicit offset, when present, is honoured as given.
+     */
+    private function fastagTimestamp(mixed $value): ?CarbonImmutable
+    {
+        $text = $this->scalarText($value, 40);
+        if ($text === null || preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/', $text, $matches) !== 1) {
+            return null;
+        }
+
+        try {
+            return isset($matches[1])
+                ? CarbonImmutable::parse($text)
+                : CarbonImmutable::parse($text, 'Asia/Kolkata');
+        } catch (InvalidFormatException) {
+            return null;
+        }
+    }
+
+    /**
+     * @return array{0: float|null, 1: float|null}
+     */
+    private function fastagCoordinates(?string $geocode): array
+    {
+        $parts = $geocode === null ? [] : explode(',', $geocode);
+        if (count($parts) !== 2) {
+            return [null, null];
+        }
+
+        return [$this->coordinate($parts[0], 90), $this->coordinate($parts[1], 180)];
+    }
+
+    private function coordinate(mixed $value, int $limit): ?float
+    {
+        $value = is_string($value) ? trim($value) : $value;
+        if (! is_numeric($value) || abs((float) $value) > $limit) {
+            return null;
+        }
+
+        return round((float) $value, 6);
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     * @param  array<string, mixed>  $validated
+     */
+    private function parseFastag02(array $raw, int $httpStatus, array $validated): UlipAdapterResult
+    {
+        $envelope = $this->fastagEnvelope(
+            $raw,
+            $httpStatus,
+            '239',
+            'No FASTag details were found.',
+        );
+        if ($envelope instanceof UlipAdapterResult) {
+            return $envelope;
+        }
+
+        $details = $envelope['vehicle']['vehicledetails'] ?? null;
+        if (! is_array($details)) {
+            return $this->providerFailure('FASTag lookup returned an unexpected response.', 'invalid_response');
+        }
+
+        $requestedVehicle = (string) ($validated['vehicle_number'] ?? '');
+        $requestedTag = (string) ($validated['tag_id'] ?? '');
+        $tags = [];
+        foreach ($this->listOfRows($details) as $entry) {
+            $fields = [];
+            foreach ($this->listOfRows($entry['detail'] ?? []) as $field) {
+                $name = strtoupper((string) ($field['name'] ?? ''));
+                if ($name !== '') {
+                    $fields[$name] = $field['value'] ?? null;
+                }
+            }
+
+            $tagId = FastagIdentifier::normalize($fields['TAGID'] ?? '');
+            $registration = FastagIdentifier::normalize($fields['REGNUMBER'] ?? '');
+            if (! FastagIdentifier::isValidTag($tagId)) {
+                continue;
+            }
+            if ($requestedTag !== '' && $tagId !== $requestedTag) {
+                continue;
+            }
+            if ($requestedVehicle !== '' && $registration !== '' && $registration !== $requestedVehicle) {
+                continue;
+            }
+
+            $commercial = strtoupper((string) ($fields['COMVEHICLE'] ?? ''));
+            $tags[$tagId] = [
+                'tag_id' => $tagId,
+                'registration_number' => $registration !== '' ? $registration : $requestedVehicle,
+                'vehicle_class' => $this->scalarText($fields['VEHICLECLASS'] ?? null, 32),
+                'tag_status' => $this->scalarText($fields['TAGSTATUS'] ?? null, 16),
+                'exception_code' => $this->scalarText($fields['EXCCODE'] ?? null, 16),
+                'bank_id' => $this->scalarText($fields['BANKID'] ?? null, 32),
+                'issued_on' => $this->calendarDate($fields['ISSUEDATE'] ?? null, 'Y-m-d'),
+                'is_commercial' => match ($commercial) {
+                    'T' => true,
+                    'F' => false,
+                    default => null,
+                },
+            ];
+        }
+
+        if ($tags === []) {
+            return new UlipAdapterResult(
+                status: UlipResultStatus::NoData,
+                data: null,
+                message: 'No FASTag details were found.',
+                errorClassification: 'record_not_found',
+            );
+        }
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: ['tags' => array_values($tags)],
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{toll_field: string, toll_search: string}
+     */
+    private function validateToll01(array $input): array
+    {
+        $provided = [];
+        foreach (['tollCode', 'tollName', 'stateName'] as $field) {
+            $value = $input[$field] ?? '';
+            $value = is_scalar($value) ? trim((string) $value) : '';
+            if ($value !== '') {
+                $provided[$field] = $value;
+            }
+        }
+
+        if (count($provided) !== 1) {
+            throw new InvalidArgumentException('Provide exactly one of toll code, toll name or state name.');
+        }
+
+        $field = (string) array_key_first($provided);
+        $value = (string) reset($provided);
+        $pattern = $field === 'tollCode' ? '/^\d{1,7}$/' : '/^[A-Za-z0-9@#$%^&*()_+!.,":;?\-\s]{1,200}$/';
+        if (preg_match($pattern, $value) !== 1) {
+            throw new InvalidArgumentException($field === 'tollCode'
+                ? 'Enter a toll code using up to 7 digits.'
+                : 'Enter a valid toll or state name.');
+        }
+
+        return ['toll_field' => $field, 'toll_search' => $value];
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     */
+    private function parseToll01(array $raw, int $httpStatus): UlipAdapterResult
+    {
+        $failure = $this->sarathiHttpOrProviderFailure($raw, $httpStatus, 'Toll rate lookup');
+        if ($failure !== null) {
+            return $failure;
+        }
+
+        $item = $this->firstNestedResult($raw);
+        if ($item === null) {
+            return $this->providerFailure('Toll rate lookup returned an unexpected response.', 'invalid_response');
+        }
+
+        $body = $item['response'] ?? null;
+        $status = strtoupper((string) ($item['responseStatus'] ?? ''));
+        if ($status !== 'SUCCESS' || ! is_array($body)) {
+            $text = strtolower((is_string($body) ? $body : '').' '.$this->nestedProviderText($item));
+            if (preg_match('/no (data|record|result)|not found/', $text) === 1) {
+                return $this->tollNotFound();
+            }
+
+            return $this->providerFailure('Toll rate lookup could not be completed.', 'provider_error');
+        }
+
+        $plazas = [];
+        foreach ($this->listOfRows($body) as $row) {
+            $plaza = $this->normalizeTollPlaza($row);
+            if ($plaza !== null) {
+                $plazas[$plaza['toll_code']] = $plaza;
+            }
+        }
+
+        if ($plazas === []) {
+            return $this->tollNotFound();
+        }
+
+        return new UlipAdapterResult(
+            status: UlipResultStatus::Success,
+            data: ['plazas' => array_values($plazas)],
+        );
+    }
+
+    private function tollNotFound(): UlipAdapterResult
+    {
+        return new UlipAdapterResult(
+            status: UlipResultStatus::NoData,
+            data: null,
+            message: 'No toll plaza was found.',
+            errorClassification: 'record_not_found',
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>|null
+     */
+    private function normalizeTollPlaza(array $row): ?array
+    {
+        $code = $this->scalarText($row['tollCode'] ?? null, 16);
+        $name = $this->scalarText($row['tollName'] ?? null, 255);
+        if ($code === null || $name === null || preg_match('/^\d{1,7}$/', $code) !== 1) {
+            return null;
+        }
+
+        $rates = [];
+        foreach (TollCategory::cases() as $category) {
+            foreach ($category->responseKeys() as $journey => $key) {
+                $amount = $row[$key] ?? null;
+                $rates[$category->value][$journey] = is_numeric($amount) && (float) $amount >= 0
+                    ? number_format((float) $amount, 2, '.', '')
+                    : null;
+            }
+        }
+
+        return [
+            'toll_code' => (string) (int) $code,
+            'toll_name' => $name,
+            'state_name' => $this->scalarText($row['stateName'] ?? null, 120),
+            'latitude' => $this->coordinate($row['latitude'] ?? null, 90),
+            'longitude' => $this->coordinate($row['longitude'] ?? null, 180),
+            'piu' => $this->scalarText($row['piu'] ?? null, 120),
+            'ro' => $this->scalarText($row['ro'] ?? null, 120),
+            'effective_from' => $this->calendarDate($row['dtEffectiveRates'] ?? null, 'd-m-Y'),
+            'revision_on' => $this->calendarDate($row['dtRateRevision'] ?? null, 'd-m-Y'),
+            'rates' => $rates,
+        ];
+    }
+
+    private function providerFailure(string $message, string $classification): UlipAdapterResult
+    {
+        return new UlipAdapterResult(
+            status: UlipResultStatus::ProviderFailed,
+            data: null,
+            message: $message,
+            errorClassification: $classification,
+        );
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function listOfRows(mixed $value): array
+    {
+        if (! is_array($value) || $value === []) {
+            return [];
+        }
+
+        if (! array_is_list($value)) {
+            return [$value];
+        }
+
+        return array_values(array_filter($value, 'is_array'));
+    }
+
+    private function scalarText(mixed $value, int $maxLength): ?string
+    {
+        if (! is_string($value) && ! is_int($value) && ! is_float($value)) {
+            return null;
+        }
+
+        $text = trim((string) $value);
+
+        return $text === '' ? null : mb_substr($text, 0, $maxLength);
+    }
+
+    private function optionalCount(mixed $value): ?int
+    {
+        return is_numeric($value) ? (int) $value : null;
+    }
+
+    private function calendarDate(mixed $value, string $format): ?string
+    {
+        $text = $this->scalarText($value, 20);
+        if ($text === null) {
+            return null;
+        }
+
+        try {
+            $date = CarbonImmutable::createFromFormat('!'.$format, $text, 'UTC');
+        } catch (InvalidFormatException) {
+            return null;
+        }
+
+        return $date !== null && $date->format($format) === $text ? $date->toDateString() : null;
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Security and error handling
@@ -2919,6 +3439,14 @@ final class UlipService
 
         if (isset($validated['chassis_number'])) {
             return UlipAuditService::maskIdentifier((string) $validated['chassis_number']);
+        }
+
+        if (isset($validated['toll_search'])) {
+            return UlipAuditService::maskIdentifier((string) $validated['toll_search']);
+        }
+
+        if (isset($validated['tag_id'])) {
+            return UlipAuditService::maskIdentifier((string) $validated['tag_id']);
         }
 
         return null;

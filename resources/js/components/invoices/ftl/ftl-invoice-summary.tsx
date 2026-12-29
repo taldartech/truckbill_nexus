@@ -193,12 +193,14 @@ export function FtlFinancialSummaryList({
     canViewFreight,
     showFinalAmount = true,
     weightDisplay = 'mt',
+    compact = false,
 }: {
     totals: FtlTotals;
     canViewFreight: boolean;
     /** Edit reviews show the total in the section header instead. */
     showFinalAmount?: boolean;
     weightDisplay?: FtlWeightDisplay;
+    compact?: boolean;
 }) {
     const rows: {
         label: string;
@@ -299,11 +301,19 @@ export function FtlFinancialSummaryList({
 
     return (
         <div className="space-y-2">
-            <dl className="grid gap-x-6 text-sm sm:grid-cols-2">
+            <dl
+                className={cn(
+                    'grid text-sm sm:grid-cols-2',
+                    compact ? 'gap-x-4' : 'gap-x-6',
+                )}
+            >
                 {rows.map((row) => (
                     <div
                         key={row.label}
-                        className="flex items-baseline justify-between gap-3 border-b border-border/60 py-1"
+                        className={cn(
+                            'flex items-baseline justify-between gap-3 border-b border-border/60',
+                            compact ? 'py-0.5' : 'py-1',
+                        )}
                     >
                         <dt className="text-muted-foreground">{row.label}</dt>
                         <dd

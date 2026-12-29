@@ -30,7 +30,7 @@ final class TallyVoucherQuery
     ): Collection {
         $query = AccountingVoucher::query()
             ->where('company_id', $company->id)
-            ->where('status', AccountingVoucherStatus::Posted)
+            ->whereIn('status', AccountingVoucherStatus::balanceAffectingValues())
             ->whereNull('deleted_at')
             ->where('voucher_type', '!=', AccountingVoucherType::Opening)
             ->with([

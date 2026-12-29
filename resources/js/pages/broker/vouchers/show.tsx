@@ -1,5 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { AppIconAction } from '@/components/app-icon-action';
+import { AuditHistoryAction } from '@/components/audit-history-action';
 import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
 import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import {
@@ -16,14 +17,7 @@ import {
     FbInfoItem,
 } from '@/components/fb-detail';
 import { toneWhenNonZero } from '@/lib/financial-tone';
-import {
-    ArrowLeft,
-    Eye,
-    FileSearch,
-    FileText,
-    Pencil,
-    Printer,
-} from 'lucide-react';
+import { ArrowLeft, Eye, FileText, Pencil, Printer } from 'lucide-react';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
@@ -190,12 +184,8 @@ export default function VoucherShow({
                                             />
                                         ) : null}
                                         {urls.audit_history ? (
-                                            <AppIconAction
-                                                icon={FileSearch}
-                                                label="View Audit History"
+                                            <AuditHistoryAction
                                                 href={urls.audit_history}
-                                                variant="secondary"
-                                                size="sm"
                                             />
                                         ) : null}
                                     </>

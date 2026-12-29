@@ -139,11 +139,10 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         await activateUxJourneyMeter(page);
         await trigger.click();
         const add = page
-            .locator('#billing_customer_party_id-trigger')
             .locator(
-                'xpath=ancestor::div[.//button[normalize-space()="+ Add"]][1]',
+                '[data-searchable-combobox-label-row="billing_customer_party_id"]',
             )
-            .getByRole('button', { name: '+ Add', exact: true })
+            .locator('[data-quick-add-action]')
             .first();
         if ((await add.count()) > 0) {
             await add.click();
@@ -263,7 +262,7 @@ test.describe('UX workflow interaction measurement (after tree)', () => {
         const inward = await createExternalInwardRegister(page);
         await createDeliveryReceiptFromPending(page, inward.deliveryGrNumber);
         await createPartloadInvoiceForLrs(page, [lr.lrNumber!]);
-        await recordPartloadInvoicePayments(page, '2500');
+        await recordPartloadInvoicePayments(page, '500');
 
         writeUxMeasurementRow(
             await collectUxJourneyMetrics(

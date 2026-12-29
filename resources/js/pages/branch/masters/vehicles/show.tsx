@@ -63,8 +63,12 @@ import {
     EchallanLookup,
     type EchallanLookupResult,
 } from '@/components/ulip/echallan-lookup';
+import {
+    FastagDetails,
+    type FastagDetailsPayload,
+} from '@/components/ulip/fastag-details';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
-import { formatDisplayDate } from '@/lib/dates';
+import { formatDisplayDate, todayIsoDate } from '@/lib/dates';
 import { formatAmount, formatWeightMt } from '@/lib/display-format';
 import { useUlipFeature } from '@/lib/ulip-availability';
 
@@ -259,6 +263,7 @@ type Props = {
     };
     vehicle: VehicleDetail;
     echallanRecords?: EchallanLookupResult | null;
+    fastagDetails?: FastagDetailsPayload | null;
     assetWorkspace?: AssetWorkspace | null;
     driverManagement?: DriverManagement;
     documentDrawer: Omit<DocumentDrawerProps, 'open' | 'onOpenChange'> | null;
@@ -319,6 +324,7 @@ export default function VehicleShow({
     permissions,
     vehicle,
     echallanRecords = null,
+    fastagDetails = null,
     assetWorkspace = null,
     driverManagement = null,
     documentDrawer,
@@ -344,8 +350,7 @@ export default function VehicleShow({
         (echallanRecords?.pending_count ?? 0) +
             (echallanRecords?.disposed_count ?? 0) >
         0;
-    const today =
-        assetWorkspace?.today ?? new Date().toISOString().slice(0, 10);
+    const today = assetWorkspace?.today ?? todayIsoDate();
 
     const odoForm = useForm({
         odometer_km: assetWorkspace?.overview.current_odometer_km ?? '0',
@@ -750,6 +755,13 @@ export default function VehicleShow({
                                 ) : null}
                             </FbInfoGrid>
                         </FbDetailCard>
+
+                        {is_archived ? null : (
+                            <FastagDetails
+                                vehicleId={vehicle.id}
+                                details={fastagDetails}
+                            />
+                        )}
 
                         {canFetchEchallans || hasSavedEchallans ? (
                             <div className="mt-4">

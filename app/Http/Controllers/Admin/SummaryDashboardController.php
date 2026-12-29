@@ -11,6 +11,7 @@ use App\Models\Company;
 use App\Models\LorryHire;
 use App\Models\LorryReceipt;
 use App\Models\User;
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -40,11 +41,11 @@ class SummaryDashboardController extends Controller
 
         $fromDate = isset($validated['from_date']) && $validated['from_date'] !== ''
             ? Carbon::parse((string) $validated['from_date'])->toDateString()
-            : Carbon::now()->startOfMonth()->toDateString();
+            : CompanyBusinessClock::now(null)->startOfMonth()->toDateString();
 
         $toDate = isset($validated['to_date']) && $validated['to_date'] !== ''
             ? Carbon::parse((string) $validated['to_date'])->toDateString()
-            : Carbon::now()->endOfMonth()->toDateString();
+            : CompanyBusinessClock::now(null)->endOfMonth()->toDateString();
 
         if ($fromDate > $toDate) {
             [$fromDate, $toDate] = [$toDate, $fromDate];

@@ -5,7 +5,6 @@ import type { DocumentCommunicationSummary } from '@/components/communications/t
 import {
     ArrowLeft,
     ArrowRightLeft,
-    FileSearch,
     FileText,
     FolderOpen,
     Pencil,
@@ -16,6 +15,7 @@ import {
     Wallet,
 } from 'lucide-react';
 import { AppIconAction } from '@/components/app-icon-action';
+import { AuditHistoryAction } from '@/components/audit-history-action';
 import {
     ArchivedRecordBanner,
     type ArchivedRecordInfo,
@@ -78,6 +78,7 @@ type LorryReceipt = {
     } | null;
     external_gr_number?: string | null;
     client_invoice_number?: string | null;
+    client_reference_number?: string | null;
     lc_number?: string | null;
     lc_date?: string | null;
     seal_number?: string | null;
@@ -371,12 +372,8 @@ export default function LorryReceiptShow({
                                             />
                                         ) : null}
                                         {!isArchived && urls.audit_history ? (
-                                            <AppIconAction
-                                                icon={FileSearch}
-                                                label="View Audit History"
+                                            <AuditHistoryAction
                                                 href={urls.audit_history}
-                                                variant="secondary"
-                                                size="sm"
                                             />
                                         ) : null}
                                         {!isArchived &&
@@ -621,6 +618,14 @@ export default function LorryReceiptShow({
                                             '—'
                                         }
                                     />
+                                    {lorryReceipt.client_reference_number ? (
+                                        <FbInfoItem
+                                            label="Client Reference Number"
+                                            value={
+                                                lorryReceipt.client_reference_number
+                                            }
+                                        />
+                                    ) : null}
                                     {lorryReceipt.lc_number ? (
                                         <FbInfoItem
                                             label="LC Number"

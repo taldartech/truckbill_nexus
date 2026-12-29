@@ -1,5 +1,6 @@
-import { Link, usePage } from '@inertiajs/react';
-import { ChevronsUpDown } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { ArrowLeftFromLine, ChevronsUpDown } from 'lucide-react';
+import { useEffect } from 'react';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -11,9 +12,11 @@ import { SidebarTrigger } from '@/components/ui/sidebar';
 import { NavCommandPalette } from '@/components/nav-command-palette';
 import { NotificationBell } from '@/components/notification-bell';
 import { UserMenuContent } from '@/components/user-menu-content';
+import { Button } from '@/components/ui/button';
 import { useInitials } from '@/hooks/use-initials';
 import type { BreadcrumbItem as BreadcrumbItemType } from '@/types';
 import type { WorkspaceShare } from '@/types/workspace';
+import { leaveBranch as leaveBranchContext } from '@/routes/workspace/context';
 
 type PageProps = {
     auth: {
@@ -39,19 +42,30 @@ export function AppTopbar({
 }) {
     const page = usePage<PageProps>();
     const { auth, workspace } = page.props;
-    const pathname = (page.url || '').split('?')[0];
     const getInitials = useInitials();
     const user = auth.user;
 
     const isCustomer = user?.identity_type === 'customer';
     const isInternal = user?.identity_type === 'internal';
-    const inOwnerPanel =
-        isCustomer &&
-        (pathname.startsWith('/management') || pathname.startsWith('/owner'));
-    const inBranchOps =
-        isCustomer &&
-        Boolean(workspace?.active_company_id && workspace?.active_branch_id) &&
-        !inOwnerPanel;
+    const ownsAnyCompany =
+        workspace?.companies.some((company) => company.is_owner) ?? false;
+    const inBranchOps = isCustomer && Boolean(workspace?.active_branch_id);
+    const inOwnerPanel = isCustomer && ownsAnyCompany && !inBranchOps;
+    const showExitBranch = inBranchOps && ownsAnyCompany;
+
+    useEffect(() => {
+        const version = workspace?.context_version;
+        if (version === undefined) {
+            return;
+        }
+
+        return router.on('before', (event) => {
+            event.detail.visit.headers = {
+                ...event.detail.visit.headers,
+                'X-Workspace-Context-Version': String(version),
+            };
+        });
+    }, [workspace?.context_version]);
 
     let contextLabel = '';
     if (inBranchOps) {
@@ -88,6 +102,19 @@ export function AppTopbar({
 
             {user ? (
                 <>
+                    {showExitBranch ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                router.post(leaveBranchContext.url());
+                            }}
+                        >
+                            <ArrowLeftFromLine />
+                            Exit Branch
+                        </Button>
+                    ) : null}
                     <NavCommandPalette />
                     <NotificationBell />
                     <DropdownMenu>

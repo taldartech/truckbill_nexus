@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domains\Rbac\InternalAuthorization;
+use App\Domains\Rbac\PermissionCodes;
 use App\Http\Controllers\Controller;
 use App\Models\City;
 use App\Models\State;
@@ -26,6 +28,7 @@ class LocationController extends Controller
 {
     public function __construct(
         private readonly AuditWriter $audit = new AuditWriter,
+        private readonly InternalAuthorization $internalAuth = new InternalAuthorization,
     ) {}
 
     /**
@@ -33,14 +36,14 @@ class LocationController extends Controller
      */
     public function index(Request $request): RedirectResponse
     {
-        $this->assertPlatformOperator($request);
+        $this->assertPlatformPermission($request, PermissionCodes::INTERNAL_MASTERS_VIEW);
 
         return redirect()->route('admin.states.index');
     }
 
     public function statesIndex(Request $request): Response
     {
-        $this->assertPlatformOperator($request);
+        $this->assertPlatformPermission($request, PermissionCodes::INTERNAL_MASTERS_VIEW);
 
         $search = trim($request->string('q')->toString());
         $status = trim($request->string('status')->toString());
@@ -93,7 +96,7 @@ class LocationController extends Controller
 
     public function storeState(Request $request): RedirectResponse|JsonResponse
     {
-        $this->assertPlatformOperator($request);
+        $this->assertPlatformPermission($request, PermissionCodes::INTERNAL_MASTERS_CREATE);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
@@ -140,7 +143,7 @@ class LocationController extends Controller
 
     public function toggleState(Request $request, State $state): RedirectResponse
     {
-        $this->assertPlatformOperator($request);
+        $this->assertPlatformPermission($request, PermissionCodes::INTERNAL_MASTERS_MANAGE);
 
         $validated = $request->validate([
             'remark' => ['required', 'string', 'max:500'],
@@ -172,7 +175,7 @@ class LocationController extends Controller
 
     public function citiesIndex(Request $request): Response
     {
-        $this->assertPlatformOperator($request);
+        $this->assertPlatformPermission($request, PermissionCodes::INTERNAL_MASTERS_VIEW);
 
         $search = trim($request->string('q')->toString());
         $stateId = trim($request->string('state_id')->toString());
@@ -242,7 +245,7 @@ class LocationController extends Controller
 
     public function storeCity(Request $request): RedirectResponse|JsonResponse
     {
-        $this->assertPlatformOperator($request);
+        $this->assertPlatformPermission($request, PermissionCodes::INTERNAL_MASTERS_CREATE);
 
         $validated = $request->validate([
             'state_id' => ['required', 'uuid', 'exists:states,id'],
@@ -301,7 +304,7 @@ class LocationController extends Controller
 
     public function toggleCity(Request $request, City $city): RedirectResponse
     {
-        $this->assertPlatformOperator($request);
+        $this->assertPlatformPermission($request, PermissionCodes::INTERNAL_MASTERS_MANAGE);
 
         $validated = $request->validate([
             'remark' => ['required', 'string', 'max:500'],
@@ -353,14 +356,8 @@ class LocationController extends Controller
         }
     }
 
-    private function assertPlatformOperator(Request $request): User
+    private function assertPlatformPermission(Request $request, string $permissionCode): User
     {
-        /** @var User|null $actor */
-        $actor = $request->user();
-        if ($actor === null || ! $actor->isInternal() || ! $actor->isActive()) {
-            abort(403, 'Internal platform operator required.');
-        }
-
-        return $actor;
+        return $this->internalAuth->authorizeOrAbort($request, $permissionCode);
     }
 }

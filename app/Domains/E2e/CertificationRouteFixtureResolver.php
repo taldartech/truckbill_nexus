@@ -233,10 +233,10 @@ final class CertificationRouteFixtureResolver
     private function legacyRedirectTarget(string $uri): ?string
     {
         if ($uri === 'owner/{any?}') {
-            return '/management';
+            return '/dashboard';
         }
         if ($uri === 'branch/{any?}') {
-            return '/operations';
+            return '/dashboard';
         }
 
         return null;

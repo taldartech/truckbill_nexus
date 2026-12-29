@@ -3,6 +3,10 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { demoCredentials, loginAs } from '../fixtures/auth';
 import { enterDemoAlphaBranch } from '../fixtures/demo-workspace';
+import {
+    ensureSidebarCategoryExpanded,
+    sidebarRoot,
+} from '../fixtures/sidebar-nav';
 
 const screenshotDir = path.resolve(
     process.cwd(),
@@ -35,7 +39,7 @@ test.describe('Portal UX visual certification', () => {
         const { email, password } = demoCredentials();
         await loginAs(page, email, password);
 
-        await page.goto('/management/companies');
+        await page.goto('/companies');
         await expect(
             page.getByRole('heading', { name: 'Companies' }),
         ).toBeVisible();
@@ -43,10 +47,10 @@ test.describe('Portal UX visual certification', () => {
             page.getByRole('button', { name: 'Edit company' }).first(),
         ).toBeVisible();
         await expect(
-            page.getByRole('button', { name: 'Manage branches' }).first(),
+            page.getByRole('link', { name: 'Manage branches' }).first(),
         ).toBeVisible();
         await expect(
-            page.getByRole('button', { name: 'Manage users' }).first(),
+            page.getByRole('link', { name: 'Manage users' }).first(),
         ).toBeVisible();
         await capture(page, 'owner-companies-desktop');
 
@@ -55,19 +59,19 @@ test.describe('Portal UX visual certification', () => {
             page.getByRole('button', { name: 'Show row details' }),
         ).toHaveCount(0);
 
-        await page.goto('/management/users');
+        await page.goto('/users');
         await expect(
             page.getByRole('heading', { name: 'Users' }),
         ).toBeVisible();
         await expect(
-            page.getByRole('link', { name: 'Manage membership' }).first(),
+            page.getByRole('link', { name: 'Manage user' }).first(),
         ).toBeVisible();
         await expect(page.getByRole('link', { name: /^Manage$/i })).toHaveCount(
             0,
         );
         await capture(page, 'global-users-desktop');
 
-        await page.goto('/management/audit');
+        await page.goto('/audit-logs');
         await expect(
             page.getByRole('heading', { name: 'Audit' }),
         ).toBeVisible();
@@ -101,8 +105,10 @@ test.describe('Portal UX visual certification', () => {
             });
         }
 
-        const invoicesNav = page.getByRole('link', {
-            name: 'Invoices',
+        const sidebar = sidebarRoot(page);
+        await ensureSidebarCategoryExpanded(sidebar, 'Billing & Payments');
+        const invoicesNav = sidebar.getByRole('link', {
+            name: 'Customer Invoice',
             exact: true,
         });
         await expect(invoicesNav).toBeVisible();
@@ -117,12 +123,13 @@ test.describe('Portal UX visual certification', () => {
             await capture(page, 'unified-invoices-list');
         }
 
-        const paymentsNav = page.getByRole('link', {
-            name: /Customer Invoice Receipt/i,
+        await ensureSidebarCategoryExpanded(sidebar, 'Billing & Payments');
+        const paymentsNav = sidebar.getByRole('link', {
+            name: 'Customer Receipts',
+            exact: true,
         });
-        if ((await paymentsNav.count()) > 0) {
-            await expect(paymentsNav.first()).toBeVisible();
-        }
+        await expect(paymentsNav).toBeVisible();
+        await expect(paymentsNav).toHaveAttribute('href', '/payments');
 
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto('/goods-types');
@@ -147,7 +154,7 @@ test.describe('Portal UX visual certification', () => {
         const brokerResponse = await page.goto('/broker/lorry-hires');
         if (brokerResponse && brokerResponse.status() < 400) {
             await expect(
-                page.getByRole('heading', { name: /Lorry Hires/i }),
+                page.getByRole('heading', { name: 'Good Hires', level: 1 }),
             ).toBeVisible({ timeout: 20_000 });
             await capture(page, 'broker-lorry-hires-index');
         }

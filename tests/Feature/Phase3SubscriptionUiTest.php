@@ -47,7 +47,7 @@ test('owner subscription overview catalogue drafts and credits screens render', 
 
     enterManagementCompany($company)->assertRedirect();
 
-    $this->get(route('owner.subscription'))
+    $this->get(route('owner.companies.subscription', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/subscription/overview')
@@ -98,7 +98,7 @@ test('owner subscription overview catalogue drafts and credits screens render', 
 
     expect(SubscriptionCreditLedger::query()->where('company_id', $company->id)->exists())->toBeTrue();
 
-    $this->get(route('owner.subscription.credits'))
+    $this->get(route('owner.companies.subscription.credits', $company))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/subscription/credits')
@@ -182,6 +182,9 @@ test('cross-company checkout routes are rejected', function () {
 
     enterManagementCompany($companyB)->assertRedirect();
 
-    $this->get(route('owner.subscription.checkout', ['subscription' => $draftA]))->assertNotFound();
+    $this->get(route('owner.companies.subscription.legacy-checkout', [
+        'company' => $companyB,
+        'subscription' => $draftA,
+    ]))->assertNotFound();
     $this->get(route('owner.companies.subscription.purchase', ['company' => $companyA]))->assertForbidden();
 });

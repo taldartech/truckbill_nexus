@@ -16,6 +16,7 @@ import { QuickCreateLedgerSheet } from '@/components/accounting/quick-create-led
 import { SearchableLedgerSelect } from '@/components/accounting/searchable-ledger-select';
 import { VoucherBillReferenceField } from '@/components/accounting/voucher-bill-reference-field';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,7 +24,18 @@ import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { useAccountingShortcuts } from '@/hooks/use-accounting-shortcuts';
 import { useBrokerPendingInvoices } from '@/hooks/use-broker-pending-invoices';
+import {
+    CREATE_FORM_KEYS,
+    mergeCreateFormDraft,
+    namedFormText,
+    snapshotNamedForm,
+    type NamedFormFields,
+} from '@/lib/create-form-draft';
 import { formatAmount } from '@/lib/display-format';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 
 type Ledger = {
     id: string;
@@ -82,6 +94,12 @@ function lineIsBlank(line: Line): boolean {
 
 const FORM_ID = 'accounting-voucher-form';
 
+type AccountingVoucherCreateDraft = {
+    voucherType: string;
+    lines: Line[];
+    fields: NamedFormFields;
+};
+
 type Props = {
     voucherTypeOptions: Array<{ value: string; label: string }>;
     defaultVoucherType: string;
@@ -99,12 +117,22 @@ export default function AccountingVoucherCreate({
     shortcuts,
     urls,
 }: Props) {
+    const restored = useRestoredCreateFormDraft<AccountingVoucherCreateDraft>(
+        true,
+        CREATE_FORM_KEYS.accountingVouchers,
+    );
     const [ledgers, setLedgers] = useState<Ledger[]>(initialLedgers);
     const [quickCreateOpen, setQuickCreateOpen] = useState(false);
     const [quickCreateLineIndex, setQuickCreateLineIndex] = useState(0);
     const [helpOpen, setHelpOpen] = useState(false);
-    const [voucherType, setVoucherType] = useState(defaultVoucherType);
-    const [lines, setLines] = useState<Line[]>([blankLine(), blankLine()]);
+    const [voucherType, setVoucherType] = useState(
+        restored?.voucherType ?? defaultVoucherType,
+    );
+    const [lines, setLines] = useState<Line[]>(
+        restored?.lines?.length
+            ? mergeCreateFormDraft([blankLine(), blankLine()], restored.lines)
+            : [blankLine(), blankLine()],
+    );
     const billWise = BILL_WISE_VOUCHER_TYPES.has(voucherType);
     const ledgerById = useMemo(
         () => new Map(ledgers.map((ledger) => [ledger.id, ledger])),
@@ -189,6 +217,18 @@ export default function AccountingVoucherCreate({
 
     const formRef = useRef<FormComponentRef>(null);
     const submitAllowed = useRef(false);
+    const draft = useCreateFormDraftAutosave({
+        enabled: true,
+        formKey: CREATE_FORM_KEYS.accountingVouchers,
+        formId: FORM_ID,
+        watch: { voucherType, lines },
+        getSnapshot: () =>
+            ({
+                voucherType,
+                lines,
+                fields: snapshotNamedForm(FORM_ID),
+            }) satisfies AccountingVoucherCreateDraft,
+    });
     const [review, setReview] = useState<AccountingPostingReview | null>(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -364,7 +404,10 @@ export default function AccountingVoucherCreate({
                             submitAllowed.current = false;
                             setSubmitting(false);
                         }}
-                        onSuccess={() => setConfirmOpen(false)}
+                        onSuccess={() => {
+                            draft.markSubmittedSuccessfully();
+                            setConfirmOpen(false);
+                        }}
                         onError={(errors) =>
                             setConfirmErrors([
                                 ...new Set(Object.values(errors)),
@@ -414,6 +457,10 @@ export default function AccountingVoucherCreate({
                                             name="voucher_date"
                                             type="date"
                                             required
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'voucher_date',
+                                            )}
                                         />
                                         <InputError
                                             message={errors.voucher_date}
@@ -426,6 +473,10 @@ export default function AccountingVoucherCreate({
                                         <Input
                                             id="narration"
                                             name="narration"
+                                            defaultValue={namedFormText(
+                                                restored?.fields,
+                                                'narration',
+                                            )}
                                         />
                                         <InputError
                                             message={errors.narration}
@@ -443,6 +494,10 @@ export default function AccountingVoucherCreate({
                                                 id="challan_bsr_code"
                                                 name="challan_bsr_code"
                                                 placeholder="0210045"
+                                                defaultValue={namedFormText(
+                                                    restored?.fields,
+                                                    'challan_bsr_code',
+                                                )}
                                             />
                                         </div>
                                         <div className="space-y-1">
@@ -453,6 +508,10 @@ export default function AccountingVoucherCreate({
                                                 id="challan_serial_no"
                                                 name="challan_serial_no"
                                                 placeholder="00482"
+                                                defaultValue={namedFormText(
+                                                    restored?.fields,
+                                                    'challan_serial_no',
+                                                )}
                                             />
                                         </div>
                                         <div className="space-y-1">
@@ -463,6 +522,10 @@ export default function AccountingVoucherCreate({
                                                 id="challan_tender_date"
                                                 name="challan_tender_date"
                                                 type="date"
+                                                defaultValue={namedFormText(
+                                                    restored?.fields,
+                                                    'challan_tender_date',
+                                                )}
                                             />
                                         </div>
                                         <div className="space-y-1">
@@ -473,6 +536,10 @@ export default function AccountingVoucherCreate({
                                                 id="challan_head"
                                                 name="challan_head"
                                                 placeholder="0021"
+                                                defaultValue={namedFormText(
+                                                    restored?.fields,
+                                                    'challan_head',
+                                                )}
                                             />
                                         </div>
                                     </div>
@@ -814,16 +881,23 @@ export default function AccountingVoucherCreate({
                                     </div>
                                 </div>
 
-                                <Button
-                                    type="button"
-                                    disabled={
-                                        processing ||
-                                        totalDebit + totalCredit === 0
-                                    }
-                                    onClick={openReview}
-                                >
-                                    Review Voucher
-                                </Button>
+                                <div className="flex flex-wrap gap-2">
+                                    <CreateFormDraftClearButton
+                                        enabled
+                                        disabled={processing}
+                                        onClear={draft.clearDraftAndReload}
+                                    />
+                                    <Button
+                                        type="button"
+                                        disabled={
+                                            processing ||
+                                            totalDebit + totalCredit === 0
+                                        }
+                                        onClick={openReview}
+                                    >
+                                        Review Voucher
+                                    </Button>
+                                </div>
                             </>
                         )}
                     </Form>

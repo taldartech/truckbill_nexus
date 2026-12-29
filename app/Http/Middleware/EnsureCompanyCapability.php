@@ -92,7 +92,7 @@ final class EnsureCompanyCapability
                 'purchaseSubscriptionUrl' => $isOwner
                     ? route('owner.companies.subscription.purchase', ['company' => $company->id], absolute: false)
                     : null,
-                'dashboardUrl' => route('branch.dashboard', absolute: false),
+                'dashboardUrl' => route('dashboard', absolute: false),
             ])->toResponse($request)->setStatusCode(403);
         }
 

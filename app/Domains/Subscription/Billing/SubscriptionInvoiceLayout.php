@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domains\Subscription\Billing;
 
+use App\Domains\Print\InvoicePrintTerms;
 use App\Domains\Subscription\Support\DecimalMath;
 use App\Models\SubscriptionInvoice;
 use App\Support\Formatting\DisplayNumberFormatter;
@@ -118,7 +119,12 @@ final class SubscriptionInvoiceLayout
             'emphasis' => true,
         ];
 
-        $kind = $isCreditNote ? 'Tax Credit Note' : ($heading === 'TAX INVOICE' ? 'Tax Invoice' : 'Subscription Invoice');
+        $kind = $isCreditNote
+            ? 'Tax Credit Note'
+            : ($heading === 'TAX INVOICE' ? 'Tax Invoice' : 'Subscription Invoice');
+        $validityNote = filled($presentation['validity_note'] ?? null)
+            ? (string) $presentation['validity_note']
+            : $validity;
 
         return [
             'heading' => $heading,
@@ -132,14 +138,30 @@ final class SubscriptionInvoiceLayout
             'supplier' => $this->supplierBlock($supplier),
             'customer' => $this->customerBlock($customer),
             'items' => $items,
-            'validity' => $validity,
+            'validity' => $validityNote,
             'totals' => $summary,
-            'notes_terms' => self::TERMS,
+            'notes_terms' => $this->printableTerms($supplier),
             'bank' => $this->bankBlock($supplier),
             'credit_note_reason' => filled($invoiceMeta['credit_note_reason'] ?? null)
                 ? (string) $invoiceMeta['credit_note_reason']
                 : null,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $supplier
+     */
+    private function printableTerms(array $supplier): ?string
+    {
+        if ($supplier === []) {
+            return self::TERMS;
+        }
+
+        if (! array_key_exists('print_invoice_terms', $supplier)) {
+            return self::TERMS;
+        }
+
+        return (new InvoicePrintTerms)->textForSubscriptionSnapshot($supplier);
     }
 
     private function heading(string $documentTitle, bool $isCreditNote): string

@@ -77,8 +77,8 @@ export function buildBranchNavigation(
                 label: 'Dashboard',
                 pinned: true,
                 items: [
-                    item('Dashboard', '/operations', LayoutDashboard, {
-                        match: ['/operations', '/branch'],
+                    item('Dashboard', '/dashboard', LayoutDashboard, {
+                        match: ['/dashboard', '/branch'],
                     }),
                 ],
             },
@@ -189,11 +189,6 @@ export function buildBranchNavigation(
                     '/partload/delivery-receipts/create',
                     '/partload/delivery-receipts/gr-lookup',
                 ],
-            }),
-        nav.customer_invoices &&
-            nav.partload_bilties &&
-            item('Invoices', '/invoices', FileText, {
-                match: ['/invoices', '/invoices/ftl'],
             }),
     ]);
 
@@ -543,8 +538,8 @@ export function buildBranchNavigation(
             label: 'Dashboard',
             pinned: true,
             items: filterItems([
-                item('Dashboard', '/operations', LayoutDashboard, {
-                    match: ['/operations', '/branch'],
+                item('Dashboard', '/dashboard', LayoutDashboard, {
+                    match: ['/dashboard', '/branch'],
                 }),
                 nav.quick_bilty_search &&
                     item(

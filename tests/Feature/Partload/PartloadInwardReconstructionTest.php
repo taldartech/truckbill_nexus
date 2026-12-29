@@ -8,6 +8,7 @@ use App\Domains\Partload\Enums\PartloadInwardLineStatus;
 use App\Domains\Partload\Exceptions\PartloadConflictException;
 use App\Domains\Partload\Exceptions\PartloadDomainException;
 use App\Domains\Partload\Inward\PartloadInwardService;
+use App\Domains\Rbac\PermissionCodes;
 use App\Models\Branch;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
@@ -332,6 +333,7 @@ it('blocks deleting an inward register when a line is challaned', function (): v
     $line = $inward->lines->firstWhere('disposition', PartloadInwardDisposition::Forward);
     expect($line)->not->toBeNull();
     $line?->forceFill(['status' => PartloadInwardLineStatus::Challaned])->save();
+    tripGrant('customer.admin', PermissionCodes::PLATFORM_DELETE);
 
     expect(fn () => app(PartloadInwardService::class)->destroy(
         $ctx['company'],

@@ -14,6 +14,7 @@ use App\Domains\Subscription\Payments\Gateway\PaymentGateway;
 use App\Domains\Subscription\Payments\Gateway\PaymentGatewayAuthorization;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Support\DecimalMath;
+use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\Company;
 use App\Models\CompanySubscription;
 use App\Models\PaymentGatewayEvent;
@@ -305,12 +306,13 @@ final class PaymentEventProcessor
             }
             if ($subscription !== null) {
                 if (in_array($subscription->status, ['draft', 'pending_payment'], true)) {
+                    $clock = app(SubscriptionClock::class);
                     $paidThrough = CarbonImmutable::parse(
-                        $subscription->common_renewal_date?->toDateString() ?? now()->addYear()->toDateString()
+                        $subscription->common_renewal_date?->toDateString() ?? $clock->now()->addYear()->toDateString()
                     );
                     $intentMeta = is_array($intent->meta) ? $intent->meta : [];
                     $startDate = trim((string) ($intentMeta['subscription_start_date'] ?? ''));
-                    $today = CarbonImmutable::now('Asia/Kolkata')->toDateString();
+                    $today = $clock->now()->toDateString();
                     $activatedAt = $startDate !== '' && $startDate < $today
                         ? CarbonImmutable::parse($startDate, 'Asia/Kolkata')->startOfDay()
                         : null;
@@ -330,7 +332,7 @@ final class PaymentEventProcessor
                     $tenureValue = (string) ($quote['tenure'] ?? $subscription->tenure);
                     $current = $subscription->paid_through_date
                         ? CarbonImmutable::parse($subscription->paid_through_date->toDateString())
-                        : CarbonImmutable::parse($subscription->common_renewal_date?->toDateString() ?? now()->toDateString());
+                        : CarbonImmutable::parse($subscription->common_renewal_date?->toDateString() ?? app(SubscriptionClock::class)->now()->toDateString());
 
                     if (filled($quote['service_period_end'] ?? null)) {
                         $newPaidThrough = CarbonImmutable::parse((string) $quote['service_period_end']);
@@ -379,6 +381,11 @@ final class PaymentEventProcessor
             (new SubscriptionPromoCodeService)->consumeRedemption($intentMeta['promo_code_id']);
             $intentMeta['promo_consumed_at'] = now()->toIso8601String();
             $intent->forceFill(['meta' => $intentMeta])->save();
+        }
+
+        $existingInvoiceId = trim((string) ($intentMeta['subscription_invoice_id'] ?? ''));
+        if ($existingInvoiceId !== '') {
+            return;
         }
 
         // Queue Pending Approval subscription invoice record without issuing an approved invoice.

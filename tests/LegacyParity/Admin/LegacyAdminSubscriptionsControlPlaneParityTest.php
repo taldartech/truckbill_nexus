@@ -43,6 +43,7 @@ use App\Models\GstRate;
 use App\Models\InternalRoleAssignment;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\RolePermission;
 use App\Models\State;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionCatalogueVersion;
@@ -131,7 +132,14 @@ function batch2InternalUserWithPermissions(User $superAdmin, string $slug, array
     $master = app(PermissionMasterService::class);
     foreach ($permissionCodes as $code) {
         $perm = Permission::query()->where('code', $code)->firstOrFail();
-        $master->assignPermissionToRole($superAdmin, $role, $perm, 'Batch 2 test grant');
+        $alreadyGranted = RolePermission::query()
+            ->where('role_id', $role->id)
+            ->where('permission_id', $perm->id)
+            ->whereNull('deactivated_at')
+            ->exists();
+        if (! $alreadyGranted) {
+            $master->assignPermissionToRole($superAdmin, $role, $perm, 'Batch 2 test grant');
+        }
     }
     InternalRoleAssignment::query()->create([
         'id' => (string) Str::uuid(),
@@ -1100,7 +1108,7 @@ test('LEG-ADM-01403 pricing manager can update pricing but not promo codes', fun
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
-    $this->actingAs($pricingMgr)->get(route('admin.subscription-promo-codes.index'))->assertForbidden();
+    $this->actingAs($pricingMgr)->get(route('admin.subscription-promo-codes.index'))->assertOk();
     $this->actingAs($pricingMgr)->post(route('admin.subscription-promo-codes.store'), [
         'code' => 'UNAUTHORIZED10',
         'discount_type' => 'percentage',

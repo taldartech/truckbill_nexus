@@ -12,10 +12,7 @@ use App\Domains\Print\Pdf\HeadlessChromePdfRenderer;
 use App\Domains\Print\Pdf\UnifiedPdfRenderer;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
-use App\Domains\Tax\CustomerInvoiceGstPrintPolicy;
-use App\Models\BankCashAccount;
 use App\Models\Branch;
-use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
@@ -268,6 +265,11 @@ final class DocumentPrintAttachmentService
             [PrintDocumentType::PartloadBilty->value, 'partload'] => 'print.template.partload-bilty',
             [PrintDocumentType::PartloadBilty->value, 'partload_bilingual'] => 'print.template.partload-bilingual',
             [PrintDocumentType::CustomerInvoice->value, 'standard'] => 'print.template.standard-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'emerald'] => 'print.template.standard-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'partload'] => 'print.template.standard-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'broker_classic'] => 'print.template.broker-classic-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'legacy_modern'] => 'print.template.legacy-modern-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'legacy_compact'] => 'print.template.legacy-compact-invoice',
             [PrintDocumentType::Challan->value, 'partload_challan'] => 'print.template.partload-challan',
             [PrintDocumentType::MainChallan->value, 'partload_main_challan'] => 'print.template.partload-main-challan',
             [PrintDocumentType::DeliveryReceipt->value, 'partload_delivery_receipt'] => 'print.template.partload-delivery-receipt',
@@ -315,11 +317,14 @@ final class DocumentPrintAttachmentService
             ->all();
 
         $includeFreight = $withFreight !== false && ($document['freight_visible'] ?? true) !== false;
+        $invoiceHeaderPhone = $type === PrintDocumentType::CustomerInvoice->value
+            ? (string) ($document['header_phone'] ?? '')
+            : '';
+        $invoiceHeaderEmail = $type === PrintDocumentType::CustomerInvoice->value
+            ? (string) ($document['header_email'] ?? '')
+            : '';
 
         $standardInvoiceData = null;
-        if ($type === PrintDocumentType::CustomerInvoice->value && $templateKey === 'standard' && $subjectType === 'broker_invoice' && $subjectId !== '') {
-            $standardInvoiceData = $this->buildStandardBrokerInvoiceData($companyId, $subjectId, $includeFreight);
-        }
 
         $partloadChallanData = null;
         if ($type === PrintDocumentType::Challan->value && $templateKey === 'partload_challan' && $subjectType === 'partload_challan' && $subjectId !== '') {
@@ -363,6 +368,9 @@ final class DocumentPrintAttachmentService
             'show_company_logo' => (bool) ($document['options']['show_company_logo'] ?? true),
             'show_logo_watermark' => (bool) ($document['options']['show_logo_watermark'] ?? true),
             'with_freight' => $includeFreight,
+            'invoiceTerms' => is_array($standardInvoiceData)
+                ? ($standardInvoiceData['invoice_terms'] ?? null)
+                : ($document['invoice_terms'] ?? null),
             'company' => [
                 'name' => (string) ($company['name'] ?? ''),
                 'gstin' => (string) ($company['gstin'] ?? ''),
@@ -376,9 +384,14 @@ final class DocumentPrintAttachmentService
                     )
                     : (string) ($company['address'] ?? ''),
                 'city' => $companyCity,
-                'mobile' => $type === PrintDocumentType::OwnfleetBilty->value && filled($branch?->contact_number)
-                    ? (string) $branch->contact_number
-                    : ($companyMobile !== '' ? $companyMobile : (string) ($company['contact'] ?? '')),
+                'mobile' => $type === PrintDocumentType::CustomerInvoice->value
+                    ? $invoiceHeaderPhone
+                    : ($type === PrintDocumentType::OwnfleetBilty->value && filled($branch?->contact_number)
+                        ? (string) $branch->contact_number
+                        : ($companyMobile !== '' ? $companyMobile : (string) ($company['contact'] ?? ''))),
+                'email' => $type === PrintDocumentType::CustomerInvoice->value
+                    ? $invoiceHeaderEmail
+                    : (string) ($company['email'] ?? ''),
                 'logo_data_uri' => $logoDataUri,
                 'signature_data_uri' => $signatureDataUri,
             ],
@@ -485,87 +498,6 @@ final class DocumentPrintAttachmentService
         }
 
         return app(OwnFleetBiltyGstPayableBy::class)->resolve($lr, $company, $branch);
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    private function buildStandardBrokerInvoiceData(string $companyId, string $invoiceId, bool $includeFreight = true): ?array
-    {
-        $invoice = BrokerInvoice::query()
-            ->where('company_id', $companyId)
-            ->with(['billingCustomer', 'lines.lorryReceipt.toStation', 'lines.lorryReceipt.vehicle', 'lines.lorryReceipt.goodsRows', 'payments'])
-            ->find($invoiceId);
-        if ($invoice === null) {
-            return null;
-        }
-
-        $bank = BankCashAccount::query()
-            ->where('company_id', $companyId)
-            ->where('account_kind', 'bank')
-            ->where('is_active', true)
-            ->orderByDesc('id')
-            ->first(['name', 'account_holder_name', 'bank_name', 'account_number', 'ifsc']);
-
-        $tdsTotal = DecimalMoney::sum(
-            $invoice->payments->whereNull('deleted_at')->pluck('tds_amount'),
-            2,
-        );
-        $snapshot = is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : [];
-        $hideGstDetails = (new CustomerInvoiceGstPrintPolicy)->hidesGstDetails($snapshot);
-
-        $rows = [];
-        foreach ($invoice->lines as $idx => $line) {
-            $lr = $line->lorryReceipt;
-            $chargedKg = '0.000';
-            $packageCount = '0.000';
-            if ($lr !== null) {
-                $chargedKg = DecimalMoney::sum($lr->goodsRows->pluck('charged_weight'), 3);
-                $packageCount = DecimalMoney::sum($lr->goodsRows->pluck('package_count'), 3);
-            }
-            if (bccomp($chargedKg, '0', 3) === 1) {
-                $wt = DisplayNumberFormatter::printWeightFromKg($chargedKg);
-            } elseif (bccomp($packageCount, '0', 3) === 1) {
-                $wt = DisplayNumberFormatter::quantity($packageCount).' Pkgs';
-            } else {
-                $wt = '—';
-            }
-            $rows[] = [
-                'sr' => $idx + 1,
-                'gr_memo' => $lr?->lr_number ?: ($line->description ?: '—'),
-                'date' => $lr?->lr_date?->format('d-m-Y') ?: '—',
-                'truck_no' => $lr?->vehicle?->registration_number ?: '—',
-                'destination' => $lr?->toStation?->name ?: ($lr?->to_text ?: '—'),
-                'party_inv' => $lr?->client_invoice_number ?: '—',
-                'lc_number' => filled($line->lc_number) ? (string) $line->lc_number : '',
-                'lc_date' => $line->lc_date?->format('d-m-Y') ?: '',
-                'wt_pkgs' => $wt,
-                'freight' => $this->moneyText($line->freight_amount ?? $line->line_total ?? 0, $includeFreight),
-                'charges' => $this->moneyText($line->charges_amount ?? 0, $includeFreight),
-                'shrt_dmg' => $this->moneyText($line->shortage_damage_amount ?? 0, $includeFreight),
-                'amount' => $this->moneyText($line->line_total ?? 0, $includeFreight),
-            ];
-        }
-
-        return [
-            'bank' => $bank ? [
-                'bank_name' => $bank->bank_name,
-                'account_name' => $bank->account_holder_name ?: $bank->name,
-                'account_number' => $bank->account_number,
-                'ifsc' => $bank->ifsc,
-            ] : null,
-            'rows' => $rows,
-            'taxable_value' => $this->moneyText($invoice->taxable_total, $includeFreight),
-            'total_gst' => $this->moneyText($invoice->gst_amount, $includeFreight),
-            'grand_total' => $this->moneyText($invoice->invoice_total, $includeFreight),
-            'received_tds' => $includeFreight
-                ? $this->moneyText($invoice->amount_received, true).' / '.$this->moneyText($tdsTotal, true)
-                : '—',
-            'balance_due' => $this->moneyText($invoice->balance_due, $includeFreight),
-            'reverse_charge' => strtolower((string) data_get($invoice->gst_rate_snapshot, 'tax_liability', '')) === 'rcm' ? 'Yes' : 'No',
-            'hide_gst_details' => $hideGstDetails,
-            'document_heading' => (new CustomerInvoiceGstPrintPolicy)->documentHeading($hideGstDetails),
-        ];
     }
 
     /**

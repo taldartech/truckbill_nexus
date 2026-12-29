@@ -28,6 +28,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { todayIsoDate } from '@/lib/dates';
 import {
     computeFreightPreview,
     emptyBiltyGoods,
@@ -139,9 +140,7 @@ export function BookingDetailsSection({
 }: Props) {
     const draft = bookingDetails.draft;
 
-    const [lrDate, setLrDate] = useState(
-        draft?.lr_date ?? new Date().toISOString().slice(0, 10),
-    );
+    const [lrDate, setLrDate] = useState(draft?.lr_date ?? todayIsoDate());
     const [customerPartyId, setCustomerPartyId] = useState(
         draft?.billing_customer_party_id ?? '',
     );

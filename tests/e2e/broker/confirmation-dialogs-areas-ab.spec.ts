@@ -91,7 +91,7 @@ test.describe('Confirmation dialogs — Bilty, Hires, Payments and Invoices', ()
             createDialog.getByText(/\d\.\d{3,}\s*%|₹[\d,]+\.\d{3,}/),
         ).toHaveCount(0);
         await dismiss(page, 'Back to Edit');
-        await expect(page.locator('#rate_0')).toHaveValue('7500');
+        await expect(page.locator('#rate_0')).toHaveValue('7500.00');
 
         await page.getByRole('button', { name: 'Create Lorry Hire' }).click();
         await page
@@ -154,7 +154,7 @@ test.describe('Confirmation dialogs — Bilty, Hires, Payments and Invoices', ()
             editDialog.getByTestId('confirmation-edit-remark'),
         ).toContainText('E2E confirmation rate review');
         await dismiss(page, 'Back to Edit');
-        await expect(rate).toHaveValue('7600');
+        await expect(rate).toHaveValue('7600.00');
 
         await page.goto(hirePath);
         await page
@@ -181,7 +181,9 @@ test.describe('Confirmation dialogs — Bilty, Hires, Payments and Invoices', ()
     }) => {
         await page.goto('/broker/vouchers');
         const mark = page
-            .getByRole('button', { name: /^Mark (In Progress|Paid)$/ })
+            .getByRole('button', {
+                name: /^Change Status to (In Progress|Paid)$/,
+            })
             .first();
         await expect(mark).toBeVisible({ timeout: 15_000 });
         await mark.click();
@@ -217,7 +219,7 @@ test.describe('Confirmation dialogs — Bilty, Hires, Payments and Invoices', ()
                 editDialog.getByTestId('voucher-edit-summary'),
             ).toBeVisible();
             await dismiss(page, 'Back to Edit');
-            await expect(page.locator('#amount')).toHaveValue('900');
+            await expect(page.locator('#amount')).toHaveValue('900.00');
         }
 
         await page.goto('/broker/transporter-balances');
@@ -241,7 +243,7 @@ test.describe('Confirmation dialogs — Bilty, Hires, Payments and Invoices', ()
             bookDialog.getByTestId('book-balance-confirmation-summary'),
         ).toContainText('Book Balance After');
         await dismiss(page, 'Back to Edit');
-        await expect(bbDialog.locator('#bb_amount')).toHaveValue('2500');
+        await expect(bbDialog.locator('#bb_amount')).toHaveValue('2500.00');
     });
 
     test('Bilty register delete and status confirmations', async ({ page }) => {
@@ -304,7 +306,7 @@ test.describe('Confirmation dialogs — Bilty, Hires, Payments and Invoices', ()
             customDialog.getByTestId('custom-invoice-summary'),
         ).toContainText('1,250.50');
         await dismiss(page, 'Back to Edit');
-        await expect(page.locator('#amount')).toHaveValue('1250.5');
+        await expect(page.locator('#amount')).toHaveValue('1250.50');
 
         await page.goto('/invoices/ftl/create');
         await selectOptionAt(page, '#billing_customer_party_id', 0);

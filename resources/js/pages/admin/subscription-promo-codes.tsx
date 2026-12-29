@@ -37,7 +37,7 @@ import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatInr } from '@/lib/money';
-import { formatDisplayDate } from '@/lib/dates';
+import { formatDisplayDate, todayIsoDate } from '@/lib/dates';
 import { formatPercent } from '@/lib/display-format';
 
 type ModuleOption = { value: string; label: string };
@@ -349,7 +349,7 @@ function PromoCodeModal({
     onClose: () => void;
 }) {
     const isCreate = target.kind === 'create';
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIsoDate();
 
     const form = useForm({
         code: isCreate ? '' : target.row.code,

@@ -189,7 +189,7 @@ test.describe('Delivery and Memo / POD workflow', () => {
         );
         const goodHireHeader = page
             .locator('.fb-detail-card-header')
-            .filter({ hasText: 'Good Hire Information' })
+            .filter({ hasText: /^Good hire / })
             .locator('.app-card-header__main');
         await expect(goodHireHeader).toBeVisible();
         await expect(
@@ -297,7 +297,7 @@ test.describe('Delivery and Memo / POD workflow', () => {
         );
         const goodHireHeader = page
             .locator('.fb-detail-card-header')
-            .filter({ hasText: 'Good Hire Information' })
+            .filter({ hasText: /^Good hire / })
             .locator('.app-card-header__main');
         await expect(goodHireHeader).toBeVisible();
         await expect(

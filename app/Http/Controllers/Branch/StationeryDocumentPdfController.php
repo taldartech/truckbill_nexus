@@ -15,6 +15,7 @@ use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\PrintCalibrationProfile;
 use App\Models\PrintStationeryLayout;
+use App\Support\Presentation\FreightAmountPresentation;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use InvalidArgumentException;
@@ -35,6 +36,7 @@ final class StationeryDocumentPdfController extends Controller
         CompanyAccessService $access,
         StationeryPrintService $prints,
         PermissionAuthorizer $authorizer,
+        FreightAmountPresentation $freightPresentation,
     ): Response {
         $actor = $this->activateBranchPanel($request, $company, $branch, $access);
         if (! $authorizer->allowsCustomer($actor, PermissionCodes::LR_VIEW, $company, $branch)) {
@@ -87,7 +89,8 @@ final class StationeryDocumentPdfController extends Controller
                 lorryReceipt: $lr,
                 layout: $layout,
                 calibration: $calibration,
-                includeFreight: ! $request->boolean('hide_freight'),
+                includeFreight: $freightPresentation->viewerMaySeeFreight($actor, $company, $branch)
+                    && ! $request->boolean('hide_freight'),
                 includeCalibrationMarks: false,
             );
         } catch (InvalidArgumentException $e) {

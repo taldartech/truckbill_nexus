@@ -2,8 +2,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { e2eArtisanEnv } from '../e2e-environment';
 import { demoCredentials, loginAs } from '../fixtures/auth';
+import { leaveBranchPanelIfActive } from '../fixtures/branch-entry';
 import { enterDemoAlphaBranch } from '../fixtures/demo-workspace';
+import { selectOptionAt } from '../fixtures/partload-workflow';
 
 /**
  * Captures ALL applicable Nexus print surfaces for certification evidence (22 formats/variants).
@@ -82,6 +85,7 @@ function resolveDemoIds(): DemoIds {
             cwd: process.cwd(),
             encoding: 'utf8',
             timeout: 60_000,
+            env: e2eArtisanEnv(),
         },
     );
 
@@ -112,6 +116,7 @@ function setPrintTemplate(
         cwd: process.cwd(),
         encoding: 'utf8',
         timeout: 60_000,
+        env: e2eArtisanEnv(),
     });
 }
 
@@ -131,6 +136,7 @@ function resetBranchPrintTemplate(
         cwd: process.cwd(),
         encoding: 'utf8',
         timeout: 60_000,
+        env: e2eArtisanEnv(),
     });
 }
 
@@ -141,7 +147,7 @@ const CAPTURES: CaptureSpec[] = [
         label: 'Bilty / LR classic',
         documentType: 'bilty',
         templateKey: 'standard',
-        url: ({ lr }) => (lr ? `/branch/lorry-receipts/${lr}/print` : null),
+        url: ({ lr }) => (lr ? `/lorry-receipts/${lr}/print` : null),
     },
     {
         id: '02-bilty-modern-a',
@@ -149,7 +155,7 @@ const CAPTURES: CaptureSpec[] = [
         label: 'Bilty / LR Modern A',
         documentType: 'bilty',
         templateKey: 'legacy_modern_a',
-        url: ({ lr }) => (lr ? `/branch/lorry-receipts/${lr}/print` : null),
+        url: ({ lr }) => (lr ? `/lorry-receipts/${lr}/print` : null),
     },
     {
         id: '03-bilty-modern-c',
@@ -157,7 +163,7 @@ const CAPTURES: CaptureSpec[] = [
         label: 'Bilty / LR Modern C',
         documentType: 'bilty',
         templateKey: 'legacy_modern_c',
-        url: ({ lr }) => (lr ? `/branch/lorry-receipts/${lr}/print` : null),
+        url: ({ lr }) => (lr ? `/lorry-receipts/${lr}/print` : null),
     },
     {
         id: '04-voucher',
@@ -275,31 +281,22 @@ const CAPTURES: CaptureSpec[] = [
                 waitUntil: 'domcontentloaded',
                 timeout: 30_000,
             });
-            await page.waitForSelector('select', { timeout: 15_000 });
-            const selects = page.locator('select');
-            const selectCount = await selects.count();
-            for (let i = 0; i < selectCount; i++) {
-                const options = await selects
-                    .nth(i)
-                    .locator('option')
-                    .allInnerTexts();
-                if (options.length > 1) {
-                    const targetIndex = i === 1 && options.length > 2 ? 2 : 1;
-                    const value = await selects
-                        .nth(i)
-                        .locator('option')
-                        .nth(targetIndex)
-                        .getAttribute('value');
-                    if (value) {
-                        await selects.nth(i).selectOption(value);
-                    }
-                }
-            }
-            const firstCheck = page.locator('input[type="checkbox"]').first();
-            if ((await firstCheck.count()) > 0) {
-                await firstCheck.check();
-            }
-            await page.getByRole('button', { name: /generate|print/i }).click();
+            await expect(
+                page.getByText('Generate Loading Report').first(),
+            ).toBeVisible({ timeout: 20_000 });
+            await selectOptionAt(page, '#from_station_id', 0);
+            await selectOptionAt(page, '#to_station_id', 1).catch(async () => {
+                await selectOptionAt(page, '#to_station_id', 0);
+            });
+            await selectOptionAt(page, '#vehicle_id', 0);
+            await selectOptionAt(page, '#driver_control', 0);
+            await selectOptionAt(page, '#add_for_station_id', 0);
+            await page
+                .getByRole('button', { name: 'Print', exact: true })
+                .click();
+            await page
+                .getByRole('button', { name: 'Print Loading Report' })
+                .click();
             await page.waitForURL(/\/partload\/loading-reports\/print/, {
                 timeout: 30_000,
             });
@@ -312,8 +309,7 @@ const CAPTURES: CaptureSpec[] = [
         label: 'OwnFleet Bilty / LR',
         documentType: 'bilty',
         templateKey: 'standard',
-        url: ({ of_lr }) =>
-            of_lr ? `/branch/lorry-receipts/${of_lr}/print` : null,
+        url: ({ of_lr }) => (of_lr ? `/lorry-receipts/${of_lr}/print` : null),
     },
     {
         id: '17-ownfleet-invoice',
@@ -361,7 +357,7 @@ const CAPTURES: CaptureSpec[] = [
         assertFinalizedInvoice: true,
         url: ({ company_id, sub_invoice }) =>
             company_id && sub_invoice
-                ? `/management/companies/${company_id}/subscription/invoices/${sub_invoice}/download`
+                ? `/companies/${company_id}/subscription/invoices/${sub_invoice}/download`
                 : null,
     },
     {
@@ -372,7 +368,7 @@ const CAPTURES: CaptureSpec[] = [
         templateKey: 'legacy_modern_c',
         branchOverride: true,
         assertBranchOverride: true,
-        url: ({ lr }) => (lr ? `/branch/lorry-receipts/${lr}/print` : null),
+        url: ({ lr }) => (lr ? `/lorry-receipts/${lr}/print` : null),
     },
 ];
 
@@ -437,8 +433,14 @@ test.describe('Print parity — Full Nexus Operational & Subscription Capture', 
                     }
 
                     if (capture.customVisit) {
+                        await enterDemoAlphaBranch(page);
                         await capture.customVisit(page, ids);
                     } else {
+                        if (printUrl.startsWith('/companies/')) {
+                            await leaveBranchPanelIfActive(page);
+                        } else {
+                            await enterDemoAlphaBranch(page);
+                        }
                         const response = await page.goto(printUrl, {
                             waitUntil: 'domcontentloaded',
                             timeout: 30_000,

@@ -503,6 +503,10 @@ test('LEG-PAR-01229 and LEG-PAR-01230 challan show enforces view permission and 
         );
 
     parOpsActAsBranch($ctx, $ctx['viewer']);
+    $this->get(route('branch.partload.challans.show', $challan))->assertOk();
+
+    rbacRevokeRolePermission('customer.viewer', PermissionCodes::PARTLOAD_CHALLAN_VIEW);
+    parOpsActAsBranch($ctx, $ctx['viewer']);
     $this->get(route('branch.partload.challans.show', $challan))->assertForbidden();
 });
 
@@ -541,6 +545,10 @@ test('LEG-PAR-01109 and LEG-PAR-01110 main challan show enforces view permission
         );
 
     parOpsActAsBranch($ctx, $ctx['viewer']);
+    $this->get(route('branch.partload.main-challans.show', $mainChallan))->assertOk();
+
+    rbacRevokeRolePermission('customer.viewer', PermissionCodes::PARTLOAD_CHALLAN_VIEW);
+    parOpsActAsBranch($ctx, $ctx['viewer']);
     $this->get(route('branch.partload.main-challans.show', $mainChallan))->assertForbidden();
 });
 
@@ -566,6 +574,10 @@ test('LEG-PAR-01118 and LEG-PAR-01119 inward register show enforces view permiss
             ->where('inward.lines.0.goods_type_name', $ctx['goodsType']->name)
         );
 
+    parOpsActAsBranch($ctx, $ctx['viewer']);
+    $this->get(route('branch.partload.inwards.show', $inward))->assertOk();
+
+    rbacRevokeRolePermission('customer.viewer', PermissionCodes::PARTLOAD_INWARD_VIEW);
     parOpsActAsBranch($ctx, $ctx['viewer']);
     $this->get(route('branch.partload.inwards.show', $inward))->assertForbidden();
 });
@@ -598,6 +610,10 @@ test('LEG-PAR-01152 and LEG-PAR-01153 delivery receipt show enforces view permis
             ->where('deliveryReceipt.lr.packages', 5)
         );
 
+    parOpsActAsBranch($ctx, $ctx['viewer']);
+    $this->get(route('branch.partload.delivery-receipts.show', $dr))->assertOk();
+
+    rbacRevokeRolePermission('customer.viewer', PermissionCodes::PARTLOAD_DR_VIEW);
     parOpsActAsBranch($ctx, $ctx['viewer']);
     $this->get(route('branch.partload.delivery-receipts.show', $dr))->assertForbidden();
 });
@@ -1251,7 +1267,10 @@ test('LEG-PAR-01242 loading report create page includes pending bilties and forw
 test('LEG-PAR-01243 loading report create requires challan view permission', function (): void {
     $ctx = partloadWorkspace();
     parOpsActAsBranch($ctx, $ctx['viewer']);
+    $this->get(route('branch.partload.loading-reports.create'))->assertOk();
 
+    rbacRevokeRolePermission('customer.viewer', PermissionCodes::PARTLOAD_CHALLAN_VIEW);
+    parOpsActAsBranch($ctx, $ctx['viewer']);
     $this->get(route('branch.partload.loading-reports.create'))->assertForbidden();
 });
 

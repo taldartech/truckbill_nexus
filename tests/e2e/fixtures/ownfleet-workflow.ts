@@ -1,7 +1,9 @@
 import { execSync } from 'node:child_process';
 import { expect, type Page } from '@playwright/test';
+import { e2eArtisanEnv } from '../e2e-environment';
 import { demoCredentials, loginAs } from './auth';
 import { enterDemoAlphaBranch } from './demo-workspace';
+import { todayIsoDate } from './ist-dates';
 
 export const ownFleetDemoPassword = (): string => demoCredentials().password;
 
@@ -21,7 +23,12 @@ export function releaseOwnFleetDemoVehicles(): void {
                 '  $trip->forceFill(["status" => "cancelled", "cancelled_at" => now(), "cancellation_remark" => "E2E fixture release"])->save();',
                 '}',
             ].join(' ')}'`,
-            { cwd: process.cwd(), stdio: 'ignore', timeout: 60_000 },
+            {
+                cwd: process.cwd(),
+                stdio: 'ignore',
+                timeout: 60_000,
+                env: e2eArtisanEnv(),
+            },
         );
     } catch {
         // Best-effort cleanup — journey assertions still enforce overlap rules.
@@ -63,10 +70,6 @@ export async function loginAndEnterOwnFleetBranch(page: Page): Promise<void> {
     const { email, password } = demoCredentials();
     await loginAs(page, email, password);
     await enterDemoAlphaBranch(page);
-}
-
-function todayIsoDate(): string {
-    return new Date().toISOString().slice(0, 10);
 }
 
 /**
@@ -139,15 +142,21 @@ async function selectOptionAt(
     index: number,
 ): Promise<void> {
     const field = page.locator(selector);
-    const trigger =
+    await expect(field).toBeAttached({ timeout: 15_000 });
+    const fieldId =
         selector.startsWith('#') && !selector.includes('[')
-            ? page.locator(`${selector}-trigger`)
-            : null;
+            ? selector.slice(1)
+            : await field.getAttribute('id');
+    const trigger = fieldId ? page.locator(`#${fieldId}-trigger`) : null;
     if (trigger && (await trigger.count()) > 0) {
         await expect(trigger).toBeVisible();
     }
-    const option = field.locator('option[value]:not([value=""])').nth(index);
-    const value = await option.getAttribute('value');
+    const options = field.locator('option[value]:not([value=""])');
+    const optionCount = await options.count();
+    const value =
+        optionCount > index
+            ? await options.nth(index).getAttribute('value')
+            : null;
     if (!value) {
         if (trigger && (await trigger.count()) > 0) {
             await trigger.click();
@@ -176,8 +185,12 @@ async function selectStationByIndex(
     } else {
         await expect(field).toBeVisible({ timeout: 10_000 });
     }
-    const option = field.locator('option[value]:not([value=""])').nth(index);
-    const value = await option.getAttribute('value');
+    const options = field.locator('option[value]:not([value=""])');
+    const optionCount = await options.count();
+    const value =
+        optionCount > index
+            ? await options.nth(index).getAttribute('value')
+            : null;
     if (!value) {
         throw new Error(`Missing station option index ${index} on ${selector}`);
     }
@@ -678,6 +691,31 @@ async function readVisibleFtlBiltyNumbers(page: Page): Promise<string[]> {
     return numbers;
 }
 
+function billingCustomerIdForOwnFleetLr(lrNumber: string): string | null {
+    try {
+        const raw = execSync(
+            `php artisan tinker --execute '${[
+                '$company = App\\Models\\Company::query()->where("name", "Demo Logistics Alpha")->first();',
+                `$lr = App\\Models\\LorryReceipt::query()->where("company_id", $company?->id)->where("workflow_context", "own_fleet")->where("lr_number", ${JSON.stringify(lrNumber)})->whereNull("deleted_at")->latest()->first();`,
+                'echo $lr?->billing_customer_party_id ?? "";',
+            ].join(' ')}'`,
+            {
+                cwd: process.cwd(),
+                encoding: 'utf8',
+                timeout: 60_000,
+                env: e2eArtisanEnv(),
+            },
+        ).trim();
+        const match = raw.match(
+            /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+        );
+
+        return match?.[0] ?? null;
+    } catch {
+        return null;
+    }
+}
+
 async function selectFtlBiltyForInvoice(
     page: Page,
     lrNumber: string,
@@ -686,22 +724,34 @@ async function selectFtlBiltyForInvoice(
     const biltyRow = page.locator(
         `[data-testid="ftl-bilty-row"][data-bilty-number="${lrNumber}"]`,
     );
-    const customerSelect = page.locator('#billing_customer_party_id');
-    await expect(customerSelect).toBeVisible({ timeout: 20_000 });
-    const customerOptions = customerSelect.locator(
-        'option[value]:not([value=""])',
+    const legGroup = page.locator(
+        `[data-testid="ftl-leg-bilty"][data-bilty-number="${lrNumber}"]`,
     );
-    const customerCount = await customerOptions.count();
+    const customerSelect = page.locator('#billing_customer_party_id');
+    await expect(
+        page.locator('#billing_customer_party_id-trigger'),
+    ).toBeVisible({ timeout: 20_000 });
+    const preferredCustomerId = billingCustomerIdForOwnFleetLr(lrNumber);
+    const customerIds = await customerSelect
+        .locator('option[value]:not([value=""])')
+        .evaluateAll((options) =>
+            options.map((option) => (option as HTMLOptionElement).value),
+        );
+    const orderedCustomerIds = preferredCustomerId
+        ? [
+              preferredCustomerId,
+              ...customerIds.filter((id) => id !== preferredCustomerId),
+          ]
+        : customerIds;
     let found = false;
     let lastCustomerLabel = '(none)';
     let lastVisibleBilties: string[] = [];
 
-    for (let i = 0; i < customerCount; i++) {
-        await selectOptionAt(page, '#billing_customer_party_id', i);
-        await page
-            .getByTestId('ftl-invoice-preview-loading')
-            .waitFor({ state: 'hidden', timeout: 15_000 })
-            .catch(() => undefined);
+    for (const customerId of orderedCustomerIds) {
+        await page.goto(`/invoices/ftl/create?customer_id=${customerId}`);
+        await expect(page.getByTestId('ftl-customer-card')).toBeVisible({
+            timeout: 15_000,
+        });
         lastCustomerLabel = await readSelectedBillingCustomerLabel(page);
         lastVisibleBilties = await readVisibleFtlBiltyNumbers(page);
         const lrVisible = await biltyRow
@@ -711,6 +761,14 @@ async function selectFtlBiltyForInvoice(
         if (lrVisible) {
             found = true;
             break;
+        }
+        const legVisible = await legGroup
+            .waitFor({ state: 'visible', timeout: 1_500 })
+            .then(() => true)
+            .catch(() => false);
+        if (legVisible) {
+            await legGroup.getByRole('checkbox').check();
+            return;
         }
         if (goodsDescription) {
             const byGoods = page

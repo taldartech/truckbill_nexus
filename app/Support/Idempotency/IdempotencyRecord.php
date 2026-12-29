@@ -2,9 +2,9 @@
 
 namespace App\Support\Idempotency;
 
+use App\Models\Model;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
-use Illuminate\Database\Eloquent\Model;
 
 /**
  * @property string $id

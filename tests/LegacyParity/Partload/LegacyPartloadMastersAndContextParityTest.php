@@ -188,7 +188,7 @@ it('confirms true is true (LEG-PAR-01033 test_that_true_is_true)', function (): 
 });
 
 it('returns successful gateway response at root route (LEG-PAR-01149 test_the_application_returns_a_successful_response)', function (): void {
-    $this->get(route('home'))->assertOk();
+    $this->get(route('home'))->assertRedirect(route('login'));
 });
 
 // =============================================================================
@@ -291,7 +291,7 @@ it('initializes branch defaults, updates print config and sequence prefixes, and
     ])->and($defaults['show_amount_by_bob']['paid'])->toBeTrue();
 
     // LEG-PAR-01112: test_branch_settings_update_persists_initials_and_print_config
-    parMasterActAs($ctx['owner'], $ctx['company'], $newBranch);
+    parMasterActAs($ctx['owner'], $ctx['company']);
     $this->post(ownerParityCompanyBranchUpdate($ctx['company'], $newBranch), [
         'name' => 'Settings Check Branch',
         'remark' => 'Configure bilty print copy rules',
@@ -353,7 +353,7 @@ it('exposes head office branch on create/edit pages and enforces single head off
     $geo = geographyIdsFor();
 
     // LEG-PAR-01114: test_create_page_includes_head_office_branch_id_for_company
-    parMasterActAs($ctx['owner'], $ctx['company'], $headBranch);
+    parMasterActAs($ctx['owner'], $ctx['company']);
     $this->get(route('owner.companies.branches.create', ['company' => $ctx['company']]))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -361,7 +361,7 @@ it('exposes head office branch on create/edit pages and enforces single head off
             ->where('existingHeadOffice.id', $headBranch->id));
 
     // LEG-PAR-01115: test_edit_page_includes_head_office_branch_id_for_company
-    parMasterActAs($ctx['owner'], $ctx['company'], $headBranch);
+    parMasterActAs($ctx['owner'], $ctx['company']);
     $this->get(ownerParityCompanyBranchShow($ctx['company'], $secondBranch))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -369,7 +369,7 @@ it('exposes head office branch on create/edit pages and enforces single head off
             ->where('existing_head_office.id', $headBranch->id));
 
     // LEG-PAR-01116: test_cannot_create_second_head_office_for_same_company
-    parMasterActAs($ctx['owner'], $ctx['company'], $headBranch);
+    parMasterActAs($ctx['owner'], $ctx['company']);
     $this->post(route('owner.companies.branches.store', ['company' => $ctx['company']]), [
         'name' => 'Conflicting HO',
         'is_head_office' => true,
@@ -379,7 +379,7 @@ it('exposes head office branch on create/edit pages and enforces single head off
     ])->assertSessionHasErrors('name');
 
     // LEG-PAR-01117: test_existing_head_office_branch_can_remain_head_office_on_update
-    parMasterActAs($ctx['owner'], $ctx['company'], $headBranch);
+    parMasterActAs($ctx['owner'], $ctx['company']);
     $this->post(ownerParityCompanyBranchUpdate($ctx['company'], $headBranch), [
         'name' => $headBranch->name.' Updated',
         'remark' => 'Keep existing HO flag intact',
@@ -404,7 +404,7 @@ it('controls access to owner branch show page (LEG-PAR-01130..01131)', function 
     );
 
     // LEG-PAR-01130: test_user_with_view_permission_can_open_branch_show
-    parMasterActAs($ctx['owner'], $ctx['company'], $ctx['branch']);
+    parMasterActAs($ctx['owner'], $ctx['company']);
     $this->get(ownerParityCompanyBranchShow($ctx['company'], $ctx['branch']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -695,9 +695,9 @@ it('enforces view permissions across master show/index screens and user/company 
         ->where('company_id', $otherCompany->id)
         ->firstOrFail();
 
-    parMasterActAs($ctx['owner'], $ctx['company'], $ctx['branch']);
+    parMasterActAs($ctx['owner'], $ctx['company']);
     $this->get(ownerParityCompanyUserShow($ctx['company'], $memberMembership))->assertOk();
-    parMasterActAs($ctx['owner'], $ctx['company'], $ctx['branch']);
+    parMasterActAs($ctx['owner'], $ctx['company']);
     $this->get(ownerParityCompanyUserShow($otherCompany, $otherMembership))->assertForbidden();
 
     parMasterActAs($viewer, $ctx['company'], $ctx['branch']);
@@ -723,7 +723,7 @@ it('resolves branch selection routes, owner management lists, one-click entry, a
     // LEG-PAR-01206: test_select_branch_route_redirects_super_admin_to_branches_index
     parMasterActAs($ctx['owner']);
     $this->get(route('workspace.landing'))
-        ->assertRedirect(route('owner.home'));
+        ->assertRedirect(route('dashboard'));
 
     // LEG-PAR-01207: test_branches_index_exposes_branch_selection_for_super_admin
     parMasterActAs($ctx['owner']);
@@ -744,13 +744,13 @@ it('resolves branch selection routes, owner management lists, one-click entry, a
     // LEG-PAR-01209: test_super_admin_can_select_branch_from_session_endpoint
     parMasterActAs($ctx['owner'], $ctx['company']);
     $this->post(route('workspace.branches.enter', ['company' => $ctx['company'], 'branch' => $secondBranch]))
-        ->assertRedirect(route('branch.dashboard'));
+        ->assertRedirect(route('dashboard'));
     expect(session(WorkspaceSession::BRANCH_KEY))->toBe($secondBranch->id);
 
     // LEG-PAR-01210: test_operational_route_without_branch_redirects_to_branches_index
     parMasterActAs($ctx['owner'], $ctx['company']);
     $this->get(route('branch.parties.index'))
-        ->assertRedirect(route('workspace.landing'));
+        ->assertRedirect(route('dashboard'));
 });
 
 // =============================================================================

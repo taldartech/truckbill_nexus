@@ -261,7 +261,7 @@ test('station create is permission-gated for owner-scoped masters while viewers 
             ->where('canManageOwnerStations', true)
             ->where('canCreateOwnerStations', true)
             ->where('canEditOwnerStations', true)
-            ->where('canDeleteOwnerStations', false));
+            ->where('canDeleteOwnerStations', true));
     $this->get(route('branch.stations.create'))->assertRedirect(route('branch.stations.index'));
 
     uiActingAsCustomer($viewer, 'viewer-secret');

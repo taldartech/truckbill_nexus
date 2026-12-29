@@ -21,6 +21,7 @@ use App\Models\Vehicle;
 use App\Rules\IndianVehicleRegistrationRule;
 use App\Support\Import\CsvBulkUploadProcessor;
 use App\Support\Import\SimpleXlsxTemplate;
+use App\Support\Time\CompanyBusinessClock;
 use App\Support\Vehicle\IndianVehicleRegistration;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Http\UploadedFile;
@@ -299,7 +300,7 @@ final class VehicleBulkUploadService
                         'value' => $dateRaw,
                         'message' => 'Registration Date must be a date (YYYY-MM-DD).',
                     ];
-                } elseif ($normalized > now()->toDateString()) {
+                } elseif ($normalized > CompanyBusinessClock::today($company)) {
                     $errors[] = [
                         'row' => $rowNumber,
                         'field' => 'Registration Date',

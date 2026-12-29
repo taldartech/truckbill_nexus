@@ -38,6 +38,10 @@ $forced = [
     'PULSE_ENABLED' => 'false',
     'TELESCOPE_ENABLED' => 'false',
     'NIGHTWATCH_ENABLED' => 'false',
+    'APP_TIMEZONE' => 'Asia/Kolkata',
+    'APP_SCHEDULE_TIMEZONE' => 'Asia/Kolkata',
+    'SUBSCRIPTION_TIMEZONE' => 'Asia/Kolkata',
+    'DB_TIMEZONE' => 'UTC',
 ];
 
 // Never allow Pest to mutate the live local application database (`nexus`).

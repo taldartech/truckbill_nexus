@@ -3,6 +3,7 @@
 namespace App\Domains\Subscription\Pricing;
 
 use App\Domains\Subscription\Support\DecimalMath;
+use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\SubscriptionBillingPeriod;
 use App\Models\SubscriptionCatalogueVersion;
 use App\Models\SubscriptionDiscountRule;
@@ -68,7 +69,7 @@ final class CommercialPricingPolicyService
         ?CarbonImmutable $asOf = null,
     ): array {
         $policy = $this->currentPolicy();
-        $now = $asOf ?? CarbonImmutable::now();
+        $now = $asOf ?? app(SubscriptionClock::class)->now();
         $isPeriodMode = in_array($mode, ['initial', 'renewal'], true);
 
         $applied = [];

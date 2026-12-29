@@ -9,6 +9,7 @@ use Inertia\Testing\AssertableInertia;
 
 require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
 require_once __DIR__.'/../../Support/AccountingHttpHelpers.php';
+require_once __DIR__.'/../../Support/RbacPersonaHelpers.php';
 
 beforeEach(function () {
     TenantContextHolder::clear();
@@ -108,6 +109,10 @@ it('groups every authorized accounting screen for a full accounting role', funct
 it('shows only view-level screens to a role without voucher or report permission', function (): void {
     $ctx = tripWorkspace(['broker'], ['accounting']);
     tripGrant('customer.viewer', PermissionCodes::BRANCH_ACCOUNTING_VIEW);
+    tripRevoke('customer.viewer', [
+        PermissionCodes::BRANCH_ACCOUNTING_VOUCHER_CREATE,
+        PermissionCodes::BRANCH_ACCOUNTING_REPORT_VIEW,
+    ]);
     accountingActAs($ctx, $ctx['viewer'], 'viewer-secret');
 
     $this->get(route('branch.accounting.workspace'))
@@ -142,6 +147,7 @@ it('denies the gateway when the company lacks the accounting add-on', function (
 
 it('denies the gateway to an entitled company member without accounting view permission', function (): void {
     $ctx = tripWorkspace(['broker'], ['accounting']);
+    tripRevoke('customer.viewer', PermissionCodes::BRANCH_ACCOUNTING_VIEW);
     accountingActAs($ctx, $ctx['viewer'], 'viewer-secret');
 
     $this->get(route('branch.accounting.workspace'))->assertForbidden();

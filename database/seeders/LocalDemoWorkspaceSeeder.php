@@ -33,6 +33,7 @@ use App\Domains\Crm\Enums\SupportTicketPriority;
 use App\Domains\Crm\Enums\SupportTicketStatus;
 use App\Domains\Crm\LeadService;
 use App\Domains\Crm\SupportTicketService;
+use App\Domains\CustomerInvoice\Ftl\FtlInvoiceService;
 use App\Domains\Enquiry\EnquiryAssignmentService;
 use App\Domains\Enquiry\EnquiryBookingDetailsService;
 use App\Domains\Enquiry\EnquiryConversionService;
@@ -50,6 +51,8 @@ use App\Domains\Numbering\DocumentNumberConfigurationService;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\OwnFleet\GeneralExpense\GeneralExpenseService;
+use App\Domains\OwnFleet\Toll\TollPlazaMatcher;
+use App\Domains\OwnFleet\Toll\TripTollSyncService;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\OwnFleetRouteService;
 use App\Domains\OwnFleet\Trip\TripMovementService;
@@ -76,18 +79,22 @@ use App\Domains\Partload\Enums\PartloadDeliveryPaymentMode;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
+use App\Domains\Print\InvoicePrintTerms;
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Rbac\RoleAssignmentService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
+use App\Domains\Subscription\Billing\SubscriptionInvoiceIssuanceService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
 use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
+use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
 use App\Domains\Support\Enums\SupportTicketSource;
 use App\Domains\Support\SupportTicketService as PlatformSupportTicketService;
+use App\Domains\Ulip\Enums\TollCategory;
 use App\Models\BankCashAccount;
 use App\Models\Battery;
 use App\Models\Branch;
@@ -132,14 +139,17 @@ use App\Models\SubscriptionPromoCode;
 use App\Models\Support\SupportCategory;
 use App\Models\Support\SupportTicket as PlatformSupportTicket;
 use App\Models\Support\SupportTicketAttachment;
+use App\Models\TollPlaza;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
+use App\Models\TripTollTransaction;
 use App\Models\Tyre;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleDocument;
 use App\Models\VehicleDriverAssignment;
 use App\Models\VehicleEchallan;
+use App\Models\VehicleFastag;
 use App\Models\VehicleMaintenanceRecord;
 use App\Models\Workshop;
 use App\Support\Audit\AuditAction;
@@ -375,6 +385,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
         if ($company->data_visibility !== $visibility) {
             $company->forceFill(['data_visibility' => $visibility])->save();
         }
+
+        $this->ensureDemoInvoiceTerms($company);
 
         $head = $company->branches()->where('name', $headOfficeName)->whereNull('deactivated_at')->first()
             ?? $company->branches()->whereNull('deactivated_at')->orderBy('created_at')->firstOrFail();
@@ -979,6 +991,26 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 $catalogues,
                 $bank,
             );
+            $this->ensureDemoCustomerInvoiceFixtures(
+                $lorryReceipts,
+                app(TripService::class),
+                app(LorryReceiptOperationalStatusService::class),
+                app(FtlInvoiceService::class),
+                app(BrokerInvoiceService::class),
+                app(PartloadChallanService::class),
+                $company,
+                $head,
+                $owner,
+                $customerParty,
+                $consignorParty,
+                $consigneeParty,
+                $vehicleHead,
+                $marketVehicle,
+                $substituteDriver,
+                $fromStation,
+                $toStation,
+                $catalogues,
+            );
         }
 
         TenantContextHolder::inject(new TenantContext(
@@ -1337,6 +1369,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
             $company = $workspace->createCompany($owner, $companyName, $headOfficeName);
         }
 
+        $this->ensureDemoInvoiceTerms($company);
+
         $head = $company->branches()->where('name', $headOfficeName)->whereNull('deactivated_at')->first()
             ?? $company->branches()->whereNull('deactivated_at')->orderBy('created_at')->firstOrFail();
 
@@ -1491,6 +1525,11 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'password' => Hash::make($password),
                 'email_verified_at' => now(),
             ]);
+        $sales->forceFill([
+            'password' => Hash::make($password),
+            'email_verified_at' => $sales->email_verified_at ?? now(),
+            'deactivated_at' => null,
+        ])->save();
 
         $admin = User::query()->where('email', 'admin.demo@demo.test')->first()
             ?? User::factory()->internal()->create([
@@ -1499,6 +1538,11 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'password' => Hash::make($password),
                 'email_verified_at' => now(),
             ]);
+        $admin->forceFill([
+            'password' => Hash::make($password),
+            'email_verified_at' => $admin->email_verified_at ?? now(),
+            'deactivated_at' => null,
+        ])->save();
 
         $roles = app(RoleAssignmentService::class);
         $salesRole = Role::query()->where('domain', PermissionDomain::Internal->value)->where('slug', 'internal.sales_executive')->first();
@@ -1549,6 +1593,8 @@ class LocalDemoWorkspaceSeeder extends Seeder
             $leads->transition($sa, $lead, LeadStatus::Contacted, 'Demo contacted');
             $leads->transition($sa, $lead->fresh(), LeadStatus::Qualified, 'Demo qualified');
         }
+
+        $this->ensureDemoInvoiceFirstInvoice($sa);
 
         $existingTicket = PlatformSupportTicket::query()
             ->where('subject', 'Demo support: login help')
@@ -2157,6 +2203,86 @@ class LocalDemoWorkspaceSeeder extends Seeder
         return $vehicle;
     }
 
+    private function ensureDemoTolls(Company $company, Vehicle $vehicle, string $tripMarker): void
+    {
+        $fetchedAt = CarbonImmutable::now('UTC');
+        VehicleFastag::query()->firstOrCreate(
+            ['company_id' => $company->id, 'vehicle_id' => $vehicle->id, 'tag_id' => '34161FA820DEMO0000000001'],
+            [
+                'registration_number' => $vehicle->registration_number,
+                'vehicle_class' => 'VC11',
+                'tag_status' => 'A',
+                'exception_code' => '00',
+                'bank_id' => '607569',
+                'issued_on' => '2024-04-01',
+                'is_commercial' => true,
+                'is_selected' => ! VehicleFastag::query()->where('vehicle_id', $vehicle->id)->where('is_selected', true)->exists(),
+                'last_fetched_at' => $fetchedAt,
+            ],
+        );
+        if ($vehicle->toll_category === null) {
+            $vehicle->forceFill(['toll_category' => TollCategory::BusTruck])->save();
+        }
+
+        $trip = Trip::query()
+            ->where('company_id', $company->id)
+            ->whereHas('lorryReceipt', fn ($query) => $query->where('external_gr_number', $tripMarker))
+            ->first();
+        $start = $trip === null ? null : TripTollSyncService::windowStart($trip);
+        if ($trip === null || $start === null || ! TripTollSyncService::supports($trip)) {
+            return;
+        }
+
+        $rates = ['single' => '350.00', 'return' => '525.00', 'monthly' => '11600.00', 'commercial_registration' => '175.00'];
+        $effective = $start->timezone('Asia/Kolkata')->subMonth()->toDateString();
+        $plaza = TollPlaza::query()->firstOrCreate(
+            ['company_id' => $company->id, 'toll_code' => '9999001'],
+            [
+                'toll_name' => 'Demo Highway',
+                'normalized_name' => TollPlazaMatcher::normalize('Demo Highway'),
+                'state_name' => 'MAHARASHTRA',
+                'latitude' => 18.75,
+                'longitude' => 73.4,
+                'effective_from' => $effective,
+                'revision_on' => $start->addYear()->toDateString(),
+                'rates' => [TollCategory::BusTruck->value => $rates],
+                'fetched_at' => $fetchedAt,
+            ],
+        );
+
+        $crossing = [
+            'trip_id' => $trip->id,
+            'crossed_at' => $start,
+            'lane_direction' => 'N',
+            'vehicle_type' => 'VC11',
+            'vehicle_reg_no' => $vehicle->registration_number,
+            'toll_category' => TollCategory::BusTruck,
+            'last_fetched_at' => $fetchedAt,
+        ];
+        $scope = ['company_id' => $company->id, 'vehicle_id' => $trip->vehicle_id];
+        TripTollTransaction::query()->firstOrCreate([...$scope, 'seq_no' => 'demo-toll-1'], [
+            ...$crossing,
+            'toll_plaza_name' => 'Demo Highway Toll Plaza',
+            'toll_plaza_id' => $plaza->id,
+            'matched_toll_code' => $plaza->toll_code,
+            'matched_toll_name' => $plaza->toll_name,
+            'matched_state_name' => $plaza->state_name,
+            'estimated_charge' => $rates['single'],
+            'rate_effective_from' => $plaza->effective_from,
+            'rate_revision_on' => $plaza->revision_on,
+            'rate_snapshot' => $rates,
+        ]);
+        TripTollTransaction::query()->firstOrCreate([...$scope, 'seq_no' => 'demo-toll-2'], [
+            ...$crossing,
+            'toll_plaza_name' => 'Demo Bypass Toll Plaza',
+            'plaza_candidate_ids' => [],
+            'rate_unavailable_reason' => 'Toll plaza not matched.',
+        ]);
+        if ($trip->toll_last_fetched_at === null) {
+            $trip->forceFill(['toll_last_fetched_at' => $fetchedAt])->saveQuietly();
+        }
+    }
+
     private function ensureDemoEchallans(Company $company, Vehicle $vehicle): void
     {
         $fetchedAt = now();
@@ -2624,6 +2750,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'bank_ifsc' => 'HDFC0001234',
             'website' => 'https://truckbill.in',
             'notes_terms' => 'Subscription charges are non-refundable except as governed by statutory GST credit notes.',
+            'print_invoice_terms' => true,
         ]);
 
         SubscriptionPromoCode::query()->firstOrCreate(
@@ -2642,6 +2769,41 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'created_by_user_id' => $sa->id,
             ],
         );
+    }
+
+    private function ensureDemoInvoiceFirstInvoice(User $sa): void
+    {
+        if (SubscriptionInvoice::query()->where('collection_mode', SubscriptionInvoice::COLLECTION_INVOICE_FIRST)->exists()) {
+            return;
+        }
+
+        $lead = Lead::query()->where('email', 'crm.qualified@demo.test')->first();
+        $profile = PlatformBillingProfile::currentActive();
+        $plan = SubscriptionPlan::query()
+            ->where('module', 'broker')
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->first();
+        if ($lead === null || $profile === null || $plan === null) {
+            return;
+        }
+
+        try {
+            app(SubscriptionInvoiceIssuanceService::class)->create($sa, [
+                'crm_lead' => $lead->id,
+                'customer_name' => $lead->company_name ?: $lead->contact_name,
+                'email' => $lead->email,
+                'contact_number' => $lead->mobile,
+                'plan_ids' => [$plan->id],
+                'addon_ids' => [],
+                'tenure' => 'yearly',
+                'invoice_date' => now('Asia/Kolkata')->toDateString(),
+                'platform_billing_profile_id' => $profile->id,
+                'remarks' => 'Local demo invoice-first tax invoice for a prospective customer.',
+            ]);
+        } catch (SubscriptionDomainException) {
+            // Demo catalogue or GST setup may be incomplete in some local profiles.
+        }
     }
 
     private function ensureDemoSubscriptionInvoice(User $sa, Company $company): void
@@ -3174,6 +3336,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 $trips->complete($dispatched->fresh(), $actor, ['ending_odometer' => '4780']);
             }
         }
+        $this->ensureDemoTolls($company, $oneWayVehicle, $oneWayMarker);
 
         $roundTripMarker = 'demo-ownfleet:'.$company->id.':round-trip-pending';
         $roundTripPayload = [
@@ -3870,6 +4033,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 'from_text' => $pendingFrom,
                 'external_gr_number' => $pendingFrom,
                 'client_invoice_number' => 'DEMO-INV-PENDING',
+                'client_reference_number' => 'PO-2026/458',
                 'lc_number' => 'DEMO-LC-1001',
                 'lc_date' => now()->subDays(2)->toDateString(),
                 'seal_number' => 'SEAL-DEMO-01',
@@ -4601,6 +4765,160 @@ class LocalDemoWorkspaceSeeder extends Seeder
     }
 
     /**
+     * Print and payment fixtures for unified customer invoices. OwnFleet FTL awaiting-invoice
+     * Bilties (own-a / own-b) stay uninvoiced. The partial OwnFleet invoice uses a dedicated
+     * delivered Trip; the Partload invoice uses a dedicated To-Be-Billed Bilty on a Challan.
+     *
+     * @param  array{truck: OwnerCatalogueItem, goods: OwnerCatalogueItem, package: OwnerCatalogueItem}  $catalogues
+     */
+    private function ensureDemoCustomerInvoiceFixtures(
+        LorryReceiptService $lorryReceipts,
+        TripService $trips,
+        LorryReceiptOperationalStatusService $statuses,
+        FtlInvoiceService $ftlInvoices,
+        BrokerInvoiceService $payments,
+        PartloadChallanService $challans,
+        Company $company,
+        Branch $branch,
+        User $owner,
+        Party $billingCustomer,
+        Party $consignor,
+        Party $consignee,
+        Vehicle $ownVehicle,
+        Vehicle $marketVehicle,
+        Party $driver,
+        Station $fromStation,
+        Station $toStation,
+        array $catalogues,
+    ): void {
+        $today = CarbonImmutable::now()->toDateString();
+
+        if (! BrokerInvoice::query()
+            ->where('company_id', $company->id)
+            ->where('invoice_number', 'DEMO-OF-INV-PARTIAL')
+            ->whereNull('deleted_at')
+            ->exists()) {
+            $marker = 'demo-ftl:'.$company->id.':own-invoice-partial';
+            $lr = LorryReceipt::query()
+                ->where('company_id', $company->id)
+                ->where('external_gr_number', $marker)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if ($lr === null) {
+                $lr = $lorryReceipts->create($company, $branch, $owner, [
+                    'workflow_context' => LrWorkflowContext::OwnFleet->value,
+                    'vehicle_id' => $ownVehicle->id,
+                    'billing_customer_party_id' => $billingCustomer->id,
+                    'number_mode' => 'auto',
+                    'lr_date' => CarbonImmutable::now()->subDays(2)->toDateString(),
+                    'from_station_id' => $fromStation->id,
+                    'to_station_id' => $toStation->id,
+                    'external_gr_number' => $marker,
+                    'consignor_party_id' => $consignor->id,
+                    'consignee_party_id' => $consignee->id,
+                    'goods' => [[
+                        'goods_type_id' => $catalogues['goods']->id,
+                        'package_type_id' => $catalogues['package']->id,
+                        'goods_description' => 'FTL demo OwnFleet partial invoice coils',
+                        'package_count' => 10,
+                        'actual_weight' => 6000,
+                        'charged_weight' => 6000,
+                        'freight_rate_type' => FreightRateType::PerChargedWeight->value,
+                        'freight_rate' => 1500,
+                    ]],
+                ]);
+                $trips->createFromLorryReceipt($lr, $owner, ['vehicle_id' => $ownVehicle->id]);
+                $statuses->changeStatus($lr->fresh(), $owner, [
+                    'status' => LrStatus::InProgress->value,
+                    'starting_odometer' => '5330',
+                ]);
+                $lr = $statuses->changeStatus($lr->fresh(), $owner, [
+                    'status' => LrStatus::Delivered->value,
+                    'ending_odometer' => '5480',
+                ]);
+            }
+
+            $suggested = $ftlInvoices->suggestedInvoiceNumber($company, $branch->id, $today);
+            $invoice = $ftlInvoices->create($owner, $company, $branch, [
+                'billing_customer_party_id' => $billingCustomer->id,
+                'lorry_receipt_ids' => [$lr->id],
+                'invoice_date' => $today,
+                'invoice_number' => 'DEMO-OF-INV-PARTIAL',
+                'suggested_invoice_number' => $suggested,
+                'remark' => 'demo-ownfleet-partial-invoice',
+            ]);
+            $payments->recordPayment($invoice, $owner, [
+                'amount_received' => '1000.00',
+                'tds_amount' => '0',
+            ]);
+        }
+
+        $partloadInvoiced = BrokerInvoice::query()
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->whereHas('lines.lorryReceipt', fn ($query) => $query->where('workflow_context', LrWorkflowContext::Partload->value))
+            ->exists();
+
+        if ($partloadInvoiced) {
+            return;
+        }
+
+        $marker = 'demo-partload:'.$company->id.':tbb-invoice';
+        $partloadLr = LorryReceipt::query()
+            ->where('company_id', $company->id)
+            ->where('external_gr_number', $marker)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if ($partloadLr === null) {
+            $partloadLr = $lorryReceipts->create($company, $branch, $owner, [
+                'workflow_context' => LrWorkflowContext::Partload->value,
+                'lr_date' => CarbonImmutable::now()->subDays(2)->toDateString(),
+                'from_station_id' => $fromStation->id,
+                'to_station_id' => $toStation->id,
+                'billing_customer_party_id' => $billingCustomer->id,
+                'consignor_party_id' => $consignor->id,
+                'consignee_party_id' => $consignee->id,
+                'external_gr_number' => $marker,
+                'lc_number' => 'DEMO-PL-LC-TBB-INVOICE',
+                'lc_date' => CarbonImmutable::now()->subDays(3)->toDateString(),
+                'seal_number' => 'SEAL-PL-TBB-INVOICE',
+                'freight_payment_term' => PartloadFreightPaymentTerm::ToBeBilled->value,
+                'goods' => [[
+                    'goods_type_id' => $catalogues['goods']->id,
+                    'package_type_id' => $catalogues['package']->id,
+                    'goods_description' => 'Partload TBB invoice freight',
+                    'package_count' => 8,
+                    'actual_weight' => 400,
+                    'charged_weight' => 400,
+                    'freight_rate_type' => FreightRateType::FixedAmount->value,
+                    'freight_rate' => 3000,
+                    'freight_amount' => 3000,
+                ]],
+            ]);
+            $challans->create($company, $branch, $owner, [
+                'challan_date' => CarbonImmutable::now()->subDays(2)->toDateString(),
+                'from_station_id' => $fromStation->id,
+                'to_station_id' => $toStation->id,
+                'vehicle_id' => $marketVehicle->id,
+                'driver_party_id' => $driver->id,
+                'lorry_receipt_ids' => [$partloadLr->id],
+            ]);
+        }
+
+        $suggested = $ftlInvoices->suggestedInvoiceNumber($company, $branch->id, $today);
+        $ftlInvoices->create($owner, $company, $branch, [
+            'billing_customer_party_id' => $billingCustomer->id,
+            'lorry_receipt_ids' => [$partloadLr->id],
+            'invoice_date' => $today,
+            'invoice_number' => $suggested,
+            'suggested_invoice_number' => $suggested,
+            'remark' => 'demo-partload-invoice',
+        ]);
+    }
+
+    /**
      * Unified FTL invoice fixtures (PO unified FTL invoice): Delivered Broker Bilties on two
      * Memo / POD numbers (one with two goods rates) and Delivered OwnFleet Bilties without a memo
      * (NO POD) for the same billing customer, all awaiting invoice.
@@ -5238,6 +5556,24 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'reset_frequency' => 'never',
             'remark' => 'Local demo: keep existing bilty numbering',
         ]);
+    }
+
+    private function ensureDemoInvoiceTerms(Company $company): void
+    {
+        $company->forceFill([
+            'invoice_terms_enabled' => true,
+            'invoice_terms' => "1. Payment is due within the agreed credit period.\n2. Interest may apply on overdue invoices.\n3. Subject to local jurisdiction.",
+            'invoice_print_phone' => '9876543210',
+            'invoice_print_email' => 'accounts@example.com',
+        ])->save();
+
+        $snapshot = app(InvoicePrintTerms::class)->snapshotForCompany($company->fresh() ?? $company);
+        BrokerInvoice::query()
+            ->where('company_id', $company->id)
+            ->whereNull('print_terms_snapshot')
+            ->each(function (BrokerInvoice $invoice) use ($snapshot): void {
+                $invoice->forceFill(['print_terms_snapshot' => $snapshot])->save();
+            });
     }
 
     private function slugCompany(string $name): string

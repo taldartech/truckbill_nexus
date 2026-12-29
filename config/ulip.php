@@ -93,6 +93,24 @@ return [
      */
     'tgvahan_lookup_purpose_enabled' => false,
 
+    /**
+     * Customer FASTag lookups in production stay off until the ULIP use case is authorized.
+     * This is not an environment variable.
+     */
+    'fastag_lookup_purpose_enabled' => false,
+
+    /**
+     * Customer toll tariff lookup in production stays off until the ULIP use case is authorized.
+     * This is not an environment variable.
+     */
+    'toll_lookup_purpose_enabled' => false,
+
+    /**
+     * Automatic FASTAG_01 synchronization for active OwnFleet trips.
+     * Disabled until ULIP approves scheduled usage. This is not an environment variable.
+     */
+    'fastag_auto_sync_enabled' => false,
+    'fastag_auto_sync_interval_hours' => 12,
 
     'purposes' => [
         'internal_lead_identification' => 'Internal lead identification and verification',
@@ -105,6 +123,9 @@ return [
         'business_echallan_lookup' => 'Look up e-Challan records for a vehicle',
         'business_vahan_lookup' => 'Look up VAHAN vehicle details while maintaining a truck or vehicle document',
         'business_tgvahan_lookup' => 'Look up Telangana VAHAN vehicle details while creating a truck',
+        'business_fastag_crossings' => 'Fetch FASTag toll crossings for an OwnFleet trip',
+        'business_fastag_details' => 'Fetch FASTag details for a truck',
+        'business_toll_rates' => 'Look up published toll plaza tariffs for an OwnFleet trip',
     ],
 
     'default_purpose' => 'internal_lead_identification',

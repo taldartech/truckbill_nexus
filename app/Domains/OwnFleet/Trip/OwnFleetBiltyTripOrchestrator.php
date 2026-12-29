@@ -429,6 +429,7 @@ final class OwnFleetBiltyTripOrchestrator
             'goods_value' => $firstAlloc['goods_value'],
             'external_gr_number' => $payload['external_gr_number'] ?? null,
             'client_invoice_number' => $payload['client_invoice_number'] ?? null,
+            'client_reference_number' => $payload['client_reference_number'] ?? null,
             'reference_by' => $payload['reference_by'] ?? null,
             'reference_by_party_id' => $payload['reference_by_party_id'] ?? null,
         ];

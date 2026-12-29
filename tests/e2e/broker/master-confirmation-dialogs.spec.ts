@@ -4,6 +4,7 @@ import {
     certifyConfirmation,
     CONFIRMATION_VIEWPORTS,
 } from '../fixtures/confirmation-certification';
+import { quickAddAction } from '../fixtures/quick-add';
 
 /**
  * Visual certification for Masters (Area F) confirmations, on master pages and inside
@@ -47,10 +48,7 @@ async function backToEdit(page: Page): Promise<void> {
 }
 
 function addButtonFor(scope: Page | Locator, fieldId: string): Locator {
-    return scope
-        .locator(`#${fieldId}-trigger`)
-        .locator('xpath=ancestor::div[.//button[normalize-space()="Add"]][1]')
-        .getByRole('button', { name: 'Add', exact: true });
+    return quickAddAction(scope, fieldId);
 }
 
 async function pickOption(
@@ -72,10 +70,16 @@ async function chooseOnlyRole(page: Page, role: string): Promise<void> {
         name: 'Customer',
         exact: true,
     });
-    if ((await customer.getAttribute('aria-checked')) === 'true') {
+    if (
+        role !== 'Customer' &&
+        (await customer.getAttribute('aria-checked')) === 'true'
+    ) {
         await customer.click();
     }
-    await roles.getByRole('checkbox', { name: role, exact: true }).click();
+    const target = roles.getByRole('checkbox', { name: role, exact: true });
+    if ((await target.getAttribute('aria-checked')) !== 'true') {
+        await target.click();
+    }
 }
 
 test.describe('Masters confirmation dialogs', () => {
@@ -437,14 +441,7 @@ test.describe('Masters confirmation dialogs', () => {
         await expect(payDialog).toBeVisible({ timeout: 15_000 });
         await payDialog.locator('#voucher_payment_mode').selectOption('bank');
 
-        await payDialog
-            .locator('#voucher_bank_cash_account_id-trigger')
-            .locator(
-                'xpath=ancestor::div[.//button[normalize-space()="+ Add"]][1]',
-            )
-            .getByRole('button', { name: '+ Add', exact: true })
-            .first()
-            .click();
+        await quickAddAction(payDialog, 'voucher_bank_cash_account_id').click();
         const bankSheet = page.getByRole('dialog', {
             name: 'Add Bank / Cash Account',
         });

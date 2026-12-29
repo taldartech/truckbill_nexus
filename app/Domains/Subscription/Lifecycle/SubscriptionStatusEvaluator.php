@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\CompanySubscription;
 use App\Models\CompanySubscriptionTrial;
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Support\Collection;
 
 /**
@@ -25,6 +26,21 @@ final class SubscriptionStatusEvaluator
     }
 
     /**
+     * A company that has ever activated a paid contract is converted off trial.
+     * The historical trial row is retained and must not restore Trial status.
+     */
+    public function companyHasActivatedPaidContract(Company|string $company): bool
+    {
+        $companyId = $company instanceof Company ? $company->id : $company;
+
+        return CompanySubscription::query()
+            ->where('company_id', $companyId)
+            ->whereNotNull('activated_at')
+            ->whereNull('deleted_at')
+            ->exists();
+    }
+
+    /**
      * @return array{
      *     status: SubscriptionLifecycleStatus,
      *     company_admin_active: bool,
@@ -32,6 +48,11 @@ final class SubscriptionStatusEvaluator
      *     paid_through_date: ?string,
      *     grace_ends_on: ?string,
      *     cancellation_effective_on: ?string,
+     *     cancelled_at: ?string,
+     *     common_renewal_date: ?string,
+     *     has_activated_paid_contract: bool,
+     *     display_date_label: ?string,
+     *     display_date: ?string,
      *     notes: list<string>
      * }
      */
@@ -39,6 +60,7 @@ final class SubscriptionStatusEvaluator
     {
         $now = $this->clock->now();
         $trial = CompanySubscriptionTrial::query()->where('company_id', $company->id)->first();
+        $hasActivatedPaid = $this->companyHasActivatedPaidContract($company);
 
         // Active paid contracts take precedence so stale/abandoned draft or pending_payment
         // rows never mask an active or paid-grace subscription.
@@ -54,11 +76,13 @@ final class SubscriptionStatusEvaluator
 
         if ($activeSubscription !== null) {
             $activeDecision = $this->evaluateActiveSubscription(
+                $company,
                 $activeSubscription,
                 $now,
                 $company->isActive(),
                 $trial,
                 $company->isActive() ? [] : ['Company administrative status is deactivated; subscription term is not paused.'],
+                $hasActivatedPaid,
             );
             if (in_array($activeDecision['status'], [
                 SubscriptionLifecycleStatus::Active,
@@ -93,6 +117,7 @@ final class SubscriptionStatusEvaluator
             $activeSubscription,
             $nonActiveList,
             $now,
+            $hasActivatedPaid,
         );
     }
 
@@ -108,6 +133,11 @@ final class SubscriptionStatusEvaluator
      *         paid_through_date: ?string,
      *         grace_ends_on: ?string,
      *         cancellation_effective_on: ?string,
+     *         cancelled_at: ?string,
+     *         common_renewal_date: ?string,
+     *         has_activated_paid_contract: bool,
+     *         display_date_label: ?string,
+     *         display_date: ?string,
      *         notes: list<string>
      *     },
      *     active_subscription: ?CompanySubscription
@@ -149,6 +179,21 @@ final class SubscriptionStatusEvaluator
             ->get()
             ->groupBy('company_id');
 
+        // Status values are draft|pending_payment|active|cancelled, so paid-activation
+        // can be derived from the rows already loaded for lifecycle evaluation.
+        $paidActivatedIds = $activeByCompany
+            ->filter(fn (?CompanySubscription $subscription): bool => $subscription?->activated_at !== null)
+            ->keys()
+            ->merge(
+                $nonActivesByCompany
+                    ->filter(fn (Collection $group): bool => $group->contains(
+                        fn (CompanySubscription $subscription): bool => $subscription->activated_at !== null,
+                    ))
+                    ->keys(),
+            )
+            ->unique()
+            ->flip();
+
         $results = [];
         foreach ($companies as $company) {
             /** @var CompanySubscriptionTrial|null $trial */
@@ -165,6 +210,7 @@ final class SubscriptionStatusEvaluator
                     $active,
                     $nonActives,
                     $now,
+                    $paidActivatedIds->has($company->id),
                 ),
                 'active_subscription' => $active,
             ];
@@ -182,6 +228,11 @@ final class SubscriptionStatusEvaluator
      *     paid_through_date: ?string,
      *     grace_ends_on: ?string,
      *     cancellation_effective_on: ?string,
+     *     cancelled_at: ?string,
+     *     common_renewal_date: ?string,
+     *     has_activated_paid_contract: bool,
+     *     display_date_label: ?string,
+     *     display_date: ?string,
      *     notes: list<string>
      * }
      */
@@ -191,6 +242,7 @@ final class SubscriptionStatusEvaluator
         ?CompanySubscription $activeSubscription,
         Collection $nonActiveSubscriptions,
         CarbonImmutable $now,
+        bool $hasActivatedPaid,
     ): array {
         $notes = [];
         $adminActive = $company->isActive();
@@ -200,7 +252,15 @@ final class SubscriptionStatusEvaluator
         }
 
         if ($activeSubscription !== null) {
-            $activeDecision = $this->evaluateActiveSubscription($activeSubscription, $now, $adminActive, $trial, $notes);
+            $activeDecision = $this->evaluateActiveSubscription(
+                $company,
+                $activeSubscription,
+                $now,
+                $adminActive,
+                $trial,
+                $notes,
+                $hasActivatedPaid,
+            );
             if (in_array($activeDecision['status'], [
                 SubscriptionLifecycleStatus::Active,
                 SubscriptionLifecycleStatus::PaidGrace,
@@ -224,29 +284,35 @@ final class SubscriptionStatusEvaluator
         }
 
         if ($subscription !== null && $subscription->status === 'cancelled') {
-            return $this->payload(SubscriptionLifecycleStatus::Cancelled, $adminActive, $trial, $subscription, $notes);
+            return $this->payload(SubscriptionLifecycleStatus::Cancelled, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
         }
 
         if ($subscription !== null && $subscription->status === 'draft') {
-            return $this->payload(SubscriptionLifecycleStatus::Draft, $adminActive, $trial, $subscription, $notes);
+            return $this->payload(SubscriptionLifecycleStatus::Draft, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
         }
 
         if ($subscription !== null && $subscription->status === 'pending_payment') {
-            return $this->payload(SubscriptionLifecycleStatus::PendingPayment, $adminActive, $trial, $subscription, $notes);
+            return $this->payload(SubscriptionLifecycleStatus::PendingPayment, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
         }
 
         if ($trial !== null) {
-            $ends = CarbonImmutable::parse($trial->ends_at)->timezone(config('subscription.timezone', 'UTC'));
+            if ($hasActivatedPaid) {
+                $notes[] = 'A paid subscription was activated; trial coverage is historical only.';
+
+                return $this->payload(SubscriptionLifecycleStatus::Restricted, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
+            }
+
+            $ends = CarbonImmutable::parse($trial->ends_at)->timezone(config('subscription.timezone', 'Asia/Kolkata'));
             if ($now->lessThanOrEqualTo($ends)) {
-                return $this->payload(SubscriptionLifecycleStatus::Trial, $adminActive, $trial, $subscription, $notes);
+                return $this->payload(SubscriptionLifecycleStatus::Trial, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
             }
 
             $notes[] = 'Trial expired with no grace. Action restrictions Pending (AUD-CON-006).';
 
-            return $this->payload(SubscriptionLifecycleStatus::Restricted, $adminActive, $trial, $subscription, $notes);
+            return $this->payload(SubscriptionLifecycleStatus::Restricted, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
         }
 
-        return $this->payload(SubscriptionLifecycleStatus::None, $adminActive, null, $subscription, $notes);
+        return $this->payload(SubscriptionLifecycleStatus::None, $adminActive, null, $subscription, $notes, $hasActivatedPaid);
     }
 
     /**
@@ -258,45 +324,71 @@ final class SubscriptionStatusEvaluator
      *     paid_through_date: ?string,
      *     grace_ends_on: ?string,
      *     cancellation_effective_on: ?string,
+     *     cancelled_at: ?string,
+     *     common_renewal_date: ?string,
+     *     has_activated_paid_contract: bool,
+     *     display_date_label: ?string,
+     *     display_date: ?string,
      *     notes: list<string>
      * }
      */
     private function evaluateActiveSubscription(
+        Company $company,
         CompanySubscription $subscription,
         CarbonImmutable $now,
         bool $adminActive,
         ?CompanySubscriptionTrial $trial,
         array $notes,
+        bool $hasActivatedPaid,
     ): array {
+        $today = $this->businessDay($now, $company);
+
         if ($subscription->cancellation_effective_on !== null
-            && ! $now->startOfDay()->lessThan(CarbonImmutable::parse($subscription->cancellation_effective_on)->startOfDay())
+            && ! $today->lessThan($this->calendarDay($subscription->cancellation_effective_on, $company))
         ) {
             $notes[] = 'Cancellation effective on common renewal date.';
 
-            return $this->payload(SubscriptionLifecycleStatus::Cancelled, $adminActive, $trial, $subscription, $notes);
+            return $this->payload(SubscriptionLifecycleStatus::Cancelled, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
         }
 
         $paidThrough = $subscription->paid_through_date !== null
-            ? CarbonImmutable::parse($subscription->paid_through_date)->startOfDay()
+            ? $this->calendarDay($subscription->paid_through_date, $company)
             : null;
 
-        if ($paidThrough !== null && $now->startOfDay()->lessThanOrEqualTo($paidThrough)) {
-            return $this->payload(SubscriptionLifecycleStatus::Active, $adminActive, $trial, $subscription, $notes);
+        if ($paidThrough !== null && $today->lessThanOrEqualTo($paidThrough)) {
+            return $this->payload(SubscriptionLifecycleStatus::Active, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
         }
 
         $graceEnds = $subscription->grace_ends_on !== null
-            ? CarbonImmutable::parse($subscription->grace_ends_on)->startOfDay()
+            ? $this->calendarDay($subscription->grace_ends_on, $company)
             : null;
 
-        if ($graceEnds !== null && $now->startOfDay()->lessThanOrEqualTo($graceEnds)) {
+        if ($graceEnds !== null && $today->lessThanOrEqualTo($graceEnds)) {
             $notes[] = 'Paid grace is conceptually view-only; action matrix Pending (AUD-CON-006).';
 
-            return $this->payload(SubscriptionLifecycleStatus::PaidGrace, $adminActive, $trial, $subscription, $notes);
+            return $this->payload(SubscriptionLifecycleStatus::PaidGrace, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
         }
 
         $notes[] = 'Past paid-through and grace; restricted/expired. Exact Branch action blocks Pending (AUD-CON-006).';
 
-        return $this->payload(SubscriptionLifecycleStatus::Restricted, $adminActive, $trial, $subscription, $notes);
+        return $this->payload(SubscriptionLifecycleStatus::Restricted, $adminActive, $trial, $subscription, $notes, $hasActivatedPaid);
+    }
+
+    private function businessTimezone(Company $company): string
+    {
+        return filled($company->timezone) ? (string) $company->timezone : 'Asia/Kolkata';
+    }
+
+    private function businessDay(CarbonImmutable $instant, Company $company): CarbonImmutable
+    {
+        return $instant->timezone($this->businessTimezone($company))->startOfDay();
+    }
+
+    private function calendarDay(mixed $date, Company $company): CarbonImmutable
+    {
+        $raw = $date instanceof DateTimeInterface ? $date->format('Y-m-d') : (string) $date;
+
+        return CarbonImmutable::parse($raw, $this->businessTimezone($company))->startOfDay();
     }
 
     /**
@@ -308,6 +400,11 @@ final class SubscriptionStatusEvaluator
      *     paid_through_date: ?string,
      *     grace_ends_on: ?string,
      *     cancellation_effective_on: ?string,
+     *     cancelled_at: ?string,
+     *     common_renewal_date: ?string,
+     *     has_activated_paid_contract: bool,
+     *     display_date_label: ?string,
+     *     display_date: ?string,
      *     notes: list<string>
      * }
      */
@@ -317,14 +414,36 @@ final class SubscriptionStatusEvaluator
         ?CompanySubscriptionTrial $trial,
         ?CompanySubscription $subscription,
         array $notes,
+        bool $hasActivatedPaid,
     ): array {
+        $trialEndsAt = $trial?->ends_at?->toIso8601String();
+        $paidThroughDate = $subscription?->paid_through_date?->toDateString();
+        $graceEndsOn = $subscription?->grace_ends_on?->toDateString();
+        $cancellationEffectiveOn = $subscription?->cancellation_effective_on?->toDateString();
+        $cancelledAt = $subscription?->cancelled_at?->toDateString();
+        $commonRenewalDate = $subscription?->common_renewal_date?->toDateString();
+        $display = SubscriptionLifecycleDisplay::resolve(
+            $status,
+            $trialEndsAt,
+            $paidThroughDate,
+            $graceEndsOn,
+            $cancellationEffectiveOn,
+            $cancelledAt,
+            $commonRenewalDate,
+        );
+
         return [
             'status' => $status,
             'company_admin_active' => $adminActive,
-            'trial_ends_at' => $trial?->ends_at?->toIso8601String(),
-            'paid_through_date' => $subscription?->paid_through_date?->toDateString(),
-            'grace_ends_on' => $subscription?->grace_ends_on?->toDateString(),
-            'cancellation_effective_on' => $subscription?->cancellation_effective_on?->toDateString(),
+            'trial_ends_at' => $trialEndsAt,
+            'paid_through_date' => $paidThroughDate,
+            'grace_ends_on' => $graceEndsOn,
+            'cancellation_effective_on' => $cancellationEffectiveOn,
+            'cancelled_at' => $cancelledAt,
+            'common_renewal_date' => $commonRenewalDate,
+            'has_activated_paid_contract' => $hasActivatedPaid,
+            'display_date_label' => $display['display_date_label'],
+            'display_date' => $display['display_date'],
             'notes' => $notes,
         ];
     }

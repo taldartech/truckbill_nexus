@@ -388,8 +388,9 @@ export function OwnFleetConfirmationDialog({
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
-                className="ownfleet-legacy-root max-h-[94vh] w-[96vw] gap-2.5 overflow-y-auto p-4 sm:max-w-[1140px]"
+                className="ownfleet-legacy-root flex max-h-[min(94vh,calc(100dvh-2rem))] w-[96vw] flex-col gap-2.5 overflow-hidden p-4 sm:max-w-[1140px]"
                 data-testid="confirmation-dialog"
+                data-confirmation-size="xl"
             >
                 {/* Modal Header matching Legacy TripSaveConfirmModal */}
                 <div className="mb-3 flex items-start gap-3">
@@ -419,357 +420,376 @@ export function OwnFleetConfirmationDialog({
                     {planning?.tripTypeLabel ?? tripTypeTitle}
                 </span>
 
-                {errors.length > 0 ? (
-                    <div className="mb-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-                        <AlertTriangle
-                            className="mt-0.5 size-4 shrink-0"
-                            aria-hidden
-                        />
-                        <ul className="list-disc pl-4">
-                            {errors.map((err) => (
-                                <li key={err}>{err}</li>
-                            ))}
-                        </ul>
-                    </div>
-                ) : null}
+                <div
+                    className="min-h-0 flex-1 overflow-y-auto"
+                    data-confirmation-body
+                >
+                    {errors.length > 0 ? (
+                        <div className="mb-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                            <AlertTriangle
+                                className="mt-0.5 size-4 shrink-0"
+                                aria-hidden
+                            />
+                            <ul className="list-disc pl-4">
+                                {errors.map((err) => (
+                                    <li key={err}>{err}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : null}
 
-                {isEdit && review.changes.length > 0 ? (
-                    <div className="mb-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                        <Info className="size-4 shrink-0" aria-hidden />
-                        <span>
-                            {review.changes.length} field
-                            {review.changes.length === 1 ? '' : 's'} updated
-                            compared to the saved record.
-                        </span>
-                    </div>
-                ) : null}
+                    {isEdit && review.changes.length > 0 ? (
+                        <div className="mb-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                            <Info className="size-4 shrink-0" aria-hidden />
+                            <span>
+                                {review.changes.length} field
+                                {review.changes.length === 1 ? '' : 's'} updated
+                                compared to the saved record.
+                            </span>
+                        </div>
+                    ) : null}
 
-                {/* 1. Trip details grid */}
-                <div className="tscm__section">
-                    <div className="tscm__section-head">
-                        <Info className="size-3.5 text-slate-500" aria-hidden />
-                        <span>Trip details</span>
-                    </div>
-                    <div className="tscm__meta">
-                        {metaCards.map((item) => (
-                            <div
-                                key={item.label}
-                                className={cn(
-                                    'tscm__meta-item',
-                                    item.changed && 'tscm__meta-item--changed',
-                                )}
-                            >
-                                <span className="tscm__meta-label">
-                                    {item.label}
-                                </span>
-                                <span
+                    {/* 1. Trip details grid */}
+                    <div className="tscm__section">
+                        <div className="tscm__section-head">
+                            <Info
+                                className="size-3.5 text-slate-500"
+                                aria-hidden
+                            />
+                            <span>Trip details</span>
+                        </div>
+                        <div className="tscm__meta">
+                            {metaCards.map((item) => (
+                                <div
+                                    key={item.label}
                                     className={cn(
-                                        'tscm__meta-value',
-                                        item.accent &&
-                                            'tscm__meta-value--accent',
+                                        'tscm__meta-item',
+                                        item.changed &&
+                                            'tscm__meta-item--changed',
                                     )}
                                 >
-                                    {item.value}
-                                </span>
-                                {item.changed && item.prev ? (
-                                    <div className="mt-0.5 text-[11px] text-slate-400 line-through">
-                                        {item.prev}
-                                    </div>
-                                ) : null}
-                            </div>
-                        ))}
+                                    <span className="tscm__meta-label">
+                                        {item.label}
+                                    </span>
+                                    <span
+                                        className={cn(
+                                            'tscm__meta-value',
+                                            item.accent &&
+                                                'tscm__meta-value--accent',
+                                        )}
+                                    >
+                                        {item.value}
+                                    </span>
+                                    {item.changed && item.prev ? (
+                                        <div className="mt-0.5 text-[11px] text-slate-400 line-through">
+                                            {item.prev}
+                                        </div>
+                                    ) : null}
+                                </div>
+                            ))}
+                        </div>
                     </div>
-                </div>
 
-                {/* 2. Route stops table */}
-                <div
-                    className="tscm__section"
-                    data-testid={
-                        tripType === 'multi_point'
-                            ? 'ownfleet-confirm-multi-point'
-                            : tripType === 'round_trip'
-                              ? 'ownfleet-confirm-round-trip'
-                              : 'ownfleet-confirm-one-way'
-                    }
-                >
-                    <div className="tscm__section-head">
-                        {tripType === 'multi_point' ? (
-                            <GitFork
-                                className="size-3.5 text-slate-500"
-                                aria-hidden
-                            />
-                        ) : (
-                            <ListChecks
-                                className="size-3.5 text-slate-500"
-                                aria-hidden
-                            />
-                        )}
-                        <span>Route stops ({legsCount})</span>
-                    </div>
-                    <div className="tscm__table-wrap">
-                        <table
-                            className="tscm__table"
-                            data-testid={
-                                tripType === 'multi_point'
-                                    ? 'ownfleet-multi-point-bilties-table'
-                                    : tripType === 'round_trip'
-                                      ? 'ownfleet-round-trip-legs-table'
-                                      : 'ownfleet-one-way-legs-table'
-                            }
-                        >
-                            <thead>
-                                <tr>
-                                    <th>#</th>
-                                    <th>From → To</th>
-                                    <th>Customer</th>
-                                    <th>Pickup</th>
-                                    <th>Goods</th>
-                                    <th>Units</th>
-                                    <th>Weight</th>
-                                    <th>Rate</th>
-                                    <th>Freight</th>
-                                    <th>Mileage</th>
-                                    <th>Distance</th>
-                                    <th>Load</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {tripType === 'multi_point'
-                                    ? generatedBilties.map((b, idx) => {
-                                          const badge = loadBadgeProps(
-                                              b.actualWeightMt,
-                                              capacityMt,
-                                              false,
-                                          );
-                                          return (
-                                              <tr
-                                                  key={`${b.pickupCode}-${b.dropCode}-${idx}`}
-                                              >
-                                                  <td>{idx + 1}</td>
-                                                  <td className="font-semibold text-slate-800">
-                                                      {b.fromStationName} →{' '}
-                                                      {b.toStationName}{' '}
-                                                      <span className="text-[11px] font-normal text-slate-500">
-                                                          ({b.pickupCode}→
-                                                          {b.dropCode})
-                                                      </span>
-                                                  </td>
-                                                  <td>
-                                                      <span className="inline-block max-w-[140px] truncate align-bottom">
-                                                          {review.customer}
-                                                      </span>
-                                                      {b.gstPayableBy ? (
-                                                          <div className="mt-0.5 text-[11px] text-slate-500">
-                                                              GST:{' '}
-                                                              {b.gstPayableBy}
-                                                          </div>
-                                                      ) : null}
-                                                  </td>
-                                                  <td>
-                                                      {formatDisplayDate(
-                                                          review.biltyDate,
-                                                      )}
-                                                  </td>
-                                                  <td>—</td>
-                                                  <td>—</td>
-                                                  <td>
-                                                      {Number(
-                                                          b.actualWeightMt.toFixed(
-                                                              3,
-                                                          ),
-                                                      )}
-                                                  </td>
-                                                  <td>
-                                                      {formatAmount(b.rate)}
-                                                  </td>
-                                                  <td>
-                                                      <span className="tscm__amount">
-                                                          {formatAmount(
-                                                              b.freightAmount,
+                    {/* 2. Route stops table */}
+                    <div
+                        className="tscm__section"
+                        data-testid={
+                            tripType === 'multi_point'
+                                ? 'ownfleet-confirm-multi-point'
+                                : tripType === 'round_trip'
+                                  ? 'ownfleet-confirm-round-trip'
+                                  : 'ownfleet-confirm-one-way'
+                        }
+                    >
+                        <div className="tscm__section-head">
+                            {tripType === 'multi_point' ? (
+                                <GitFork
+                                    className="size-3.5 text-slate-500"
+                                    aria-hidden
+                                />
+                            ) : (
+                                <ListChecks
+                                    className="size-3.5 text-slate-500"
+                                    aria-hidden
+                                />
+                            )}
+                            <span>Route stops ({legsCount})</span>
+                        </div>
+                        <div className="tscm__table-wrap">
+                            <table
+                                className="tscm__table"
+                                data-testid={
+                                    tripType === 'multi_point'
+                                        ? 'ownfleet-multi-point-bilties-table'
+                                        : tripType === 'round_trip'
+                                          ? 'ownfleet-round-trip-legs-table'
+                                          : 'ownfleet-one-way-legs-table'
+                                }
+                            >
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>From → To</th>
+                                        <th>Customer</th>
+                                        <th>Pickup</th>
+                                        <th>Goods</th>
+                                        <th>Units</th>
+                                        <th>Weight</th>
+                                        <th>Rate</th>
+                                        <th>Freight</th>
+                                        <th>Mileage</th>
+                                        <th>Distance</th>
+                                        <th>Load</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {tripType === 'multi_point'
+                                        ? generatedBilties.map((b, idx) => {
+                                              const badge = loadBadgeProps(
+                                                  b.actualWeightMt,
+                                                  capacityMt,
+                                                  false,
+                                              );
+                                              return (
+                                                  <tr
+                                                      key={`${b.pickupCode}-${b.dropCode}-${idx}`}
+                                                  >
+                                                      <td>{idx + 1}</td>
+                                                      <td className="font-semibold text-slate-800">
+                                                          {b.fromStationName} →{' '}
+                                                          {b.toStationName}{' '}
+                                                          <span className="text-[11px] font-normal text-slate-500">
+                                                              ({b.pickupCode}→
+                                                              {b.dropCode})
+                                                          </span>
+                                                      </td>
+                                                      <td>
+                                                          <span className="inline-block max-w-[140px] truncate align-bottom">
+                                                              {review.customer}
+                                                          </span>
+                                                          {b.gstPayableBy ? (
+                                                              <div className="mt-0.5 text-[11px] text-slate-500">
+                                                                  GST:{' '}
+                                                                  {
+                                                                      b.gstPayableBy
+                                                                  }
+                                                              </div>
+                                                          ) : null}
+                                                      </td>
+                                                      <td>
+                                                          {formatDisplayDate(
+                                                              review.biltyDate,
                                                           )}
-                                                      </span>
-                                                  </td>
-                                                  <td>
-                                                      {mileageNum > 0
-                                                          ? `${mileageNum} KM/LTR`
-                                                          : '—'}
-                                                  </td>
-                                                  <td>
-                                                      {b.distanceKm
-                                                          ? `${b.distanceKm} km`
-                                                          : '—'}
-                                                  </td>
-                                                  <td>
-                                                      <span
-                                                          className={cn(
-                                                              'inline-flex rounded px-2 py-0.5 text-[11px] font-semibold',
-                                                              badge.toneClass,
+                                                      </td>
+                                                      <td>—</td>
+                                                      <td>—</td>
+                                                      <td>
+                                                          {Number(
+                                                              b.actualWeightMt.toFixed(
+                                                                  3,
+                                                              ),
                                                           )}
-                                                      >
-                                                          {badge.label}
-                                                      </span>
-                                                  </td>
-                                              </tr>
-                                          );
-                                      })
-                                    : roundTripLegs.map((leg) => {
-                                          const badge = loadBadgeProps(
-                                              leg.actualWeightMt,
-                                              capacityMt,
-                                              leg.isEmptyLeg,
-                                          );
-                                          const distNum =
-                                              parseNumeric(leg.distanceKm) ?? 0;
-                                          const legMil =
-                                              parseNumeric(
-                                                  leg.mileageKmPerLtr,
-                                              ) ?? mileageNum;
-                                          return (
-                                              <tr key={leg.seq}>
-                                                  <td>{leg.seq}</td>
-                                                  <td className="font-semibold text-slate-800">
-                                                      {leg.fromStation} →{' '}
-                                                      {leg.toStation}
-                                                  </td>
-                                                  <td>
-                                                      <span className="inline-block max-w-[140px] truncate align-bottom">
+                                                      </td>
+                                                      <td>
+                                                          {formatAmount(b.rate)}
+                                                      </td>
+                                                      <td>
+                                                          <span className="tscm__amount">
+                                                              {formatAmount(
+                                                                  b.freightAmount,
+                                                              )}
+                                                          </span>
+                                                      </td>
+                                                      <td>
+                                                          {mileageNum > 0
+                                                              ? `${mileageNum} KM/LTR`
+                                                              : '—'}
+                                                      </td>
+                                                      <td>
+                                                          {b.distanceKm
+                                                              ? `${b.distanceKm} km`
+                                                              : '—'}
+                                                      </td>
+                                                      <td>
+                                                          <span
+                                                              className={cn(
+                                                                  'inline-flex rounded px-2 py-0.5 text-[11px] font-semibold',
+                                                                  badge.toneClass,
+                                                              )}
+                                                          >
+                                                              {badge.label}
+                                                          </span>
+                                                      </td>
+                                                  </tr>
+                                              );
+                                          })
+                                        : roundTripLegs.map((leg) => {
+                                              const badge = loadBadgeProps(
+                                                  leg.actualWeightMt,
+                                                  capacityMt,
+                                                  leg.isEmptyLeg,
+                                              );
+                                              const distNum =
+                                                  parseNumeric(
+                                                      leg.distanceKm,
+                                                  ) ?? 0;
+                                              const legMil =
+                                                  parseNumeric(
+                                                      leg.mileageKmPerLtr,
+                                                  ) ?? mileageNum;
+                                              return (
+                                                  <tr key={leg.seq}>
+                                                      <td>{leg.seq}</td>
+                                                      <td className="font-semibold text-slate-800">
+                                                          {leg.fromStation} →{' '}
+                                                          {leg.toStation}
+                                                      </td>
+                                                      <td>
+                                                          <span className="inline-block max-w-[140px] truncate align-bottom">
+                                                              {leg.isEmptyLeg
+                                                                  ? '—'
+                                                                  : leg.billingCustomer}
+                                                          </span>
+                                                          {!leg.isEmptyLeg &&
+                                                          leg.gstPayableBy ? (
+                                                              <div className="mt-0.5 text-[11px] text-slate-500">
+                                                                  GST:{' '}
+                                                                  {
+                                                                      leg.gstPayableBy
+                                                                  }
+                                                              </div>
+                                                          ) : null}
+                                                      </td>
+                                                      <td>
+                                                          {leg.pickupDate
+                                                              ? formatDisplayDate(
+                                                                    leg.pickupDate,
+                                                                )
+                                                              : formatDisplayDate(
+                                                                    review.biltyDate,
+                                                                )}
+                                                      </td>
+                                                      <td>
                                                           {leg.isEmptyLeg
                                                               ? '—'
-                                                              : leg.billingCustomer}
-                                                      </span>
-                                                      {!leg.isEmptyLeg &&
-                                                      leg.gstPayableBy ? (
-                                                          <div className="mt-0.5 text-[11px] text-slate-500">
-                                                              GST:{' '}
-                                                              {leg.gstPayableBy}
-                                                          </div>
-                                                      ) : null}
-                                                  </td>
-                                                  <td>
-                                                      {leg.pickupDate
-                                                          ? formatDisplayDate(
-                                                                leg.pickupDate,
-                                                            )
-                                                          : formatDisplayDate(
-                                                                review.biltyDate,
-                                                            )}
-                                                  </td>
-                                                  <td>
-                                                      {leg.isEmptyLeg
-                                                          ? '—'
-                                                          : leg.goodsLabel ||
-                                                            '—'}
-                                                  </td>
-                                                  <td>
-                                                      {leg.isEmptyLeg
-                                                          ? '—'
-                                                          : leg.units || '0'}
-                                                  </td>
-                                                  <td>
-                                                      {leg.isEmptyLeg
-                                                          ? '0'
-                                                          : leg.actualWeightMt}
-                                                  </td>
-                                                  <td>
-                                                      {leg.isEmptyLeg ||
-                                                      leg.rate === null
-                                                          ? '₹0.00'
-                                                          : formatAmount(
-                                                                leg.rate,
-                                                            )}
-                                                  </td>
-                                                  <td>
-                                                      <span className="tscm__amount">
-                                                          {leg.freight === null
-                                                              ? 'Restricted'
+                                                              : leg.goodsLabel ||
+                                                                '—'}
+                                                      </td>
+                                                      <td>
+                                                          {leg.isEmptyLeg
+                                                              ? '—'
+                                                              : leg.units ||
+                                                                '0'}
+                                                      </td>
+                                                      <td>
+                                                          {leg.isEmptyLeg
+                                                              ? '0'
+                                                              : leg.actualWeightMt}
+                                                      </td>
+                                                      <td>
+                                                          {leg.isEmptyLeg ||
+                                                          leg.rate === null
+                                                              ? '₹0.00'
                                                               : formatAmount(
-                                                                    leg.freight,
+                                                                    leg.rate,
                                                                 )}
-                                                      </span>
-                                                  </td>
-                                                  <td>
-                                                      {legMil > 0
-                                                          ? `${legMil} KM/LTR`
-                                                          : '0 KM/LTR'}
-                                                  </td>
-                                                  <td>
-                                                      {distNum > 0
-                                                          ? `${distNum} km`
-                                                          : '—'}
-                                                  </td>
-                                                  <td>
-                                                      <span
-                                                          className={cn(
-                                                              'inline-flex rounded px-2 py-0.5 text-[11px] font-semibold',
-                                                              badge.toneClass,
-                                                          )}
-                                                      >
-                                                          {badge.label}
-                                                      </span>
-                                                  </td>
-                                              </tr>
-                                          );
-                                      })}
-                            </tbody>
-                        </table>
+                                                      </td>
+                                                      <td>
+                                                          <span className="tscm__amount">
+                                                              {leg.freight ===
+                                                              null
+                                                                  ? 'Restricted'
+                                                                  : formatAmount(
+                                                                        leg.freight,
+                                                                    )}
+                                                          </span>
+                                                      </td>
+                                                      <td>
+                                                          {legMil > 0
+                                                              ? `${legMil} KM/LTR`
+                                                              : '0 KM/LTR'}
+                                                      </td>
+                                                      <td>
+                                                          {distNum > 0
+                                                              ? `${distNum} km`
+                                                              : '—'}
+                                                      </td>
+                                                      <td>
+                                                          <span
+                                                              className={cn(
+                                                                  'inline-flex rounded px-2 py-0.5 text-[11px] font-semibold',
+                                                                  badge.toneClass,
+                                                              )}
+                                                          >
+                                                              {badge.label}
+                                                          </span>
+                                                      </td>
+                                                  </tr>
+                                              );
+                                          })}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
-                </div>
 
-                {/* 3. Bottom 8 Metric Boxes */}
-                <div className="tscm__totals">
-                    <div className="tscm__total">
-                        <span className="tscm__total-label">Full</span>
-                        <strong>{fullCount}</strong>
-                    </div>
-                    <div className="tscm__total">
-                        <span className="tscm__total-label">Half</span>
-                        <strong>{halfCount}</strong>
-                    </div>
-                    <div className="tscm__total">
-                        <span className="tscm__total-label">Empty</span>
-                        <strong>{emptyCount}</strong>
-                    </div>
-                    <div className="tscm__total">
-                        <span className="tscm__total-label">Total KM</span>
-                        <strong>
-                            {totalKm > 0
-                                ? Number(totalKm.toFixed(1)).toLocaleString(
-                                      'en-IN',
-                                  )
-                                : '0'}
-                        </strong>
-                    </div>
-                    <div className="tscm__total">
-                        <span className="tscm__total-label">Mileage</span>
-                        <strong>
-                            {mileageNum > 0
-                                ? `${mileageNum} KM/LTR`
-                                : '0 KM/LTR'}
-                        </strong>
-                    </div>
-                    <div className="tscm__total">
-                        <span className="tscm__total-label">Freight</span>
-                        <strong>
-                            {review.totals.freight === null
-                                ? 'Restricted'
-                                : formatAmount(freightTotal)}
-                        </strong>
-                    </div>
-                    <div className="tscm__total">
-                        <span className="tscm__total-label">Expenses</span>
-                        <strong>
-                            {review.totals.freight === null
-                                ? 'Restricted'
-                                : formatAmount(dieselExpense)}
-                        </strong>
-                    </div>
-                    <div className="tscm__total tscm__total--profit">
-                        <span className="tscm__total-label">Est. Profit</span>
-                        <strong>
-                            {review.totals.freight === null
-                                ? 'Restricted'
-                                : formatAmount(estProfit)}
-                        </strong>
+                    {/* 3. Bottom 8 Metric Boxes */}
+                    <div className="tscm__totals">
+                        <div className="tscm__total">
+                            <span className="tscm__total-label">Full</span>
+                            <strong>{fullCount}</strong>
+                        </div>
+                        <div className="tscm__total">
+                            <span className="tscm__total-label">Half</span>
+                            <strong>{halfCount}</strong>
+                        </div>
+                        <div className="tscm__total">
+                            <span className="tscm__total-label">Empty</span>
+                            <strong>{emptyCount}</strong>
+                        </div>
+                        <div className="tscm__total">
+                            <span className="tscm__total-label">Total KM</span>
+                            <strong>
+                                {totalKm > 0
+                                    ? Number(totalKm.toFixed(1)).toLocaleString(
+                                          'en-IN',
+                                      )
+                                    : '0'}
+                            </strong>
+                        </div>
+                        <div className="tscm__total">
+                            <span className="tscm__total-label">Mileage</span>
+                            <strong>
+                                {mileageNum > 0
+                                    ? `${mileageNum} KM/LTR`
+                                    : '0 KM/LTR'}
+                            </strong>
+                        </div>
+                        <div className="tscm__total">
+                            <span className="tscm__total-label">Freight</span>
+                            <strong>
+                                {review.totals.freight === null
+                                    ? 'Restricted'
+                                    : formatAmount(freightTotal)}
+                            </strong>
+                        </div>
+                        <div className="tscm__total">
+                            <span className="tscm__total-label">Expenses</span>
+                            <strong>
+                                {review.totals.freight === null
+                                    ? 'Restricted'
+                                    : formatAmount(dieselExpense)}
+                            </strong>
+                        </div>
+                        <div className="tscm__total tscm__total--profit">
+                            <span className="tscm__total-label">
+                                Est. Profit
+                            </span>
+                            <strong>
+                                {review.totals.freight === null
+                                    ? 'Restricted'
+                                    : formatAmount(estProfit)}
+                            </strong>
+                        </div>
                     </div>
                 </div>
 

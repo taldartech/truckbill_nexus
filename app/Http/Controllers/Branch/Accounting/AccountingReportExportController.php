@@ -48,6 +48,7 @@ class AccountingReportExportController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->authorizeAccounting($actor, $company, $branch, $this->authorizer, PermissionCodes::BRANCH_ACCOUNTING_REPORT_VIEW);
+        $this->authorizeAccounting($actor, $company, $branch, $this->authorizer, PermissionCodes::PLATFORM_EXPORT);
 
         $validated = $request->validate([
             'report' => ['required', Rule::in(AccountingReportExportBuilder::REPORTS)],

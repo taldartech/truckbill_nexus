@@ -16,6 +16,7 @@ use Tests\TestCase;
 require_once __DIR__.'/Support/ValidVehicleRegistration.php';
 require_once __DIR__.'/Support/Payments/bindsHarnessGateway.php';
 require_once __DIR__.'/Support/LeadTrialWorkspaceHelpers.php';
+require_once __DIR__.'/Support/PdfTextExtractor.php';
 require_once __DIR__.'/Support/UlipHttpFake.php';
 
 /*
@@ -109,12 +110,12 @@ function geographyIdsFor(string $stateName = 'Maharashtra', string $cityName = '
 }
 
 /**
- * Establish Owner management company context (session) then continue.
+ * Open an Owner Panel company resource. Does not store company in session.
  */
 function enterManagementCompany(Company $company, ?string $redirect = null): TestResponse
 {
     return test()->post(route('workspace.context.company', ['company' => $company]), [
-        'redirect' => $redirect ?? internalRoute('owner.companies.index'),
+        'redirect' => $redirect ?? internalRoute('owner.companies.settings', ['company' => $company]),
     ]);
 }
 
@@ -127,17 +128,17 @@ function enterBranchWorkspace(Company $company, Branch $branch, ?string $redirec
         'company' => $company,
         'branch' => $branch,
     ]), [
-        'redirect' => $redirect ?? internalRoute('branch.dashboard'),
+        'redirect' => $redirect ?? internalRoute('dashboard'),
     ]);
 }
 
 /**
- * Seed Owner management company session without an HTTP round-trip.
+ * Seed Owner Panel session state without an HTTP round-trip. Company is not stored.
  */
 function seedManagementSession(Company $company): void
 {
+    unset($company);
     test()->withSession([
-        WorkspaceSession::COMPANY_KEY => $company->id,
         WorkspaceSession::VERSION_KEY => 1,
     ]);
 }
@@ -147,8 +148,8 @@ function seedManagementSession(Company $company): void
  */
 function seedBranchSession(Company $company, Branch $branch): void
 {
+    unset($company);
     test()->withSession([
-        WorkspaceSession::COMPANY_KEY => $company->id,
         WorkspaceSession::BRANCH_KEY => $branch->id,
         WorkspaceSession::VERSION_KEY => 1,
     ]);

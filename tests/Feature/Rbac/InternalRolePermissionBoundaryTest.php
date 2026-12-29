@@ -7,6 +7,7 @@
 use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\Exceptions\RbacAuthorizationException;
 use App\Domains\Rbac\PermissionAuthorizer;
+use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Rbac\PermissionMasterService;
 use App\Domains\Rbac\RoleAssignmentService;
 use App\Models\Role;
@@ -25,7 +26,7 @@ afterEach(function () {
     TenantContextHolder::clear();
 });
 
-test('sales executive has no CRM permissions until Super Admin grants them', function () {
+test('sales executive receives default CRM permissions and still needs explicit extra grants', function () {
     $sa = User::factory()->superAdmin()->create();
     $rbac = app(RoleAssignmentService::class);
     $master = app(PermissionMasterService::class);
@@ -37,21 +38,21 @@ test('sales executive has no CRM permissions until Super Admin grants them', fun
         'password' => 'password',
     ], Role::query()->where('slug', 'internal.sales_executive')->where('domain', PermissionDomain::Internal->value)->firstOrFail());
 
-    expect($auth->allowsInternal($sales, 'internal.crm.leads.view'))->toBeFalse()
+    expect($auth->allowsInternal($sales, PermissionCodes::INTERNAL_CRM_VIEW))->toBeTrue()
+        ->and($auth->allowsInternal($sales, PermissionCodes::INTERNAL_CRM_CREATE))->toBeTrue()
         ->and($auth->allowsInternal($sales, 'internal.crm.tickets.view'))->toBeFalse();
 
     $permission = $master->createPermission($sa, [
         'domain' => PermissionDomain::Internal,
         'module' => 'crm',
-        'submodule' => 'leads',
-        'name' => 'View leads',
-        'code' => 'internal.crm.leads.view',
+        'submodule' => 'tickets',
+        'name' => 'View tickets',
+        'code' => 'internal.crm.tickets.view',
     ]);
     $role = Role::query()->where('slug', 'internal.sales_executive')->firstOrFail();
-    $master->assignPermissionToRole($sa, $role, $permission, 'Grant leads view');
+    $master->assignPermissionToRole($sa, $role, $permission, 'Grant tickets view');
 
-    expect($auth->allowsInternal($sales, 'internal.crm.leads.view'))->toBeTrue()
-        ->and($auth->allowsInternal($sales, 'internal.crm.tickets.view'))->toBeFalse();
+    expect($auth->allowsInternal($sales, 'internal.crm.tickets.view'))->toBeTrue();
 });
 
 test('support executive cannot administer internal users even with a support permission', function () {

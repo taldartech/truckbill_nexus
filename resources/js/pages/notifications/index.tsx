@@ -2,6 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { Bell } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
+import { formatDisplayDateTime } from '@/lib/dates';
 
 type NotificationRow = {
     id: string;
@@ -105,7 +106,7 @@ export default function NotificationsIndex({
                                     <p className="text-xs text-muted-foreground">
                                         {row.category}
                                         {row.created_at
-                                            ? ` · ${new Date(row.created_at).toLocaleString()}`
+                                            ? ` · ${formatDisplayDateTime(row.created_at)}`
                                             : ''}
                                     </p>
                                 </div>

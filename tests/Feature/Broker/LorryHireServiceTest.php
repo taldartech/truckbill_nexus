@@ -39,7 +39,7 @@ afterEach(function () {
     TenantContextHolder::clear();
 });
 
-test('phase6 broker lorry hire permissions register without blanket grants', function () {
+test('phase6 broker lorry hire permissions register and default admin receives hire view and create', function () {
     $codes = collect(Permission::query()->where('code', 'like', 'broker.lorry_hire.%')->pluck('code'));
 
     expect($codes)->toContain(PermissionCodes::BROKER_LORRY_HIRE_VIEW)
@@ -48,10 +48,15 @@ test('phase6 broker lorry hire permissions register without blanket grants', fun
     $admin = Role::query()->where('slug', 'customer.admin')->firstOrFail();
     $granted = RolePermission::query()
         ->where('role_id', $admin->id)
-        ->whereIn('permission_id', Permission::query()->where('code', 'like', 'broker.%')->pluck('id'))
-        ->exists();
+        ->whereNull('deactivated_at')
+        ->whereIn('permission_id', Permission::query()->whereIn('code', [
+            PermissionCodes::BROKER_LORRY_HIRE_VIEW,
+            PermissionCodes::BROKER_LORRY_HIRE_CREATE,
+            PermissionCodes::BROKER_LORRY_HIRE_EDIT,
+        ])->pluck('id'))
+        ->count();
 
-    expect($granted)->toBeFalse();
+    expect($granted)->toBe(3);
 });
 
 test('broker lr with market vehicle creates pending lorry hire with freight and tds snapshot', function () {

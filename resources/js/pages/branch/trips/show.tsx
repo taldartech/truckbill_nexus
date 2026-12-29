@@ -55,6 +55,10 @@ import {
 import { SearchableStationSelect } from '@/components/searchable-station-select';
 import { Button } from '@/components/ui/button';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
+import {
+    TripTollTransactions,
+    type TripTollTransactionsPayload,
+} from '@/components/ulip/trip-toll-transactions';
 import { formatAmount, formatKgAsMt } from '@/lib/display-format';
 import { formatDisplayDateTime } from '@/lib/dates';
 import { Input } from '@/components/ui/input';
@@ -157,6 +161,7 @@ type ExpenseRow = {
 };
 
 type Props = {
+    tollTransactions?: TripTollTransactionsPayload | null;
     trip: Trip;
     movements: Movements;
     reconciliation: {
@@ -177,6 +182,7 @@ type Props = {
         consignors: PartyOption[];
         consignees: PartyOption[];
         expense_categories: Array<{ id: string; name: string }>;
+        vendors?: Array<{ id: string; name: string }>;
         payment_modes: Array<{ id: string; name: string }>;
         bank_cash_accounts: Array<{ id: string; name: string }>;
     };
@@ -280,6 +286,7 @@ export default function TripShow({
     profit,
     is_archived = false,
     archived_info = null,
+    tollTransactions = null,
 }: Props) {
     const { flash, errors } = usePage<{
         flash?: { success?: string | null; info?: string | null };
@@ -1569,6 +1576,12 @@ export default function TripShow({
                                     </div>
                                 </TripDetailCard>
                             </div>
+
+                            <TripTollTransactions
+                                tripId={trip.id}
+                                tolls={tollTransactions}
+                                paymentOptions={formOptions}
+                            />
 
                             <TripDetailCard title="Dispatch & completion">
                                 <div className="space-y-3 p-4">

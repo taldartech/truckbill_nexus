@@ -7,6 +7,7 @@ namespace Database\Seeders;
 use App\Domains\Ulip\Enums\UlipImplementationStatus;
 use App\Models\Ulip\UlipApi;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Arr;
 
 class UlipApiCatalogueSeeder extends Seeder
 {
@@ -16,6 +17,17 @@ class UlipApiCatalogueSeeder extends Seeder
         $mcaEnabled = ! app()->environment('production');
 
         foreach ($this->definitions($mcaEnabled) as $definition) {
+            $existing = UlipApi::query()->where('code', $definition['code'])->first();
+            if ($existing?->implementation_status === UlipImplementationStatus::Implemented) {
+                $definition = Arr::except($definition, [
+                    'staging_verification_status',
+                    'production_authorization_status',
+                    'is_enabled',
+                    'supported_consumer_types',
+                    'approved_purposes',
+                ]);
+            }
+
             UlipApi::query()->updateOrCreate(
                 ['code' => $definition['code']],
                 $definition,
@@ -31,6 +43,9 @@ class UlipApiCatalogueSeeder extends Seeder
         $this->upsertVahan($mcaEnabled);
         $this->upsertVahanChassis($mcaEnabled);
         $this->upsertTgvahan($mcaEnabled);
+        $this->upsertWorkspaceApi('FASTAG_01', 'FASTag toll crossings', 'FASTag', 'FASTag toll crossings of a vehicle during the previous 72 hours.', '/ulip/v1.0.0/FASTAG/01', 'business_fastag_crossings', $mcaEnabled);
+        $this->upsertWorkspaceApi('TOLL_01', 'Toll charges', 'Toll', 'Published toll plaza tariffs by toll code, toll name or state.', '/ulip/v1.0.0/TOLL/01', 'business_toll_rates', $mcaEnabled);
+        $this->upsertWorkspaceApi('FASTAG_02', 'FASTag details', 'FASTag', 'FASTag details by vehicle number or FASTag ID.', '/ulip/v1.0.0/FASTAG/02', 'business_fastag_details', $mcaEnabled);
     }
 
     /**
@@ -38,21 +53,6 @@ class UlipApiCatalogueSeeder extends Seeder
      */
     private function definitions(bool $mcaEnabled): array
     {
-        $pending = [
-            'implementation_status' => UlipImplementationStatus::PendingImplementation,
-            'staging_verification_status' => 'pending',
-            'production_authorization_status' => 'not_authorized',
-            'is_enabled' => false,
-            'adapter_key' => null,
-            'upstream_path' => null,
-            'supported_consumer_types' => ['internal_admin'],
-            'approved_purposes' => [
-                'internal_lead_identification',
-                'internal_staging_test',
-                'internal_admin_probe',
-            ],
-        ];
-
         $mcaTemplate = [
             'category' => 'MCA',
             'implementation_status' => UlipImplementationStatus::Implemented,
@@ -68,18 +68,6 @@ class UlipApiCatalogueSeeder extends Seeder
         ];
 
         return [
-            array_merge($pending, [
-                'code' => 'FASTAG_01',
-                'name' => 'FASTag API 01',
-                'category' => 'FASTag',
-                'description' => 'FASTag API 01 (Pending Implementation).',
-            ]),
-            array_merge($pending, [
-                'code' => 'FASTAG_02',
-                'name' => 'FASTag API 02',
-                'category' => 'FASTag',
-                'description' => 'FASTag API 02 (Pending Implementation).',
-            ]),
             array_merge($mcaTemplate, [
                 'code' => 'MCA_03',
                 'name' => 'Company information',
@@ -100,12 +88,6 @@ class UlipApiCatalogueSeeder extends Seeder
                 'adapter_key' => 'mca_05',
                 'upstream_path' => '/ulip/v1.0.0/MCA/05',
                 'description' => 'MCA director profile lookup.',
-            ]),
-            array_merge($pending, [
-                'code' => 'TOLL_01',
-                'name' => 'Toll charges',
-                'category' => 'Toll',
-                'description' => 'Toll charges (Pending Implementation).',
             ]),
         ];
     }
@@ -385,6 +367,50 @@ class UlipApiCatalogueSeeder extends Seeder
         }
 
         $existing->save();
+    }
+
+    /**
+     * Register a workspace API. Once implemented, reseeding keeps the stored
+     * enablement, consumer types, purposes and authorization statuses.
+     */
+    private function upsertWorkspaceApi(
+        string $code,
+        string $name,
+        string $category,
+        string $description,
+        string $upstreamPath,
+        string $purpose,
+        bool $enabledOutsideProduction,
+    ): void {
+        $metadata = [
+            'name' => $name,
+            'category' => $category,
+            'description' => $description,
+            'adapter_key' => strtolower($code),
+            'upstream_path' => $upstreamPath,
+            'implementation_status' => UlipImplementationStatus::Implemented,
+        ];
+        $defaults = [
+            'is_enabled' => $enabledOutsideProduction,
+            'supported_consumer_types' => ['internal_admin', 'workspace'],
+            'approved_purposes' => [$purpose, 'internal_staging_test', 'internal_admin_probe'],
+        ];
+
+        $existing = UlipApi::query()->where('code', $code)->first();
+        if ($existing === null) {
+            UlipApi::query()->create([
+                'code' => $code,
+                ...$metadata,
+                ...$defaults,
+                'staging_verification_status' => 'pending',
+                'production_authorization_status' => 'not_authorized',
+            ]);
+
+            return;
+        }
+
+        $wasPending = $existing->implementation_status !== UlipImplementationStatus::Implemented;
+        $existing->forceFill($wasPending ? [...$metadata, ...$defaults] : $metadata)->save();
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
+use App\Domains\Subscription\Billing\SubscriptionInvoiceCollectionService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceNumberingService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
@@ -55,7 +56,7 @@ class SubscriptionInvoiceController extends Controller
                 'paymentIntent:id,status,verification_status,gateway_payment_id,updated_at',
                 'billingProfile:id,legal_name,gstin',
             ])
-            ->orderByDesc('payment_at')
+            ->orderByDesc('invoice_date')
             ->orderByDesc('created_at');
 
         if ($customerCompanyId !== '') {
@@ -150,26 +151,36 @@ class SubscriptionInvoiceController extends Controller
                     'id' => $invoice->id,
                     'document_type' => $invoice->document_type,
                     'company_id' => $invoice->company_id,
-                    'company_name' => $invoice->company?->name,
+                    'company_name' => $invoice->company !== null
+                        ? $invoice->company->name
+                        : (is_array($invoice->customer_snapshot) ? ($invoice->customer_snapshot['legal_name'] ?? null) : null),
                     'purchase_details' => $firstDesc ?: ucwords(str_replace('_', ' ', (string) ($invoice->purchase_type ?? 'subscription'))),
                     'purchase_type' => $invoice->purchase_type,
                     'payment_reference' => $invoice->payment_reference ?? $invoice->payment_intent_id,
-                    'payment_date' => $paymentAt->toDateString(),
+                    'payment_date' => $invoice->payment_at !== null
+                        ? $paymentAt->toDateString()
+                        : null,
                     'invoice_number' => $isApproved
                         ? ($invoice->invoice_number ?? $invoice->approved_number)
                         : null,
                     'billing_profile_id' => $invoice->billing_profile_id,
                     'billing_profile_name' => $supplierName ?? $invoice->billingProfile?->legal_name,
                     'status' => $invoice->status,
+                    'payment_status' => $invoice->payment_status,
+                    'email_status' => $invoice->email_status,
+                    'collection_mode' => $invoice->collection_mode,
+                    'received_amount' => (string) $invoice->received_amount,
+                    'outstanding_amount' => (string) $invoice->outstanding_amount,
                     'is_approved' => $isApproved,
                     'financial_year' => $invoice->financial_year,
                     'taxable_amount' => (string) ($invoice->taxable_amount ?: $invoice->amount),
                     'total_tax_amount' => (string) ($invoice->total_tax_amount ?? '0.00'),
                     'amount' => (string) $invoice->amount,
                     'currency' => $invoice->currency,
-                    'invoice_date' => $isApproved
-                        ? ($invoice->invoice_date?->toDateString() ?? ($invoice->issued_at ?? $invoice->approved_at)?->setTimezone('Asia/Kolkata')->toDateString())
-                        : null,
+                    'invoice_date' => $invoice->invoice_date?->toDateString()
+                        ?? ($isApproved
+                            ? ($invoice->issued_at ?? $invoice->approved_at)?->setTimezone('Asia/Kolkata')->toDateString()
+                            : null),
                     'statutory_deadline' => $deadline->toDateString(),
                     'is_overdue' => ! $isApproved && $todayIst->greaterThan($deadline),
                     'view_url' => route('admin.subscription-invoices.show', $invoice),
@@ -182,6 +193,7 @@ class SubscriptionInvoiceController extends Controller
             })->values()->all(),
             'links' => [
                 'index' => route('admin.subscription-invoices'),
+                'create' => $canManage ? route('admin.subscription-invoices.create') : null,
                 'billing_profiles' => route('admin.billing-profiles.index'),
             ],
         ]);
@@ -247,6 +259,7 @@ class SubscriptionInvoiceController extends Controller
 
         return Inertia::render('admin/subscription-invoice-show', [
             'document' => $this->documents->presentation($invoice),
+            'collection' => app(SubscriptionPreInvoiceController::class)->collectionPayload($invoice),
             'canManage' => $canManage,
             'activeProfiles' => $activeProfiles,
             'approvalDefaults' => [
@@ -268,6 +281,16 @@ class SubscriptionInvoiceController extends Controller
                 'credit_note' => $invoice->document_type === 'tax_invoice' && $isApproved && $canManage
                     ? route('admin.subscription-invoices.credit-note', $invoice)
                     : null,
+                'email' => $isApproved && $canManage ? route('admin.subscription-invoices.email', $invoice) : null,
+                'cancel' => ! $isApproved && $canManage && $invoice->isInvoiceFirst()
+                    ? route('admin.subscription-invoices.cancel', $invoice)
+                    : null,
+                'edit' => $invoice->canEditCommercials() && $canManage
+                    ? route('admin.subscription-invoices.edit', $invoice)
+                    : null,
+                'record_payment' => $canManage ? route('admin.subscription-invoices.payments.store', $invoice) : null,
+                'link_company' => $canManage ? route('admin.subscription-invoices.link-company', $invoice) : null,
+                'activate' => $canManage ? route('admin.subscription-invoices.activate', $invoice) : null,
             ],
         ]);
     }
@@ -313,7 +336,14 @@ class SubscriptionInvoiceController extends Controller
         }
 
         if ($request->query('format') === 'pdf' || $request->boolean('pdf')) {
-            $company = Company::query()->whereKey($invoice->company_id)->firstOrFail();
+            $company = $invoice->company_id !== null
+                ? Company::query()->whereKey($invoice->company_id)->first()
+                : null;
+            if ($company === null) {
+                return response('Link a customer company before downloading the PDF.', 422, [
+                    'Content-Type' => 'text/plain; charset=UTF-8',
+                ]);
+            }
             try {
                 $rendered = app(DocumentPrintAttachmentService::class)->renderForDownload(
                     company: $company,
@@ -365,6 +395,10 @@ class SubscriptionInvoiceController extends Controller
                 $validated['remark'] ?? null,
             );
             $this->documents->dispatchEmail($approved);
+            if ($approved->isInvoiceFirst() && $approved->payment_status === SubscriptionInvoice::PAYMENT_PAID) {
+                app(SubscriptionInvoiceCollectionService::class)
+                    ->activateIfReady($actor, $approved->fresh() ?? $approved);
+            }
         } catch (SubscriptionDomainException $e) {
             return back()->withErrors(['approval' => $e->getMessage()])->withInput();
         }

@@ -21,6 +21,7 @@ use App\Models\Crm\LeadActivity;
 use App\Models\Crm\LeadOnboardingInvitation;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\RolePermission;
 use App\Models\User;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
@@ -87,7 +88,14 @@ function adminParityGrantRolePermissions(Role $role, array $codes, User $actor):
     }
 
     foreach ($permissions as $permission) {
-        $master->assignPermissionToRole($actor, $role, $permission, 'Parity test grant');
+        $alreadyGranted = RolePermission::query()
+            ->where('role_id', $role->id)
+            ->where('permission_id', $permission->id)
+            ->whereNull('deactivated_at')
+            ->exists();
+        if (! $alreadyGranted) {
+            $master->assignPermissionToRole($actor, $role, $permission, 'Parity test grant');
+        }
     }
 }
 

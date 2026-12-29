@@ -23,11 +23,14 @@ export function AppIndexPage({
 
 export function AppIndexListCard({
     title,
+    titleAs,
     toolbar,
     children,
     className,
 }: {
     title: ReactNode;
+    /** Register pages use the card title as the page heading. */
+    titleAs?: 'h1' | 'h2';
     toolbar?: ReactNode;
     children: ReactNode;
     className?: string;
@@ -42,6 +45,7 @@ export function AppIndexListCard({
             <AppCardHeader
                 className="app-index-list-card__header items-center bg-[linear-gradient(135deg,#2fb36f_0%,#23965c_100%)] px-3 py-2.5 text-white sm:px-4"
                 title={title}
+                titleAs={titleAs}
                 titleClassName="text-[0.95rem] font-semibold tracking-normal text-white"
                 actions={toolbar}
                 actionsClassName="app-index-card-toolbar gap-2"

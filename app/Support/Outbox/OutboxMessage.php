@@ -2,10 +2,10 @@
 
 namespace App\Support\Outbox;
 
+use App\Models\Model;
 use App\Support\Tenant\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
-use Illuminate\Database\Eloquent\Model;
 
 /**
  * @property string $id

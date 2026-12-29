@@ -28,7 +28,9 @@ final class CrmLeadWorkspacePresenter
      * @return array<string, array{
      *     subscription_status: string,
      *     subscription_plan: string|null,
-     *     renewal_date: string|null
+     *     renewal_date: string|null,
+     *     display_date_label: string|null,
+     *     display_date: string|null
      * }>
      */
     public function indexSubscriptionSummariesByCompanyId(Collection $companies): array
@@ -49,7 +51,9 @@ final class CrmLeadWorkspacePresenter
             $summaries[$company->id] = [
                 'subscription_status' => $lifecycle['status']->value,
                 'subscription_plan' => $this->planLabelFromSubscription($active),
-                'renewal_date' => $active?->common_renewal_date?->toDateString(),
+                'renewal_date' => $lifecycle['display_date'] ?? $active?->common_renewal_date?->toDateString(),
+                'display_date_label' => $lifecycle['display_date_label'] ?? null,
+                'display_date' => $lifecycle['display_date'] ?? null,
             ];
         }
 
@@ -170,10 +174,14 @@ final class CrmLeadWorkspacePresenter
                     ])
                     : null,
                 'lifecycle_status' => $lifecycle['status']->value,
-                'trial_ends_at' => $lifecycle['trial_ends_at'],
+                'trial_ends_at' => $lifecycle['status'] === SubscriptionLifecycleStatus::Trial
+                    ? $lifecycle['trial_ends_at']
+                    : null,
                 'paid_through_date' => $lifecycle['paid_through_date'],
                 'plan_summary' => $this->planLabelFromSubscription($active),
-                'renewal_date' => $active?->common_renewal_date?->toDateString(),
+                'renewal_date' => $lifecycle['display_date'] ?? $active?->common_renewal_date?->toDateString(),
+                'display_date_label' => $lifecycle['display_date_label'] ?? null,
+                'display_date' => $lifecycle['display_date'] ?? null,
                 'active_subscription' => $active === null ? null : [
                     'id' => $active->id,
                     'status' => $active->status,
@@ -270,9 +278,45 @@ final class CrmLeadWorkspacePresenter
                 ->values()
                 ->all();
 
+        $invoiceFirst = SubscriptionInvoice::query()
+            ->with(['company:id,name', 'subscription:id,status'])
+            ->where('collection_mode', SubscriptionInvoice::COLLECTION_INVOICE_FIRST)
+            ->where(function ($query) use ($companyIds, $lead): void {
+                $query->where('lead_id', $lead->id);
+                if ($companyIds !== []) {
+                    $query->orWhereIn('company_id', $companyIds);
+                }
+            })
+            ->orderByDesc('invoice_date')
+            ->limit(10)
+            ->get()
+            ->map(function (SubscriptionInvoice $invoice): array {
+                $customer = is_array($invoice->customer_snapshot) ? $invoice->customer_snapshot : [];
+                $companyName = $invoice->company instanceof Company
+                    ? (string) $invoice->company->name
+                    : '';
+
+                return [
+                    'id' => $invoice->id,
+                    'invoice_number' => $invoice->invoice_number ?? $invoice->approved_number,
+                    'invoice_date' => $invoice->invoice_date?->toDateString(),
+                    'customer_name' => (string) ($customer['legal_name'] ?? $companyName),
+                    'status' => $invoice->status,
+                    'payment_status' => $invoice->payment_status,
+                    'total_amount' => (string) $invoice->amount,
+                    'received_amount' => (string) $invoice->received_amount,
+                    'outstanding_amount' => (string) $invoice->outstanding_amount,
+                    'subscription_status' => $invoice->subscription?->status,
+                    'show_url' => route('admin.subscription-invoices.show', $invoice),
+                ];
+            })
+            ->values()
+            ->all();
+
         return [
             'payments' => array_values($payments),
             'invoices' => array_values($invoices),
+            'invoice_first' => $invoiceFirst,
         ];
     }
 

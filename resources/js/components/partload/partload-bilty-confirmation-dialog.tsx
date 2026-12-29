@@ -71,6 +71,7 @@ export type PartloadBiltyCreateReview = {
     to: string;
     grNumber: string;
     clientInvoiceNumber: string;
+    clientReferenceNumber: string;
     lcNumber: string;
     lcDate: string;
     sealNumber: string;
@@ -263,6 +264,10 @@ function DocumentReferences({ review }: { review: PartloadBiltyCreateReview }) {
         {
             label: 'Client Invoice No.',
             value: review.clientInvoiceNumber || null,
+        },
+        {
+            label: 'Client Reference Number',
+            value: review.clientReferenceNumber || null,
         },
         { label: 'LC Number', value: review.lcNumber || null },
         {

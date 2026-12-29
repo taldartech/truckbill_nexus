@@ -483,9 +483,18 @@ final class OwnFleetRouteService
                 $map[(int) $leg['sequence_no']] = $primaryLr->id;
             }
         }
+        $primaryCustomerId = filled($primaryLr->billing_customer_party_id)
+            ? (string) $primaryLr->billing_customer_party_id
+            : null;
         $hasStopWiseCustomer = collect($legs)
             ->where('is_empty_leg', false)
-            ->contains(fn (array $leg): bool => filled($leg['billing_customer_party_id'] ?? null));
+            ->contains(function (array $leg) use ($primaryCustomerId): bool {
+                $legCustomerId = filled($leg['billing_customer_party_id'] ?? null)
+                    ? (string) $leg['billing_customer_party_id']
+                    : null;
+
+                return $legCustomerId !== null && $legCustomerId !== $primaryCustomerId;
+            });
 
         $primaryLr->forceFill([
             'billing_scope' => $hasStopWiseCustomer ? 'leg_wise' : 'whole_lr',
@@ -595,6 +604,7 @@ final class OwnFleetRouteService
             'goods_value' => $leg['goods_value'],
             'external_gr_number' => $isLead ? ($topPayload['external_gr_number'] ?? null) : null,
             'client_invoice_number' => $isLead ? ($topPayload['client_invoice_number'] ?? null) : null,
+            'client_reference_number' => $isLead ? ($topPayload['client_reference_number'] ?? null) : null,
             'reference_by' => $isLead ? ($topPayload['reference_by'] ?? null) : null,
             'reference_by_party_id' => $isLead ? ($topPayload['reference_by_party_id'] ?? null) : null,
         ];

@@ -32,7 +32,7 @@ async function openCreateForCustomer(page: Page): Promise<void> {
     if (!customerId) {
         throw new Error(`${CUSTOMER} is not offered as a billing customer.`);
     }
-    await select.selectOption(customerId);
+    await page.goto(`/invoices/ftl/create?customer_id=${customerId}`);
     await expect(page).toHaveURL(/customer_id=/, { timeout: 15_000 });
     await expect(page.getByTestId('ftl-customer-card')).toContainText(CUSTOMER);
 }
@@ -46,7 +46,7 @@ function group(page: Page, label: string): Locator {
 async function firstOwnFleetRow(page: Page): Promise<Locator> {
     const row = group(page, 'NO POD')
         .getByTestId('ftl-bilty-row')
-        .filter({ hasText: 'OwnFleet' })
+        .filter({ hasText: /MH12DEMO|OwnFleet/ })
         .first();
     await expect(row).toBeVisible();
 

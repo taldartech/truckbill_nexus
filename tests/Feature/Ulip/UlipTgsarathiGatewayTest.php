@@ -121,7 +121,25 @@ test('tgsarathi01 classifies documented provider http failures', function (int $
 
     expect($result->status)->toBe(UlipResultStatus::ProviderFailed)
         ->and($result->wasDispatched)->toBeTrue();
-})->with([400, 403, 500, 502]);
+})->with([400, 500, 502]);
+
+test('tgsarathi01 classifies a persistent provider 403 as authentication failure', function () {
+    $host = parse_url((string) config('ulip.base_url'), PHP_URL_HOST);
+    replaceUlipHttpFake([
+        $host.'/ulip/v1.0.0/user/login' => Http::response(['token' => 'ulip-test-token'], 200),
+        $host.'/ulip/v1.0.0/TGSARATHI/01' => Http::response([
+            'response' => null,
+            'error' => 'true',
+            'code' => '403',
+            'message' => 'Forbidden',
+        ], 403),
+    ]);
+
+    $result = app(UlipService::class)->tgsarathi01(tgsarathiExecutionContext(), 'AP01120130018301');
+
+    expect($result->status)->toBe(UlipResultStatus::AuthenticationFailed)
+        ->and($result->wasDispatched)->toBeTrue();
+});
 
 test('tgsarathi01 rejects a disabled catalogue row without dispatch', function () {
     UlipApi::query()->where('code', 'TGSARATHI_01')->update(['is_enabled' => false]);

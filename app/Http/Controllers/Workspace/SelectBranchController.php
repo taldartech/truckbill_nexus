@@ -40,6 +40,10 @@ class SelectBranchController extends Controller
             abort(403, 'Branch Panel is not available for this company.');
         }
 
+        if (WorkspaceSession::hasBranch($request)) {
+            return redirect()->route('dashboard');
+        }
+
         $branches = $this->navigation->accessibleBranches($user, $company);
         if ($branches->isEmpty()) {
             return redirect()->route('workspace.no-access');
@@ -52,9 +56,9 @@ class SelectBranchController extends Controller
             } catch (CompanyAccessException) {
                 abort(403, 'Branch access denied.');
             }
-            WorkspaceSession::sync($request, $company->id, $branch->id);
+            WorkspaceSession::enterBranch($request, $branch->id);
 
-            return redirect()->route('branch.dashboard');
+            return redirect()->route('dashboard');
         }
 
         return Inertia::render('workspace/select-branch', [

@@ -24,7 +24,7 @@ type Props = {
 export function BranchContextEnterControl({
     company,
     branch,
-    redirect = '/operations',
+    redirect = '/dashboard',
     label = 'Enter Branch Panel',
     className,
     buttonVariant = 'default',
