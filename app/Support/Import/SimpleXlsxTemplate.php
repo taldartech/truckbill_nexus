@@ -7,7 +7,7 @@ namespace App\Support\Import;
 use ZipArchive;
 
 /**
- * Builds an .xlsx template (data + instructions, optional hidden Lists sheet) without a spreadsheet package.
+ * Builds an .xlsx template (data sheet, optional instructions, optional hidden Lists) without a spreadsheet package.
  */
 final class SimpleXlsxTemplate
 {
@@ -29,6 +29,7 @@ final class SimpleXlsxTemplate
         array $conditionalRules = [],
         array $dropdowns = [],
         array $columnFormats = [],
+        bool $withInstructions = true,
     ): string {
         $tmp = tempnam(sys_get_temp_dir(), 'bulk-xlsx-');
         if ($tmp === false) {
@@ -46,18 +47,21 @@ final class SimpleXlsxTemplate
         $listColumns = $this->normalizedDropdowns($headers, $dropdowns);
         $hasLists = $listColumns !== [];
 
-        $zip->addFromString('[Content_Types].xml', $this->contentTypes($hasLists));
+        $zip->addFromString('[Content_Types].xml', $this->contentTypes($withInstructions, $hasLists));
         $zip->addFromString('_rels/.rels', $this->rootRels());
-        $zip->addFromString('xl/workbook.xml', $this->workbook($dataSheetName, $hasLists));
-        $zip->addFromString('xl/_rels/workbook.xml.rels', $this->workbookRels($hasLists));
+        $zip->addFromString('xl/workbook.xml', $this->workbook($dataSheetName, $withInstructions, $hasLists));
+        $zip->addFromString('xl/_rels/workbook.xml.rels', $this->workbookRels($withInstructions, $hasLists));
         $zip->addFromString('xl/styles.xml', $this->styles());
         $zip->addFromString(
             'xl/worksheets/sheet1.xml',
             $this->dataSheet($headers, $requiredHeaders, $conditionalRules, $listColumns, $columnFormats),
         );
-        $zip->addFromString('xl/worksheets/sheet2.xml', $this->instructionsSheet($instructions));
+        if ($withInstructions) {
+            $zip->addFromString('xl/worksheets/sheet2.xml', $this->instructionsSheet($instructions));
+        }
         if ($hasLists) {
-            $zip->addFromString('xl/worksheets/sheet3.xml', $this->listsSheet($listColumns));
+            $listsSheet = $withInstructions ? 'xl/worksheets/sheet3.xml' : 'xl/worksheets/sheet2.xml';
+            $zip->addFromString($listsSheet, $this->listsSheet($listColumns));
         }
         $zip->close();
 
@@ -71,11 +75,16 @@ final class SimpleXlsxTemplate
         return $bytes;
     }
 
-    private function contentTypes(bool $hasLists): string
+    private function contentTypes(bool $withInstructions, bool $hasLists): string
     {
-        $lists = $hasLists
-            ? "\n  <Override PartName=\"/xl/worksheets/sheet3.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
-            : '';
+        $extra = '';
+        if ($withInstructions) {
+            $extra .= "\n  <Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>";
+        }
+        if ($hasLists) {
+            $sheet = $withInstructions ? 'sheet3' : 'sheet2';
+            $extra .= "\n  <Override PartName=\"/xl/worksheets/{$sheet}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>";
+        }
 
         return <<<XML
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -84,8 +93,7 @@ final class SimpleXlsxTemplate
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-  <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>{$lists}
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>{$extra}
 </Types>
 XML;
     }
@@ -100,37 +108,50 @@ XML;
 XML;
     }
 
-    private function workbook(string $dataSheetName, bool $hasLists): string
+    private function workbook(string $dataSheetName, bool $withInstructions, bool $hasLists): string
     {
         $name = $this->xml($dataSheetName);
-        $lists = $hasLists
-            ? "\n    <sheet name=\"Lists\" sheetId=\"3\" r:id=\"rId4\" state=\"hidden\"/>"
-            : '';
+        $sheets = "    <sheet name=\"{$name}\" sheetId=\"1\" r:id=\"rId1\"/>";
+        if ($withInstructions) {
+            $sheets .= "\n    <sheet name=\"Instructions\" sheetId=\"2\" r:id=\"rId2\"/>";
+        }
+        if ($hasLists) {
+            $sheetId = $withInstructions ? 3 : 2;
+            $relId = $withInstructions ? 'rId4' : 'rId3';
+            $sheets .= "\n    <sheet name=\"Lists\" sheetId=\"{$sheetId}\" r:id=\"{$relId}\" state=\"hidden\"/>";
+        }
 
         return <<<XML
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
-    <sheet name="{$name}" sheetId="1" r:id="rId1"/>
-    <sheet name="Instructions" sheetId="2" r:id="rId2"/>{$lists}
+{$sheets}
   </sheets>
   <calcPr fullCalcOnLoad="1"/>
 </workbook>
 XML;
     }
 
-    private function workbookRels(bool $hasLists): string
+    private function workbookRels(bool $withInstructions, bool $hasLists): string
     {
-        $lists = $hasLists
-            ? "\n  <Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet3.xml\"/>"
-            : '';
+        $rels = '  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>';
+        if ($withInstructions) {
+            $rels .= "\n  <Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/>";
+            $rels .= "\n  <Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>";
+            if ($hasLists) {
+                $rels .= "\n  <Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet3.xml\"/>";
+            }
+        } else {
+            $rels .= "\n  <Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>";
+            if ($hasLists) {
+                $rels .= "\n  <Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/>";
+            }
+        }
 
         return <<<XML
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
-  <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>{$lists}
+{$rels}
 </Relationships>
 XML;
     }

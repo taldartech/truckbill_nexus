@@ -71,6 +71,7 @@ use App\Http\Controllers\Branch\DocumentPdfController;
 use App\Http\Controllers\Branch\DriverAdvanceController;
 use App\Http\Controllers\Branch\DriverMasterController;
 use App\Http\Controllers\Branch\EnquiryController;
+use App\Http\Controllers\Branch\ExpenseImportController;
 use App\Http\Controllers\Branch\FtlInvoiceController;
 use App\Http\Controllers\Branch\GeneralExpenseController;
 use App\Http\Controllers\Branch\LinkedBiltyGroupController;
@@ -972,6 +973,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::middleware('company.capability:ownfleet.expense_categories')->group(function () {
             Route::get('/expense-categories', [CatalogueController::class, 'expenseCategories'])->name('branch.expense-categories.index');
             Route::post('/expense-categories', [CatalogueController::class, 'storeExpenseCategories'])->name('branch.expense-categories.store');
+        });
+
+        Route::middleware('company.capability:ownfleet.trip_expenses')->group(function () {
+            Route::get('/expense-imports', [ExpenseImportController::class, 'index'])->name('branch.expense-imports.index');
+            Route::get('/expense-imports/template', [ExpenseImportController::class, 'template'])->name('branch.expense-imports.template');
+            Route::post('/expense-imports', [ExpenseImportController::class, 'upload'])->name('branch.expense-imports.upload');
+            Route::post('/expense-imports/{expenseImportBatch}/preview', [ExpenseImportController::class, 'preview'])->name('branch.expense-imports.preview');
+            Route::get('/expense-imports/{expenseImportBatch}', [ExpenseImportController::class, 'show'])->name('branch.expense-imports.show');
+            Route::patch('/expense-imports/{expenseImportBatch}', [ExpenseImportController::class, 'update'])->name('branch.expense-imports.update');
+            Route::patch('/expense-imports/{expenseImportBatch}/rows/{expenseImportRow}', [ExpenseImportController::class, 'updateRow'])->name('branch.expense-imports.rows.update');
+            Route::post('/expense-imports/{expenseImportBatch}/commit', [ExpenseImportController::class, 'commit'])->name('branch.expense-imports.commit');
         });
 
         Route::middleware('company.capability:ownfleet.general_expenses')->group(function () {
