@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 require_once __DIR__.'/../../Support/FtlInvoiceHelpers.php';
 require_once __DIR__.'/../../Support/PartloadHelpers.php';
+require_once __DIR__.'/../../Support/RbacPersonaHelpers.php';
 
 use App\Domains\Auth\WebSessionService;
 use App\Domains\Broker\LorryHire\LorryHireService;
+use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Partload\Challan\PartloadChallanService;
 use App\Domains\Print\DocumentPrintAttachmentService;
@@ -305,6 +307,22 @@ test('WhatsApp document routes disappear and the general share dialog refuses Wh
     whatsAppHttpAs($ctx['owner'], $ctx);
     sendWhatsAppDocument('broker_invoice', $ctx['invoice']->id, $ctx['customer']->id)->assertNotFound();
     expect(CommunicationDeliveryRequest::query()->count())->toBe(0);
+});
+
+test('WhatsApp history on a document needs the history permission', function (): void {
+    $ctx = whatsAppDocumentWorkspace();
+    Queue::fake([ProcessCommunicationDeliveryJob::class]);
+    whatsAppHttpAs($ctx['member'], $ctx);
+    sendWhatsAppDocument('broker_invoice', $ctx['invoice']->id, $ctx['customer']->id)->assertSessionHasNoErrors();
+    $channels = fn (): array => array_column(app(DocumentCommunicationSummaryService::class)->forSubject(
+        $ctx['member'], $ctx['company'], $ctx['branch'], 'broker_invoice', $ctx['invoice']->id, 'Invoice',
+    )['history'], 'channel');
+
+    tripGrant('customer.admin', PermissionCodes::WHATSAPP_HISTORY);
+    expect($channels())->toBe(['whatsapp']);
+
+    rbacRevokeRolePermission('customer.admin', PermissionCodes::WHATSAPP_HISTORY);
+    expect($channels())->toBe([]);
 });
 
 test('withdrawing consent on the party cancels a message that is still waiting', function (): void {
