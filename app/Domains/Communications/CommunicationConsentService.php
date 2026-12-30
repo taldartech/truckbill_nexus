@@ -22,9 +22,12 @@ final class CommunicationConsentService
             return true;
         }
 
-        $event = CommunicationEvent::query()->where('code', $eventCode)->first();
-        if ($event?->mandatory) {
-            return true;
+        // Meta requires the recipient's opt-in for every WhatsApp message, including mandatory notices.
+        if ($channel !== CommunicationChannel::WhatsApp) {
+            $event = CommunicationEvent::query()->where('code', $eventCode)->first();
+            if ($event?->mandatory) {
+                return true;
+            }
         }
 
         $consent = CommunicationConsent::query()

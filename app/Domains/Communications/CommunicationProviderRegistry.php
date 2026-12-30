@@ -12,6 +12,8 @@ use App\Domains\Communications\Providers\MetaWhatsAppCommunicationProvider;
 use App\Domains\Communications\Providers\SandboxSmsCommunicationProvider;
 use App\Domains\Communications\Providers\SandboxWhatsAppCommunicationProvider;
 use App\Domains\Communications\Providers\UnavailableCommunicationProvider;
+use App\Domains\WhatsApp\WhatsAppAccountResolver;
+use App\Domains\WhatsApp\WhatsAppFeatureAvailability;
 use App\Models\CommunicationProviderConfig;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
@@ -191,23 +193,12 @@ final class CommunicationProviderRegistry
 
     private function resolveWhatsAppProvider(): CommunicationProvider
     {
-        $dbMeta = $this->findConfig('meta_whatsapp');
-        $creds = is_array($dbMeta?->credentials_encrypted) ? $dbMeta->credentials_encrypted : [];
+        if (! app(WhatsAppFeatureAvailability::class)->moduleEnabled()) {
+            return new UnavailableCommunicationProvider(CommunicationChannel::WhatsApp, 'WhatsApp is switched off.');
+        }
 
-        $metaEnabled = $dbMeta !== null
-            ? $dbMeta->is_enabled
-            : (bool) config('communications.providers.meta_whatsapp.enabled', false);
-
-        $baseUrl = trim((string) ($creds['graph_base_url'] ?? config('communications.providers.meta_whatsapp.graph_base_url', 'https://graph.facebook.com/v21.0')));
-        $phoneNumberId = trim((string) ($creds['phone_number_id'] ?? ($dbMeta !== null ? $dbMeta->provider_account_ref : null) ?? config('communications.providers.meta_whatsapp.phone_number_id', '')));
-        $accessToken = trim((string) ($creds['access_token'] ?? config('communications.providers.meta_whatsapp.access_token', '')));
-
-        if ($metaEnabled && $baseUrl !== '' && $phoneNumberId !== '' && $accessToken !== '') {
-            return new MetaWhatsAppCommunicationProvider(
-                graphBaseUrl: $baseUrl,
-                phoneNumberId: $phoneNumberId,
-                accessToken: $accessToken,
-            );
+        if (app(WhatsAppAccountResolver::class)->platform() !== null) {
+            return app(MetaWhatsAppCommunicationProvider::class);
         }
 
         if ($this->sandboxAllowed()) {

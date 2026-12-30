@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domains\Communications\CommunicationProviderRegistry;
 use App\Domains\Communications\Enums\CommunicationChannel;
+use App\Domains\Communications\Providers\MetaWhatsAppCommunicationProvider;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
 use App\Http\Controllers\Controller;
@@ -39,7 +40,9 @@ final class CommunicationProviderController extends Controller
         $canManage = $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_SETTINGS_MANAGE);
         $this->ensureDefaultDefinitions();
 
+        // Meta WhatsApp is configured by environment and managed on its own screens.
         $providers = CommunicationProviderConfig::query()
+            ->where('provider_key', '!=', MetaWhatsAppCommunicationProvider::KEY)
             ->orderBy('channel')
             ->orderBy('is_sandbox')
             ->orderBy('provider_key')
@@ -74,6 +77,7 @@ final class CommunicationProviderController extends Controller
         $this->ensureDefaultDefinitions();
 
         $provider = CommunicationProviderConfig::query()
+            ->where('provider_key', '!=', MetaWhatsAppCommunicationProvider::KEY)
             ->where('provider_key', $providerKey)
             ->firstOrFail();
 
@@ -100,7 +104,6 @@ final class CommunicationProviderController extends Controller
 
         $allowedCredentialKeys = match ($provider->provider_key) {
             'http_sms' => ['endpoint', 'api_key', 'sender_id', 'webhook_secret'],
-            'meta_whatsapp' => ['graph_base_url', 'phone_number_id', 'access_token', 'app_secret'],
             'laravel_mail' => ['webhook_secret'],
             default => [],
         };
@@ -162,6 +165,7 @@ final class CommunicationProviderController extends Controller
         $this->ensureDefaultDefinitions();
 
         $provider = CommunicationProviderConfig::query()
+            ->where('provider_key', '!=', MetaWhatsAppCommunicationProvider::KEY)
             ->where('provider_key', $providerKey)
             ->firstOrFail();
 
@@ -233,13 +237,6 @@ final class CommunicationProviderController extends Controller
             return ($endpoint !== '' && $apiKey !== '' && $sender !== '') ? 'healthy' : 'unconfigured';
         }
 
-        if ($providerKey === 'meta_whatsapp') {
-            $phoneId = trim((string) ($creds['phone_number_id'] ?? $accountRef ?? config('communications.providers.meta_whatsapp.phone_number_id', '')));
-            $token = trim((string) ($creds['access_token'] ?? config('communications.providers.meta_whatsapp.access_token', '')));
-
-            return ($phoneId !== '' && $token !== '') ? 'healthy' : 'unconfigured';
-        }
-
         return 'unconfigured';
     }
 
@@ -268,18 +265,6 @@ final class CommunicationProviderController extends Controller
                 'sender_identity' => (string) config('communications.providers.http_sms.sender_id', ''),
                 'supported_channels' => ['sms'],
                 'capabilities' => ['dlt_templates' => true, 'delivery_callbacks' => true],
-                'health_status' => 'unconfigured',
-            ],
-            [
-                'channel' => CommunicationChannel::WhatsApp->value,
-                'provider_key' => 'meta_whatsapp',
-                'display_name' => 'Meta WhatsApp Cloud API',
-                'is_enabled' => (bool) config('communications.providers.meta_whatsapp.enabled', false),
-                'is_sandbox' => false,
-                'provider_account_ref' => (string) config('communications.providers.meta_whatsapp.phone_number_id', ''),
-                'sender_identity' => null,
-                'supported_channels' => ['whatsapp'],
-                'capabilities' => ['templates' => true, 'pdf_attachments' => true, 'delivery_callbacks' => true],
                 'health_status' => 'unconfigured',
             ],
             [

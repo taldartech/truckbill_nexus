@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -39,6 +40,15 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $recipient_snapshot
  * @property Carbon|null $queued_at
  * @property Carbon|null $completed_at
+ * @property string|null $whatsapp_template_id
+ * @property int|null $initiated_by_user_id
+ * @property string|null $message_category
+ * @property string|null $recipient_hash
+ * @property array<string, mixed>|null $provider_pricing
+ * @property bool|null $is_billable
+ * @property CarbonImmutable|null $sent_at
+ * @property CarbonImmutable|null $delivered_at
+ * @property CarbonImmutable|null $read_at
  */
 class CommunicationDeliveryRequest extends Model
 {
@@ -77,6 +87,15 @@ class CommunicationDeliveryRequest extends Model
         'recipient_snapshot',
         'queued_at',
         'completed_at',
+        'whatsapp_template_id',
+        'initiated_by_user_id',
+        'message_category',
+        'recipient_hash',
+        'provider_pricing',
+        'is_billable',
+        'sent_at',
+        'delivered_at',
+        'read_at',
     ];
 
     /**
@@ -96,6 +115,11 @@ class CommunicationDeliveryRequest extends Model
             'processing_started_at' => 'immutable_datetime',
             'next_retry_at' => 'immutable_datetime',
             'completed_at' => 'immutable_datetime',
+            'provider_pricing' => 'array',
+            'is_billable' => 'bool',
+            'sent_at' => 'immutable_datetime',
+            'delivered_at' => 'immutable_datetime',
+            'read_at' => 'immutable_datetime',
         ];
     }
 
@@ -121,6 +145,22 @@ class CommunicationDeliveryRequest extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    /**
+     * @return BelongsTo<WhatsAppTemplate, $this>
+     */
+    public function whatsAppTemplate(): BelongsTo
+    {
+        return $this->belongsTo(WhatsAppTemplate::class, 'whatsapp_template_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function initiatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'initiated_by_user_id');
     }
 
     /**

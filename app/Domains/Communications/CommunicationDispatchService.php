@@ -7,6 +7,10 @@ namespace App\Domains\Communications;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
+use App\Domains\WhatsApp\Enums\WhatsAppMessagePurpose;
+use App\Domains\WhatsApp\WhatsAppDeliveryGate;
+use App\Domains\WhatsApp\WhatsAppPhoneNumber;
+use App\Domains\WhatsApp\WhatsAppTemplateService;
 use App\Jobs\ProcessCommunicationDeliveryJob;
 use App\Models\Branch;
 use App\Models\CommunicationDeliveryRequest;
@@ -115,8 +119,15 @@ final class CommunicationDispatchService
             );
         }
 
+        $whatsApp = $channel === CommunicationChannel::WhatsApp
+            ? $this->prepareWhatsApp($company, $branch, $eventCode, $payload, $recipientSnapshot, $actor)
+            : null;
+        if ($whatsApp !== null) {
+            $payload = $whatsApp['payload'];
+        }
+
         $template = null;
-        if ($templateId !== null && $templateId !== '') {
+        if ($whatsApp === null && $templateId !== null && $templateId !== '') {
             $template = CommunicationTemplate::query()->whereKey($templateId)->first();
             if ($template === null || ! $template->is_active || $template->approval_status !== 'approved' || $template->channel !== $channel->value) {
                 throw new CommunicationConsentException('Selected communication template is inactive, unapproved, or incompatible with this channel.');
@@ -168,6 +179,7 @@ final class CommunicationDispatchService
                 $actor,
                 $availability,
                 $maxAttempts,
+                $whatsApp,
             ): CommunicationDeliveryRequest {
                 $lockedExisting = CommunicationDeliveryRequest::query()
                     ->where('company_id', $company->id)
@@ -218,6 +230,8 @@ final class CommunicationDispatchService
                     ]),
                     'recipient_snapshot' => $recipientSnapshot,
                     'queued_at' => now(),
+                    'initiated_by_user_id' => $actor?->id,
+                    ...($whatsApp['attributes'] ?? []),
                 ]);
 
                 DB::afterCommit(fn () => ProcessCommunicationDeliveryJob::dispatch($request->id));
@@ -237,6 +251,59 @@ final class CommunicationDispatchService
 
             throw $exception;
         }
+    }
+
+    /**
+     * WhatsApp always sends an approved Meta template, so the stored text is the
+     * template filled with this message's values rather than the caller's wording.
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>  $recipientSnapshot
+     * @return array{payload: array<string, mixed>, attributes: array<string, string>}
+     */
+    private function prepareWhatsApp(
+        Company $company,
+        ?Branch $branch,
+        string $eventCode,
+        array $payload,
+        array $recipientSnapshot,
+        ?User $actor,
+    ): array {
+        $contact = $payload['to_whatsapp'] ?? $payload['to_mobile'] ?? null;
+        $language = is_string($payload['language'] ?? null) ? $payload['language'] : WhatsAppTemplateService::DEFAULT_LANGUAGE;
+
+        $blocked = app(WhatsAppDeliveryGate::class)->blockReason($company, $branch, $eventCode, $contact, $actor, $language);
+        if ($blocked !== null) {
+            throw new CommunicationConsentException($blocked['message']);
+        }
+
+        $purpose = WhatsAppMessagePurpose::forEvent($eventCode);
+        $recipient = WhatsAppPhoneNumber::normalize($contact);
+        $templates = app(WhatsAppTemplateService::class);
+        $template = $purpose !== null ? $templates->resolve($purpose, $language) : null;
+        if ($purpose === null || $recipient === null || $template === null) {
+            throw new CommunicationConsentException('This WhatsApp message is no longer available.');
+        }
+
+        $values = array_merge([
+            'company_name' => $company->name,
+            'document_label' => $payload['subject'] ?? null,
+            'recipient_name' => $recipientSnapshot['recipient_name'] ?? 'Customer',
+        ], is_array($payload['template_variables'] ?? null) ? $payload['template_variables'] : []);
+
+        return [
+            'payload' => [
+                ...$payload,
+                'to_whatsapp' => '+'.$recipient,
+                'body' => $templates->preview($purpose, $template, $values),
+                'template_variables' => array_intersect_key($values, array_flip($purpose->variables())),
+            ],
+            'attributes' => [
+                'whatsapp_template_id' => $template->id,
+                'message_category' => $template->category,
+                'recipient_hash' => WhatsAppPhoneNumber::hash($recipient),
+            ],
+        ];
     }
 
     private function isCompanyPolicyDisabled(
