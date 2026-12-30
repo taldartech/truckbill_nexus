@@ -97,6 +97,7 @@ import {
     normalizeEditableDecimal,
     parseNumeric,
 } from '@/lib/operational-weight';
+import { cn } from '@/lib/utils';
 import {
     LrfActions,
     LrfOwnerDeclarationWarning,
@@ -4062,61 +4063,84 @@ export default function LrForm({
                                                 />
                                             </div>
                                         </div>
-                                        <SearchablePartySelect
-                                            id="billing_customer_party_id"
-                                            name="billing_customer_party_id"
-                                            label="Billing Customer"
-                                            required
-                                            options={
-                                                formOptions.billingCustomers ??
-                                                []
-                                            }
-                                            searchUrl={urls.parties_options}
-                                            role="customer"
-                                            createStoreUrl={urls.parties_store}
-                                            createHref={urls.parties_create}
-                                            createLabel="Add"
-                                            createRole="customer"
-                                            value={billingCustomerId}
-                                            onValueChange={setBillingCustomerId}
-                                            emptyMessage="No eligible Customers in this branch."
-                                            error={
-                                                errors.billing_customer_party_id
-                                            }
-                                        />
-                                        {isOwnVehicle ? null : (
-                                            <GstPayableByFields
-                                                applicable={
-                                                    gstPayableByApplicable
+                                        {/* One child: the card's subgrid has exactly three rows. */}
+                                        <div
+                                            className={cn(
+                                                'grid min-w-0 items-start gap-3',
+                                                !isOwnVehicle &&
+                                                    gstPayableByApplicable &&
+                                                    'sm:grid-cols-2',
+                                            )}
+                                        >
+                                            <SearchablePartySelect
+                                                id="billing_customer_party_id"
+                                                name="billing_customer_party_id"
+                                                label="Billing Customer"
+                                                required
+                                                options={
+                                                    formOptions.billingCustomers ??
+                                                    []
                                                 }
-                                                options={gstPayableByOptions}
-                                                selection={
-                                                    gstPayableBySelection
-                                                }
-                                                partyId={gstPayableByPartyId}
                                                 searchUrl={urls.parties_options}
-                                                errors={errors}
-                                                onSelectionChange={(next) => {
-                                                    setGstPayableBySelection(
-                                                        next,
-                                                    );
-                                                    if (next !== 'other') {
-                                                        setGstPayableByPartyId(
-                                                            '',
-                                                        );
-                                                        setGstPayableByParty(
-                                                            null,
-                                                        );
-                                                    }
-                                                }}
-                                                onPartyChange={
-                                                    setGstPayableByPartyId
+                                                role="customer"
+                                                createStoreUrl={
+                                                    urls.parties_store
                                                 }
-                                                onPartySelected={
-                                                    setGstPayableByParty
+                                                createHref={urls.parties_create}
+                                                createLabel="Add"
+                                                createRole="customer"
+                                                value={billingCustomerId}
+                                                onValueChange={
+                                                    setBillingCustomerId
+                                                }
+                                                emptyMessage="No eligible Customers in this branch."
+                                                error={
+                                                    errors.billing_customer_party_id
                                                 }
                                             />
-                                        )}
+                                            {isOwnVehicle ? null : (
+                                                <GstPayableByFields
+                                                    alignWithCombobox
+                                                    applicable={
+                                                        gstPayableByApplicable
+                                                    }
+                                                    options={
+                                                        gstPayableByOptions
+                                                    }
+                                                    selection={
+                                                        gstPayableBySelection
+                                                    }
+                                                    partyId={
+                                                        gstPayableByPartyId
+                                                    }
+                                                    searchUrl={
+                                                        urls.parties_options
+                                                    }
+                                                    errors={errors}
+                                                    onSelectionChange={(
+                                                        next,
+                                                    ) => {
+                                                        setGstPayableBySelection(
+                                                            next,
+                                                        );
+                                                        if (next !== 'other') {
+                                                            setGstPayableByPartyId(
+                                                                '',
+                                                            );
+                                                            setGstPayableByParty(
+                                                                null,
+                                                            );
+                                                        }
+                                                    }}
+                                                    onPartyChange={
+                                                        setGstPayableByPartyId
+                                                    }
+                                                    onPartySelected={
+                                                        setGstPayableByParty
+                                                    }
+                                                />
+                                            )}
+                                        </div>
                                     </LrfReceiptCard>
 
                                     {showVehicle ? (

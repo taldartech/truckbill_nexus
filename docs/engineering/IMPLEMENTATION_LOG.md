@@ -436,6 +436,11 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Operations — FTL no longer shows the Memo / POD sidebar link. Enquiry, Bilty, Lorry Hire, Voucher Payments, and Archived Bilties stay in that group. Pending Memo / POD remains available from Reports → FTL Reports, and Memo / POD assignment still works from Good Hires and Lorry Hire.
 - Verification: Chrome on Broker Reports reloaded Operations — FTL. The group listed Enquiry, Bilty, Lorry Hire, Voucher Payments, and Archived Bilties. Memo / POD was gone. Search navigation for Memo returned no matching menu items. The Pending Memo / POD report tab still loaded. `npm run types:check` passed. Uncommitted. No push.
 
+## 2026-12-30 — Bilty GST Payable By overlap fixed
+
+- Bilty create/edit now shows GST Payable By on the same line as Billing Customer in the Document card. Previously the two fields overlapped on wide screens when the effective GST rate was above 0%, because the card has three fixed rows and GST Payable By was a fourth item. GST applicability, calculations, and saved values are unchanged.
+- Verification: Chrome on Bilty create for a company with GST applied showed both boxes level on one line. Choosing Other showed GST Payable By Party under GST Payable By and the card grew to fit. Nothing was submitted. `npm run types:check` passed. Uncommitted. No push.
+
 ## 2026-12-30 — Awaiting hire shows pending Broker Bilties only
 
 - Bilty Register **Awaiting hire** now lists only Pending Broker Bilties with no Lorry Hire. OwnFleet Bilties are excluded at every status, including Delivered. Checking the box also sets Status to Pending. Status = Pending without the checkbox still shows pending OwnFleet Bilties.
