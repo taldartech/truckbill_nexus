@@ -1442,7 +1442,7 @@ export default function MaintenanceIndex({
                                                     Interval Days
                                                 </Label>
                                                 <NumericInput
-                                                    decimals={2}
+                                                    integer
                                                     min={1}
                                                     value={
                                                         entryForm.data
@@ -1721,7 +1721,7 @@ export default function MaintenanceIndex({
                                             Interval Days
                                         </Label>
                                         <NumericInput
-                                            decimals={2}
+                                            integer
                                             min={1}
                                             value={
                                                 completeForm.data.next_service
@@ -1952,7 +1952,7 @@ export default function MaintenanceIndex({
                                     Suggested Days
                                 </Label>
                                 <NumericInput
-                                    decimals={2}
+                                    integer
                                     min={1}
                                     value={
                                         taskForm.data.recommended_interval_days

@@ -353,7 +353,7 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
         await expect(purchaseDialog).toBeVisible();
 
         await purchaseDialog
-            .getByText('Supplier Invoice # *', { exact: true })
+            .getByText('Supplier Invoice #*', { exact: true })
             .locator('..')
             .locator('input')
             .fill(invoiceNumber);

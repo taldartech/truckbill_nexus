@@ -652,7 +652,8 @@ export default function JobCardShow({
                         {completeForm.data.schedule_next_service ? (
                             <div className="grid gap-2 sm:grid-cols-2">
                                 <NumericInput
-                                    decimals={2}
+                                    integer
+                                    min={1}
                                     placeholder="Interval days"
                                     value={
                                         completeForm.data.next_service

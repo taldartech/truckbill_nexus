@@ -5,6 +5,7 @@ import {
     ClipboardList,
     Download,
     Plus,
+    RotateCcw,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
@@ -351,18 +352,6 @@ export default function StockRegisterIndex() {
                                 ))}
                             </select>
                         </div>
-                        <div className="flex items-end">
-                            <label className="flex h-9 items-center gap-2 text-xs">
-                                <input
-                                    type="checkbox"
-                                    checked={lowStock}
-                                    onChange={(e) =>
-                                        setLowStock(e.target.checked)
-                                    }
-                                />
-                                Low stock only
-                            </label>
-                        </div>
                         <div>
                             <Label htmlFor="sr-from">From Date</Label>
                             <Input
@@ -383,14 +372,30 @@ export default function StockRegisterIndex() {
                                 className="h-9 w-40"
                             />
                         </div>
-                        <div className="flex items-end gap-2">
-                            <Button type="submit" size="sm" variant="secondary">
-                                Apply Filters
+                        <div className="flex shrink-0 items-center gap-2">
+                            <label className="flex h-9 items-center gap-2 text-xs whitespace-nowrap">
+                                <input
+                                    type="checkbox"
+                                    checked={lowStock}
+                                    onChange={(e) =>
+                                        setLowStock(e.target.checked)
+                                    }
+                                />
+                                Low stock only
+                            </label>
+                            <Button
+                                type="submit"
+                                size="sm"
+                                variant="primary"
+                                className="h-9"
+                            >
+                                Apply
                             </Button>
                             <Button
                                 type="button"
                                 size="sm"
-                                variant="ghost"
+                                variant="outline"
+                                className="h-9"
                                 onClick={() =>
                                     router.get(
                                         '/fleet/stock-register',
@@ -399,6 +404,7 @@ export default function StockRegisterIndex() {
                                     )
                                 }
                             >
+                                <RotateCcw className="size-3.5" />
                                 Reset
                             </Button>
                         </div>
@@ -668,7 +674,7 @@ export default function StockRegisterIndex() {
                         </DialogHeader>
                         <div className="grid gap-3 py-4">
                             <div>
-                                <Label htmlFor="op-store">Store *</Label>
+                                <Label htmlFor="op-store">Store</Label>
                                 <select
                                     id="op-store"
                                     className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -693,7 +699,7 @@ export default function StockRegisterIndex() {
                                 />
                             </div>
                             <div>
-                                <Label htmlFor="op-part">Spare Part *</Label>
+                                <Label htmlFor="op-part">Spare Part</Label>
                                 <select
                                     id="op-part"
                                     className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -720,7 +726,7 @@ export default function StockRegisterIndex() {
                             </div>
                             <div className="grid grid-cols-3 gap-3">
                                 <div>
-                                    <Label htmlFor="op-qty">Quantity *</Label>
+                                    <Label htmlFor="op-qty">Quantity</Label>
                                     <NumericInput
                                         decimals={3}
                                         id="op-qty"
@@ -738,9 +744,7 @@ export default function StockRegisterIndex() {
                                     />
                                 </div>
                                 <div>
-                                    <Label htmlFor="op-cost">
-                                        Unit Value *
-                                    </Label>
+                                    <Label htmlFor="op-cost">Unit Value</Label>
                                     <NumericInput
                                         decimals={2}
                                         id="op-cost"
@@ -759,7 +763,7 @@ export default function StockRegisterIndex() {
                                 </div>
                                 <div>
                                     <Label htmlFor="op-date">
-                                        Effective Date *
+                                        Effective Date
                                     </Label>
                                     <Input
                                         id="op-date"

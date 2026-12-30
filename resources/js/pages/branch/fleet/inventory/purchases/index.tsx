@@ -353,6 +353,22 @@ export default function InventoryPurchasesIndex() {
     const submitReturn = (e: FormEvent) => {
         e.preventDefault();
         if (!returnTarget) return;
+
+        const hasReturnQuantity = (item: { quantity: string }) =>
+            Number.parseFloat(item.quantity) > 0;
+
+        if (!returnForm.data.items.some(hasReturnQuantity)) {
+            returnForm.setError(
+                'items',
+                'Enter a return quantity for at least one item.',
+            );
+            return;
+        }
+
+        returnForm.transform((data) => ({
+            ...data,
+            items: data.items.filter(hasReturnQuantity),
+        }));
         returnForm.post(returnTarget.links.return, {
             preserveScroll: true,
             onSuccess: () => setReturnTarget(null),
@@ -534,14 +550,20 @@ export default function InventoryPurchasesIndex() {
                                 ))}
                             </select>
                         </div>
-                        <div className="flex items-end gap-2">
-                            <Button type="submit" size="sm" variant="secondary">
-                                Filter
+                        <div className="flex shrink-0 items-center gap-2">
+                            <Button
+                                type="submit"
+                                size="sm"
+                                variant="primary"
+                                className="h-9"
+                            >
+                                Apply
                             </Button>
                             <Button
                                 type="button"
                                 size="sm"
-                                variant="ghost"
+                                variant="outline"
+                                className="h-9"
                                 onClick={() =>
                                     router.get(
                                         '/fleet/purchases',
@@ -550,6 +572,7 @@ export default function InventoryPurchasesIndex() {
                                     )
                                 }
                             >
+                                <RotateCcw className="size-3.5" />
                                 Reset
                             </Button>
                         </div>
@@ -773,7 +796,7 @@ export default function InventoryPurchasesIndex() {
                     <form onSubmit={submitCreate} className="space-y-4">
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                             <div>
-                                <Label>Receiving Store *</Label>
+                                <Label required>Receiving Store</Label>
                                 <select
                                     className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                     value={createForm.data.store_id}
@@ -796,7 +819,7 @@ export default function InventoryPurchasesIndex() {
                                 />
                             </div>
                             <div>
-                                <Label>Supplier *</Label>
+                                <Label required>Supplier</Label>
                                 <select
                                     className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                     value={createForm.data.supplier_party_id}
@@ -821,7 +844,7 @@ export default function InventoryPurchasesIndex() {
                                 />
                             </div>
                             <div>
-                                <Label>Supplier Invoice # *</Label>
+                                <Label required>Supplier Invoice #</Label>
                                 <Input
                                     value={
                                         createForm.data.supplier_invoice_number
@@ -842,7 +865,7 @@ export default function InventoryPurchasesIndex() {
                                 />
                             </div>
                             <div>
-                                <Label>Invoice Date *</Label>
+                                <Label required>Invoice Date</Label>
                                 <Input
                                     type="date"
                                     value={
@@ -858,7 +881,7 @@ export default function InventoryPurchasesIndex() {
                                 />
                             </div>
                             <div>
-                                <Label>Store Receipt Date *</Label>
+                                <Label>Store Receipt Date</Label>
                                 <Input
                                     type="date"
                                     value={createForm.data.receipt_date}
@@ -868,7 +891,6 @@ export default function InventoryPurchasesIndex() {
                                             e.target.value,
                                         )
                                     }
-                                    required
                                 />
                             </div>
                             <div>
@@ -894,7 +916,7 @@ export default function InventoryPurchasesIndex() {
 
                         <div className="space-y-2 rounded-md border p-3">
                             <div className="flex items-center justify-between">
-                                <Label>Line Items *</Label>
+                                <Label required>Line Items</Label>
                                 <Button
                                     type="button"
                                     size="sm"
@@ -928,7 +950,9 @@ export default function InventoryPurchasesIndex() {
                                     className="grid grid-cols-12 items-end gap-2"
                                 >
                                     <div className="col-span-4">
-                                        <Label className="text-xs">Part</Label>
+                                        <Label required className="text-xs">
+                                            Part
+                                        </Label>
                                         <select
                                             className="flex h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
                                             value={item.spare_part_id}
@@ -1056,7 +1080,8 @@ export default function InventoryPurchasesIndex() {
                                             Warr(m)
                                         </Label>
                                         <NumericInput
-                                            decimals={2}
+                                            integer
+                                            min={0}
                                             className="h-8 text-xs"
                                             value={item.warranty_months}
                                             onChange={(value) => {
@@ -1145,7 +1170,7 @@ export default function InventoryPurchasesIndex() {
                             </div>
                             {createForm.data.payment_status !== 'credit' ? (
                                 <div>
-                                    <Label>Bank / Cash Account *</Label>
+                                    <Label required>Bank / Cash Account</Label>
                                     <select
                                         className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                         value={
@@ -1157,6 +1182,7 @@ export default function InventoryPurchasesIndex() {
                                                 e.target.value,
                                             )
                                         }
+                                        required
                                     >
                                         {bankAccounts.map((b) => (
                                             <option key={b.id} value={b.id}>
@@ -1175,7 +1201,7 @@ export default function InventoryPurchasesIndex() {
                             )}
                             {createForm.data.payment_status === 'partial' ? (
                                 <div>
-                                    <Label>Paid Amount *</Label>
+                                    <Label required>Paid Amount</Label>
                                     <NumericInput
                                         decimals={2}
                                         value={createForm.data.paid_amount}
@@ -1256,7 +1282,7 @@ export default function InventoryPurchasesIndex() {
                     </DialogHeader>
                     <form onSubmit={submitPay} className="space-y-3">
                         <div>
-                            <Label>Payment Date *</Label>
+                            <Label>Payment Date</Label>
                             <Input
                                 type="date"
                                 value={payForm.data.payment_date}
@@ -1266,11 +1292,10 @@ export default function InventoryPurchasesIndex() {
                                         e.target.value,
                                     )
                                 }
-                                required
                             />
                         </div>
                         <div>
-                            <Label>Bank / Cash Account *</Label>
+                            <Label required>Bank / Cash Account</Label>
                             <select
                                 className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                 value={payForm.data.bank_cash_account_id}
@@ -1290,7 +1315,7 @@ export default function InventoryPurchasesIndex() {
                             </select>
                         </div>
                         <div>
-                            <Label>Amount *</Label>
+                            <Label required>Amount</Label>
                             <NumericInput
                                 decimals={2}
                                 value={payForm.data.amount}
@@ -1343,7 +1368,7 @@ export default function InventoryPurchasesIndex() {
                     <form onSubmit={submitReturn} className="space-y-3">
                         <div className="grid grid-cols-2 gap-3">
                             <div>
-                                <Label>Return Date *</Label>
+                                <Label>Return Date</Label>
                                 <Input
                                     type="date"
                                     value={returnForm.data.return_date}
@@ -1353,7 +1378,6 @@ export default function InventoryPurchasesIndex() {
                                             e.target.value,
                                         )
                                     }
-                                    required
                                 />
                             </div>
                             <div>
@@ -1378,7 +1402,7 @@ export default function InventoryPurchasesIndex() {
                         </div>
                         {returnForm.data.settlement_type !== 'vendor_credit' ? (
                             <div>
-                                <Label>Refund Bank/Cash Account *</Label>
+                                <Label required>Refund Bank/Cash Account</Label>
                                 <select
                                     className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                     value={returnForm.data.bank_cash_account_id}
@@ -1388,6 +1412,7 @@ export default function InventoryPurchasesIndex() {
                                             e.target.value,
                                         )
                                     }
+                                    required
                                 >
                                     {bankAccounts.map((b) => (
                                         <option key={b.id} value={b.id}>
@@ -1398,7 +1423,7 @@ export default function InventoryPurchasesIndex() {
                             </div>
                         ) : null}
                         <div>
-                            <Label>Return Reason *</Label>
+                            <Label required>Return Reason</Label>
                             <Input
                                 value={returnForm.data.reason}
                                 onChange={(e) =>
@@ -1410,6 +1435,10 @@ export default function InventoryPurchasesIndex() {
                             <InputError message={returnForm.errors.reason} />
                         </div>
                         <div className="space-y-2 rounded border p-2.5">
+                            <Label required>Return Quantity</Label>
+                            <p className="text-xs text-muted-foreground">
+                                Set 0 for items you are not returning.
+                            </p>
                             {returnTarget?.items.map((it) => {
                                 const formIdx = returnForm.data.items.findIndex(
                                     (x) =>
@@ -1454,6 +1483,7 @@ export default function InventoryPurchasesIndex() {
                                     </div>
                                 );
                             })}
+                            <InputError message={returnForm.errors.items} />
                         </div>
                         <DialogFooter>
                             <Button

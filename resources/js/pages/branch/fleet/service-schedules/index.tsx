@@ -474,7 +474,7 @@ export default function ServiceSchedulesIndex({
                             <div className="space-y-1">
                                 <Label>Interval Days</Label>
                                 <NumericInput
-                                    decimals={2}
+                                    integer
                                     min={1}
                                     value={form.data.interval_days}
                                     onChange={(value) =>

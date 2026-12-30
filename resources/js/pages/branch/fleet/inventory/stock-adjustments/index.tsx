@@ -176,14 +176,20 @@ export default function StockAdjustmentsIndex() {
                                 ))}
                             </select>
                         </div>
-                        <div className="flex items-end gap-2">
-                            <Button type="submit" size="sm" variant="secondary">
-                                Filter
+                        <div className="flex shrink-0 items-center gap-2">
+                            <Button
+                                type="submit"
+                                size="sm"
+                                variant="primary"
+                                className="h-9"
+                            >
+                                Apply
                             </Button>
                             <Button
                                 type="button"
                                 size="sm"
-                                variant="ghost"
+                                variant="outline"
+                                className="h-9"
                                 onClick={() =>
                                     router.get(
                                         '/fleet/stock-adjustments',
@@ -192,6 +198,7 @@ export default function StockAdjustmentsIndex() {
                                     )
                                 }
                             >
+                                <RotateCcw className="size-3.5" />
                                 Reset
                             </Button>
                         </div>
@@ -314,7 +321,9 @@ export default function StockAdjustmentsIndex() {
                         <div className="grid gap-3 py-4">
                             <div className="grid grid-cols-3 gap-3">
                                 <div>
-                                    <Label htmlFor="sa-c-store">Store *</Label>
+                                    <Label htmlFor="sa-c-store" required>
+                                        Store
+                                    </Label>
                                     <select
                                         id="sa-c-store"
                                         className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -338,7 +347,7 @@ export default function StockAdjustmentsIndex() {
                                 </div>
                                 <div>
                                     <Label htmlFor="sa-c-date">
-                                        Count Date *
+                                        Count Date
                                     </Label>
                                     <Input
                                         id="sa-c-date"
@@ -355,7 +364,7 @@ export default function StockAdjustmentsIndex() {
                                 </div>
                                 <div>
                                     <Label htmlFor="sa-c-reason">
-                                        Adjustment Reason *
+                                        Adjustment Reason
                                     </Label>
                                     <Input
                                         id="sa-c-reason"
@@ -395,6 +404,20 @@ export default function StockAdjustmentsIndex() {
                                         Add Item
                                     </Button>
                                 </div>
+                                <div className="grid grid-cols-12 gap-2">
+                                    <Label
+                                        required
+                                        className="col-span-5 text-xs"
+                                    >
+                                        Spare Part
+                                    </Label>
+                                    <Label
+                                        required
+                                        className="col-span-3 col-start-8 text-xs"
+                                    >
+                                        Physical Qty
+                                    </Label>
+                                </div>
                                 {form.data.items.map((line, idx) => {
                                     const sys = systemQtyFor(
                                         form.data.store_id,
@@ -412,6 +435,7 @@ export default function StockAdjustmentsIndex() {
                                             <div className="col-span-5">
                                                 <select
                                                     className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
+                                                    aria-label={`Spare part line ${idx + 1}`}
                                                     value={line.spare_part_id}
                                                     onChange={(e) => {
                                                         const next = [
@@ -444,6 +468,8 @@ export default function StockAdjustmentsIndex() {
                                             <div className="col-span-3">
                                                 <NumericInput
                                                     decimals={3}
+                                                    aria-label={`Physical quantity line ${idx + 1}`}
+                                                    required
                                                     value={line.physical_qty}
                                                     onChange={(value) => {
                                                         const next = [
