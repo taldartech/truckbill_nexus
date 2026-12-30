@@ -136,12 +136,15 @@ class LorryReceiptController extends Controller
         $sortDir = strtolower($request->string('sort_dir')->toString()) === 'asc' ? 'asc' : 'desc';
 
         $withoutLorryHire = $request->boolean('without_lorry_hire');
+        $status = $withoutLorryHire
+            ? LrStatus::Pending->value
+            : ($request->string('status')->toString() ?: null);
 
         $page = $this->lorryReceipts->search(
             company: $company,
             branch: $branch,
             query: $request->string('q')->toString() ?: null,
-            status: $request->string('status')->toString() ?: null,
+            status: $status,
             workflowContext: $workflowContext,
             ownership: $ownership,
             withoutLorryHire: $withoutLorryHire,
@@ -185,7 +188,7 @@ class LorryReceiptController extends Controller
                 'customer_party_id' => $customerPartyId ?? '',
                 'transporter_party_id' => $transporterPartyId ?? '',
                 'vehicle_id' => $vehicleId ?? '',
-                'status' => $request->string('status')->toString(),
+                'status' => $status ?? '',
                 'workflow_context' => $request->string('workflow_context')->toString(),
                 'ownership' => $ownership ?? '',
                 'without_lorry_hire' => $withoutLorryHire ? '1' : '',

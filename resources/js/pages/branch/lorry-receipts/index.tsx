@@ -152,7 +152,6 @@ type Props = {
         can_delete?: boolean;
     };
     statusOptions: Option[];
-    contextOptions: Option[];
     createAction: CreateAction | null;
     linkedCreateUrl?: string | null;
     lorryReceipts: {
@@ -273,7 +272,6 @@ export default function LorryReceiptsIndex({
     filterOptions,
     permissions,
     statusOptions,
-    contextOptions,
     createAction,
     linkedCreateUrl,
     lorryReceipts,
@@ -291,10 +289,6 @@ export default function LorryReceiptsIndex({
     );
     const [vehicleId, setVehicleId] = useState(filters.vehicle_id ?? '');
     const [status, setStatus] = useState(filters.status);
-    const [workflowContext, setWorkflowContext] = useState(
-        filters.workflow_context ?? '',
-    );
-    const [ownership, setOwnership] = useState(filters.ownership ?? '');
     const [withoutLorryHire, setWithoutLorryHire] = useState(
         filters.without_lorry_hire === '1',
     );
@@ -318,9 +312,9 @@ export default function LorryReceiptsIndex({
         customer_party_id: customerPartyId || undefined,
         transporter_party_id: transporterPartyId || undefined,
         vehicle_id: vehicleId || undefined,
-        status: status || undefined,
-        workflow_context: workflowContext || undefined,
-        ownership: ownership || undefined,
+        status: withoutLorryHire ? 'pending' : status || undefined,
+        workflow_context: filters.workflow_context || undefined,
+        ownership: filters.ownership || undefined,
         without_lorry_hire: withoutLorryHire ? '1' : undefined,
         from_date: fromDate || undefined,
         to_date: toDate || undefined,
@@ -371,8 +365,6 @@ export default function LorryReceiptsIndex({
         setTransporterPartyId('');
         setVehicleId('');
         setStatus('');
-        setWorkflowContext('');
-        setOwnership('');
         setWithoutLorryHire(false);
         setFromDate('');
         setToDate('');
@@ -525,52 +517,6 @@ export default function LorryReceiptsIndex({
                                 ))}
                             </select>
                         </div>
-                        {contextOptions.length > 0 ? (
-                            <div className="flex min-w-0 flex-col gap-1 sm:w-auto sm:min-w-[7.5rem]">
-                                <Label
-                                    htmlFor="lr-workflow"
-                                    className="text-[11px] font-semibold text-slate-600"
-                                >
-                                    Workflow
-                                </Label>
-                                <select
-                                    id="lr-workflow"
-                                    className={filterControlClass}
-                                    value={workflowContext}
-                                    onChange={(e) =>
-                                        setWorkflowContext(e.target.value)
-                                    }
-                                >
-                                    <option value="">All</option>
-                                    {contextOptions.map((option) => (
-                                        <option
-                                            key={option.value}
-                                            value={option.value}
-                                        >
-                                            {option.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        ) : null}
-                        <div className="flex min-w-0 flex-col gap-1 sm:w-auto sm:min-w-[7.5rem]">
-                            <Label
-                                htmlFor="lr-ownership"
-                                className="text-[11px] font-semibold text-slate-600"
-                            >
-                                Ownership
-                            </Label>
-                            <select
-                                id="lr-ownership"
-                                className={filterControlClass}
-                                value={ownership}
-                                onChange={(e) => setOwnership(e.target.value)}
-                            >
-                                <option value="">All</option>
-                                <option value="own">Own</option>
-                                <option value="market">Market</option>
-                            </select>
-                        </div>
                         <div className="flex min-w-0 flex-col gap-1 sm:w-auto sm:min-w-[7.5rem]">
                             <Label
                                 htmlFor="lr-status"
@@ -604,9 +550,13 @@ export default function LorryReceiptsIndex({
                                 type="checkbox"
                                 className="size-3.5 rounded border-slate-300"
                                 checked={withoutLorryHire}
-                                onChange={(e) =>
-                                    setWithoutLorryHire(e.target.checked)
-                                }
+                                onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setWithoutLorryHire(checked);
+                                    if (checked) {
+                                        setStatus('pending');
+                                    }
+                                }}
                             />
                             Awaiting hire
                         </label>
@@ -806,50 +756,6 @@ export default function LorryReceiptsIndex({
                                                             <span className="rounded border border-slate-200 bg-white px-1 py-0 text-[10px] font-medium text-slate-700">
                                                                 {statusText}
                                                             </span>
-                                                            {row.vehicle_ownership_label ? (
-                                                                <span className="rounded border border-slate-200 bg-slate-50 px-1 py-0 text-[10px] font-medium text-slate-700">
-                                                                    {
-                                                                        row.vehicle_ownership_label
-                                                                    }
-                                                                </span>
-                                                            ) : null}
-                                                            {row.trip_type_label ? (
-                                                                <span
-                                                                    className="rounded border border-sky-200 bg-sky-50 px-1 py-0 text-[10px] font-medium text-sky-800"
-                                                                    data-testid="lr-trip-type-badge"
-                                                                >
-                                                                    {
-                                                                        row.trip_type_label
-                                                                    }
-                                                                </span>
-                                                            ) : null}
-                                                            {row.trip_type ===
-                                                                'round_trip' &&
-                                                            row.trip_sequence_no ===
-                                                                2 ? (
-                                                                <span
-                                                                    className="rounded border border-indigo-200 bg-indigo-50 px-1 py-0 text-[10px] font-medium text-indigo-800"
-                                                                    title="Return-leg Bilty on the same Round Trip"
-                                                                    data-testid="lr-return-leg-badge"
-                                                                >
-                                                                    Return
-                                                                </span>
-                                                            ) : null}
-                                                            {row.trip_pickup_code &&
-                                                            row.trip_drop_code ? (
-                                                                <span
-                                                                    className="rounded border border-indigo-200 bg-indigo-50 px-1 py-0 text-[10px] font-medium text-indigo-800"
-                                                                    title="Multi-Point Trip allocation"
-                                                                >
-                                                                    {
-                                                                        row.trip_pickup_code
-                                                                    }
-                                                                    →
-                                                                    {
-                                                                        row.trip_drop_code
-                                                                    }
-                                                                </span>
-                                                            ) : null}
                                                             {row.linked_group ? (
                                                                 <Link
                                                                     href={

@@ -462,13 +462,15 @@ test.describe
             'Bilty',
             'Lorry Hire',
             'Voucher Payments',
-            'Memo / POD',
             'Enquiry',
         ]) {
             await expect(
                 sidebar.getByRole('link', { name: label, exact: true }),
             ).toBeVisible();
         }
+        await expect(
+            sidebar.getByRole('link', { name: 'Memo / POD', exact: true }),
+        ).toHaveCount(0);
 
         await ensureSidebarCategoryExpanded(sidebar, 'Billing & Payments');
         for (const label of [

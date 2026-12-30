@@ -93,9 +93,18 @@
     .app-index-filters--legacy
     input.broker-filter-control[type='date'] {
     box-sizing: border-box;
-    min-width: 14rem;
+    min-width: 10.25rem;
+    width: 10.25rem;
     max-width: 100%;
     padding-inline-end: 0.5rem;
+}
+
+.freight-bookings-index
+    .app-index-filters--legacy
+    .broker-filter-field--status
+    .broker-filter-control {
+    min-width: 7.25rem;
+    width: 7.25rem;
 }
 
 .freight-bookings-index

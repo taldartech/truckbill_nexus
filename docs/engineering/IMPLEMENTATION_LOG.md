@@ -400,3 +400,43 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 
 - Cancel Lorry Hire now places the Reason input and Review Cancellation button on the same row. Required reason, review dialog, and cancellation rules are unchanged.
 - Verification: Chrome on Lorry Hire 13 confirmed the Reason input and Review Cancellation sit on one line. Empty submit still asked for the reason. Review Cancellation opened the confirmation dialog and Go Back closed it without cancelling. `npm run types:check` passed. Uncommitted. No push.
+
+## 2026-12-29 — Bilty Register Workflow and Ownership filters removed
+
+- Bilty Register no longer shows the Workflow and Ownership filter controls. Remaining filters, Apply, Reset, and dashboard deep-link query support are unchanged.
+- Verification: Chrome on Bilty Register confirmed Workflow and Ownership are gone. Reset cleared the previous `ownership=market` and `workflow_context=broker` query. Apply reloaded the register without those filters. `npm run types:check` passed. Uncommitted. No push.
+
+## 2026-12-29 — Bilty Register Market and trip labels removed
+
+- Bilty Register keeps the Status badge under the Bilty Number. Market, Multi Point, Return, and pickup/drop labels under the number are gone. Linked Bilty chips, row actions, filters, and status rules are unchanged.
+- Verification: pending until Chrome confirms Status is visible under the Bilty Number and Market / Multi Point text is gone. Uncommitted. No push.
+
+## 2026-12-30 — Good Hires Sort by and Direction removed
+
+- Good Hires no longer shows the Sort by and Direction dropdowns. From, To, Status, Pending Memo / POD, and Payable balance sit on one compact row with Apply and Reset. Apply still submits the current filters. Reset still reloads the unfiltered register. Default sort remains Created, newest first.
+- Verification: Chrome on Good Hires confirmed Sort by and Direction are gone. From, To, Status, both checkboxes, Apply, and Reset sit on one aligned row. Checking Pending Memo / POD and clicking Apply loaded `pending_memo=1` with 7 records. Reset returned to `/broker/lorry-hires` with 12 records. `npm run types:check` passed. Uncommitted. No push.
+
+## 2026-12-30 — Voucher Payment allocation and details layout
+
+- Voucher Payment now matches the requested layout from Payment Allocation onward. Allocation shows the rupee heading, `#` FR numbers, and the total bar. Payment Details places Payment Type, Payment Mode, Payment Date, and Remarks on one row. Submit Payment includes a check icon. Previous Payments and Transporter Details are unchanged. Payment amount still starts empty. Cash, Bank, Pump, and Adjust in Advance extra fields still appear after the matching mode is chosen.
+- Verification: Chrome opened Voucher Payment for hire 16. Previous Payments and Transporter Details were unchanged. Allocation showed `#16`, LR `1098`, and the empty payment amount. Payment Details showed the four fields on one row with Select Payment Mode and Enter remarks. Choosing Cash revealed Cash Account. Close dismissed the modal without submitting. `npm run types:check` passed. Uncommitted. No push.
+
+## 2026-12-30 — Voucher Payment allocation column spacing
+
+- Payment Allocation now spaces FR No., LR Number, Balance Amount, and Payment Amount across the row. Balance Amount sits in its own column after LR Number, with the payment amount field filling the remaining width.
+- Verification: Chrome opened Voucher Payment for hire 16. LR `1098` and balance `₹67.00` had a clear gap, and the payment amount field sat in the last column. Uncommitted. No push.
+
+## 2026-12-30 — Combined Payment remarks beside Payment Date
+
+- Combined Payment now places Remarks / Reference on the same row as Payment Type, Payment Mode, and Payment Date. Cash, Bank, Pump, and Adjust in Advance extra fields still appear below that row.
+- Verification: Chrome opened Combined Payment for Linked Bilty 1. Remarks / Reference sat beside Payment Date. Choosing Cash revealed Cash Account under that row. Close dismissed the modal without submitting. `npm run types:check` passed. Uncommitted. No push.
+
+## 2026-12-30 — Operations — FTL sidebar Memo / POD removed
+
+- Operations — FTL no longer shows the Memo / POD sidebar link. Enquiry, Bilty, Lorry Hire, Voucher Payments, and Archived Bilties stay in that group. Pending Memo / POD remains available from Reports → FTL Reports, and Memo / POD assignment still works from Good Hires and Lorry Hire.
+- Verification: Chrome on Broker Reports reloaded Operations — FTL. The group listed Enquiry, Bilty, Lorry Hire, Voucher Payments, and Archived Bilties. Memo / POD was gone. Search navigation for Memo returned no matching menu items. The Pending Memo / POD report tab still loaded. `npm run types:check` passed. Uncommitted. No push.
+
+## 2026-12-30 — Awaiting hire shows pending Broker Bilties only
+
+- Bilty Register **Awaiting hire** now lists only Pending Broker Bilties with no Lorry Hire. OwnFleet Bilties are excluded at every status, including Delivered. Checking the box also sets Status to Pending. Status = Pending without the checkbox still shows pending OwnFleet Bilties.
+- Verification: Chrome on Bilty Register ticked Awaiting hire and clicked Apply. The list showed 2 Pending records, **00444** and **1**. Delivered **21** and **20** were gone. Reset restored the full register. Status = Pending without Awaiting hire still listed pending Bilties **9**, **8**, **6**, **7**, **5**, and **3**. `npm run types:check` passed. Pest could not run because this PHP install has no `pgsql` driver. Uncommitted. No push.

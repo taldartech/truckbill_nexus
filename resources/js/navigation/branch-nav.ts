@@ -100,13 +100,6 @@ export function buildBranchNavigation(
             item('Voucher Payments', '/broker/vouchers', CreditCard, {
                 match: ['/broker/vouchers'],
             }),
-        nav.broker_reports &&
-            item(
-                'Memo / POD',
-                '/broker/reports?report=pending_memo',
-                ClipboardList,
-                { matchQuery: { report: 'pending_memo' } },
-            ),
         (nav.archived_trips ?? nav.ownfleet_trips) &&
             item('Archived Bilties', '/trips/archived', Archive, {
                 match: [

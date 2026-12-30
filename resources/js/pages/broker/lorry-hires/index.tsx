@@ -293,12 +293,8 @@ export default function LorryHiresIndex({
                                     payable_only: data.get('payable_only')
                                         ? 1
                                         : undefined,
-                                    sort_by:
-                                        (data.get('sort_by') as string) ||
-                                        undefined,
-                                    sort_dir:
-                                        (data.get('sort_dir') as string) ||
-                                        undefined,
+                                    sort_by: filters.sort_by || undefined,
+                                    sort_dir: filters.sort_dir || undefined,
                                 },
                                 { preserveState: true },
                             );
@@ -402,7 +398,7 @@ export default function LorryHiresIndex({
                                 className="broker-filter-control"
                             />
                         </div>
-                        <div className="broker-filter-field">
+                        <div className="broker-filter-field broker-filter-field--status">
                             <Label htmlFor="status">Status</Label>
                             <select
                                 id="status"
@@ -441,51 +437,22 @@ export default function LorryHiresIndex({
                             />
                             Payable balance
                         </label>
-                        <div className="broker-filter-field">
-                            <Label htmlFor="sort_by">Sort by</Label>
-                            <select
-                                id="sort_by"
-                                name="sort_by"
-                                defaultValue={filters.sort_by || 'created_at'}
-                                className="broker-filter-control"
+                        <div className="flex items-end gap-2">
+                            <Button
+                                type="submit"
+                                className="h-8 bg-[#2FB36F] px-3 text-xs text-white hover:bg-[#279960]"
                             >
-                                <option value="created_at">Created</option>
-                                <option value="lr_date">Bilty date</option>
-                                <option value="hire_number">Hire number</option>
-                                <option value="freight_total">Freight</option>
-                                <option value="outstanding_amount">
-                                    Outstanding
-                                </option>
-                            </select>
-                        </div>
-                        <div className="broker-filter-field">
-                            <Label htmlFor="sort_dir">Direction</Label>
-                            <select
-                                id="sort_dir"
-                                name="sort_dir"
-                                defaultValue={filters.sort_dir || 'desc'}
-                                className="broker-filter-control"
+                                Apply
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="h-8 px-3 text-xs"
+                                onClick={() => router.get(urls.index)}
                             >
-                                <option value="desc">
-                                    Newest / high first
-                                </option>
-                                <option value="asc">Oldest / low first</option>
-                            </select>
+                                Reset
+                            </Button>
                         </div>
-                        <Button
-                            type="submit"
-                            className="h-8 bg-[#2FB36F] px-3 text-xs text-white hover:bg-[#279960]"
-                        >
-                            Filter
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className="h-8 px-3 text-xs"
-                            onClick={() => router.get(urls.index)}
-                        >
-                            Reset
-                        </Button>
                     </AppIndexFilters>
 
                     {canSelect ? (

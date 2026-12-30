@@ -1,4 +1,5 @@
 import { Link, useForm, useHttp } from '@inertiajs/react';
+import { Check, IndianRupee, Pencil } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
     PaymentConfirmationDialog,
@@ -668,25 +669,28 @@ export function VoucherPaymentDialog({
                                 testId="voucher-panel-allocation"
                                 flush
                                 alloc
+                                icon={
+                                    <IndianRupee
+                                        className="size-3.5 text-[#2FB36F]"
+                                        aria-hidden
+                                    />
+                                }
                             >
                                 <div className="table-responsive overflow-x-auto">
-                                    <table className="fb-pay-table mb-0 w-full">
+                                    <table className="fb-pay-table mb-0 w-full table-fixed">
                                         <thead>
                                             <tr>
-                                                <th className="px-3 py-2">
+                                                <th className="w-[16%] px-3 py-2">
                                                     FR No.
                                                 </th>
-                                                <th className="px-3 py-2">
+                                                <th className="w-[22%] px-3 py-2">
                                                     LR Number
                                                 </th>
-                                                <th className="px-3 py-2 text-end">
+                                                <th className="w-[24%] px-3 py-2">
                                                     Balance Amount
                                                 </th>
-                                                <th className="w-44 px-3 py-2 text-end">
-                                                    Payment Amount{' '}
-                                                    <span aria-hidden="true">
-                                                        *
-                                                    </span>
+                                                <th className="px-3 py-2">
+                                                    Payment Amount
                                                 </th>
                                             </tr>
                                         </thead>
@@ -710,15 +714,15 @@ export function VoucherPaymentDialog({
                                                             className="border-t border-slate-100 align-top"
                                                         >
                                                             <td className="px-3 py-2 font-medium">
-                                                                {
-                                                                    hire?.hire_number
-                                                                }
+                                                                {displayHireNumber(
+                                                                    hire?.hire_number,
+                                                                )}
                                                             </td>
                                                             <td className="px-3 py-2">
                                                                 {hire?.lr_number ??
                                                                     '—'}
                                                             </td>
-                                                            <td className="px-3 py-2 text-end tabular-nums">
+                                                            <td className="px-3 py-2 tabular-nums">
                                                                 {formatAmount(
                                                                     hire?.remaining_payable,
                                                                 )}
@@ -726,7 +730,7 @@ export function VoucherPaymentDialog({
                                                             <td className="px-3 py-2">
                                                                 <NumericInput
                                                                     decimals={2}
-                                                                    className="text-end tabular-nums"
+                                                                    className="w-full tabular-nums"
                                                                     aria-label={`Payment amount for ${hire?.hire_number ?? 'Lorry Hire'}`}
                                                                     aria-invalid={
                                                                         error
@@ -778,6 +782,12 @@ export function VoucherPaymentDialog({
                             <LegacyPayPanel
                                 title="Payment Details"
                                 testId="voucher-panel-payment-details"
+                                icon={
+                                    <Pencil
+                                        className="size-3.5 text-[#2FB36F]"
+                                        aria-hidden
+                                    />
+                                }
                             >
                                 <div className="fb-pay-fields fb-pay-fields--4">
                                     <div className="space-y-1">
@@ -815,42 +825,61 @@ export function VoucherPaymentDialog({
                                         />
                                     </div>
 
-                                    <SearchableCombobox
-                                        id="voucher_payment_mode"
-                                        name="payment_mode"
-                                        label="Payment Mode"
-                                        required
-                                        clearable={false}
-                                        options={context.payment_mode_options.map(
-                                            (option) => ({
-                                                id: option.value,
-                                                label: option.label,
-                                            }),
-                                        )}
-                                        value={form.data.payment_mode}
-                                        onValueChange={(nextMode) => {
-                                            form.setData((current) => ({
-                                                ...current,
-                                                payment_mode: nextMode,
-                                                ...(nextMode !== 'paid_to_pump'
-                                                    ? {
-                                                          pump_vendor_party_id:
-                                                              '',
-                                                          pump_reference: '',
-                                                      }
-                                                    : {}),
-                                                confirm_duplicate: false,
-                                            }));
-                                            form.clearErrors();
-                                        }}
-                                        emptyMessage="No payment modes available."
-                                        error={errorFor('payment_mode')}
-                                    />
+                                    <div className="space-y-1">
+                                        <Label
+                                            htmlFor="voucher_payment_mode"
+                                            required
+                                        >
+                                            Payment Mode
+                                        </Label>
+                                        <select
+                                            id="voucher_payment_mode"
+                                            name="payment_mode"
+                                            value={form.data.payment_mode}
+                                            onChange={(event) => {
+                                                const nextMode =
+                                                    event.target.value;
+                                                form.setData((current) => ({
+                                                    ...current,
+                                                    payment_mode: nextMode,
+                                                    ...(nextMode !==
+                                                    'paid_to_pump'
+                                                        ? {
+                                                              pump_vendor_party_id:
+                                                                  '',
+                                                              pump_reference:
+                                                                  '',
+                                                          }
+                                                        : {}),
+                                                    confirm_duplicate: false,
+                                                }));
+                                                form.clearErrors();
+                                            }}
+                                            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                        >
+                                            <option value="">
+                                                Select Payment Mode
+                                            </option>
+                                            {context.payment_mode_options.map(
+                                                (option) => (
+                                                    <option
+                                                        key={option.value}
+                                                        value={option.value}
+                                                    >
+                                                        {option.label}
+                                                    </option>
+                                                ),
+                                            )}
+                                        </select>
+                                        <FieldError
+                                            message={errorFor('payment_mode')}
+                                        />
+                                    </div>
 
                                     <div className="space-y-1">
                                         <Label
                                             htmlFor="voucher_payment_date"
-                                            required
+                                            required={false}
                                         >
                                             Payment Date
                                         </Label>
@@ -867,6 +896,23 @@ export function VoucherPaymentDialog({
                                         />
                                         <FieldError
                                             message={errorFor('voucher_date')}
+                                        />
+                                    </div>
+
+                                    <div className="space-y-1">
+                                        <Label htmlFor="voucher_remark">
+                                            Remarks
+                                        </Label>
+                                        <Input
+                                            id="voucher_remark"
+                                            value={form.data.remark}
+                                            placeholder="Enter remarks"
+                                            onChange={(event) =>
+                                                form.setData(
+                                                    'remark',
+                                                    event.target.value,
+                                                )
+                                            }
                                         />
                                     </div>
 
@@ -982,22 +1028,6 @@ export function VoucherPaymentDialog({
                                             />
                                         </div>
                                     ) : null}
-
-                                    <div className="space-y-1 sm:col-span-2">
-                                        <Label htmlFor="voucher_remark">
-                                            Remarks
-                                        </Label>
-                                        <Input
-                                            id="voucher_remark"
-                                            value={form.data.remark}
-                                            onChange={(event) =>
-                                                form.setData(
-                                                    'remark',
-                                                    event.target.value,
-                                                )
-                                            }
-                                        />
-                                    </div>
                                 </div>
 
                                 {form.errors.confirm_duplicate ? (
@@ -1046,6 +1076,7 @@ export function VoucherPaymentDialog({
                                 disabled={form.processing}
                                 className="bg-[#2FB36F] text-white hover:bg-[#279960]"
                             >
+                                <Check className="size-3.5" aria-hidden />
                                 Submit Payment
                             </Button>
                         ) : null}
@@ -1100,18 +1131,28 @@ export function VoucherPaymentDialog({
     );
 }
 
+function displayHireNumber(hireNumber?: string | null): string {
+    if (!hireNumber) {
+        return '—';
+    }
+
+    return hireNumber.startsWith('#') ? hireNumber : `#${hireNumber}`;
+}
+
 export function LegacyPayPanel({
     title,
     testId,
     children,
     flush = false,
     alloc = false,
+    icon,
 }: {
     title: string;
     testId: string;
     children: ReactNode;
     flush?: boolean;
     alloc?: boolean;
+    icon?: ReactNode;
 }) {
     return (
         <section
@@ -1120,7 +1161,10 @@ export function LegacyPayPanel({
                 alloc ? 'fb-pay-panel fb-pay-panel--alloc' : 'fb-pay-panel'
             }
         >
-            <div className="fb-pay-panel__head">{title}</div>
+            <div className="fb-pay-panel__head">
+                {icon}
+                {title}
+            </div>
             <div
                 className={
                     flush ? 'fb-pay-panel__body--flush' : 'fb-pay-panel__body'
