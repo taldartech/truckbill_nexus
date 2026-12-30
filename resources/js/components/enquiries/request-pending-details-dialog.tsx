@@ -12,6 +12,8 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { useExternalChannels } from '@/lib/whatsapp-availability';
+import type { ExternalChannel } from '@/lib/whatsapp-availability';
 import {
     type BookingDetailsPayload,
     type EnquiryWorkspaceData,
@@ -19,7 +21,7 @@ import {
     renderCommunicationTemplate,
 } from './types';
 
-type ChannelKey = 'whatsapp' | 'sms' | 'email';
+type ChannelKey = ExternalChannel;
 
 type Props = {
     open: boolean;
@@ -70,12 +72,15 @@ export function RequestPendingDetailsDialog({
         ],
     );
 
+    const channels = useExternalChannels();
     const [selectedFields, setSelectedFields] = useState<string[]>([]);
     const [channel, setChannel] = useState<ChannelKey>(() => {
-        if (commContext.channel_availability.whatsapp.available) {
+        if (
+            commContext.pending_details_channel_availability.whatsapp.available
+        ) {
             return 'whatsapp';
         }
-        if (commContext.channel_availability.email.available) {
+        if (commContext.pending_details_channel_availability.email.available) {
             return 'email';
         }
         return 'sms';
@@ -164,6 +169,9 @@ export function RequestPendingDetailsDialog({
                         '',
                     requested_fields:
                         selectedLabels || 'Vehicle & Driver details',
+                    requested_details:
+                        selectedLabels || 'Vehicle & Driver details',
+                    route: `${commContext.variables.from_station} to ${commContext.variables.to_station}`,
                 }),
             );
         } else {
@@ -283,24 +291,20 @@ export function RequestPendingDetailsDialog({
                                     }
                                     className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                 >
-                                    {(
-                                        [
-                                            'whatsapp',
-                                            'sms',
-                                            'email',
-                                        ] as ChannelKey[]
-                                    ).map((ch) => (
+                                    {channels.map((ch) => (
                                         <option
                                             key={ch}
                                             value={ch}
                                             disabled={
                                                 !commContext
-                                                    .channel_availability[ch]
-                                                    .available
+                                                    .pending_details_channel_availability[
+                                                    ch
+                                                ].available
                                             }
                                         >
                                             {CHANNEL_LABELS[ch]}
-                                            {commContext.channel_availability[
+                                            {commContext
+                                                .pending_details_channel_availability[
                                                 ch
                                             ].available
                                                 ? ''
@@ -342,6 +346,7 @@ export function RequestPendingDetailsDialog({
                             <textarea
                                 id="pending-details-message"
                                 rows={4}
+                                readOnly={channel === 'whatsapp'}
                                 value={customMessage}
                                 onChange={(e) =>
                                     setCustomMessage(e.target.value)

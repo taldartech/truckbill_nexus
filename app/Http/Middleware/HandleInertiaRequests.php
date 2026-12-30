@@ -12,6 +12,7 @@ use App\Domains\Rbac\PermissionResolver;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Ulip\Access\UlipFeatureAvailability;
+use App\Domains\WhatsApp\WhatsAppFeatureAvailability;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\InAppNotification;
@@ -90,6 +91,7 @@ class HandleInertiaRequests extends Middleware
             'notificationBell' => $user === null ? null : $this->notificationShare($user),
             'workspace' => $this->workspaceShare($request, $user),
             'ulip' => app(UlipFeatureAvailability::class)->share(),
+            'whatsapp' => ['enabled' => app(WhatsAppFeatureAvailability::class)->moduleEnabled()],
         ];
     }
 

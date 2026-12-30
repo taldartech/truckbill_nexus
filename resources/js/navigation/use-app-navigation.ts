@@ -16,6 +16,7 @@ type PageProps = {
         internal_permissions?: string[];
     };
     workspace: WorkspaceShare;
+    whatsapp?: { enabled: boolean };
 };
 
 export type ResolvedWorkspace = {
@@ -68,6 +69,7 @@ function resolveWorkspace(options: {
 export function useAppNavigation(): AppNavigation {
     const page = usePage<PageProps>();
     const { auth, workspace } = page.props;
+    const whatsAppEnabled = page.props.whatsapp?.enabled === true;
     const pathname = (page.url || '').split('?')[0];
 
     return useMemo(() => {
@@ -116,6 +118,7 @@ export function useAppNavigation(): AppNavigation {
                 internalPermissions: internalPerms,
                 ulipEnabled: ulip.enabled,
                 ulipMcaAvailable: ulip.features.mca,
+                whatsAppEnabled,
             });
         } else if (resolved.kind === 'branch') {
             navWorkspace = 'branch';

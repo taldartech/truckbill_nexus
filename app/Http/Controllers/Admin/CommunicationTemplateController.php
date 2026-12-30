@@ -71,7 +71,7 @@ final class CommunicationTemplateController extends Controller
                 'is_active' => $row->is_active,
                 'update_url' => $canManage ? route('admin.communication-templates.update', $row) : null,
             ])->values(),
-            'channels' => ['in_app', 'email', 'sms', 'whatsapp'],
+            'channels' => ['in_app', 'email', 'sms'],
             'languages' => [
                 ['code' => 'en', 'label' => 'English'],
                 ['code' => 'hi', 'label' => 'Hindi'],
@@ -90,7 +90,7 @@ final class CommunicationTemplateController extends Controller
 
         $validated = $request->validate([
             'event_code' => ['required', 'string', 'max:96', 'exists:communication_events,code'],
-            'channel' => ['required', 'string', Rule::in(['in_app', 'email', 'sms', 'whatsapp'])],
+            'channel' => ['required', 'string', Rule::in(['in_app', 'email', 'sms'])],
             'language' => ['nullable', 'string', Rule::in(['en', 'hi'])],
             'name' => ['required', 'string', 'max:191'],
             'subject' => ['nullable', 'string', 'max:255'],

@@ -105,7 +105,7 @@ final class OwnerCommunicationSettingsController extends Controller
 
         $policies = [];
         foreach ($events as $event) {
-            foreach (['in_app', 'email', 'sms', 'whatsapp'] as $channel) {
+            foreach (['in_app', 'email', 'sms'] as $channel) {
                 $key = $event->code.'|'.$channel;
                 $override = $branchPolicies[$key] ?? null;
                 $base = $companyPolicies[$key] ?? null;
@@ -147,7 +147,6 @@ final class OwnerCommunicationSettingsController extends Controller
         $channelAvailability = [
             'email' => $this->providers->channelAvailability(CommunicationChannel::Email),
             'sms' => $this->providers->channelAvailability(CommunicationChannel::Sms),
-            'whatsapp' => $this->providers->channelAvailability(CommunicationChannel::WhatsApp),
         ];
 
         return Inertia::render('owner/communication-settings/index', [
@@ -184,7 +183,7 @@ final class OwnerCommunicationSettingsController extends Controller
             ])->values(),
             'policies' => $policies,
             'channel_availability' => $channelAvailability,
-            'credit_balances' => collect(['email', 'sms', 'whatsapp'])->map(fn (string $channel): array => [
+            'credit_balances' => collect(['email', 'sms'])->map(fn (string $channel): array => [
                 'channel' => $channel,
                 'available_micros' => (int) ($availableMicros->get($channel, 0)),
             ])->values(),
@@ -233,7 +232,7 @@ final class OwnerCommunicationSettingsController extends Controller
                     ]) : null,
                 ];
             })->values(),
-            'channels' => ['email', 'sms', 'whatsapp', 'in_app'],
+            'channels' => ['email', 'sms', 'in_app'],
             'recipient_role_options' => self::ALLOWED_RECIPIENT_ROLES,
             'urls' => [
                 'index' => route('owner.communication-settings.index', ['company' => $company->id]),
@@ -251,7 +250,7 @@ final class OwnerCommunicationSettingsController extends Controller
             'branch_scope' => ['nullable', 'uuid'],
             'preferences' => ['required', 'array'],
             'preferences.*.event_code' => ['required', 'string', 'max:96'],
-            'preferences.*.channel' => ['required', 'string', Rule::in(['email', 'sms', 'whatsapp', 'in_app'])],
+            'preferences.*.channel' => ['required', 'string', Rule::in(['email', 'sms', 'in_app'])],
             'preferences.*.enabled' => ['required', 'boolean'],
             'preferences.*.dispatch_mode' => ['nullable', 'string', Rule::in(['auto', 'manual'])],
             'preferences.*.recipient_roles' => ['nullable', 'array'],

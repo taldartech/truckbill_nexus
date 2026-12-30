@@ -16,6 +16,7 @@ declare module '@inertiajs/core' {
             sidebarOpen: boolean;
             workspace: WorkspaceShare;
             ulip: UlipShare;
+            whatsapp: { enabled: boolean };
             [key: string]: unknown;
         };
     }

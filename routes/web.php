@@ -35,6 +35,7 @@ use App\Http\Controllers\Admin\TdsRuleController;
 use App\Http\Controllers\Admin\Ulip\UlipCatalogueController;
 use App\Http\Controllers\Admin\Ulip\UlipLogsController;
 use App\Http\Controllers\Admin\Ulip\UlipMcaSearchController;
+use App\Http\Controllers\Admin\WhatsAppController as AdminWhatsAppController;
 use App\Http\Controllers\Api\EnquiryV1ApiController;
 use App\Http\Controllers\Api\GeographyController;
 use App\Http\Controllers\Api\GeographyQuickCreateController;
@@ -1562,6 +1563,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.communication-deliveries.index');
     Route::post('/admin/communication-deliveries/{deliveryRequest}/reconcile', [CommunicationDeliveryController::class, 'reconcile'])
         ->name('admin.communication-deliveries.reconcile');
+    Route::middleware('whatsapp.enabled')->prefix('admin/whatsapp')->name('admin.whatsapp.')->group(function (): void {
+        Route::get('/settings', [AdminWhatsAppController::class, 'settings'])->name('settings');
+        Route::post('/settings/test', [AdminWhatsAppController::class, 'testConnection'])
+            ->middleware('throttle:10,1')
+            ->name('test-connection');
+        Route::get('/templates', [AdminWhatsAppController::class, 'templates'])->name('templates');
+        Route::post('/templates/sync', [AdminWhatsAppController::class, 'syncTemplates'])
+            ->middleware('throttle:10,1')
+            ->name('templates.sync');
+        Route::put('/template-mappings', [AdminWhatsAppController::class, 'saveMapping'])->name('mappings.save');
+        Route::delete('/template-mappings/{mapping}', [AdminWhatsAppController::class, 'removeMapping'])->name('mappings.remove');
+        Route::get('/history', [AdminWhatsAppController::class, 'history'])->name('history');
+        Route::get('/usage', [AdminWhatsAppController::class, 'usage'])->name('usage');
+    });
     Route::post('/admin/gst-rates', [GstRateController::class, 'store'])
         ->name('admin.gst-rates.store');
     Route::post('/admin/gst-rates/{rate}/deactivate', [GstRateController::class, 'deactivate'])

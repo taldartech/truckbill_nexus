@@ -20,8 +20,10 @@ import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatWeightMt } from '@/lib/display-format';
+import { useExternalChannels } from '@/lib/whatsapp-availability';
+import type { ExternalChannel } from '@/lib/whatsapp-availability';
 
-type ChannelKey = 'whatsapp' | 'sms' | 'email';
+type ChannelKey = ExternalChannel;
 
 type EnquirySummary = {
     id: string;
@@ -68,6 +70,7 @@ export default function BranchEnquiryRequestQuotations({
     const [totalPages, setTotalPages] = useState(1);
     const [totalCount, setTotalCount] = useState(0);
     const [loading, setLoading] = useState(false);
+    const channels = useExternalChannels();
 
     const [selectedTransporters, setSelectedTransporters] = useState<
         TransporterSearchOption[]
@@ -93,7 +96,7 @@ export default function BranchEnquiryRequestQuotations({
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     const availableTemplates = useMemo(() => {
-        const primaryChannel = selectedChannels[0] ?? 'whatsapp';
+        const primaryChannel = selectedChannels[0] ?? 'email';
         const filtered = commContext.templates.filter(
             (t) => t.channel === primaryChannel,
         );
@@ -396,13 +399,7 @@ export default function BranchEnquiryRequestQuotations({
                                             </div>
                                         </div>
                                         <div className="hidden shrink-0 flex-wrap items-center gap-1 sm:flex">
-                                            {(
-                                                [
-                                                    'whatsapp',
-                                                    'sms',
-                                                    'email',
-                                                ] as ChannelKey[]
-                                            ).map((ch) => {
+                                            {channels.map((ch) => {
                                                 const el = item.channels[ch];
                                                 return (
                                                     <Badge
@@ -505,42 +502,38 @@ export default function BranchEnquiryRequestQuotations({
                     <div className="space-y-2">
                         <Label>Communication Channels</Label>
                         <div className="space-y-1.5 rounded-md border p-3">
-                            {(['whatsapp', 'sms', 'email'] as ChannelKey[]).map(
-                                (ch) => {
-                                    const avail =
-                                        commContext.channel_availability[ch];
-                                    const credits =
-                                        commContext.available_credits[ch];
-                                    const enabled = avail.available;
-                                    return (
-                                        <label
-                                            key={ch}
-                                            className="flex cursor-pointer items-center justify-between gap-2 text-sm"
-                                        >
-                                            <span className="flex items-center gap-2">
-                                                <Checkbox
-                                                    checked={selectedChannels.includes(
-                                                        ch,
-                                                    )}
-                                                    disabled={!enabled}
-                                                    onCheckedChange={() =>
-                                                        toggleChannel(ch)
-                                                    }
-                                                />
-                                                <span>
-                                                    {CHANNEL_LABELS[ch]}
-                                                </span>
-                                            </span>
-                                            <span className="text-xs text-muted-foreground">
-                                                {enabled
-                                                    ? `Credits: ${(credits / 1_000_000).toFixed(2)}`
-                                                    : (avail.reason ??
-                                                      'Unavailable')}
-                                            </span>
-                                        </label>
-                                    );
-                                },
-                            )}
+                            {channels.map((ch) => {
+                                const avail =
+                                    commContext.channel_availability[ch];
+                                const credits =
+                                    commContext.available_credits[ch];
+                                const enabled = avail.available;
+                                return (
+                                    <label
+                                        key={ch}
+                                        className="flex cursor-pointer items-center justify-between gap-2 text-sm"
+                                    >
+                                        <span className="flex items-center gap-2">
+                                            <Checkbox
+                                                checked={selectedChannels.includes(
+                                                    ch,
+                                                )}
+                                                disabled={!enabled}
+                                                onCheckedChange={() =>
+                                                    toggleChannel(ch)
+                                                }
+                                            />
+                                            <span>{CHANNEL_LABELS[ch]}</span>
+                                        </span>
+                                        <span className="text-xs text-muted-foreground">
+                                            {enabled
+                                                ? `Credits: ${(credits / 1_000_000).toFixed(2)}`
+                                                : (avail.reason ??
+                                                  'Unavailable')}
+                                        </span>
+                                    </label>
+                                );
+                            })}
                         </div>
                     </div>
 
@@ -579,6 +572,12 @@ export default function BranchEnquiryRequestQuotations({
                             onChange={(e) => setMessage(e.target.value)}
                             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                         />
+                        {selectedChannels.includes('whatsapp') && (
+                            <p className="text-xs text-muted-foreground">
+                                WhatsApp uses its approved template. Edits here
+                                apply to other channels only.
+                            </p>
+                        )}
                     </div>
 
                     <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
