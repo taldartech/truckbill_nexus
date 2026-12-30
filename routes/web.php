@@ -151,6 +151,7 @@ use App\Http\Controllers\VahanChassisLookupController;
 use App\Http\Controllers\VahanLookupController;
 use App\Http\Controllers\Webhooks\EnquiryWebhookController;
 use App\Http\Controllers\Webhooks\RazorpayWebhookController;
+use App\Http\Controllers\Webhooks\WhatsAppWebhookController;
 use App\Http\Controllers\Workspace\EnterBranchController;
 use App\Http\Controllers\Workspace\EnterCompanyController;
 use App\Http\Controllers\Workspace\SelectBranchController;
@@ -175,6 +176,14 @@ Route::post('/webhooks/enquiries', EnquiryWebhookController::class)
 Route::post('/webhooks/communications/{provider}', [CommunicationCallbackController::class, 'handle'])
     ->withoutMiddleware([EnforceWebSessionPolicy::class])
     ->name('webhooks.communications');
+Route::middleware('whatsapp.enabled')
+    ->withoutMiddleware([EnforceWebSessionPolicy::class])
+    ->group(function (): void {
+        Route::get('/api/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])
+            ->name('webhooks.whatsapp.verify');
+        Route::post('/api/webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive'])
+            ->name('webhooks.whatsapp.receive');
+    });
 Route::post('/api/v1/enquiries', EnquiryV1ApiController::class)
     ->withoutMiddleware([EnforceWebSessionPolicy::class])
     ->name('api.v1.enquiries.store');

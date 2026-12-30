@@ -7,6 +7,7 @@ use App\Http\Middleware\EnforceWebSessionPolicy;
 use App\Http\Middleware\EnsureCompanyCapability;
 use App\Http\Middleware\EnsureOwnerPanel;
 use App\Http\Middleware\EnsureUlipEnabled;
+use App\Http\Middleware\EnsureWhatsAppEnabled;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ManageTenantContextLifecycle;
@@ -36,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'webhooks/razorpay',
             'webhooks/enquiries',
             'webhooks/communications/*',
+            'api/webhooks/whatsapp',
             'api/v1/enquiries',
             'api/v1/public/onboarding/*',
             'api/v1/public/leads',
@@ -55,6 +57,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'company.capability' => EnsureCompanyCapability::class,
             'owner.panel' => EnsureOwnerPanel::class,
             'ulip.enabled' => EnsureUlipEnabled::class,
+            'whatsapp.enabled' => EnsureWhatsAppEnabled::class,
             'website.lead.key' => VerifyWebsiteLeadApiKey::class,
         ]);
 

@@ -75,9 +75,7 @@ final class CommunicationCallbackAuthenticator
 
         $payloadHash = hash('sha256', $rawBody);
 
-        $authCheck = $providerKey === 'meta_whatsapp'
-            ? $this->verifyMetaSignature($request, $rawBody, $config['secret'])
-            : $this->verifyHmacTimestampSignature($request, $rawBody, $config['secret']);
+        $authCheck = $this->verifyHmacTimestampSignature($request, $rawBody, $config['secret']);
 
         if (! $authCheck['ok']) {
             return [
@@ -109,9 +107,7 @@ final class CommunicationCallbackAuthenticator
             ];
         }
 
-        $parsed = $providerKey === 'meta_whatsapp'
-            ? $this->parseMetaEvents($decoded, $config['account_ref'], $authCheck['timestamp'])
-            : $this->parseStandardEvents($request, $decoded, $config['account_ref'], $authCheck['timestamp'], $payloadHash);
+        $parsed = $this->parseStandardEvents($request, $decoded, $config['account_ref'], $authCheck['timestamp'], $payloadHash);
 
         if (! $parsed['ok']) {
             return [
@@ -152,32 +148,6 @@ final class CommunicationCallbackAuthenticator
             ];
         }
 
-        if ($providerKey === 'meta_whatsapp') {
-            $secret = trim((string) config('communications.providers.meta_whatsapp.app_secret', ''));
-            $accountRef = trim((string) config('communications.providers.meta_whatsapp.phone_number_id', ''));
-
-            if (Schema::hasTable('communication_provider_configs')) {
-                $dbRow = CommunicationProviderConfig::query()
-                    ->where('provider_key', 'meta_whatsapp')
-                    ->where('is_enabled', true)
-                    ->first();
-                if ($dbRow !== null) {
-                    $creds = is_array($dbRow->credentials_encrypted) ? $dbRow->credentials_encrypted : [];
-                    if ($secret === '') {
-                        $secret = trim((string) ($creds['app_secret'] ?? ''));
-                    }
-                    if ($accountRef === '') {
-                        $accountRef = trim((string) ($dbRow->provider_account_ref ?? $creds['phone_number_id'] ?? ''));
-                    }
-                }
-            }
-
-            return [
-                'secret' => $secret,
-                'account_ref' => $accountRef !== '' ? $accountRef : null,
-            ];
-        }
-
         if ($providerKey === 'http_sms') {
             $secret = trim((string) config('communications.providers.http_sms.webhook_secret', ''));
             $accountRef = trim((string) config('communications.providers.http_sms.account_ref', ''));
@@ -215,48 +185,6 @@ final class CommunicationCallbackAuthenticator
         }
 
         return null;
-    }
-
-    /**
-     * @return array{ok: true, timestamp: CarbonImmutable}|array{ok: false, http_status: int, signature_status: string, reason: string}
-     */
-    private function verifyMetaSignature(Request $request, string $rawBody, string $secret): array
-    {
-        $header = trim((string) $request->header('X-Hub-Signature-256', ''));
-        if ($header === '') {
-            return [
-                'ok' => false,
-                'http_status' => 401,
-                'signature_status' => 'missing',
-                'reason' => 'Missing X-Hub-Signature-256 header.',
-            ];
-        }
-
-        if (! str_starts_with($header, 'sha256=')) {
-            return [
-                'ok' => false,
-                'http_status' => 401,
-                'signature_status' => 'invalid',
-                'reason' => 'Malformed X-Hub-Signature-256 header.',
-            ];
-        }
-
-        $providedHex = substr($header, 7);
-        $expectedHex = hash_hmac('sha256', $rawBody, $secret);
-
-        if (! hash_equals($expectedHex, $providedHex)) {
-            return [
-                'ok' => false,
-                'http_status' => 401,
-                'signature_status' => 'invalid',
-                'reason' => 'Invalid Meta webhook signature.',
-            ];
-        }
-
-        return [
-            'ok' => true,
-            'timestamp' => CarbonImmutable::now(),
-        ];
     }
 
     /**
@@ -383,110 +311,6 @@ final class CommunicationCallbackAuthenticator
                 'reported_status' => strtolower(trim($rawStatus)),
                 'event_timestamp' => $headerTimestamp,
             ]],
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $decoded
-     * @return array{
-     *     ok: true,
-     *     events: non-empty-list<array{
-     *         provider_event_id: string,
-     *         provider_reference: string,
-     *         provider_account_ref: ?string,
-     *         claimed_company_id: ?string,
-     *         status: CommunicationDeliveryStatus,
-     *         reported_status: string,
-     *         event_timestamp: CarbonImmutable,
-     *     }>,
-     * }|array{ok: false, reason: string}
-     */
-    private function parseMetaEvents(
-        array $decoded,
-        ?string $configuredAccountRef,
-        CarbonImmutable $fallbackTimestamp,
-    ): array {
-        $entries = $decoded['entry'] ?? null;
-        if (! is_array($entries) || $entries === []) {
-            return ['ok' => false, 'reason' => 'Meta webhook payload must contain entry statuses.'];
-        }
-
-        $maxSkew = max(30, (int) config('communications.callbacks.max_skew_seconds', 300));
-        $events = [];
-
-        foreach ($entries as $entry) {
-            if (! is_array($entry) || ! is_array($entry['changes'] ?? null)) {
-                continue;
-            }
-
-            foreach ($entry['changes'] as $change) {
-                if (! is_array($change) || ! is_array($change['value'] ?? null)) {
-                    continue;
-                }
-
-                $value = $change['value'];
-                $metadata = is_array($value['metadata'] ?? null) ? $value['metadata'] : [];
-                $phoneNumberId = trim((string) ($metadata['phone_number_id'] ?? ''));
-
-                if ($configuredAccountRef !== null && $phoneNumberId !== '' && $phoneNumberId !== $configuredAccountRef) {
-                    return ['ok' => false, 'reason' => 'Meta phone_number_id does not match configured account.'];
-                }
-
-                $statuses = $value['statuses'] ?? null;
-                if (! is_array($statuses) || $statuses === []) {
-                    continue;
-                }
-
-                foreach ($statuses as $statusItem) {
-                    if (! is_array($statusItem)) {
-                        continue;
-                    }
-
-                    $messageId = trim((string) ($statusItem['id'] ?? ''));
-                    $rawStatus = $statusItem['status'] ?? null;
-                    if ($messageId === '') {
-                        return ['ok' => false, 'reason' => 'Meta status entry missing message id.'];
-                    }
-                    if (! is_string($rawStatus) || trim($rawStatus) === '') {
-                        return ['ok' => false, 'reason' => 'Meta status entry missing status value.'];
-                    }
-
-                    $mapped = $this->mapProviderStatus($rawStatus);
-                    if ($mapped === null) {
-                        return ['ok' => false, 'reason' => 'Unsupported Meta delivery status: '.trim($rawStatus)];
-                    }
-
-                    $tsRaw = $statusItem['timestamp'] ?? null;
-                    $eventTs = $fallbackTimestamp;
-                    if ($tsRaw !== null && (is_int($tsRaw) || (is_string($tsRaw) && ctype_digit($tsRaw)))) {
-                        $epoch = (int) $tsRaw;
-                        if (abs(now()->getTimestamp() - $epoch) > $maxSkew) {
-                            return ['ok' => false, 'reason' => 'Meta status timestamp is outside the allowed replay window.'];
-                        }
-                        $eventTs = CarbonImmutable::createFromTimestampUTC($epoch);
-                    }
-
-                    $accountRef = $phoneNumberId !== '' ? $phoneNumberId : $configuredAccountRef;
-                    $events[] = [
-                        'provider_event_id' => 'meta:'.$messageId.':'.$mapped->value.':'.$eventTs->getTimestamp(),
-                        'provider_reference' => $messageId,
-                        'provider_account_ref' => $accountRef,
-                        'claimed_company_id' => null,
-                        'status' => $mapped,
-                        'reported_status' => strtolower(trim($rawStatus)),
-                        'event_timestamp' => $eventTs,
-                    ];
-                }
-            }
-        }
-
-        if ($events === []) {
-            return ['ok' => false, 'reason' => 'No valid Meta status events found in payload.'];
-        }
-
-        return [
-            'ok' => true,
-            'events' => $events,
         ];
     }
 
