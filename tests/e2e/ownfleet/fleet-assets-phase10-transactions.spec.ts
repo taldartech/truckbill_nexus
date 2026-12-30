@@ -198,12 +198,12 @@ test.describe('Phase 10 OwnFleet Assets — operational UI transactions', () => 
         await expect(entryDialog).toBeVisible();
 
         const vehicleSelect = entryDialog
-            .getByText('Vehicle *')
+            .getByText('Vehicle*')
             .locator('..')
             .locator('select');
         await selectFreeOwnVehicleInSelect(vehicleSelect);
         const odometerInput = entryDialog
-            .getByText('Odometer (km) *')
+            .getByText('Odometer (km)*')
             .locator('..')
             .locator('input');
         await odometerInput.fill(nextE2eOdometerKm());

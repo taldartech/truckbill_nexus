@@ -198,7 +198,7 @@ export default function WorkshopsIndex({
                     <form className="space-y-3" onSubmit={submit}>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div>
-                                <Label htmlFor="ws-name">Name *</Label>
+                                <Label htmlFor="ws-name">Name</Label>
                                 <Input
                                     id="ws-name"
                                     value={form.data.name}
@@ -221,7 +221,9 @@ export default function WorkshopsIndex({
                             </div>
                         </div>
                         <div>
-                            <Label htmlFor="ws-type">Type *</Label>
+                            <Label htmlFor="ws-type" required>
+                                Type
+                            </Label>
                             <select
                                 id="ws-type"
                                 className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -242,9 +244,7 @@ export default function WorkshopsIndex({
                         </div>
                         {form.data.workshop_type === 'external' ? (
                             <div>
-                                <Label htmlFor="ws-vendor">
-                                    Vendor Party *
-                                </Label>
+                                <Label htmlFor="ws-vendor">Vendor Party</Label>
                                 <select
                                     id="ws-vendor"
                                     className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"

@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Plus, Wrench, XCircle } from 'lucide-react';
+import { Plus, RotateCcw, Wrench, XCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
     AppIndexFilters,
@@ -141,40 +141,7 @@ export default function ServiceSchedulesIndex({
             <AppIndexListCard
                 title="Service schedules"
                 toolbar={
-                    <AppIndexFilters onSubmit={applyFilter}>
-                        <Input
-                            className="h-9 w-52"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Search vehicle / schedule"
-                        />
-                        <select
-                            className="h-9 w-44 rounded-md border border-input bg-background px-2 text-sm"
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                        >
-                            <option value="">All statuses</option>
-                            {options.statuses.map((s) => (
-                                <option key={s.value} value={s.value}>
-                                    {s.label}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            className="h-9 w-44 rounded-md border border-input bg-background px-2 text-sm"
-                            value={vehicleFilter}
-                            onChange={(e) => setVehicleFilter(e.target.value)}
-                        >
-                            <option value="">All vehicles</option>
-                            {options.vehicles.map((v) => (
-                                <option key={v.id} value={v.id}>
-                                    {v.registration_number}
-                                </option>
-                            ))}
-                        </select>
-                        <Button type="submit" size="sm" variant="secondary">
-                            Apply
-                        </Button>
+                    <div className="flex flex-wrap gap-2">
                         <Button asChild size="sm" variant="outline">
                             <Link href={links.maintenance}>
                                 <Wrench className="mr-1.5 size-3.5" />
@@ -192,9 +159,66 @@ export default function ServiceSchedulesIndex({
                                 New Schedule
                             </Button>
                         ) : null}
-                    </AppIndexFilters>
+                    </div>
                 }
             >
+                <AppIndexFilters onSubmit={applyFilter}>
+                    <Input
+                        aria-label="Search schedules"
+                        className="h-9 w-full sm:w-52"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Search vehicle / schedule"
+                    />
+                    <select
+                        aria-label="Filter by status"
+                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm sm:w-44"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                    >
+                        <option value="">All statuses</option>
+                        {options.statuses.map((s) => (
+                            <option key={s.value} value={s.value}>
+                                {s.label}
+                            </option>
+                        ))}
+                    </select>
+                    <select
+                        aria-label="Filter by vehicle"
+                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm sm:w-44"
+                        value={vehicleFilter}
+                        onChange={(e) => setVehicleFilter(e.target.value)}
+                    >
+                        <option value="">All vehicles</option>
+                        {options.vehicles.map((v) => (
+                            <option key={v.id} value={v.id}>
+                                {v.registration_number}
+                            </option>
+                        ))}
+                    </select>
+                    <div className="flex shrink-0 items-center gap-2">
+                        <Button
+                            type="submit"
+                            size="sm"
+                            variant="primary"
+                            className="h-9"
+                        >
+                            Apply
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-9"
+                            onClick={() =>
+                                router.get(links.index, {}, { replace: true })
+                            }
+                        >
+                            <RotateCcw className="size-3.5" />
+                            Reset
+                        </Button>
+                    </div>
+                </AppIndexFilters>
                 <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-left text-xs">
                         <thead className="bg-muted/40 text-muted-foreground uppercase">
@@ -364,7 +388,7 @@ export default function ServiceSchedulesIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Vehicle *</Label>
+                                <Label required>Vehicle</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={form.data.vehicle_id}
@@ -384,7 +408,7 @@ export default function ServiceSchedulesIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Schedule Basis *</Label>
+                                <Label required>Schedule Basis</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={form.data.schedule_basis}
@@ -410,7 +434,7 @@ export default function ServiceSchedulesIndex({
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Schedule Title *</Label>
+                                <Label required>Schedule Title</Label>
                                 <Input
                                     value={form.data.schedule_title}
                                     onChange={(e) =>
@@ -553,7 +577,7 @@ export default function ServiceSchedulesIndex({
                         className="space-y-3"
                     >
                         <div className="space-y-1">
-                            <Label>Cancellation Reason *</Label>
+                            <Label required>Cancellation Reason</Label>
                             <Input
                                 value={cancelForm.data.cancelled_reason}
                                 onChange={(e) =>
