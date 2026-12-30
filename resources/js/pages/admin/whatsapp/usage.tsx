@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usage } from '@/routes/admin/whatsapp';
+import { formatDisplayDate } from '@/lib/dates';
 
 type UsageRow = {
     label: string;
@@ -107,7 +108,9 @@ function UsageTable({ title, rows }: { title: string; rows: UsageRow[] }) {
                         {rows.map((row) => (
                             <tr key={`${row.label}-${row.category ?? ''}`}>
                                 <td className="px-4 py-2.5">
-                                    {row.label}
+                                    {title === 'By date'
+                                        ? formatDisplayDate(row.label)
+                                        : row.label}
                                     {row.category && (
                                         <span className="text-muted-foreground">
                                             {' '}

@@ -90,7 +90,7 @@ final class DocumentCommunicationSummaryService
                 });
             })
             ->when(! $canViewWhatsApp, fn ($query) => $query->where('channel', '!=', CommunicationChannel::WhatsApp->value))
-            ->with(['template:id,name,language,version', 'attempts' => fn ($q) => $q->orderByDesc('attempt_number')])
+            ->with(['template:id,name,language,version', 'whatsAppTemplate:id,name,language', 'attempts' => fn ($q) => $q->orderByDesc('attempt_number')])
             ->orderByDesc('created_at')
             ->limit(25)
             ->get();
@@ -129,8 +129,8 @@ final class DocumentCommunicationSummaryService
                 'recipient' => (string) $recipient,
                 'initiated_by' => $sentById !== null ? ($senders->get($sentById) ?? 'User #'.$sentById) : 'System Automation',
                 'created_at' => $row->created_at?->toIso8601String(),
-                'template_name' => $row->template !== null ? $row->template->name : ($payload['template_name'] ?? 'Custom message'),
-                'template_language' => $row->template !== null ? $row->template->language : 'en',
+                'template_name' => $row->template->name ?? $row->whatsAppTemplate->name ?? ($payload['template_name'] ?? 'Custom message'),
+                'template_language' => $row->template->language ?? $row->whatsAppTemplate->language ?? 'en',
                 'template_version' => $row->template_version ?? ($row->template !== null ? $row->template->version : null),
                 'provider_reference' => $latestAttempt?->provider_reference,
                 'status' => $row->status,

@@ -5074,6 +5074,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
     {
         WhatsAppCompanySetting::query()->firstOrCreate(['company_id' => $company->id]);
 
+        /** @var list<array{string, string, string, CommunicationDeliveryStatus, string|null}> $messages */
         $messages = [
             ['fleet.document.expiring', 'MH12-DEMO insurance', $owner->name, CommunicationDeliveryStatus::Read, null],
             ['broker.invoice.issued', 'Invoice DEMO-WA-1', 'Demo Customer', CommunicationDeliveryStatus::Delivered, null],
@@ -5081,7 +5082,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
         ];
 
         foreach ($messages as $index => [$eventCode, $reference, $recipientName, $status, $error]) {
-            $sentAt = CarbonImmutable::now()->subDays($index + 1);
+            $sentAt = CarbonImmutable::now();
             CommunicationDeliveryRequest::query()->firstOrCreate(
                 ['company_id' => $company->id, 'dedupe_key' => 'demo-whatsapp:'.$company->id.':'.$index],
                 [
@@ -5089,6 +5090,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     'channel' => CommunicationChannel::WhatsApp->value,
                     'provider_key' => 'meta_whatsapp',
                     'status' => $status->value,
+                    'initiated_by_user_id' => $eventCode === 'broker.invoice.issued' ? $owner->id : null,
                     'message_category' => 'UTILITY',
                     'credit_micros' => 0,
                     'payload' => ['to_whatsapp' => '+919800000001', 'subject' => $reference],

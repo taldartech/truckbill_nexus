@@ -13,6 +13,7 @@ use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\WhatsApp\Enums\WhatsAppMessagePurpose;
 use App\Domains\WhatsApp\Exceptions\WhatsAppApiException;
 use App\Domains\WhatsApp\WhatsAppAccountResolver;
+use App\Domains\WhatsApp\WhatsAppDocumentService;
 use App\Domains\WhatsApp\WhatsAppPhoneNumber;
 use App\Domains\WhatsApp\WhatsAppService;
 use App\Domains\WhatsApp\WhatsAppTemplateService;
@@ -64,9 +65,13 @@ final class MetaWhatsAppCommunicationProvider implements CommunicationProvider
         }
 
         try {
-            $document = $pdf !== null
-                ? ['id' => $this->whatsApp->uploadMedia($pdf['bytes'], $pdf['filename'], 'application/pdf'), 'filename' => $pdf['filename']]
-                : null;
+            $document = null;
+            if ($pdf !== null) {
+                $filename = filled($payload['subject'] ?? null)
+                    ? WhatsAppDocumentService::attachmentName((string) $payload['subject'])
+                    : $pdf['filename'];
+                $document = ['id' => $this->whatsApp->uploadMedia($pdf['bytes'], $filename, 'application/pdf'), 'filename' => $filename];
+            }
             $messageId = $this->whatsApp->sendTemplate(
                 $recipient,
                 $template->name,

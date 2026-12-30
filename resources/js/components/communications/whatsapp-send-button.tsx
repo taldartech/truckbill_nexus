@@ -28,6 +28,7 @@ type Recipient = {
 
 type Preparation = {
     document_label: string;
+    attachment_name: string;
     recipients: Recipient[];
     language: string;
     languages: string[];
@@ -338,7 +339,7 @@ function WhatsAppSendDialog({
                                                 aria-hidden
                                             />
                                             <span className="min-w-0 flex-1 truncate">
-                                                {details.document_label}.pdf
+                                                {details.attachment_name}
                                             </span>
                                             <span className="text-xs text-muted-foreground">
                                                 Preview

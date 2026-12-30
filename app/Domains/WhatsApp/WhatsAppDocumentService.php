@@ -74,6 +74,14 @@ final class WhatsAppDocumentService
     ) {}
 
     /**
+     * File name the recipient sees, for example "Invoice INV-26-27-1.pdf".
+     */
+    public static function attachmentName(string $documentLabel): string
+    {
+        return str_replace(['/', '\\', '"'], '-', $documentLabel).'.pdf';
+    }
+
+    /**
      * @return list<string>
      */
     public function sendableSubjectTypes(User $actor, Company $company, Branch $branch): array
@@ -136,6 +144,7 @@ final class WhatsAppDocumentService
 
         return [
             'document_label' => $label,
+            'attachment_name' => self::attachmentName($label),
             'recipients' => $recipients,
             'language' => $template !== null ? $template->language : $language,
             'languages' => $this->languages($purpose),

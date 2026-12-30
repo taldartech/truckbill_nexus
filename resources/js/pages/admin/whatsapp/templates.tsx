@@ -265,7 +265,12 @@ function MappingDialog({
     templates: Template[];
     onDone: () => void;
 }) {
-    const [selectedId, setSelectedId] = useState(templates[0]?.id ?? '');
+    const [selectedId, setSelectedId] = useState(
+        (
+            templates.find((template) => template.name === purpose.value) ??
+            templates[0]
+        )?.id ?? '',
+    );
     const selected = templates.find((template) => template.id === selectedId);
 
     return (

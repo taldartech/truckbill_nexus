@@ -154,7 +154,7 @@ test('a confirmed document is uploaded to Meta as the configured PDF and recorde
         && str_contains($request->body(), '%PDF'));
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/messages')
         && $request['template']['name'] === 'transport_invoice'
-        && $request['template']['components'][0]['parameters'][0]['document']['id'] === 'media-1');
+        && $request['template']['components'][0]['parameters'][0]['document'] === ['id' => 'media-1', 'filename' => 'Invoice '.$ctx['invoice']->invoice_number.'.pdf']);
 });
 
 test('a document is not sent without consent or to someone who is not named on it', function (): void {
