@@ -21,6 +21,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
+import { todayIsoDate } from '@/lib/dates';
 import { FREIGHT_RATE_TYPE_OPTIONS } from '@/lib/freight-rate-type-options';
 import type { EnquiryQuotationItem, NamedMasterOption } from './types';
 
@@ -36,7 +37,7 @@ type Props = {
     prefilledTransporter?: { id: string; name: string } | null;
 };
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => todayIsoDate();
 
 export function QuotationDialog({
     open,

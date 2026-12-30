@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
+import { e2eArtisanEnv } from '../e2e-environment';
 import { loginAs } from '../fixtures/auth';
 import { enterDemoAlphaBranch } from '../fixtures/demo-workspace';
 
@@ -19,7 +20,7 @@ function demoIds(): { companyId: string; lrId: string } {
         {
             cwd: process.cwd(),
             encoding: 'utf8',
-            env: process.env,
+            env: e2eArtisanEnv(),
         },
     );
     const jsonLine =
@@ -67,13 +68,12 @@ test.describe('Phase 9 Notification Centre, Document Sharing & Communication Set
         await expect(page).toHaveURL(/read=all/);
 
         // 2. Owner Communication Settings (session-independent)
-        await page.goto(
-            `/management/companies/${companyId}/communication-settings`,
-            { waitUntil: 'networkidle' },
-        );
+        await page.goto(`/companies/${companyId}/communication-settings`, {
+            waitUntil: 'networkidle',
+        });
         await expect(
             page.getByRole('heading', {
-                name: 'Notification & Communication Settings',
+                name: 'Communication settings',
             }),
         ).toBeVisible();
         await expect(
@@ -87,7 +87,7 @@ test.describe('Phase 9 Notification Centre, Document Sharing & Communication Set
         await saveButton.click();
         await expect(
             page.getByRole('heading', {
-                name: 'Notification & Communication Settings',
+                name: 'Communication settings',
             }),
         ).toBeVisible();
 

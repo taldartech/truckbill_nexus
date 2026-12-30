@@ -1,6 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { Download } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { GstPayableByTicks } from '@/components/bilty/gst-payable-by-ticks';
 import { Button } from '@/components/ui/button';
 import { LegacyPartloadBiltyCopy } from '@/components/partload/legacy-partload-bilty-copy';
@@ -14,11 +14,13 @@ import {
 } from '@/lib/print-template';
 import {
     formatAmount,
-    formatKgAsMt,
+    formatPrintWeightFromKg,
     formatPercent,
 } from '@/lib/display-format';
 import { goodsDescriptionWithHsn } from '@/lib/bilty-goods';
 import { formatPostalAddressLine } from '@/lib/postal-address';
+import { formatDisplayDayMonYear } from '@/lib/dates';
+import { trimSignatureImageDataUrl } from '@/lib/signature-image';
 
 type PrintCopy = {
     key: string;
@@ -73,6 +75,7 @@ type LorryReceipt = {
     reference_by?: string | null;
     reference_by_party_name?: string | null;
     goods_value: string | null;
+    declared_value?: string | null;
     freight_total: string;
     additional_charges_total: string;
     freight_payment_term?: string | null;
@@ -247,7 +250,7 @@ function sumGoodsWeightMt(goods: LorryReceipt['goods']): string {
         }
     }
 
-    return hasValue ? formatKgAsMt(String(totalKg)) : '—';
+    return hasValue ? formatPrintWeightFromKg(String(totalKg)) : '—';
 }
 
 function primaryGoodsDescription(lorryReceipt: LorryReceipt): string {
@@ -445,7 +448,7 @@ function LegacyModernBiltyCopy({
                                 No Of Units
                             </td>
                             <td colSpan={2} className="text-center font-bold">
-                                Weight(MT)
+                                Weight
                             </td>
                         </tr>
                         <tr className="text-center">
@@ -560,6 +563,48 @@ export default function LorryReceiptPrint(props: Props) {
     );
 }
 
+function OwnFleetGstSignatureSlot({ src }: { src?: string | null }) {
+    const [displaySrc, setDisplaySrc] = useState(src ?? null);
+
+    useEffect(() => {
+        setDisplaySrc(src ?? null);
+        if (!src) {
+            return;
+        }
+
+        let cancelled = false;
+        const image = new Image();
+        image.onload = () => {
+            if (cancelled) {
+                return;
+            }
+
+            try {
+                setDisplaySrc(trimSignatureImageDataUrl(image) ?? src);
+            } catch {
+                setDisplaySrc(src);
+            }
+        };
+        image.src = src;
+
+        return () => {
+            cancelled = true;
+        };
+    }, [src]);
+
+    return (
+        <div className="flex h-[96px] items-end justify-center">
+            {displaySrc ? (
+                <img
+                    src={displaySrc}
+                    alt="Authorized signature"
+                    className="h-auto max-h-[96px] w-auto max-w-full object-contain"
+                />
+            ) : null}
+        </div>
+    );
+}
+
 function SingleLorryReceiptPrint({
     company,
     branch,
@@ -621,6 +666,7 @@ function SingleLorryReceiptPrint({
             leg.lorry_receipt_id === null,
     );
 
+    const declaredValue = lorryReceipt.declared_value ?? '';
     const layoutVariant = printTemplate?.layout_variant ?? null;
     const isLegacyModernA = layoutVariant === 'legacy_modern_a';
     const isLegacyModernC = layoutVariant === 'legacy_modern_c';
@@ -911,6 +957,279 @@ function SingleLorryReceiptPrint({
                                   ),
                               0,
                           );
+                          const shipmentDetailsTable = (
+                              <table className="mt-2 w-full border-collapse text-[10px]">
+                                  <thead>
+                                      <tr>
+                                          <th
+                                              colSpan={4}
+                                              className="border border-black px-2.5 py-1.5 text-left font-bold"
+                                          >
+                                              SHIPMENT DETAILS
+                                          </th>
+                                      </tr>
+                                  </thead>
+                                  <tbody>
+                                      <tr>
+                                          <td className="w-[22%] border border-black px-2 py-1 font-bold">
+                                              Vehicle No.
+                                          </td>
+                                          <td className="w-[28%] border border-black px-2 py-1">
+                                              {lorryReceipt.vehicle_registration ??
+                                                  '—'}
+                                          </td>
+                                          <td className="w-[22%] border border-black px-2 py-1 font-bold">
+                                              Load Type
+                                          </td>
+                                          <td className="w-[28%] border border-black px-2 py-1">
+                                              {lorryReceipt.freight_payment_term_label ??
+                                                  'Full Truck Load'}
+                                          </td>
+                                      </tr>
+                                      <tr>
+                                          <td className="border border-black px-2 py-1 font-bold">
+                                              Origin
+                                          </td>
+                                          <td className="border border-black px-2 py-1">
+                                              {lorryReceipt.from_station_name ??
+                                                  lorryReceipt.from_text ??
+                                                  '—'}
+                                          </td>
+                                          <td className="border border-black px-2 py-1 font-bold">
+                                              Destination
+                                          </td>
+                                          <td className="border border-black px-2 py-1">
+                                              {lorryReceipt.to_station_name ??
+                                                  lorryReceipt.to_text ??
+                                                  '—'}
+                                          </td>
+                                      </tr>
+                                      <tr>
+                                          <td className="border border-black px-2 py-1 font-bold">
+                                              Goods Description
+                                          </td>
+                                          <td className="border border-black px-2 py-1">
+                                              {lorryReceipt.goods
+                                                  .map(
+                                                      (g) =>
+                                                          g.goods_label ??
+                                                          g.goods_description ??
+                                                          g.goods_type_name,
+                                                  )
+                                                  .filter(Boolean)
+                                                  .join(', ') || ''}
+                                          </td>
+                                          <td className="border border-black px-2 py-1 font-bold">
+                                              Pickup Date
+                                          </td>
+                                          <td className="border border-black px-2 py-1">
+                                              {isOwnFleetBiltyGst
+                                                  ? formatDisplayDayMonYear(
+                                                        lorryReceipt.lr_date,
+                                                    )
+                                                  : lorryReceipt.lr_date}
+                                          </td>
+                                      </tr>
+                                      <tr>
+                                          <td className="border border-black px-2 py-1 font-bold">
+                                              Total Weight
+                                          </td>
+                                          <td className="border border-black px-2 py-1">
+                                              {formatPrintWeightFromKg(
+                                                  String(totalWeight),
+                                              )}
+                                          </td>
+                                          <td className="border border-black px-2 py-1 font-bold">
+                                              No. of Packages
+                                          </td>
+                                          <td className="border border-black px-2 py-1">
+                                              {totalPkgs > 0 ? totalPkgs : ''}
+                                          </td>
+                                      </tr>
+                                      <tr>
+                                          <td className="border border-black px-2 py-1 font-bold">
+                                              {declaredValue !== ''
+                                                  ? 'Declared Value'
+                                                  : ''}
+                                          </td>
+                                          <td className="border border-black px-2 py-1">
+                                              {declaredValue}
+                                          </td>
+                                          <td className="border border-black px-2 py-1 font-bold">
+                                              Freight Charges
+                                          </td>
+                                          <td className="border border-black px-2 py-1 font-semibold">
+                                              {showAmount
+                                                  ? formatAmount(
+                                                        lorryReceipt.freight_total,
+                                                    )
+                                                  : copy.payment_stamp ||
+                                                    '( TO BE BILLED )'}
+                                          </td>
+                                      </tr>
+                                  </tbody>
+                              </table>
+                          );
+                          const eWayBillComplianceTable = (
+                              <table className="mt-2 w-full border-collapse text-[10px]">
+                                  <thead>
+                                      <tr>
+                                          <th
+                                              colSpan={4}
+                                              className="border border-black px-2.5 py-1.5 text-left font-bold"
+                                          >
+                                              E-WAY BILL &amp; COMPLIANCE
+                                          </th>
+                                      </tr>
+                                  </thead>
+                                  <tbody>
+                                      <tr>
+                                          <td className="w-[22%] border border-black px-2 py-1 font-bold">
+                                              E-Way Bill No.
+                                          </td>
+                                          <td className="w-[28%] border border-black px-2 py-1">
+                                              {ewb?.ewb_number ?? ''}
+                                          </td>
+                                          <td className="w-[22%] border border-black px-2 py-1 font-bold">
+                                              E-Way Bill Date
+                                          </td>
+                                          <td className="w-[28%] border border-black px-2 py-1">
+                                              {isOwnFleetBiltyGst
+                                                  ? formatDisplayDayMonYear(
+                                                        ewb?.ewb_date,
+                                                    )
+                                                  : (ewb?.ewb_date ?? '')}
+                                          </td>
+                                      </tr>
+                                      {isOwnFleetBiltyGst ? (
+                                          <>
+                                              <tr>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      EWB Validity
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {formatDisplayDayMonYear(
+                                                          ewb?.valid_until_formatted ??
+                                                              ewb?.valid_until,
+                                                      )}
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      Invoice Number
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {lorryReceipt.client_invoice_number ??
+                                                          ''}
+                                                  </td>
+                                              </tr>
+                                              {lorryReceipt.seal_number ? (
+                                                  <tr>
+                                                      <td className="border border-black px-2 py-1 font-bold">
+                                                          Seal Number
+                                                      </td>
+                                                      <td
+                                                          className="border border-black px-2 py-1"
+                                                          colSpan={3}
+                                                      >
+                                                          {
+                                                              lorryReceipt.seal_number
+                                                          }
+                                                      </td>
+                                                  </tr>
+                                              ) : null}
+                                              {lorryReceipt.lc_number ||
+                                              lorryReceipt.lc_date ? (
+                                                  <tr>
+                                                      {lorryReceipt.lc_number ? (
+                                                          <>
+                                                              <td className="border border-black px-2 py-1 font-bold">
+                                                                  LC Number
+                                                              </td>
+                                                              <td
+                                                                  className="border border-black px-2 py-1"
+                                                                  colSpan={
+                                                                      lorryReceipt.lc_date
+                                                                          ? 1
+                                                                          : 3
+                                                                  }
+                                                              >
+                                                                  {
+                                                                      lorryReceipt.lc_number
+                                                                  }
+                                                              </td>
+                                                          </>
+                                                      ) : null}
+                                                      {lorryReceipt.lc_date ? (
+                                                          <>
+                                                              <td className="border border-black px-2 py-1 font-bold">
+                                                                  LC Date
+                                                              </td>
+                                                              <td
+                                                                  className="border border-black px-2 py-1"
+                                                                  colSpan={
+                                                                      lorryReceipt.lc_number
+                                                                          ? 1
+                                                                          : 3
+                                                                  }
+                                                              >
+                                                                  {formatDisplayDayMonYear(
+                                                                      lorryReceipt.lc_date,
+                                                                  )}
+                                                              </td>
+                                                          </>
+                                                      ) : null}
+                                                  </tr>
+                                              ) : null}
+                                          </>
+                                      ) : (
+                                          <>
+                                              <tr>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      GST Number
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {lorryReceipt.billing_customer_gstin ??
+                                                          ''}
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      EWB Validity
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {ewb?.valid_until_formatted ??
+                                                          ewb?.valid_until ??
+                                                          ''}
+                                                  </td>
+                                              </tr>
+                                              <tr>
+                                                  <td className="border border-black px-2 py-1 font-bold">
+                                                      Invoice Number
+                                                  </td>
+                                                  <td className="border border-black px-2 py-1">
+                                                      {lorryReceipt.client_invoice_number ??
+                                                          ''}
+                                                  </td>
+                                                  {lorryReceipt.seal_number ? (
+                                                      <>
+                                                          <td className="border border-black px-2 py-1 font-bold">
+                                                              Seal Number
+                                                          </td>
+                                                          <td className="border border-black px-2 py-1">
+                                                              {
+                                                                  lorryReceipt.seal_number
+                                                              }
+                                                          </td>
+                                                      </>
+                                                  ) : (
+                                                      <>
+                                                          <td className="border border-black px-2 py-1 font-bold" />
+                                                          <td className="border border-black px-2 py-1" />
+                                                      </>
+                                                  )}
+                                              </tr>
+                                          </>
+                                      )}
+                                  </tbody>
+                              </table>
+                          );
                           return (
                               <div
                                   key={copy.key}
@@ -957,7 +1276,12 @@ function SingleLorryReceiptPrint({
                                                   {lorryReceipt.lr_number}
                                               </p>
                                               <p className="text-[10px]">
-                                                  Date: {lorryReceipt.lr_date}
+                                                  Date:{' '}
+                                                  {isOwnFleetBiltyGst
+                                                      ? formatDisplayDayMonYear(
+                                                            lorryReceipt.lr_date,
+                                                        )
+                                                      : lorryReceipt.lr_date}
                                               </p>
                                               <p className="text-[8.5px] font-bold uppercase">
                                                   {copy.label}
@@ -1039,272 +1363,12 @@ function SingleLorryReceiptPrint({
                                           </table>
                                       ) : null}
 
-                                      <table className="mt-2 w-full border-collapse text-[10px]">
-                                          <thead>
-                                              <tr>
-                                                  <th
-                                                      colSpan={4}
-                                                      className="border border-black px-2.5 py-1.5 text-left font-bold"
-                                                  >
-                                                      SHIPMENT DETAILS
-                                                  </th>
-                                              </tr>
-                                          </thead>
-                                          <tbody>
-                                              <tr>
-                                                  <td className="w-[22%] border border-black px-2 py-1 font-bold">
-                                                      Vehicle No.
-                                                  </td>
-                                                  <td className="w-[28%] border border-black px-2 py-1">
-                                                      {lorryReceipt.vehicle_registration ??
-                                                          '—'}
-                                                  </td>
-                                                  <td className="w-[22%] border border-black px-2 py-1 font-bold">
-                                                      Load Type
-                                                  </td>
-                                                  <td className="w-[28%] border border-black px-2 py-1">
-                                                      {lorryReceipt.freight_payment_term_label ??
-                                                          'Full Truck Load'}
-                                                  </td>
-                                              </tr>
-                                              <tr>
-                                                  <td className="border border-black px-2 py-1 font-bold">
-                                                      Origin
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1">
-                                                      {lorryReceipt.from_station_name ??
-                                                          lorryReceipt.from_text ??
-                                                          '—'}
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1 font-bold">
-                                                      Destination
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1">
-                                                      {lorryReceipt.to_station_name ??
-                                                          lorryReceipt.to_text ??
-                                                          '—'}
-                                                  </td>
-                                              </tr>
-                                              <tr>
-                                                  <td className="border border-black px-2 py-1 font-bold">
-                                                      Goods Description
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1">
-                                                      {lorryReceipt.goods
-                                                          .map(
-                                                              (g) =>
-                                                                  g.goods_label ??
-                                                                  g.goods_description ??
-                                                                  g.goods_type_name,
-                                                          )
-                                                          .filter(Boolean)
-                                                          .join(', ') || ''}
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1 font-bold">
-                                                      Pickup Date
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1">
-                                                      {lorryReceipt.lr_date}
-                                                  </td>
-                                              </tr>
-                                              <tr>
-                                                  <td className="border border-black px-2 py-1 font-bold">
-                                                      Total Weight
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1">
-                                                      {formatKgAsMt(
-                                                          String(totalWeight),
-                                                      )}
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1 font-bold">
-                                                      No. of Packages
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1">
-                                                      {totalPkgs > 0
-                                                          ? totalPkgs
-                                                          : ''}
-                                                  </td>
-                                              </tr>
-                                              <tr>
-                                                  <td className="border border-black px-2 py-1 font-bold">
-                                                      Declared Value
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1">
-                                                      {lorryReceipt.goods_value ??
-                                                          ''}
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1 font-bold">
-                                                      Freight Charges
-                                                  </td>
-                                                  <td className="border border-black px-2 py-1 font-semibold">
-                                                      {showAmount
-                                                          ? formatAmount(
-                                                                lorryReceipt.freight_total,
-                                                            )
-                                                          : copy.payment_stamp ||
-                                                            '( TO BE BILLED )'}
-                                                  </td>
-                                              </tr>
-                                          </tbody>
-                                      </table>
-
-                                      <table className="mt-2 w-full border-collapse text-[10px]">
-                                          <thead>
-                                              <tr>
-                                                  <th
-                                                      colSpan={4}
-                                                      className="border border-black px-2.5 py-1.5 text-left font-bold"
-                                                  >
-                                                      E-WAY BILL &amp;
-                                                      COMPLIANCE
-                                                  </th>
-                                              </tr>
-                                          </thead>
-                                          <tbody>
-                                              <tr>
-                                                  <td className="w-[22%] border border-black px-2 py-1 font-bold">
-                                                      E-Way Bill No.
-                                                  </td>
-                                                  <td className="w-[28%] border border-black px-2 py-1">
-                                                      {ewb?.ewb_number ?? ''}
-                                                  </td>
-                                                  <td className="w-[22%] border border-black px-2 py-1 font-bold">
-                                                      E-Way Bill Date
-                                                  </td>
-                                                  <td className="w-[28%] border border-black px-2 py-1">
-                                                      {ewb?.ewb_date ?? ''}
-                                                  </td>
-                                              </tr>
-                                              {isOwnFleetBiltyGst ? (
-                                                  <>
-                                                      <tr>
-                                                          <td className="border border-black px-2 py-1 font-bold">
-                                                              EWB Validity
-                                                          </td>
-                                                          <td className="border border-black px-2 py-1">
-                                                              {ewb?.valid_until_formatted ??
-                                                                  ewb?.valid_until ??
-                                                                  ''}
-                                                          </td>
-                                                          <td className="border border-black px-2 py-1 font-bold">
-                                                              Invoice Number
-                                                          </td>
-                                                          <td className="border border-black px-2 py-1">
-                                                              {lorryReceipt.client_invoice_number ??
-                                                                  ''}
-                                                          </td>
-                                                      </tr>
-                                                      {lorryReceipt.seal_number ? (
-                                                          <tr>
-                                                              <td className="border border-black px-2 py-1 font-bold">
-                                                                  Seal Number
-                                                              </td>
-                                                              <td
-                                                                  className="border border-black px-2 py-1"
-                                                                  colSpan={3}
-                                                              >
-                                                                  {
-                                                                      lorryReceipt.seal_number
-                                                                  }
-                                                              </td>
-                                                          </tr>
-                                                      ) : null}
-                                                      {lorryReceipt.lc_number ||
-                                                      lorryReceipt.lc_date ? (
-                                                          <tr>
-                                                              {lorryReceipt.lc_number ? (
-                                                                  <>
-                                                                      <td className="border border-black px-2 py-1 font-bold">
-                                                                          LC
-                                                                          Number
-                                                                      </td>
-                                                                      <td
-                                                                          className="border border-black px-2 py-1"
-                                                                          colSpan={
-                                                                              lorryReceipt.lc_date
-                                                                                  ? 1
-                                                                                  : 3
-                                                                          }
-                                                                      >
-                                                                          {
-                                                                              lorryReceipt.lc_number
-                                                                          }
-                                                                      </td>
-                                                                  </>
-                                                              ) : null}
-                                                              {lorryReceipt.lc_date ? (
-                                                                  <>
-                                                                      <td className="border border-black px-2 py-1 font-bold">
-                                                                          LC
-                                                                          Date
-                                                                      </td>
-                                                                      <td
-                                                                          className="border border-black px-2 py-1"
-                                                                          colSpan={
-                                                                              lorryReceipt.lc_number
-                                                                                  ? 1
-                                                                                  : 3
-                                                                          }
-                                                                      >
-                                                                          {formatPrintDate(
-                                                                              lorryReceipt.lc_date,
-                                                                          )}
-                                                                      </td>
-                                                                  </>
-                                                              ) : null}
-                                                          </tr>
-                                                      ) : null}
-                                                  </>
-                                              ) : (
-                                                  <>
-                                                      <tr>
-                                                          <td className="border border-black px-2 py-1 font-bold">
-                                                              GST Number
-                                                          </td>
-                                                          <td className="border border-black px-2 py-1">
-                                                              {lorryReceipt.billing_customer_gstin ??
-                                                                  ''}
-                                                          </td>
-                                                          <td className="border border-black px-2 py-1 font-bold">
-                                                              EWB Validity
-                                                          </td>
-                                                          <td className="border border-black px-2 py-1">
-                                                              {ewb?.valid_until_formatted ??
-                                                                  ewb?.valid_until ??
-                                                                  ''}
-                                                          </td>
-                                                      </tr>
-                                                      <tr>
-                                                          <td className="border border-black px-2 py-1 font-bold">
-                                                              Invoice Number
-                                                          </td>
-                                                          <td className="border border-black px-2 py-1">
-                                                              {lorryReceipt.client_invoice_number ??
-                                                                  ''}
-                                                          </td>
-                                                          {lorryReceipt.seal_number ? (
-                                                              <>
-                                                                  <td className="border border-black px-2 py-1 font-bold">
-                                                                      Seal
-                                                                      Number
-                                                                  </td>
-                                                                  <td className="border border-black px-2 py-1">
-                                                                      {
-                                                                          lorryReceipt.seal_number
-                                                                      }
-                                                                  </td>
-                                                              </>
-                                                          ) : (
-                                                              <>
-                                                                  <td className="border border-black px-2 py-1 font-bold" />
-                                                                  <td className="border border-black px-2 py-1" />
-                                                              </>
-                                                          )}
-                                                      </tr>
-                                                  </>
-                                              )}
-                                          </tbody>
-                                      </table>
+                                      {isOwnFleetBiltyGst
+                                          ? eWayBillComplianceTable
+                                          : shipmentDetailsTable}
+                                      {isOwnFleetBiltyGst
+                                          ? shipmentDetailsTable
+                                          : eWayBillComplianceTable}
 
                                       {isOwnFleetBilty &&
                                       lorryReceipt.gst_payable_by?.applicable &&
@@ -1346,11 +1410,12 @@ function SingleLorryReceiptPrint({
                                       ) : null}
 
                                       {isOwnFleetBiltyGst ? (
-                                          <div className="mt-9 grid grid-cols-2 gap-6 px-3 pb-2 text-[9px]">
+                                          <div className="mt-1 grid grid-cols-2 items-end gap-6 px-3 pb-1 text-[9px]">
                                               {copy.key === 'consignor' ||
                                               copy.key === 'consignee' ? (
                                                   <>
                                                       <div>
+                                                          <OwnFleetGstSignatureSlot />
                                                           <div className="border-t border-black pt-1 text-center font-bold">
                                                               {copy.key ===
                                                               'consignor'
@@ -1364,15 +1429,11 @@ function SingleLorryReceiptPrint({
                                                           </div>
                                                       </div>
                                                       <div>
-                                                          {company.signature_url ? (
-                                                              <img
-                                                                  src={
-                                                                      company.signature_url
-                                                                  }
-                                                                  alt="Authorized signature"
-                                                                  className="mx-auto mb-1 h-8 object-contain"
-                                                              />
-                                                          ) : null}
+                                                          <OwnFleetGstSignatureSlot
+                                                              src={
+                                                                  company.signature_url
+                                                              }
+                                                          />
                                                           <div className="border-t border-black pt-1 text-center font-bold">
                                                               {company.name}
                                                           </div>
@@ -1388,15 +1449,11 @@ function SingleLorryReceiptPrint({
                                                   <>
                                                       <div />
                                                       <div>
-                                                          {company.signature_url ? (
-                                                              <img
-                                                                  src={
-                                                                      company.signature_url
-                                                                  }
-                                                                  alt="Authorized signature"
-                                                                  className="mx-auto mb-1 h-8 object-contain"
-                                                              />
-                                                          ) : null}
+                                                          <OwnFleetGstSignatureSlot
+                                                              src={
+                                                                  company.signature_url
+                                                              }
+                                                          />
                                                           <div className="border-t border-black pt-1 text-center font-bold">
                                                               Transporter's
                                                               Signature
@@ -1499,8 +1556,7 @@ function SingleLorryReceiptPrint({
                                               {lorryReceipt.trip_pickup_code &&
                                               lorryReceipt.trip_drop_code
                                                   ? ` (${lorryReceipt.trip_pickup_code} → ${lorryReceipt.trip_drop_code})`
-                                                  : ''}{' '}
-                                              · {lorryReceipt.status}
+                                                  : ''}
                                           </p>
                                           {branch.gstin || company.gstin ? (
                                               <p className="text-xs text-muted-foreground">
@@ -1604,6 +1660,15 @@ function SingleLorryReceiptPrint({
                                               lorryReceipt.reference_by}
                                       </p>
                                   ) : null}
+                                  {lorryReceipt.workflow_context ===
+                                      'own_fleet' && declaredValue !== '' ? (
+                                      <p>
+                                          <span className="text-muted-foreground">
+                                              Declared Value:
+                                          </span>{' '}
+                                          {declaredValue}
+                                      </p>
+                                  ) : null}
                               </section>
 
                               <section>
@@ -1653,7 +1718,7 @@ function SingleLorryReceiptPrint({
                                                       {row.package_count || '—'}
                                                   </td>
                                                   <td className="py-2 pr-3">
-                                                      {formatKgAsMt(
+                                                      {formatPrintWeightFromKg(
                                                           row.actual_weight,
                                                       )}
                                                   </td>
@@ -1736,8 +1801,8 @@ function SingleLorryReceiptPrint({
                                                       </td>
                                                       <td className="py-1.5 pr-3">
                                                           {leg.is_empty_leg
-                                                              ? '0.000 MT'
-                                                              : formatKgAsMt(
+                                                              ? '0 KG'
+                                                              : formatPrintWeightFromKg(
                                                                     leg.actual_weight,
                                                                 )}
                                                       </td>

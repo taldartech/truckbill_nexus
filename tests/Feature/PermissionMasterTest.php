@@ -81,7 +81,7 @@ function internalRole(string $slug): Role
         ->firstOrFail();
 }
 
-test('rbac seeder is idempotent and seeds customer default matrix without delete', function () {
+test('rbac seeder is idempotent and seeds customer default matrix with admin delete', function () {
     expect(Role::query()->where('domain', PermissionDomain::Customer->value)->where('is_default', true)->count())->toBe(5)
         ->and(Role::query()->where('domain', PermissionDomain::Internal->value)->where('is_default', true)->count())->toBe(5)
         ->and(Permission::query()->where('code', PermissionCodes::PLATFORM_DELETE)->exists())->toBeTrue();
@@ -102,7 +102,7 @@ test('rbac seeder is idempotent and seeds customer default matrix without delete
 
     expect($adminCodes)->toContain(PermissionCodes::PLATFORM_VIEW)
         ->and($adminCodes)->toContain(PermissionCodes::PLATFORM_CANCEL)
-        ->and($adminCodes)->not->toContain(PermissionCodes::PLATFORM_DELETE);
+        ->and($adminCodes)->toContain(PermissionCodes::PLATFORM_DELETE);
 
     $noFreight = customerRole('customer.operator_no_freight');
     $noFreightCodes = RolePermission::query()
@@ -375,8 +375,29 @@ test('role names alone do not grant delete or other permissions', function () {
         'Named Admin',
     );
 
-    expect(rbacAuth()->allowsCustomer($member, PermissionCodes::PLATFORM_DELETE, $company, $branch))->toBeFalse()
+    expect(rbacAuth()->allowsCustomer($member, PermissionCodes::PLATFORM_DELETE, $company, $branch))->toBeTrue()
         ->and(rbacAuth()->allowsCustomer($member, PermissionCodes::PLATFORM_EDIT, $company, $branch))->toBeTrue();
+
+    $customAdmin = rbacMaster()->createRole(superAdminActor(), [
+        'domain' => PermissionDomain::Customer->value,
+        'name' => 'Admin',
+        'slug' => 'customer.named_admin',
+        'description' => 'Named Admin without delete',
+    ]);
+    $viewer = User::factory()->customer()->create();
+    $viewerMembership = app(CompanyWorkspaceService::class)->addMembership($company, $viewer, 'Join named admin');
+    $viewerAssignment = app(CompanyWorkspaceService::class)->assignBranch($viewerMembership, $branch, 'HO');
+    rbacAssign()->assignCustomerBranchRole(
+        $owner,
+        $viewerMembership,
+        $branch,
+        $viewerAssignment,
+        $customAdmin,
+        'Named Admin custom role',
+    );
+
+    expect(rbacAuth()->allowsCustomer($viewer, PermissionCodes::PLATFORM_DELETE, $company, $branch))->toBeFalse()
+        ->and(rbacAuth()->allowsCustomer($viewer, PermissionCodes::PLATFORM_EDIT, $company, $branch))->toBeFalse();
 });
 
 test('permission revocation and role reassignment take effect immediately via cache invalidation', function () {

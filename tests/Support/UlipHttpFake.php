@@ -5,9 +5,11 @@ declare(strict_types=1);
 use App\Domains\Ulip\Support\CinNormalizer;
 use App\Domains\Ulip\Support\DinNormalizer;
 use App\Domains\Ulip\Support\DlNumberNormalizer;
+use App\Domains\Ulip\Support\EchallanVehicleNumber;
 use App\Domains\Ulip\Support\EwbNormalizer;
 use App\Domains\Ulip\Support\GstinNormalizer;
 use App\Domains\Ulip\Support\UdyamNormalizer;
+use App\Domains\Ulip\Support\VahanVehicleNumber;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -69,6 +71,34 @@ function fakeUlipHttp(): void
 
             if (str_contains($path, '/udyam/01')) {
                 return Http::response(ulipFakeUdyam01($json), 200);
+            }
+
+            if (str_contains($path, '/echallan/01')) {
+                return Http::response(ulipFakeEchallan01($json), 200);
+            }
+
+            if (str_contains($path, '/vahan/04')) {
+                return Http::response(ulipFakeVahan04($json), 200);
+            }
+
+            if (str_contains($path, '/vahan/05')) {
+                return Http::response(ulipFakeVahan05($json), 200);
+            }
+
+            if (str_contains($path, '/tgvahan/01')) {
+                return Http::response(ulipFakeTgvahan01($json), 200);
+            }
+
+            if (str_contains($path, '/fastag/01')) {
+                return Http::response(ulipFakeFastag01($json), 200);
+            }
+
+            if (str_contains($path, '/fastag/02')) {
+                return Http::response(ulipFakeFastag02($json), 200);
+            }
+
+            if (str_contains($path, '/toll/01')) {
+                return Http::response(ulipFakeToll01($json), 200);
             }
 
             return Http::response(['message' => 'Fake ULIP route not implemented.'], 404);
@@ -727,4 +757,689 @@ function ulipFakeUdyamSuccess(string $udyamNo): array
         'code' => '200',
         'message' => 'Success',
     ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeEchallan01(array $json): array
+{
+    $vehicleNumber = EchallanVehicleNumber::normalize($json['vehicleNumber'] ?? '');
+
+    if (in_array($vehicleNumber, ['KL150000', 'KL07AB1234'], true)) {
+        return ulipFakeEchallanSuccess();
+    }
+
+    return ulipFakeEchallanNotFound();
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeEchallanNotFound(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'code' => '305',
+                'message' => 'No Records Found!',
+            ],
+            'responseStatus' => 'SUCCESS',
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeEchallanInvalidFormat(): array
+{
+    return [
+        'response' => null,
+        'error' => 'true',
+        'code' => '400',
+        'message' => 'Data format failed OR wrong value entered at: nhno. Format should follow [A-Z]{2}-[A-Z0-9]{1,4}',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeEchallanSuccess(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'data' => [
+                    'Disposed_data' => [[
+                        'challan_place' => '',
+                        'sent_to_reg_court' => 'No',
+                        'owner_name' => 'T**T P*T L*D',
+                        'receipt_no' => null,
+                        'challan_date_time' => '11-03-2022 11:38:21',
+                        'document_impounded' => '',
+                        'received_amount' => 1,
+                        'sent_to_court_on' => null,
+                        'remark' => 'NA',
+                        'fine_imposed' => '1',
+                        'amount_of_fine_imposed' => null,
+                        'challan_no' => 'KL48648220311113821',
+                        'dl_no' => null,
+                        'name_of_violator' => 'T**T P*T L*D',
+                        'sent_to_virtual_court' => 'No',
+                        'date_of_proceeding' => null,
+                        'driver_name' => 'T**T P*T L*D',
+                        'court_address' => 'Secret Court Road',
+                        'challan_status' => 'Disposed',
+                        'department' => 'Traffic',
+                        'state_code' => 'KL',
+                        'court_name' => null,
+                        'offence_details' => [[
+                            'act' => '',
+                            'name' => 'test offence 1 rupee',
+                        ]],
+                    ]],
+                    'Pending_data' => [[
+                        'challan_place' => 'test',
+                        'sent_to_reg_court' => 'No',
+                        'owner_name' => 'T**T P*T L*D',
+                        'challan_date_time' => '01-09-2023 17:36:00',
+                        'document_impounded' => '',
+                        'sent_to_court_on' => null,
+                        'remark' => 'gdgg',
+                        'fine_imposed' => '7750',
+                        'amount_of_fine_imposed' => null,
+                        'challan_no' => 'KL548476230713105383',
+                        'dl_no' => 'KL0120230001234',
+                        'name_of_violator' => 'T**T P*T L*D',
+                        'sent_to_virtual_court' => 'No',
+                        'date_of_proceeding' => null,
+                        'driver_name' => null,
+                        'court_address' => 'Secret Court Road',
+                        'rto_distric_name' => 'Thiruvananthapuram',
+                        'challan_status' => 'Pending',
+                        'department' => 'Traffic',
+                        'state_code' => 'KL',
+                        'court_name' => null,
+                        'offence_details' => [[
+                            'act' => 'S130(4)',
+                            'name' => 'Fitness certificate (CF) of a transport vehicle not produced on demand for examination by the officer authorised.',
+                        ]],
+                    ]],
+                ],
+                'message' => 'Record finds successfully',
+                'status' => '200',
+            ],
+            'responseStatus' => 'SUCCESS',
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeVahan04(array $json): array
+{
+    $vehicleNumber = VahanVehicleNumber::normalize($json['vehiclenumber'] ?? '');
+
+    if ($vehicleNumber === 'TN28AQ3165') {
+        return ulipFakeVahanSuccess();
+    }
+
+    if ($vehicleNumber === 'TN28AQ3166') {
+        $payload = ulipFakeVahanSuccess();
+        $payload['response'][0]['response']['rcRegnNo'] = 'TN28AQ3166';
+        $payload['response'][0]['response']['rcInsuranceUpto'] = null;
+
+        return $payload;
+    }
+
+    if ($vehicleNumber === 'RJ09AU9864') {
+        return ulipFakeVahanLiveNotFound();
+    }
+
+    if ($vehicleNumber === 'TG08T1024') {
+        $tg = ulipFakeTgvahanSuccess();
+
+        return $tg;
+    }
+
+    return ulipFakeVahanNotFound();
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeVahanNotFound(): array
+{
+    return [
+        'response' => [[
+            'response' => null,
+            'responseStatus' => 'ERROR',
+            'message' => [
+                'id' => null,
+                'code' => 'NO_DATA_FOUND',
+                'params' => null,
+                'text' => 'Vehicle Details not Found (code 231)',
+            ],
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeVahanLiveNotFound(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'statusMessage' => 'Vehicle Details not Found',
+            ],
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeVahanInvalidFormat(): array
+{
+    return [
+        'response' => null,
+        'error' => 'true',
+        'code' => '400 BAD_REQUEST',
+        'message' => 'Data format failed OR wrong value entered at: vehiclenumber. Format should follow ^[A-Z0-9]{5,11}$',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeVahanSuccess(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'rcInsurancePolicyNo' => 'N7222771',
+                'rcFinancer' => 'HINDUJA LEYLAND FINANCE LIMITED',
+                'rcStatus' => 'ACTIVE',
+                'rcUnldWt' => '10280',
+                'rcManuMonthYr' => '1/2013',
+                'rcSeatCap' => '3',
+                'rcInsuranceUpto' => '02-May-2027',
+                'rcInsuranceComp' => 'IFFCO Tokio General Insurance Co. Ltd.',
+                'rcSaleAmt' => '2087200.0',
+                'rcPresentAddress' => null,
+                'rcBodyTypeDesc' => 'OPEN',
+                'rcTaxUpto' => '30-Sep-2026',
+                'rcPurchaseDt' => '22-Apr-2013',
+                'rcFuelDesc' => 'DIESEL',
+                'rcRegisteredAt' => 'NAMAKKAL (NORTH) RTO, Tamil Nadu',
+                'rcPermanentAddress' => null,
+                'rcPuccUpto' => '03-Feb-2027',
+                'rcMakerDesc' => 'ASHOK LEYLAND LTD',
+                'rcRegnDt' => '28-May-2013',
+                'rcColor' => 'NP',
+                'rcMakerModel' => 'AL 3118 IL',
+                'rcVhClassDesc' => 'Goods Carrier',
+                'rcVhType' => 'T',
+                'rcFitUpto' => '29-Oct-2026',
+                'rcNoCyl' => '6',
+                'rcRegnNo' => 'TN28AQ3165',
+                'rcWheelbase' => '5200',
+            ],
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeVahan05(array $json): array
+{
+    $chassis = trim((string) ($json['chasisnumber'] ?? ''));
+    $engine = trim((string) ($json['enginenumber'] ?? ''));
+
+    if ($chassis === 'MBJTYKL1SPK188136' && $engine === '62242') {
+        return ulipFakeVahan05Success();
+    }
+
+    return ulipFakeVahanNotFound();
+}
+
+/**
+ * Official VAHAN/05 success sample from ULIP VAHAN Integration Requirement Document Version 7.0.
+ *
+ * @return array<string, mixed>
+ */
+function ulipFakeVahan05Success(): array
+{
+    return [
+        'response' => [[
+            'response' => [
+                'rcInsurancePolicyNo' => '177974/N0003107554',
+                'rcFinancer' => 'STATE BANK OF INDIA',
+                'rcStatus' => 'ACTIVE',
+                'rcUnldWt' => '1150',
+                'rcManuMonthYr' => '10/2023',
+                'rcSeatCap' => '5',
+                'rcInsuranceUpto' => '30-Oct-2026',
+                'rcInsuranceComp' => 'SBI GENERAL INS CO LTD',
+                'rcSaleAmt' => '1070000.0',
+                'rcPresentAddress' => null,
+                'rcBodyTypeDesc' => 'RIGID (PASSENGER CAR)',
+                'rcTaxUpto' => '05-Nov-2038',
+                'rcPurchaseDt' => '31-Oct-2023',
+                'rcFuelDesc' => 'PETROL/HYBRID',
+                'rcRegisteredAt' => 'TRANS GOMTI ARTO LUCKNOW (UP321), Uttar Pradesh',
+                'rcPermanentAddress' => null,
+                'rcPuccUpto' => '13-Aug-2026',
+                'rcMakerDesc' => 'MARUTI SUZUKI INDIA LTD',
+                'rcRegnDt' => '06-Nov-2023',
+                'rcColor' => 'PRME CELESTIAL BLUE',
+                'rcMakerModel' => 'G VITARA SMART HYBRID SIGMA',
+                'rcVhClassDesc' => 'Motor Car',
+                'rcVhType' => 'N',
+                'rcFitUpto' => '05-Nov-2038',
+                'rcNoCyl' => '4',
+                'rcRegnNo' => 'UP32NY5563',
+                'rcWheelbase' => '2600',
+            ],
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeVahan05InvalidFormat(): array
+{
+    return [
+        'response' => null,
+        'error' => 'true',
+        'code' => '400 BAD_REQUEST',
+        'message' => 'Data format failed OR wrong value entered at: chasisnumber. Format should follow ^[^\\s]{5,24}$',
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeTgvahan01(array $json): array
+{
+    $vehicleNumber = VahanVehicleNumber::normalize($json['vehiclenumber'] ?? '');
+
+    if ($vehicleNumber === 'TG08T1024') {
+        return ulipFakeTgvahanSuccess();
+    }
+
+    return ulipFakeTgvahanNotFound();
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeTgvahanNotFound(): array
+{
+    return [
+        'response' => [[
+            'response' => '<NewDataSet><errors><isError>Y</isError><errorMessage>No data found</errorMessage></errors><data><Regn_No /><Owner_Name /></data></NewDataSet>',
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeTgvahanInvalidFormat(): array
+{
+    return [
+        'response' => null,
+        'error' => 'true',
+        'code' => '400',
+        'message' => 'Data format failed OR wrong value entered at: vehiclenumber. Format should follow ^[A-Z0-9]{5,11}$',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeTgvahanSuccess(): array
+{
+    $xml = '<NewDataSet><errors><isError>N</isError><errorMessage /></errors><data>'
+        .'<Regn_No>TG08T1024</Regn_No>'
+        .'<RegistrationDate>Apr 23 2024 4:07PM</RegistrationDate>'
+        .'<Chassis_No>MB1A5CHD7RPNA1586</Chassis_No>'
+        .'<Engine_No>RNPZ107043</Engine_No>'
+        .'<Vehicle_Classdesc>Goods Carriage</Vehicle_Classdesc>'
+        .'<Maker_Name>ASHOK LEYLAND LTD</Maker_Name>'
+        .'<Model_Desc>EA 1920/66 H CO FES BSVI-PH2</Model_Desc>'
+        .'<Make_Yr>Feb 2 2024 12:00AM</Make_Yr>'
+        .'<IssuePlace>TG008</IssuePlace>'
+        .'<Insurance_CmpyName>CHOLAMANDALAM MS GENERAL INSURANCE COMPANY LTD.</Insurance_CmpyName>'
+        .'<Insurance_No>123</Insurance_No>'
+        .'<Insurance_Validity>Mar 14 2025 12:00AM</Insurance_Validity>'
+        .'<FC_Validity>Apr 22 2026 2:45PM</FC_Validity>'
+        .'<PUCCVALIDFROM />'
+        .'<PUCCVALIDTO />'
+        .'<Tax_Validity>Sep 30 2024 12:00AM</Tax_Validity>'
+        .'<PERMITNO>TG008/2982/NPPUC/2024</PERMITNO>'
+        .'<Permit_Validity>Apr 23 2029 4:11PM</Permit_Validity>'
+        .'<PERMIT_TYPE>NP</PERMIT_TYPE>'
+        .'<rc_np_upto />'
+        .'<rc_np_issued_by />'
+        .'<RCValid_Upto>Apr 22 2026 4:07PM</RCValid_Upto>'
+        .'</data></NewDataSet>';
+
+    return [
+        'response' => [[
+            'response' => $xml,
+            'responseStatus' => 'SUCCESS',
+            'message' => null,
+        ]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function ulipFakeEnvelope(mixed $response, string $status = 'SUCCESS'): array
+{
+    return [
+        'response' => [['response' => $response, 'responseStatus' => $status]],
+        'error' => 'false',
+        'code' => '200',
+        'message' => 'Success',
+    ];
+}
+
+/**
+ * Replace the FASTAG_01 transactions returned by the fake. Null restores the default fixture.
+ *
+ * @param  list<array<string, mixed>>|null  $transactions
+ * @return list<array<string, mixed>>|null
+ */
+function ulipFakeFastagTransactions(?array $transactions = null, bool $set = false): ?array
+{
+    static $current = null;
+    if ($set) {
+        $current = $transactions;
+    }
+
+    return $current;
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeFastag01(array $json): array
+{
+    $vehicle = (string) ($json['vehiclenumber'] ?? '');
+    if ($vehicle === 'XX00NONE00') {
+        return ulipFakeEnvelope([
+            'result' => 'FAILURE',
+            'respCode' => '000',
+            'ts' => '2022-02-15T11:34:31',
+            'vehicle' => ['errCode' => '740'],
+        ]);
+    }
+
+    $transactions = ulipFakeFastagTransactions() ?? [
+        ulipFakeFastagTransaction('seq-1', '2021-10-30 12:26:09.0', $vehicle),
+        ulipFakeFastagTransaction('seq-2', '2021-10-30 12:41:23.0', $vehicle),
+    ];
+
+    return ulipFakeFastag01Success($transactions);
+}
+
+/**
+ * @param  list<array<string, mixed>>  $transactions
+ * @param  array<string, string>  $indicators
+ * @return array<string, mixed>
+ */
+function ulipFakeFastag01Success(array $transactions, array $indicators = []): array
+{
+    $count = (string) count($transactions);
+
+    return ulipFakeEnvelope([
+        'result' => 'SUCCESS',
+        'respCode' => '000',
+        'ts' => '2021-11-01T19:20:47',
+        'vehicle' => [
+            'errCode' => '000',
+            'vehltxnList' => [
+                'totalTagsInMsg' => $count,
+                'msgNum' => '1',
+                'totalTagsInresponse' => $count,
+                'totalMsg' => '1',
+                ...$indicators,
+                'txn' => $transactions,
+            ],
+        ],
+    ]);
+}
+
+/**
+ * @return array<string, string>
+ */
+function ulipFakeFastagTransaction(
+    string $sequence,
+    string $readTime,
+    string $vehicle,
+    string $plaza = 'Tundla Toll Plaza',
+    string $geocode = '27.2183,78.2729',
+    string $vehicleType = 'VC11',
+): array {
+    return [
+        'readerReadTime' => $readTime,
+        'seqNo' => $sequence,
+        'laneDirection' => 'N',
+        'tollPlazaGeocode' => $geocode,
+        'tollPlazaName' => $plaza,
+        'vehicleType' => $vehicleType,
+        'vehicleRegNo' => $vehicle,
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeFastag02(array $json): array
+{
+    $vehicle = (string) ($json['vehiclenumber'] ?? '');
+    $tag = (string) ($json['tagid'] ?? '');
+
+    if ($vehicle === 'XX00NONE00' || ($vehicle !== '' && $tag !== '')) {
+        return ulipFakeEnvelope([
+            'result' => 'FAILURE',
+            'successReqCnt' => '0',
+            'totReqCnt' => '1',
+            'respCode' => '239',
+            'ts' => '2024-03-14T14:07:09',
+            'vehicle' => ['errCode' => '239'],
+        ]);
+    }
+
+    if ($tag !== '') {
+        return ulipFakeFastag02Success([ulipFakeFastagTag($tag, 'MAT735701', 'A')]);
+    }
+
+    $tags = [
+        ulipFakeFastagTag('34161FA820328972020FB320', $vehicle, 'I'),
+        ulipFakeFastagTag('34161FA82033E764D9F45341', $vehicle, 'A'),
+    ];
+    if ($vehicle === 'MH12MULTI1') {
+        $tags[] = ulipFakeFastagTag('34161FA82033E764D9F45342', $vehicle, 'A');
+    }
+
+    return ulipFakeFastag02Success($tags);
+}
+
+/**
+ * @param  list<array<string, mixed>>  $tags
+ * @return array<string, mixed>
+ */
+function ulipFakeFastag02Success(array $tags): array
+{
+    return ulipFakeEnvelope([
+        'result' => 'SUCCESS',
+        'successReqCnt' => '1',
+        'totReqCnt' => '1',
+        'respCode' => '000',
+        'ts' => '2024-03-14T14:07:48',
+        'vehicle' => ['errCode' => '000', 'vehicledetails' => $tags],
+    ]);
+}
+
+/**
+ * @return array{detail: list<array{name: string, value: string}>}
+ */
+function ulipFakeFastagTag(string $tagId, string $vehicle, string $status): array
+{
+    $fields = [
+        'TAGID' => $tagId,
+        'REGNUMBER' => $vehicle,
+        'TID' => 'E20034120183C2FFEEB86B77',
+        'VEHICLECLASS' => 'VC11',
+        'TAGSTATUS' => $status,
+        'ISSUEDATE' => '2019-10-11',
+        'EXCCODE' => $status === 'A' ? '00' : '06',
+        'BANKID' => '652210',
+        'COMVEHICLE' => 'T',
+    ];
+
+    $detail = [];
+    foreach ($fields as $name => $value) {
+        $detail[] = ['name' => $name, 'value' => $value];
+    }
+
+    return ['detail' => $detail];
+}
+
+/**
+ * Replace the TOLL_01 plazas searched by the fake. Null restores the default fixture.
+ *
+ * @param  list<array<string, mixed>>|null  $plazas
+ * @return list<array<string, mixed>>|null
+ */
+function ulipFakeTollPlazas(?array $plazas = null, bool $set = false): ?array
+{
+    static $current = null;
+    if ($set) {
+        $current = $plazas;
+    }
+
+    return $current;
+}
+
+/**
+ * @param  array<string, mixed>  $json
+ * @return array<string, mixed>
+ */
+function ulipFakeToll01(array $json): array
+{
+    $plazas = ulipFakeTollPlazas() ?? [
+        ulipFakeTollPlaza(),
+        ulipFakeTollPlaza(['tollCode' => 15003, 'tollName' => 'Chillakallu', 'stateName' => 'ANDHRA PRADESH', 'latitude' => 16.9, 'longitude' => 80.1]),
+    ];
+
+    $code = (string) ($json['tollCode'] ?? '');
+    $name = strtolower((string) ($json['tollName'] ?? ''));
+    $state = strtolower((string) ($json['stateName'] ?? ''));
+
+    $matches = array_values(array_filter($plazas, static function (array $plaza) use ($code, $name, $state): bool {
+        return match (true) {
+            $code !== '' => (int) $plaza['tollCode'] === (int) $code,
+            $name !== '' => str_contains(strtolower((string) $plaza['tollName']), $name),
+            default => strtolower((string) $plaza['stateName']) === $state,
+        };
+    }));
+
+    return ulipFakeEnvelope($matches);
+}
+
+/**
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function ulipFakeTollPlaza(array $overrides = []): array
+{
+    return array_merge([
+        'lcvRateMulti' => 260,
+        'hcmEmeMonthly' => 19085,
+        'latitude' => 27.218247,
+        'multiAxlerateMulti' => 595,
+        'sevenOrMoreExelSingle' => 695,
+        'fourToSixExelCommReg' => 285,
+        'sevenOrMoreExelReturn' => 1045,
+        'dtEffectiveRates' => '01-10-2025',
+        'fourToSixExelReturn' => 860,
+        'lcvRateSingle' => 175,
+        'hcmEmeSingle' => 575,
+        'stateName' => 'UTTAR PRADESH',
+        'lcvRateMth' => 5810,
+        'tollName' => 'Tundla',
+        'carRateMth' => 3595,
+        'piu' => 'AGRA',
+        'longitude' => 78.272821,
+        'lcvRateCommReg' => 85,
+        'busRateMth' => 12170,
+        'fourToSixExelMonthly' => 19085,
+        'carRateCommReg' => 55,
+        'fourToSixExelSingle' => 575,
+        'hcmEmeReturn' => 860,
+        'carRateMulti' => 160,
+        'busRateCommReg' => 185,
+        'busRateSingle' => 365,
+        'hcmEmeCommReg' => 285,
+        'multiAxlerateSingle' => 400,
+        'sevenOrMoreExelMonthly' => 23235,
+        'dtRateRevision' => '31-03-2026',
+        'tollCode' => 180001,
+        'multiAxlerateCommReg' => 200,
+        'multiAxlerateMth' => 13280,
+        'sevenOrMoreExelCommReg' => 350,
+        'busRateMulti' => 550,
+        'ro' => 'LUCKNOW (UP WEST)',
+        'carRateSingle' => 110,
+    ], $overrides);
 }

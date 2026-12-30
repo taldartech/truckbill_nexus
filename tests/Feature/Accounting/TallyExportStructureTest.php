@@ -55,7 +55,7 @@ it('builds tally group xlsx with default template worksheet and headers', functi
 
 it('denies tally export workspace without tally export permission', function (): void {
     $ctx = brokerWorkspace(['accounting']);
-    accountingActAs($ctx, $ctx['member'], 'member-secret');
+    accountingActAs($ctx, $ctx['viewer'], 'viewer-secret');
 
     $this->get(route('branch.accounting.tally.index'))->assertForbidden();
 });

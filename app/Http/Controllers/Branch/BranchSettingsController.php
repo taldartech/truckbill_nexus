@@ -42,7 +42,7 @@ class BranchSettingsController extends Controller
             abort(403, 'Branch Panel access denied.');
         }
 
-        WorkspaceSession::sync($request, $company->id, $branch->id);
+        WorkspaceSession::syncBranch($request, $branch->id);
 
         return Inertia::render('branch/settings', [
             'company' => [
@@ -60,7 +60,7 @@ class BranchSettingsController extends Controller
                 'note' => 'Branch-scoped preferences only. Company ownership, billing, and subscription administration remain in the Owner Panel.',
             ],
             'links' => [
-                'dashboard' => route('branch.dashboard', absolute: false),
+                'dashboard' => route('dashboard', absolute: false),
                 'owner_panel' => null,
             ],
         ]);

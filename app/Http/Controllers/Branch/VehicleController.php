@@ -22,6 +22,11 @@ use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\Ulip\Access\UlipAccessService;
+use App\Domains\Ulip\Access\UlipFeatureAvailability;
+use App\Domains\Ulip\Echallan\EchallanRecordService;
+use App\Domains\Ulip\Fastag\VehicleFastagService;
+use App\Domains\Ulip\Vahan\VahanVehicleDocumentRegistrar;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\PresentsDocumentDrawer;
 use App\Http\Controllers\Controller;
@@ -55,6 +60,8 @@ class VehicleController extends Controller
         private readonly PermissionAuthorizer $authorizer,
         private readonly VehicleService $vehicles,
         private readonly DocumentAttachmentService $documents,
+        private readonly EchallanRecordService $echallans,
+        private readonly VahanVehicleDocumentRegistrar $vahanDocuments,
         ?CompanyCapabilityResolver $capabilities = null,
     ) {
         $this->capabilities = $capabilities ?? app(CompanyCapabilityResolver::class);
@@ -259,6 +266,7 @@ class VehicleController extends Controller
             'branch' => $this->branchPayload($branch),
             'permissions' => $permissions,
             'vehicle' => $this->vehiclePayload($archivedVehicle),
+            'echallanRecords' => $this->echallans->payloadForVehicle($archivedVehicle),
             'assetWorkspace' => $assetWorkspace,
             'driverManagement' => null,
             'documentDrawer' => $documentDrawer,
@@ -403,6 +411,9 @@ class VehicleController extends Controller
             'mode' => 'create',
             'vehicle' => null,
             'driversEnabled' => $driversEnabled,
+            'canFetchVehicleDocuments' => $this->canFetchVehicleDocuments($actor, $company, $branch),
+            'canFetchTgvahanDocuments' => $this->canFetchTgvahanDocuments($actor, $company, $branch),
+            'canFetchVahanChassisDocuments' => $this->canFetchVahanChassisDocuments($actor, $company, $branch),
             'formOptions' => $this->formOptions($company, $branch),
             'dataVisibility' => $this->dataVisibilityPresentation($company),
             'links' => array_merge($this->branchMasterNavLinks(), [
@@ -447,6 +458,24 @@ class VehicleController extends Controller
             'fuel_tank_capacity_ltr' => ['nullable', 'numeric', 'min:1', 'max:5000'],
             'registration_date' => ['nullable', 'date', 'before_or_equal:today'],
             'is_active' => ['sometimes', 'boolean'],
+            'vahan_document_types' => ['sometimes', 'array'],
+            'vahan_document_types.*' => ['string', Rule::in([
+                'registration_certificate',
+                'insurance',
+                'fitness_certificate',
+                'puc',
+                'road_tax',
+            ])],
+            'vahan_lookup_source' => ['sometimes', 'nullable', 'string', Rule::in(['vahan', 'vahan05'])],
+            'tgvahan_document_types' => ['sometimes', 'array'],
+            'tgvahan_document_types.*' => ['string', Rule::in([
+                'registration_certificate',
+                'insurance',
+                'fitness_certificate',
+                'puc',
+                'road_tax',
+                'national_permit',
+            ])],
             'ownership' => ['required', Rule::enum(VehicleOwnership::class)],
             'truck_type_id' => ['nullable', 'uuid'],
             'tyre_layout_id' => ['nullable', 'uuid'],
@@ -479,6 +508,14 @@ class VehicleController extends Controller
             abort(403, $e->getMessage());
         }
 
+        $documentResult = $this->registerVehicleDocumentsFromVahan(
+            $request,
+            $actor,
+            $company,
+            $branch,
+            $vehicle,
+        );
+
         if ($request->expectsJson()) {
             $options = app(VehicleOptionQuery::class)->forBranch(
                 company: $company,
@@ -488,7 +525,7 @@ class VehicleController extends Controller
                 activeOnly: false,
             );
 
-            return response()->json([
+            $payload = [
                 'data' => $options[0] ?? [
                     'id' => $vehicle->id,
                     'registration_number' => $vehicle->registration_number,
@@ -501,12 +538,23 @@ class VehicleController extends Controller
                     'primary_driver_party_id' => $vehicle->primary_driver_party_id,
                     'primary_driver_name' => null,
                 ],
-            ], 201);
+            ];
+            if ($documentResult['warning'] !== null) {
+                $payload['warning'] = $documentResult['warning'];
+            }
+
+            return response()->json($payload, 201);
         }
 
-        return redirect()
+        $redirect = redirect()
             ->route('branch.vehicles.show', [$vehicle])
-            ->with('success', 'Vehicle created.');
+            ->with('success', $documentResult['success']);
+
+        if ($documentResult['warning'] !== null) {
+            $redirect->with('warning', $documentResult['warning']);
+        }
+
+        return $redirect;
     }
 
     public function show(Request $request, Vehicle $vehicle, Company $company, Branch $branch): Response
@@ -539,6 +587,8 @@ class VehicleController extends Controller
             'branch' => $this->branchPayload($branch),
             'permissions' => $permissions,
             'vehicle' => $this->vehiclePayload($vehicle),
+            'echallanRecords' => $this->echallans->payloadForVehicle($vehicle),
+            'fastagDetails' => $this->fastagDetails($actor, $company, $branch, $vehicle),
             'assetWorkspace' => app(VehicleAssetWorkspaceService::class)->buildForVehicle($actor, $company, $branch, $vehicle),
             'driverManagement' => $canViewDrivers ? [
                 'can_manage' => $canManageDrivers,
@@ -885,5 +935,96 @@ class VehicleController extends Controller
         } catch (MasterDomainException) {
             abort(404);
         }
+    }
+
+    /**
+     * @return array{success: string, warning: string|null}
+     */
+    private function registerVehicleDocumentsFromVahan(
+        Request $request,
+        User $actor,
+        Company $company,
+        Branch $branch,
+        Vehicle $vehicle,
+    ): array {
+        $success = 'Vehicle created.';
+        $tgvahanCodes = $request->input('tgvahan_document_types', []);
+        if (is_array($tgvahanCodes) && $tgvahanCodes !== []) {
+            $result = $this->vahanDocuments->registerForVehicle(
+                $actor,
+                $company,
+                $branch,
+                $vehicle,
+                array_values(array_map(static fn (mixed $code): string => (string) $code, $tgvahanCodes)),
+                'tgvahan',
+            );
+            if ($result['created'] > 0) {
+                $success = 'Vehicle created. Selected Vehicle Documents were added from Telangana VAHAN.';
+            }
+
+            return ['success' => $success, 'warning' => $result['warning']];
+        }
+
+        $selectedCodes = $request->input('vahan_document_types', []);
+        if (! is_array($selectedCodes) || $selectedCodes === []) {
+            return ['success' => $success, 'warning' => null];
+        }
+
+        $source = $request->input('vahan_lookup_source') === 'vahan05' ? 'vahan05' : 'vahan';
+        $result = $this->vahanDocuments->registerForVehicle(
+            $actor,
+            $company,
+            $branch,
+            $vehicle,
+            array_values(array_map(static fn (mixed $code): string => (string) $code, $selectedCodes)),
+            $source,
+        );
+        if ($result['created'] > 0) {
+            $success = 'Vehicle created. Selected Vehicle Documents were added from VAHAN.';
+        }
+
+        return ['success' => $success, 'warning' => $result['warning']];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function fastagDetails(User $actor, Company $company, Branch $branch, Vehicle $vehicle): ?array
+    {
+        if (! app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_FASTAG_DETAILS)) {
+            return null;
+        }
+
+        $payload = app(VehicleFastagService::class)->payloadForVehicle($vehicle);
+        if (! app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_TOLL_RATES)) {
+            $payload = [...$payload, 'toll_category' => null, 'toll_category_label' => null, 'toll_categories' => []];
+        }
+
+        return [
+            ...$payload,
+            'can_manage' => $this->capabilities->allowsMutate($company, CompanyCapabilities::MASTERS_VEHICLES)
+                && app(UlipAccessService::class)->allowsDedicatedApi($actor, 'FASTAG_02', $company, $branch),
+        ];
+    }
+
+    private function canFetchVehicleDocuments(User $actor, Company $company, Branch $branch): bool
+    {
+        return $this->capabilities->allowsMutate($company, CompanyCapabilities::VEHICLE_OWNERSHIP_OWN)
+            && app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_VAHAN_LOOKUP)
+            && $this->vahanDocuments->canManageDocuments($actor, $company, $branch);
+    }
+
+    private function canFetchTgvahanDocuments(User $actor, Company $company, Branch $branch): bool
+    {
+        return $this->capabilities->allowsMutate($company, CompanyCapabilities::VEHICLE_OWNERSHIP_OWN)
+            && app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_TGVAHAN_LOOKUP)
+            && $this->vahanDocuments->canManageDocuments($actor, $company, $branch);
+    }
+
+    private function canFetchVahanChassisDocuments(User $actor, Company $company, Branch $branch): bool
+    {
+        return $this->capabilities->allowsMutate($company, CompanyCapabilities::VEHICLE_OWNERSHIP_OWN)
+            && app(UlipFeatureAvailability::class)->featureAvailable(UlipFeatureAvailability::FEATURE_VAHAN_CHASSIS_LOOKUP)
+            && $this->vahanDocuments->canManageDocuments($actor, $company, $branch);
     }
 }

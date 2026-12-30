@@ -82,3 +82,7 @@ Remote CI on final HEAD `42a8405a` (run `49132190702`) passed `ci`, `mysql`, `pl
 ## ULIP API integration review — 22 December 2026
 
 Rohit Suthar’s `ulip_api_intigration` branch was merged locally into `development`. The developer review is [ULIP_API_INTEGRATION_REVIEW.md](./ULIP_API_INTEGRATION_REVIEW.md). Technical ULIP operating notes remain in `docs/ULIP_*.md`. Absolute **no-push**.
+
+## Challan ULIP integration review — 24 December 2026
+
+charu’s `challan_ulip_integration` branch was merged locally into `development`. The developer review is [24.md](./24.md). GitHub PR #24 stays open until the Product Owner publishes. Absolute **no-push**.

@@ -26,6 +26,7 @@ beforeEach(function () {
     TenantContextHolder::clear();
     Cache::flush();
     Mail::fake();
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-01 10:00:00', 'Asia/Kolkata'));
     (new RbacSeeder)->run();
     (new SubscriptionCatalogueSeeder)->run();
 });

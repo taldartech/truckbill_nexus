@@ -25,6 +25,26 @@ test('weights show MT with up to three decimals and convert canonical KG', funct
         ->and(DisplayNumberFormatter::kgAsMt(null))->toBe('—');
 });
 
+test('print weights switch from KG to MT at one metric tonne', function () {
+    expect(DisplayNumberFormatter::printWeightFromKg('25'))->toBe('25 KG')
+        ->and(DisplayNumberFormatter::printWeightFromKg('250'))->toBe('250 KG')
+        ->and(DisplayNumberFormatter::printWeightFromKg('750'))->toBe('750 KG')
+        ->and(DisplayNumberFormatter::printWeightFromKg('999'))->toBe('999 KG')
+        ->and(DisplayNumberFormatter::printWeightFromKg('1000'))->toBe('1 MT')
+        ->and(DisplayNumberFormatter::printWeightFromKg('1250'))->toBe('1.25 MT')
+        ->and(DisplayNumberFormatter::printWeightFromKg('16500'))->toBe('16.5 MT')
+        ->and(DisplayNumberFormatter::printWeightFromKg('0'))->toBe('0 KG')
+        ->and(DisplayNumberFormatter::printWeightFromKg(null))->toBe('—')
+        ->and(DisplayNumberFormatter::printWeightFromMt('0.025'))->toBe('25 KG')
+        ->and(DisplayNumberFormatter::printWeightFromMt('0.250'))->toBe('250 KG')
+        ->and(DisplayNumberFormatter::printWeightFromMt('0.750'))->toBe('750 KG')
+        ->and(DisplayNumberFormatter::printWeightFromMt('0.999'))->toBe('999 KG')
+        ->and(DisplayNumberFormatter::printWeightFromMt('1.000'))->toBe('1 MT')
+        ->and(DisplayNumberFormatter::printWeightFromMt('1.250'))->toBe('1.25 MT')
+        ->and(DisplayNumberFormatter::printWeightFromMt('16.500'))->toBe('16.5 MT')
+        ->and(DisplayNumberFormatter::printWeightFromMt(null))->toBe('—');
+});
+
 test('quantities are whole numbers unless fractional', function () {
     expect(DisplayNumberFormatter::quantity('10.000'))->toBe('10')
         ->and(DisplayNumberFormatter::quantity('2.5'))->toBe('2.5');

@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { e2eArtisanEnv } from '../e2e-environment';
 import { loginAs } from './auth';
 
 export type DirectPaymentActivationInput = {
@@ -127,10 +128,27 @@ export async function activateSubscriptionViaDirectPayment(
         optionCount,
         'Receiving bank account options must be seeded',
     ).toBeGreaterThan(1);
-    await receiving.selectOption({ index: 1 });
+    const fundedAccount = receiving.locator('option', {
+        hasText: /HDFC Bank/i,
+    });
+    if ((await fundedAccount.count()) > 0) {
+        const value = await fundedAccount.first().getAttribute('value');
+        if (value) {
+            await receiving.selectOption(value);
+        }
+    } else {
+        await receiving.selectOption({ index: 1 });
+    }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
     await page.locator('#payment_date').fill(today);
+    await page.locator('#invoice_date').fill(today);
+    await page.locator('#subscription_start_date').fill(today);
     await page
         .locator('#transaction_reference')
         .fill(input.transactionReference);
@@ -154,9 +172,14 @@ export async function activateSubscriptionViaDirectPayment(
     await expect(page).toHaveURL(/\/admin\/direct-payments\/[^/]+$/, {
         timeout: 30_000,
     });
+    // "not activated" contains the substring "activated", so a loose text match
+    // can pass when the receipt was only recorded.
     await expect(
-        page.getByText(/applied|activated|verified|active/i).first(),
+        page.getByRole('status').filter({
+            hasText: 'Direct payment verified and subscription activated.',
+        }),
     ).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('activated', { exact: true })).toBeVisible();
 }
 
 function resolvePlanCheckbox(
@@ -217,7 +240,7 @@ export function assertSimulateCheckoutRoutesRemoved(): void {
         {
             cwd: process.cwd(),
             encoding: 'utf8',
-            env: process.env,
+            env: e2eArtisanEnv(),
             timeout: 60_000,
         },
     );

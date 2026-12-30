@@ -99,8 +99,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
-            // Keep session TZ aligned with app.timezone (UTC) so timestampTz round-trips
-            // preserve absolute instants when Eloquent writes naive UTC datetimes.
+            // Keep the database session in UTC. Application timezone is Asia/Kolkata,
+            // and Eloquent writes UTC wall clocks so timestampTz round-trips stay absolute.
             'timezone' => env('DB_TIMEZONE', 'UTC'),
         ],
 

@@ -2,7 +2,7 @@
 
 namespace App\Support\Audit\Harness;
 
-use Illuminate\Database\Eloquent\Model;
+use App\Models\Model;
 
 /**
  * Phase 1 foundation harness model for audit atomicity tests.

@@ -13,6 +13,7 @@ import { errorMessages } from '@/components/form-confirmation/use-confirmation-v
 import { StateCityFields } from '@/components/geography/state-city-fields';
 import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MobileNumberInput } from '@/components/ui/mobile-number-input';
@@ -41,6 +42,7 @@ type BillingProfileData = {
     bank_ifsc: string;
     website: string;
     notes_terms: string;
+    print_invoice_terms: boolean;
 };
 
 type Props = {
@@ -79,6 +81,7 @@ export default function BillingProfileForm({ mode, profile, links }: Props) {
         bank_ifsc: string;
         website: string;
         notes_terms: string;
+        print_invoice_terms: boolean;
         remark: string;
     }>({
         legal_name: profile?.legal_name ?? '',
@@ -100,6 +103,7 @@ export default function BillingProfileForm({ mode, profile, links }: Props) {
         bank_ifsc: profile?.bank_ifsc ?? '',
         website: profile?.website ?? '',
         notes_terms: profile?.notes_terms ?? '',
+        print_invoice_terms: profile?.print_invoice_terms ?? true,
         remark: '',
     });
 
@@ -129,6 +133,7 @@ export default function BillingProfileForm({ mode, profile, links }: Props) {
             bank_account_number: form.data.bank_account_number,
             bank_ifsc: form.data.bank_ifsc.toUpperCase(),
             notes_terms: form.data.notes_terms,
+            print_invoice_terms: form.data.print_invoice_terms,
             logo,
         };
     }, [form.data, profile]);
@@ -153,6 +158,7 @@ export default function BillingProfileForm({ mode, profile, links }: Props) {
                           bank_account_number: profile.bank_account_number,
                           bank_ifsc: profile.bank_ifsc,
                           notes_terms: profile.notes_terms,
+                          print_invoice_terms: profile.print_invoice_terms,
                           logo: profile.logo_url ? 'Existing logo' : '',
                       },
                       reviewValues,
@@ -477,6 +483,21 @@ export default function BillingProfileForm({ mode, profile, links }: Props) {
                         </div>
 
                         <div className="space-y-1.5 sm:col-span-2 lg:col-span-3">
+                            <div className="flex items-center gap-2">
+                                <Checkbox
+                                    id="print_invoice_terms"
+                                    checked={form.data.print_invoice_terms}
+                                    onCheckedChange={(checked) =>
+                                        form.setData(
+                                            'print_invoice_terms',
+                                            checked === true,
+                                        )
+                                    }
+                                />
+                                <Label htmlFor="print_invoice_terms">
+                                    Print Terms & Conditions
+                                </Label>
+                            </div>
                             <Label htmlFor="notes_terms">Notes / Terms</Label>
                             <textarea
                                 id="notes_terms"

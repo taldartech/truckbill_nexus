@@ -14,7 +14,7 @@ import { activateSubscriptionViaDirectPayment } from '../fixtures/direct-payment
  * Full session-independent Owner onboarding journey (§71):
  * Owner login -> Company creation -> Confirmation -> Actual Company creation ->
  * Subscription selection -> Branch creation -> User creation & branch access ->
- * Workspace entry -> Return to Owner Portal.
+ * Workspace entry -> Exit Branch.
  *
  * Requires: `php artisan e2e:seed-company-create` and a running app.
  */
@@ -51,7 +51,7 @@ test.describe('company creation & onboarding workflow', () => {
         await expect(createLink.first()).toBeVisible({ timeout: 15_000 });
         await createLink.first().click();
 
-        await expect(page).toHaveURL(/\/management\/companies\/create\/?$/);
+        await expect(page).toHaveURL(/\/companies\/create\/?$/);
         await expect(page.getByTestId('company-switcher')).toHaveCount(0);
 
         // Step 3 & 4: Fill form without initial branch, confirm dialog, verify creation
@@ -62,26 +62,24 @@ test.describe('company creation & onboarding workflow', () => {
         });
 
         await expect(page).toHaveURL(
-            /\/management\/companies\/([0-9a-f-]{36})\/branches\/create/,
+            /\/companies\/([0-9a-f-]{36})\/branches\/create/,
             { timeout: 20_000 },
         );
         const companyIdMatch = page
             .url()
-            .match(
-                /\/management\/companies\/([0-9a-f-]{36})\/branches\/create/,
-            );
+            .match(/\/companies\/([0-9a-f-]{36})\/branches\/create/);
         expect(companyIdMatch).not.toBeNull();
         const companyId = companyIdMatch![1];
 
         // Verify persisted company appears in global Companies register
-        await page.goto('/management/companies');
+        await page.goto('/companies');
         await expect(page.getByText(ids.name).first()).toBeVisible({
             timeout: 15_000,
         });
         await expect(page.getByTestId('company-switcher')).toHaveCount(0);
 
         // Step 5: Create first Branch via company-addressed Create Branch + confirmation dialog
-        await page.goto(`/management/companies/${companyId}/branches/create`);
+        await page.goto(`/companies/${companyId}/branches/create`);
         const branchName = `Onboard HO ${Date.now().toString().slice(-4)}`;
         await page.locator('#branch-name').fill(branchName);
         await page.getByRole('button', { name: /^Create branch$/i }).click();
@@ -92,7 +90,7 @@ test.describe('company creation & onboarding workflow', () => {
         ).toBeVisible({ timeout: 10_000 });
         await branchDialog.getByTestId('confirmation-confirm').click();
 
-        await expect(page).toHaveURL(/\/management\/branches/, {
+        await expect(page).toHaveURL(/\/branches/, {
             timeout: 20_000,
         });
         await page.locator('#company').selectOption(companyId);
@@ -102,9 +100,7 @@ test.describe('company creation & onboarding workflow', () => {
         });
 
         // Step 6: Owner reviews purchase UI; Internal Team activates via Direct Payment.
-        await page.goto(
-            `/management/companies/${companyId}/subscription/purchase`,
-        );
+        await page.goto(`/companies/${companyId}/subscription/purchase`);
         await expect(
             page.getByRole('heading', { name: '1. Select Modules' }),
         ).toBeVisible({ timeout: 15_000 });
@@ -113,9 +109,16 @@ test.describe('company creation & onboarding workflow', () => {
             .filter({ hasText: /Broker/i })
             .first()
             .click();
-        await expect(
-            page.getByRole('button', { name: /Review & Pay/i }),
-        ).toBeEnabled({ timeout: 15_000 });
+        const reviewPay = page.getByRole('button', { name: /Review & Pay/i });
+        if ((await reviewPay.count()) > 0) {
+            await expect(reviewPay).toBeEnabled({ timeout: 15_000 });
+        } else {
+            await expect(
+                page.getByRole('button', {
+                    name: /Online Checkout Unavailable/i,
+                }),
+            ).toBeVisible();
+        }
 
         await activateSubscriptionViaDirectPayment(page, {
             adminEmail: e2eEmails.internal,
@@ -128,15 +131,13 @@ test.describe('company creation & onboarding workflow', () => {
         await loginAs(page, e2eEmails.owner, password, {
             forceFreshLogin: true,
         });
-        await page.goto(
-            `/management/companies/${companyId}/subscription/purchase`,
-        );
+        await page.goto(`/companies/${companyId}/subscription/purchase`);
         await expect(page.getByText(/Status:\s*active/i)).toBeVisible({
             timeout: 15_000,
         });
 
         // Step 7: Create User and assign explicit branch role via confirmation dialog
-        await page.goto(`/management/users/create?company=${companyId}`);
+        await page.goto(`/users/create?company=${companyId}`);
         await expect(
             page.getByRole('heading', { name: /Add user/i }),
         ).toBeVisible({ timeout: 15_000 });
@@ -155,15 +156,15 @@ test.describe('company creation & onboarding workflow', () => {
         await expect(userDialog).toContainText(branchName);
         await userDialog.getByTestId('confirmation-confirm').click();
 
-        await expect(page).toHaveURL(/\/management\/users/, {
+        await expect(page).toHaveURL(/\/users/, {
             timeout: 20_000,
         });
         await expect(page.getByText(staffEmail).first()).toBeVisible({
             timeout: 15_000,
         });
 
-        // Step 8 & 9: Enter Branch Panel -> /operations workspace -> Return to Owner Portal
-        await page.goto(`/management/branches?company=${companyId}`);
+        // Step 8 & 9: Enter Branch Panel -> /operations workspace -> Exit Branch
+        await page.goto(`/branches?company=${companyId}`);
         await expect(page.getByText(branchName).first()).toBeVisible({
             timeout: 15_000,
         });
@@ -173,7 +174,7 @@ test.describe('company creation & onboarding workflow', () => {
             .click();
         await confirmBranchEntryDialog(page);
 
-        await expect(page).toHaveURL(/\/operations\/?$/, { timeout: 20_000 });
+        await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 20_000 });
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(
             'Dashboard',
         );
@@ -185,9 +186,7 @@ test.describe('company creation & onboarding workflow', () => {
         );
         await expect(page.getByTestId('company-switcher')).toHaveCount(0);
 
-        await page
-            .getByRole('button', { name: 'Return to Owner Portal' })
-            .click();
+        await page.getByRole('button', { name: 'Exit Branch' }).click();
         await expectOwnerHome(page);
 
         const runtimeErrors = consoleErrors.filter(
@@ -211,7 +210,7 @@ test.describe('company creation & onboarding workflow', () => {
             /no-access|companies\/create|management|workspace/,
         );
 
-        if (!page.url().includes('/management/companies/create')) {
+        if (!page.url().includes('/companies/create')) {
             if (!page.url().includes('no-access')) {
                 await page.goto('/workspace/no-access');
             }
@@ -222,7 +221,7 @@ test.describe('company creation & onboarding workflow', () => {
             await createCta.click();
         }
 
-        await expect(page).toHaveURL(/\/management\/companies\/create/);
+        await expect(page).toHaveURL(/\/companies\/create/);
         const ids = uniqueCompanyIds('E2E First Co');
         await fillCompanyCreateForm(page, {
             ...ids,
@@ -236,7 +235,7 @@ test.describe('company creation & onboarding workflow', () => {
         });
 
         // First eligible company receives Trial status on Subscriptions
-        await page.goto('/management/subscriptions');
+        await page.goto('/subscriptions');
         await expect(
             page
                 .locator('tr')
@@ -246,7 +245,7 @@ test.describe('company creation & onboarding workflow', () => {
         ).toBeVisible({ timeout: 15_000 });
 
         // Enter Head Office branch workspace
-        await page.goto('/management/branches');
+        await page.goto('/branches');
         await expect(page.getByText('First Head Office').first()).toBeVisible({
             timeout: 15_000,
         });
@@ -256,7 +255,7 @@ test.describe('company creation & onboarding workflow', () => {
             .click();
         await confirmBranchEntryDialog(page);
 
-        await expect(page).toHaveURL(/\/operations\/?$/, { timeout: 20_000 });
+        await expect(page).toHaveURL(/\/dashboard\/?$/, { timeout: 20_000 });
         await expect(page.getByTestId('app-topbar-context')).toContainText(
             ids.name,
         );
@@ -270,7 +269,7 @@ test.describe('company creation & onboarding workflow', () => {
             forceFreshLogin: true,
         });
 
-        const response = await page.goto('/management/companies/create');
+        const response = await page.goto('/companies/create');
         expect(response?.status()).toBe(403);
         await expect(
             page.getByText(

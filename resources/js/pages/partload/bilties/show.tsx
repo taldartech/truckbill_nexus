@@ -56,6 +56,7 @@ type Props = {
         goods_value: string | null;
         external_gr_number: string | null;
         client_invoice_number: string | null;
+        client_reference_number: string | null;
         lc_number: string | null;
         lc_date: string | null;
         seal_number: string | null;
@@ -192,9 +193,6 @@ export default function PartloadBiltyShow({
                     title={`Partload Bilty ${bilty.lr_number}`}
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="outline">
-                                {bilty.status_label}
-                            </Badge>
                             {bilty.freight_payment_term_label ? (
                                 <Badge variant="secondary">
                                     {bilty.freight_payment_term_label}
@@ -451,6 +449,7 @@ export default function PartloadBiltyShow({
                                 bilty.reference_by ||
                                 bilty.goods_value ||
                                 bilty.client_invoice_number ||
+                                bilty.client_reference_number ||
                                 bilty.lc_number ||
                                 bilty.lc_date ||
                                 bilty.seal_number) && (
@@ -493,6 +492,16 @@ export default function PartloadBiltyShow({
                                             {bilty.client_invoice_number ?? '—'}
                                         </div>
                                     </div>
+                                    {bilty.client_reference_number ? (
+                                        <div>
+                                            <div className="text-xs text-muted-foreground">
+                                                Client Reference Number
+                                            </div>
+                                            <div className="font-medium">
+                                                {bilty.client_reference_number}
+                                            </div>
+                                        </div>
+                                    ) : null}
                                     {bilty.lc_number ? (
                                         <div>
                                             <div className="text-xs text-muted-foreground">

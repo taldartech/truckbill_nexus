@@ -37,6 +37,8 @@ final class PermissionCodes
 
     public const MASTERS_MANAGE = 'masters.manage';
 
+    public const MASTERS_FASTAG_LOOKUP = 'masters.fastag_lookup';
+
     public const REPORTS_VIEW = 'reports.view';
 
     public const REPORTS_EXPORT = 'reports.export';
@@ -91,6 +93,10 @@ final class PermissionCodes
     public const TRIP_CANCEL = 'trip.cancel';
 
     public const TRIP_DELETE = 'trip.delete';
+
+    public const TRIP_TOLL_FETCH = 'trip.toll_fetch';
+
+    public const TRIP_TOLL_RATES = 'trip.toll_rates';
 
     public const GENERAL_EXPENSE_VIEW = 'general_expense.view';
 
@@ -390,6 +396,7 @@ final class PermissionCodes
             self::MASTERS_CREATE,
             self::MASTERS_EDIT,
             self::MASTERS_MANAGE,
+            self::MASTERS_FASTAG_LOOKUP,
             self::REPORTS_VIEW,
             self::REPORTS_EXPORT,
         ];
@@ -434,6 +441,8 @@ final class PermissionCodes
             self::TRIP_COMPLETE,
             self::TRIP_CANCEL,
             self::TRIP_DELETE,
+            self::TRIP_TOLL_FETCH,
+            self::TRIP_TOLL_RATES,
             self::GENERAL_EXPENSE_VIEW,
             self::GENERAL_EXPENSE_CREATE,
             self::GENERAL_EXPENSE_EDIT,

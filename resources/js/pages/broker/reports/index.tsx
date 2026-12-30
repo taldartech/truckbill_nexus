@@ -176,6 +176,7 @@ type Props = {
     };
     permissions: {
         can_view_freight: boolean;
+        can_export: boolean;
     };
     urls: {
         index: string;
@@ -302,6 +303,7 @@ export default function BrokerReportsIndex({
     report,
     filters,
     options,
+    permissions,
     urls,
     date_defaults = null,
 }: Props) {
@@ -382,7 +384,8 @@ export default function BrokerReportsIndex({
                                     </a>
                                 </Button>
                             ) : null}
-                            {((usesDateApply && report.generated !== false) ||
+                            {permissions.can_export &&
+                            ((usesDateApply && report.generated !== false) ||
                                 (!usesDateApply &&
                                     (report.report !== 'party_bill' ||
                                         Boolean(report.party_bill?.meta)))) &&

@@ -6,6 +6,7 @@ import {
 import {
     formatAmount,
     formatAmountInWords,
+    formatPrintWeightFromKg,
     formatQuantity,
 } from '@/lib/display-format';
 import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
@@ -331,7 +332,7 @@ export default function PartloadDeliveryReceiptPrint({
                                 <td>{deliveryReceipt.lr?.lr_number ?? '—'}</td>
                                 <td className="pl-lbl">Weight</td>
                                 <td>
-                                    {formatQuantity(
+                                    {formatPrintWeightFromKg(
                                         deliveryReceipt.lr?.weight_kg ?? 0,
                                     )}
                                 </td>

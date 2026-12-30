@@ -5,7 +5,6 @@ import type { DocumentCommunicationSummary } from '@/components/communications/t
 import {
     ArrowLeft,
     ArrowRightLeft,
-    FileSearch,
     FileText,
     FolderOpen,
     Pencil,
@@ -16,6 +15,7 @@ import {
     Wallet,
 } from 'lucide-react';
 import { AppIconAction } from '@/components/app-icon-action';
+import { AuditHistoryAction } from '@/components/audit-history-action';
 import {
     ArchivedRecordBanner,
     type ArchivedRecordInfo,
@@ -39,7 +39,6 @@ import {
     BiltyStatusChangeDialog,
     type BiltyActionSubject,
 } from '@/components/lorry-receipts/bilty-action-dialogs';
-import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import {
     formatAmount,
     formatKgAsMt,
@@ -79,6 +78,7 @@ type LorryReceipt = {
     } | null;
     external_gr_number?: string | null;
     client_invoice_number?: string | null;
+    client_reference_number?: string | null;
     lc_number?: string | null;
     lc_date?: string | null;
     seal_number?: string | null;
@@ -353,11 +353,6 @@ export default function LorryReceiptShow({
                         <>
                             <FbDetailCard
                                 title={`Bilty Information (${lorryReceipt.lr_number})`}
-                                badges={
-                                    <WorkspaceStatusBadge
-                                        status={lorryReceipt.status}
-                                    />
-                                }
                                 actions={
                                     <>
                                         <AppIconAction
@@ -377,12 +372,8 @@ export default function LorryReceiptShow({
                                             />
                                         ) : null}
                                         {!isArchived && urls.audit_history ? (
-                                            <AppIconAction
-                                                icon={FileSearch}
-                                                label="View Audit History"
+                                            <AuditHistoryAction
                                                 href={urls.audit_history}
-                                                variant="secondary"
-                                                size="sm"
                                             />
                                         ) : null}
                                         {!isArchived &&
@@ -544,16 +535,6 @@ export default function LorryReceiptShow({
                                             lorryReceipt.workflow_context,
                                         )}
                                     />
-                                    <FbInfoItem
-                                        label="Status"
-                                        value={
-                                            lorryReceipt.status_label ??
-                                            lorryReceipt.status.replaceAll(
-                                                '_',
-                                                ' ',
-                                            )
-                                        }
-                                    />
                                     {lorryReceipt.vehicle_registration ? (
                                         <FbInfoItem
                                             label="Truck No."
@@ -637,6 +618,14 @@ export default function LorryReceiptShow({
                                             '—'
                                         }
                                     />
+                                    {lorryReceipt.client_reference_number ? (
+                                        <FbInfoItem
+                                            label="Client Reference Number"
+                                            value={
+                                                lorryReceipt.client_reference_number
+                                            }
+                                        />
+                                    ) : null}
                                     {lorryReceipt.lc_number ? (
                                         <FbInfoItem
                                             label="LC Number"
@@ -936,7 +925,6 @@ export default function LorryReceiptShow({
                                         'Billing Customer',
                                         'Weight (chg.)',
                                         ...(mayViewFreight ? ['Freight'] : []),
-                                        'Status',
                                     ]}
                                     empty="No sibling bilties."
                                 >
@@ -1011,9 +999,6 @@ export default function LorryReceiptShow({
                                                     )}
                                                 </td>
                                             ) : null}
-                                            <td className="px-2.5 py-2 whitespace-nowrap">
-                                                {sib.status_label}
-                                            </td>
                                         </tr>
                                     ))}
                                 </FbCompactTable>

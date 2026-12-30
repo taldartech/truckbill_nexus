@@ -1,11 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import OwnerUsersController from '@/actions/App/Http/Controllers/Owner/OwnerUsersController';
-import {
-    ownerCompanyMembershipAssignBranch,
-    ownerCompanyMembershipAssignRole,
-    ownerCompanyUsersRoleRevoke,
-} from '@/lib/owner-explicit-routes';
 import { OwnerMembershipConfirmationDialog } from '@/components/owner/owner-membership-confirmation-dialog';
 import type { OwnerMembershipAction } from '@/components/owner/owner-membership-confirmation-dialog';
 import { OwnerPageHeader } from '@/components/owner/owner-page-header';
@@ -169,13 +164,13 @@ export default function OwnerUsersShow({
                                 onClick={() =>
                                     setPendingAction({
                                         kind: 'assignBranch',
-                                        url: OwnerUsersController.assignBranch[
-                                            ownerCompanyMembershipAssignBranch
-                                        ].url({
-                                            company: company.id,
-                                            membership: membership.id,
-                                            branch: assignBranchId,
-                                        }),
+                                        url: OwnerUsersController.assignBranch.url(
+                                            {
+                                                company: company.id,
+                                                membership: membership.id,
+                                                branch: assignBranchId,
+                                            },
+                                        ),
                                         branch: branchName(
                                             assignBranchId,
                                             assignableBranches,
@@ -227,13 +222,14 @@ export default function OwnerUsersShow({
                                                 onClick={() =>
                                                     setPendingAction({
                                                         kind: 'revokeRole',
-                                                        url: OwnerUsersController.revokeRole[
-                                                            ownerCompanyUsersRoleRevoke
-                                                        ].url({
-                                                            company: company.id,
-                                                            roleAssignment:
-                                                                assignment.id,
-                                                        }),
+                                                        url: OwnerUsersController.revokeRole.url(
+                                                            {
+                                                                company:
+                                                                    company.id,
+                                                                roleAssignment:
+                                                                    assignment.id,
+                                                            },
+                                                        ),
                                                         branch:
                                                             assignment.branch
                                                                 .name ?? '—',
@@ -310,13 +306,13 @@ export default function OwnerUsersShow({
                                 onClick={() =>
                                     setPendingAction({
                                         kind: 'assignRole',
-                                        url: OwnerUsersController.assignRole[
-                                            ownerCompanyMembershipAssignRole
-                                        ].url({
-                                            company: company.id,
-                                            membership: membership.id,
-                                            branch: roleBranchId,
-                                        }),
+                                        url: OwnerUsersController.assignRole.url(
+                                            {
+                                                company: company.id,
+                                                membership: membership.id,
+                                                branch: roleBranchId,
+                                            },
+                                        ),
                                         branch: branchName(
                                             roleBranchId,
                                             activeBranchAssignments.map(

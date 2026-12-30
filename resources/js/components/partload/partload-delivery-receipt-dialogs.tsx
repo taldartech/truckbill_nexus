@@ -1,4 +1,4 @@
-import { FileText, HandCoins, Package } from 'lucide-react';
+import { ArrowDownLeft, FileText, Package } from 'lucide-react';
 import { ChangeComparisonTable } from '@/components/form-confirmation/change-comparison-table';
 import { ConfirmationBadge } from '@/components/form-confirmation/confirmation-badges';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
@@ -210,7 +210,7 @@ function CreateContent({ review }: { review: DeliveryReceiptCreateReview }) {
                 </ConfirmationSection>
                 <ConfirmationSection
                     title="Collection"
-                    icon={HandCoins}
+                    icon={ArrowDownLeft}
                     tone={
                         review.collection.mode === 'due' ? 'warning' : 'success'
                     }

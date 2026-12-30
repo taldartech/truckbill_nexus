@@ -41,9 +41,9 @@ export async function enterCertificationPersona(
             await postWorkspaceContext(
                 page,
                 companyContextUrl(companyId),
-                '/management',
+                '/dashboard',
             );
-            await page.goto('/management');
+            await page.goto('/dashboard');
             return;
         }
         case CertificationPersona.SuperAdmin:

@@ -179,7 +179,7 @@ class OwnerCompaniesController extends Controller
 
         if ($createBranch) {
             return redirect()
-                ->route('owner.home')
+                ->route('dashboard')
                 ->with('success', 'Company created with initial branch.');
         }
 

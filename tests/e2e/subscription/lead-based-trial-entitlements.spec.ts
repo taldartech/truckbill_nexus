@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { e2eArtisanEnv } from '../e2e-environment';
 import { loginAs } from '../fixtures/auth';
 import { enterBranchPanelFromOwnerBranches } from '../fixtures/branch-entry';
 import { activateSubscriptionViaDirectPayment } from '../fixtures/direct-payment';
@@ -20,7 +21,7 @@ function runPhp(script: string): string {
     return execFileSync('php', ['-r', script], {
         cwd: process.cwd(),
         encoding: 'utf8',
-        env: process.env,
+        env: e2eArtisanEnv(),
     });
 }
 
@@ -207,10 +208,9 @@ test.describe('lead-based product-specific trial entitlements', () => {
         });
 
         await loginAs(page, OWNER_EMAIL, PASSWORD, { forceFreshLogin: true });
-        await page.goto(
-            `/management/companies/${seed.company_id}/subscription`,
-            { waitUntil: 'networkidle' },
-        );
+        await page.goto(`/companies/${seed.company_id}/subscription`, {
+            waitUntil: 'networkidle',
+        });
         await expect(page.getByText(/Trial products/i)).toBeVisible({
             timeout: 20_000,
         });

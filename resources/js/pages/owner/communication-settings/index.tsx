@@ -4,6 +4,7 @@ import { OwnerPageHeader } from '@/components/owner/owner-page-header';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
+import { formatDisplayDateTime } from '@/lib/dates';
 
 type ChannelAvailabilityEntry = {
     available: boolean;
@@ -482,9 +483,9 @@ export default function OwnerCommunicationSettingsIndex({
                                                 </td>
                                                 <td className="px-3 py-2">
                                                     {row.created_at
-                                                        ? new Date(
+                                                        ? formatDisplayDateTime(
                                                               row.created_at,
-                                                          ).toLocaleString()
+                                                          )
                                                         : '—'}
                                                 </td>
                                             </tr>

@@ -209,9 +209,9 @@ test('utc to ist date rollover and month end rollover enforce ist payment date c
         ->and($service->paymentTimestamp($invoice)->toDateString())->toBe('2026-12-01')
         ->and($service->statutoryDeadlineFromPayment($service->paymentTimestamp($invoice))->toDateString())->toBe('2026-12-31');
 
-    // Selecting UTC calendar date 2026-11-30 must be rejected because IST payment date is 2026-12-01.
+    // Invoice date may differ from the IST payment date; a backdated invoice still requires a remark.
     expect(fn () => $service->approveInvoice($fx['superAdmin'], $invoice, $fx['mhProfile18']->id, 'TZ-MON-FAIL', '2026-11-30'))
-        ->toThrow(SubscriptionDomainException::class, 'Invoice Date (2026-11-30) cannot precede the payment date (2026-12-01).');
+        ->toThrow(SubscriptionDomainException::class, 'remark');
 
     // Selecting IST payment date 2026-12-01 succeeds via HTTP without validation errors.
     $this->actingAs($fx['superAdmin'])
@@ -238,7 +238,7 @@ test('year end and financial year utc to ist rollovers derive ist payment date a
     expect($service->paymentTimestamp($calInvoice)->toDateString())->toBe('2027-01-01');
 
     expect(fn () => $service->approveInvoice($fx['superAdmin'], $calInvoice, $fx['mhProfile18']->id, 'TZ-YR-FAIL', '2026-12-31'))
-        ->toThrow(SubscriptionDomainException::class, 'Invoice Date (2026-12-31) cannot precede the payment date (2027-01-01).');
+        ->toThrow(SubscriptionDomainException::class, 'remark');
 
     $calApproved = $service->approveInvoice($fx['superAdmin'], $calInvoice, $fx['mhProfile18']->id, 'TZ-YR-OK', '2027-01-01');
     expect($calApproved->invoice_date?->toDateString())->toBe('2027-01-01')
@@ -266,7 +266,7 @@ test('invoice date equal to preceding and future relative to payment and today i
     // Advance test clock to 2026-12-03 10:00:00 IST (04:30:00 UTC).
     tzFreeze(CarbonImmutable::parse('2026-12-03 04:30:00', 'UTC'));
 
-    // Preceding payment date (2026-11-29 < 2026-11-30) -> HTTP & service reject.
+    // Invoice date before payment is allowed when a backdate remark is supplied.
     $this->actingAs($fx['superAdmin'])
         ->post(route('admin.subscription-invoices.approve', $invoice), [
             'billing_profile_id' => $fx['mhProfile18']->id,
@@ -292,6 +292,7 @@ test('invoice date equal to preceding and future relative to payment and today i
             'billing_profile_id' => $fx['mhProfile18']->id,
             'invoice_number' => 'TZ-EQUAL-01',
             'invoice_date' => '2026-11-30',
+            'remark' => 'Invoice issued on the recorded payment date.',
         ])
         ->assertSessionHasNoErrors()
         ->assertRedirect();

@@ -1,4 +1,4 @@
-import { HandCoins } from 'lucide-react';
+import { Wallet } from 'lucide-react';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
     ConfirmationSummaryCards,
@@ -143,7 +143,7 @@ export function TripInvoicePaymentConfirmationDialog({
             >
                 <ConfirmationSection
                     title="Payment"
-                    icon={HandCoins}
+                    icon={Wallet}
                     tone="success"
                 >
                     <ConfirmationInfoGrid

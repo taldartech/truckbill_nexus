@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Owner;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Crm\InterestedProductModules;
 use App\Domains\Print\DocumentPrintAttachmentService;
+use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Capacity\CompanyCapacityService;
@@ -12,6 +13,7 @@ use App\Domains\Subscription\Catalogue\BillingPeriodService;
 use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
+use App\Domains\Subscription\Enums\SubscriptionLifecycleStatus;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Lifecycle\SubscriptionLifecycleService;
@@ -23,6 +25,7 @@ use App\Domains\Subscription\Payments\PaymentIntentService;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Domains\Subscription\Quota\QuotaAllocationService;
 use App\Domains\Subscription\Storage\StorageReconciliationService;
+use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Owner\Concerns\AuthorizesOwnerPanel;
 use App\Models\Company;
@@ -284,19 +287,24 @@ class OwnerSubscriptionController extends Controller
                 'restriction_reason' => $entitlement['restriction_reason'],
                 'matrix_authority' => $entitlement['matrix_authority'],
                 'notes' => $entitlement['notes'],
-                'trial_ends_at' => $effective['trial_ends_at'] ?? null,
+                'trial_ends_at' => ($effective['status'] ?? null) === SubscriptionLifecycleStatus::Trial
+                    ? ($effective['trial_ends_at'] ?? null)
+                    : null,
                 'paid_through_date' => $effective['paid_through_date'] ?? null,
                 'grace_ends_on' => $effective['grace_ends_on'] ?? null,
                 'cancellation_effective_on' => $effective['cancellation_effective_on'] ?? null,
                 'common_renewal_date' => $active?->common_renewal_date?->toDateString(),
+                'display_date_label' => $effective['display_date_label'] ?? null,
+                'display_date' => $effective['display_date'] ?? null,
                 'remaining_period_days' => $this->remainingPeriodDays(
-                    $active?->common_renewal_date?->toDateString()
-                        ?? ($effective['paid_through_date'] ?? null)
-                        ?? ($effective['grace_ends_on'] ?? null)
-                        ?? ($effective['trial_ends_at'] ?? null),
+                    $effective['display_date'] ?? null,
                 ),
             ],
-            'trial_entitlements' => $this->trialEntitlementsPayload($company, $effective['trial_ends_at'] ?? null),
+            'trial_entitlements' => $this->trialEntitlementsPayload(
+                $company,
+                $effective['trial_ends_at'] ?? null,
+                $effective['status'] ?? null,
+            ),
             'capacity' => array_merge($capacity, [
                 'vehicle_capacity' => $vehicleCapacity,
                 'utilized_vehicle_capacity' => $capacity['used_vehicles'],
@@ -681,23 +689,27 @@ class OwnerSubscriptionController extends Controller
         $this->assertCompanyInvoice($company, $invoice, requireApproved: true);
 
         if ($request->query('format') === 'pdf' || $request->boolean('pdf')) {
-            $rendered = app(DocumentPrintAttachmentService::class)->renderForDownload(
-                company: $company,
-                branch: null,
-                subjectType: 'subscription_invoice',
-                subjectId: $invoice->id,
-                actor: $user,
-            );
-
-            $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+            try {
+                $rendered = app(DocumentPrintAttachmentService::class)->renderForDownload(
+                    company: $company,
+                    branch: null,
+                    subjectType: 'subscription_invoice',
+                    subjectId: $invoice->id,
+                    actor: $user,
+                );
+            } catch (DocumentPrintException $exception) {
+                return response($exception->getMessage(), $exception->reasonCode === 'pdf_renderer_unavailable' ? 503 : 422, [
+                    'Content-Type' => 'text/plain; charset=UTF-8',
+                ]);
+            }
 
             return response($rendered['bytes'], 200, [
                 'Content-Type' => 'application/pdf',
-                'Content-Disposition' => $disposition.'; filename="'.$rendered['filename'].'"',
+                'Content-Disposition' => 'attachment; filename="'.$rendered['filename'].'"',
             ]);
         }
 
-        $html = $this->invoiceDocuments->renderHtml($invoice);
+        $html = $this->invoiceDocuments->renderHtml($invoice, $request->boolean('print'));
         $number = (string) ($invoice->invoice_number ?? $invoice->approved_number ?? $invoice->id);
         $safe = preg_replace('/[^A-Za-z0-9._-]+/', '-', $number) ?: $invoice->id;
 
@@ -904,8 +916,12 @@ class OwnerSubscriptionController extends Controller
             'canManage' => $company->isActive(),
             'lifecycle' => [
                 'status' => $entitlement['status']->value,
-                'trial_ends_at' => $effective['trial_ends_at'] ?? null,
+                'trial_ends_at' => $entitlement['status'] === SubscriptionLifecycleStatus::Trial
+                    ? ($effective['trial_ends_at'] ?? null)
+                    : null,
                 'common_renewal_date' => $activeSub?->common_renewal_date?->toDateString(),
+                'display_date_label' => $effective['display_date_label'] ?? null,
+                'display_date' => $effective['display_date'] ?? null,
             ],
             'plans' => $plans->map(fn (SubscriptionPlan $p): array => [
                 'id' => $p->id,
@@ -1193,8 +1209,15 @@ class OwnerSubscriptionController extends Controller
      *     remaining_days: int|null
      * }|null
      */
-    private function trialEntitlementsPayload(Company $company, ?string $trialEndsAt): ?array
-    {
+    private function trialEntitlementsPayload(
+        Company $company,
+        ?string $trialEndsAt,
+        mixed $status = null,
+    ): ?array {
+        if ($status !== SubscriptionLifecycleStatus::Trial) {
+            return null;
+        }
+
         $trial = CompanySubscriptionTrial::query()->where('company_id', $company->id)->first();
         if ($trial === null) {
             return null;
@@ -1272,7 +1295,7 @@ class OwnerSubscriptionController extends Controller
         }
 
         $end = CarbonImmutable::parse($periodEnd)->startOfDay();
-        $today = CarbonImmutable::now()->startOfDay();
+        $today = app(SubscriptionClock::class)->now()->startOfDay();
 
         return (int) $today->diffInDays($end, false);
     }
@@ -1535,7 +1558,7 @@ class OwnerSubscriptionController extends Controller
     private function subscriptionManagementLinks(Company $company, ?CompanySubscription $activeOrDraft = null): array
     {
         return [
-            'dashboard' => route('owner.home'),
+            'dashboard' => route('dashboard'),
             'purchase' => route('owner.companies.subscription.purchase', $company),
             'renew_page' => route('owner.companies.subscription.purchase', ['company' => $company, 'mode' => 'renewal']),
             'credits' => route('owner.companies.subscription.credits', $company),

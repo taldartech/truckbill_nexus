@@ -229,7 +229,12 @@ final class JobCardService
             return $this->auditedTransaction->run(function () use (
                 $actor, $company, $resolvedBranch, $vehicle, $workshop, $odo, $startDate, $categoryId, $scheduleId, $tripId, $driverId, $sourceMaintId, $payload, $files,
             ): JobCard {
-                $number = $this->numbers->next($company->id, DocumentNumberType::JobCard, $resolvedBranch->id);
+                $number = $this->numbers->next(
+                    $company->id,
+                    DocumentNumberType::JobCard,
+                    $resolvedBranch->id,
+                    documentDate: $startDate,
+                );
                 $jobCard = JobCard::query()->create([
                     'id' => (string) Str::uuid(),
                     'company_id' => $company->id,

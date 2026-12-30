@@ -70,9 +70,10 @@ Batch G must **not** be the first UI implementation for Batches C–F.
 
 ## 6. Demo data (permanent)
 
-**`database/seeders/LocalDemoWorkspaceSeeder.php` is the only demo-data seeder.**
+**`database/seeders/LocalDemoWorkspaceSeeder.php` is the authoritative local demo workspace seeder.**
 
 - Do **not** add phase-specific or module-specific demo seeder classes (`CrmDemoSeeder`, `OwnFleetDemoSeeder`, etc.).
+- `database/seeders/WorkflowDemoCompanySeeder.php` is a Product Owner-requested opt-in seeder for three workflow-dedicated companies. It upgrades each company to the highest plan for that workflow, attaches eligible add-ons, and seeds operational transactions through `WorkflowDemoOperationsSeeder`. It is never called by `DatabaseSeeder` and does not replace `LocalDemoWorkspaceSeeder`.
 - Do **not** resurrect `LocalDemoUserSeeder` or other legacy demo seeders.
 - Keep `DatabaseSeeder`, `RbacSeeder`, and `SubscriptionCatalogueSeeder` for essential application/reference data only — never wire demo personas into `DatabaseSeeder`.
 - **Whenever an authorized feature ships, the same batch must update `LocalDemoWorkspaceSeeder` with meaningful, valid fixtures** (identity, masters, subscriptions, enquiries, LR/OwnFleet states that the domain actually supports).

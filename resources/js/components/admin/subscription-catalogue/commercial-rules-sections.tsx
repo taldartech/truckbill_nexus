@@ -133,43 +133,15 @@ export function BillingPeriodsSection({
         () => [
             {
                 id: 'name',
-                header: 'Period',
+                header: 'Billing Period',
                 priority: 0,
-                cell: (row) => (
-                    <div>
-                        <span className="font-medium">{row.name}</span>
-                        <span className="block font-mono text-xs text-muted-foreground">
-                            {row.code}
-                        </span>
-                    </div>
-                ),
-            },
-            {
-                id: 'duration',
-                header: 'Duration',
-                priority: 0,
-                cell: (row) => `${row.duration_value} ${row.duration_unit}(s)`,
+                cell: (row) => <span className="font-medium">{row.name}</span>,
             },
             {
                 id: 'discount',
                 header: 'Discount',
                 priority: 0,
                 cell: (row) => formatPercent(row.discount_percent),
-            },
-            {
-                id: 'eligibility',
-                header: 'Allowed Flows',
-                priority: 1,
-                cell: (row) => (
-                    <div className="flex flex-wrap gap-1">
-                        {row.allow_new_purchase ? (
-                            <Badge variant="outline">New</Badge>
-                        ) : null}
-                        {row.allow_renewal ? (
-                            <Badge variant="outline">Renewal</Badge>
-                        ) : null}
-                    </div>
-                ),
             },
             {
                 id: 'status',
@@ -194,12 +166,12 @@ export function BillingPeriodsSection({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
                 <div>
                     <h2 id="billing-periods-heading" className="font-semibold">
-                        Billing Periods
+                        Billing Period Configuration
                     </h2>
                     <p className="text-xs text-muted-foreground">
-                        Configure available billing cycles, discounts, and new
-                        vs renewal eligibility. At least one period must remain
-                        active.
+                        Set the discount and availability of each billing
+                        period. Inactive periods stay valid on existing
+                        subscriptions and are hidden from new selections.
                     </p>
                 </div>
                 {canManage && storeUrl ? (
@@ -219,7 +191,7 @@ export function BillingPeriodsSection({
                 rows={periods}
                 rowKey={(r) => r.id}
                 emptyTitle="No billing periods"
-                emptyDescription="Create at least one billing period."
+                emptyDescription="Add at least one billing period so customers can subscribe."
                 actions={(row) =>
                     canManage && row.update_url ? (
                         <Button
@@ -300,8 +272,8 @@ function BillingPeriodDialog({
                             : `Edit ${target.row.name}`}
                     </DialogTitle>
                     <DialogDescription>
-                        Used directly in customer purchase, renewal, and Admin
-                        simulator dropdowns.
+                        Change the discount or status independently. Advanced
+                        options keep duration and eligibility settings.
                     </DialogDescription>
                 </DialogHeader>
                 <form
@@ -309,10 +281,10 @@ function BillingPeriodDialog({
                     className="grid gap-3"
                     onSubmit={submit}
                 >
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    {isCreate ? (
                         <div className="space-y-1">
                             <Label htmlFor="bp_name" required>
-                                Display Name
+                                Billing Period
                             </Label>
                             <Input
                                 id="bp_name"
@@ -324,56 +296,8 @@ function BillingPeriodDialog({
                             />
                             <InputError message={form.errors.name} />
                         </div>
-                        {isCreate ? (
-                            <div className="space-y-1">
-                                <Label htmlFor="bp_code">Code (optional)</Label>
-                                <Input
-                                    id="bp_code"
-                                    value={form.data.code}
-                                    onChange={(e) =>
-                                        form.setData('code', e.target.value)
-                                    }
-                                    placeholder="e.g. bi_annual"
-                                />
-                                <InputError message={form.errors.code} />
-                            </div>
-                        ) : null}
-                        <div className="space-y-1">
-                            <Label htmlFor="bp_dur_val" required>
-                                Duration Value
-                            </Label>
-                            <NumericInput
-                                decimals={2}
-                                min={1}
-                                id="bp_dur_val"
-                                required
-                                value={form.data.duration_value}
-                                onChange={(value) =>
-                                    form.setData('duration_value', value)
-                                }
-                            />
-                            <InputError message={form.errors.duration_value} />
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="bp_dur_unit" required>
-                                Duration Unit
-                            </Label>
-                            <select
-                                id="bp_dur_unit"
-                                value={form.data.duration_unit}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'duration_unit',
-                                        e.target.value,
-                                    )
-                                }
-                                className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-                            >
-                                <option value="day">Day(s)</option>
-                                <option value="month">Month(s)</option>
-                                <option value="year">Year(s)</option>
-                            </select>
-                        </div>
+                    ) : null}
+                    <div className="grid gap-3 sm:grid-cols-2">
                         <div className="space-y-1">
                             <Label htmlFor="bp_discount" required>
                                 Discount (%)
@@ -393,21 +317,7 @@ function BillingPeriodDialog({
                                 message={form.errors.discount_percent}
                             />
                         </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="bp_sort">Sort Order</Label>
-                            <NumericInput
-                                decimals={2}
-                                min={0}
-                                id="bp_sort"
-                                value={form.data.sort_order}
-                                onChange={(value) =>
-                                    form.setData('sort_order', value)
-                                }
-                            />
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap gap-4 text-sm">
-                        <label className="flex items-center gap-1.5">
+                        <label className="flex items-center gap-1.5 self-end pb-2 text-sm">
                             <input
                                 type="checkbox"
                                 checked={form.data.is_active}
@@ -417,33 +327,145 @@ function BillingPeriodDialog({
                             />
                             Active
                         </label>
-                        <label className="flex items-center gap-1.5">
-                            <input
-                                type="checkbox"
-                                checked={form.data.allow_new_purchase}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'allow_new_purchase',
-                                        e.target.checked,
-                                    )
-                                }
-                            />
-                            Allow New Purchase
-                        </label>
-                        <label className="flex items-center gap-1.5">
-                            <input
-                                type="checkbox"
-                                checked={form.data.allow_renewal}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'allow_renewal',
-                                        e.target.checked,
-                                    )
-                                }
-                            />
-                            Allow Renewal
-                        </label>
                     </div>
+                    <details className="rounded-md border border-border px-3 py-2">
+                        <summary className="cursor-pointer text-sm font-medium">
+                            Advanced options
+                        </summary>
+                        <div className="mt-3 grid gap-3">
+                            {!isCreate ? (
+                                <div className="space-y-1">
+                                    <Label htmlFor="bp_name" required>
+                                        Display Name
+                                    </Label>
+                                    <Input
+                                        id="bp_name"
+                                        required
+                                        value={form.data.name}
+                                        onChange={(e) =>
+                                            form.setData('name', e.target.value)
+                                        }
+                                    />
+                                    <InputError message={form.errors.name} />
+                                </div>
+                            ) : (
+                                <div className="space-y-1">
+                                    <Label htmlFor="bp_code">
+                                        Code (optional)
+                                    </Label>
+                                    <Input
+                                        id="bp_code"
+                                        value={form.data.code}
+                                        onChange={(e) =>
+                                            form.setData('code', e.target.value)
+                                        }
+                                        placeholder="e.g. bi_annual"
+                                    />
+                                    <InputError message={form.errors.code} />
+                                </div>
+                            )}
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="space-y-1">
+                                    <Label htmlFor="bp_dur_val" required>
+                                        Duration Value
+                                    </Label>
+                                    <NumericInput
+                                        decimals={2}
+                                        min={1}
+                                        id="bp_dur_val"
+                                        required
+                                        value={form.data.duration_value}
+                                        onChange={(value) =>
+                                            form.setData(
+                                                'duration_value',
+                                                value,
+                                            )
+                                        }
+                                    />
+                                    <InputError
+                                        message={form.errors.duration_value}
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="bp_dur_unit" required>
+                                        Duration Unit
+                                    </Label>
+                                    <select
+                                        id="bp_dur_unit"
+                                        value={form.data.duration_unit}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'duration_unit',
+                                                e.target.value,
+                                            )
+                                        }
+                                        className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                                    >
+                                        <option value="day">Day(s)</option>
+                                        <option value="month">Month(s)</option>
+                                        <option value="year">Year(s)</option>
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="bp_instalments">
+                                        Instalment Count
+                                    </Label>
+                                    <NumericInput
+                                        decimals={0}
+                                        min={1}
+                                        id="bp_instalments"
+                                        value={form.data.instalment_count}
+                                        onChange={(value) =>
+                                            form.setData(
+                                                'instalment_count',
+                                                value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="bp_sort">Sort Order</Label>
+                                    <NumericInput
+                                        decimals={2}
+                                        min={0}
+                                        id="bp_sort"
+                                        value={form.data.sort_order}
+                                        onChange={(value) =>
+                                            form.setData('sort_order', value)
+                                        }
+                                    />
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap gap-4 text-sm">
+                                <label className="flex items-center gap-1.5">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.allow_new_purchase}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'allow_new_purchase',
+                                                e.target.checked,
+                                            )
+                                        }
+                                    />
+                                    Allow New Purchase
+                                </label>
+                                <label className="flex items-center gap-1.5">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.allow_renewal}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'allow_renewal',
+                                                e.target.checked,
+                                            )
+                                        }
+                                    />
+                                    Allow Renewal
+                                </label>
+                            </div>
+                        </div>
+                    </details>
                     <InputError message={form.errors.is_active} />
                     <div className="space-y-1">
                         <Label htmlFor="bp_remark" required>
@@ -908,20 +930,13 @@ export function DiscountPolicyAndRulesSection({
         () => [
             {
                 id: 'name',
-                header: 'Discount Rule',
+                header: 'Discount Type',
                 priority: 0,
-                cell: (row) => (
-                    <div>
-                        <span className="font-medium">{row.name}</span>
-                        <span className="block font-mono text-xs text-muted-foreground">
-                            {row.rule_type} · P{row.priority}
-                        </span>
-                    </div>
-                ),
+                cell: (row) => <span className="font-medium">{row.name}</span>,
             },
             {
                 id: 'value',
-                header: 'Benefit',
+                header: 'Discount',
                 priority: 0,
                 cell: (row) =>
                     row.discount_method === 'extra_months'
@@ -929,14 +944,6 @@ export function DiscountPolicyAndRulesSection({
                         : row.discount_method === 'fixed_amount'
                           ? formatInr(row.discount_value)
                           : formatPercent(row.discount_value),
-            },
-            {
-                id: 'stack',
-                header: 'Stacking',
-                priority: 1,
-                cell: (row) => (
-                    <Badge variant="outline">{row.stacking_policy}</Badge>
-                ),
             },
             {
                 id: 'status',
@@ -955,8 +962,8 @@ export function DiscountPolicyAndRulesSection({
     return (
         <div id="section-discounts-policy" className="space-y-4">
             <FormSection
-                title="Global Pricing Policy & Discount Switches"
-                description="Control global discount engines, stacking rules, monetary cap, proration, and quote validity across checkout and simulator."
+                title="Discount Switches"
+                description="Turn discount types on or off for checkout, renewals, upgrades, and the simulator."
                 columns={3}
             >
                 <form onSubmit={savePolicy} className="col-span-full space-y-4">
@@ -1025,8 +1032,33 @@ export function DiscountPolicyAndRulesSection({
                             />
                         </div>
                         <div className="space-y-1">
+                            <Label htmlFor="pol_quote_expiry">
+                                Quote Validity (minutes)
+                            </Label>
+                            <NumericInput
+                                decimals={2}
+                                min={5}
+                                max={1440}
+                                id="pol_quote_expiry"
+                                disabled={!canManage}
+                                value={policyForm.data.quote_expiry_minutes}
+                                onChange={(value) =>
+                                    policyForm.setData(
+                                        'quote_expiry_minutes',
+                                        value,
+                                    )
+                                }
+                            />
+                        </div>
+                    </div>
+
+                    <details className="rounded-md border border-border px-3 py-2">
+                        <summary className="cursor-pointer text-sm font-medium">
+                            Advanced options
+                        </summary>
+                        <div className="mt-3 max-w-sm space-y-1">
                             <Label htmlFor="pol_stack_mode">
-                                Discount Stacking Mode
+                                How discounts combine
                             </Label>
                             <select
                                 id="pol_stack_mode"
@@ -1047,26 +1079,7 @@ export function DiscountPolicyAndRulesSection({
                                 ))}
                             </select>
                         </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="pol_quote_expiry">
-                                Quote Validity (minutes)
-                            </Label>
-                            <NumericInput
-                                decimals={2}
-                                min={5}
-                                max={1440}
-                                id="pol_quote_expiry"
-                                disabled={!canManage}
-                                value={policyForm.data.quote_expiry_minutes}
-                                onChange={(value) =>
-                                    policyForm.setData(
-                                        'quote_expiry_minutes',
-                                        value,
-                                    )
-                                }
-                            />
-                        </div>
-                    </div>
+                    </details>
 
                     {canManage && pricingPolicy.update_url ? (
                         <div className="flex flex-wrap items-end gap-3">
@@ -1111,12 +1124,12 @@ export function DiscountPolicyAndRulesSection({
                             id="discount-rules-heading"
                             className="font-semibold"
                         >
-                            Configured Discount Rules
+                            Discount Configuration
                         </h2>
                         <p className="text-xs text-muted-foreground">
-                            Priority-ordered rules with effective windows, flow
-                            eligibility, and mutually exclusive vs combine
-                            stacking.
+                            Set the discount percentage and whether each
+                            discount is active. Existing quotes and invoices
+                            keep their recorded amounts.
                         </p>
                     </div>
                     {canManage && storeRuleUrl ? (
@@ -1131,12 +1144,12 @@ export function DiscountPolicyAndRulesSection({
                     ) : null}
                 </div>
                 <ResponsiveDataTable
-                    caption="Discount rules"
+                    caption="Discount configuration"
                     columns={columns}
                     rows={discountRules}
                     rowKey={(r) => r.id}
-                    emptyTitle="No discount rules"
-                    emptyDescription="Add bundle, period, renewal, capacity, or campaign rules."
+                    emptyTitle="No discounts configured"
+                    emptyDescription="Add a supported discount when a new commercial offer is required."
                     actions={(row) =>
                         canManage && row.update_url ? (
                             <Button
@@ -1253,10 +1266,12 @@ function DiscountRuleDialog({
             <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>
-                        {isCreate
-                            ? 'Add Discount Rule'
-                            : `Edit ${target.row.name}`}
+                        {isCreate ? 'Add Discount' : `Edit ${target.row.name}`}
                     </DialogTitle>
+                    <DialogDescription>
+                        Update the discount and status. Advanced options keep
+                        dates, eligibility, and calculation behaviour.
+                    </DialogDescription>
                 </DialogHeader>
                 <form
                     id="discount-rule-form"
@@ -1266,7 +1281,7 @@ function DiscountRuleDialog({
                     <div className="grid gap-3 sm:grid-cols-2">
                         <div className="space-y-1">
                             <Label htmlFor="dr_name" required>
-                                Rule Name
+                                Discount Type
                             </Label>
                             <Input
                                 id="dr_name"
@@ -1281,7 +1296,7 @@ function DiscountRuleDialog({
                         {isCreate ? (
                             <div className="space-y-1">
                                 <Label htmlFor="dr_type" required>
-                                    Rule Type
+                                    Supported Discount
                                 </Label>
                                 <select
                                     id="dr_type"
@@ -1296,41 +1311,29 @@ function DiscountRuleDialog({
                                 >
                                     {options.rule_types.map((t) => (
                                         <option key={t} value={t}>
-                                            {t}
+                                            {discountRuleTypeLabel(t)}
                                         </option>
                                     ))}
                                 </select>
                             </div>
                         ) : null}
                         <div className="space-y-1">
-                            <Label htmlFor="dr_method" required>
-                                Method
-                            </Label>
-                            <select
-                                id="dr_method"
-                                value={form.data.discount_method}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'discount_method',
-                                        e.target.value,
-                                    )
-                                }
-                                className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-                            >
-                                {options.discount_methods.map((m) => (
-                                    <option key={m} value={m}>
-                                        {m}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="space-y-1">
                             <Label htmlFor="dr_val" required>
-                                Value (%/₹)
+                                {form.data.discount_method === 'percentage'
+                                    ? 'Discount (%)'
+                                    : form.data.discount_method ===
+                                        'extra_months'
+                                      ? 'Extra Months'
+                                      : 'Discount Amount'}
                             </Label>
                             <NumericInput
                                 decimals={2}
                                 min={0}
+                                max={
+                                    form.data.discount_method === 'percentage'
+                                        ? 100
+                                        : undefined
+                                }
                                 id="dr_val"
                                 required
                                 value={form.data.discount_value}
@@ -1338,98 +1341,9 @@ function DiscountRuleDialog({
                                     form.setData('discount_value', value)
                                 }
                             />
+                            <InputError message={form.errors.discount_value} />
                         </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="dr_stack" required>
-                                Stacking Policy
-                            </Label>
-                            <select
-                                id="dr_stack"
-                                value={form.data.stacking_policy}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'stacking_policy',
-                                        e.target.value,
-                                    )
-                                }
-                                className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-                            >
-                                {options.stacking_policies.map((s) => (
-                                    <option key={s} value={s}>
-                                        {s}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="dr_priority" required>
-                                Priority (lower runs first)
-                            </Label>
-                            <NumericInput
-                                decimals={2}
-                                min={1}
-                                id="dr_priority"
-                                required
-                                value={form.data.priority}
-                                onChange={(value) =>
-                                    form.setData('priority', value)
-                                }
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="dr_period">
-                                Restrict to Billing Period
-                            </Label>
-                            <select
-                                id="dr_period"
-                                value={form.data.billing_period_code}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'billing_period_code',
-                                        e.target.value,
-                                    )
-                                }
-                                className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-                            >
-                                <option value="">Any billing period</option>
-                                {periods.map((p) => (
-                                    <option key={p.code} value={p.code}>
-                                        {p.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="dr_from">Effective From</Label>
-                            <Input
-                                id="dr_from"
-                                type="date"
-                                value={form.data.effective_from}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'effective_from',
-                                        e.target.value,
-                                    )
-                                }
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="dr_until">Effective Until</Label>
-                            <Input
-                                id="dr_until"
-                                type="date"
-                                value={form.data.effective_until}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'effective_until',
-                                        e.target.value,
-                                    )
-                                }
-                            />
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap gap-4 text-sm">
-                        <label className="flex items-center gap-1.5">
+                        <label className="flex items-center gap-1.5 self-end pb-2 text-sm">
                             <input
                                 type="checkbox"
                                 checked={form.data.is_enabled}
@@ -1437,48 +1351,169 @@ function DiscountRuleDialog({
                                     form.setData('is_enabled', e.target.checked)
                                 }
                             />
-                            Enabled
-                        </label>
-                        <label className="flex items-center gap-1.5">
-                            <input
-                                type="checkbox"
-                                checked={form.data.allow_initial}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'allow_initial',
-                                        e.target.checked,
-                                    )
-                                }
-                            />
-                            Initial
-                        </label>
-                        <label className="flex items-center gap-1.5">
-                            <input
-                                type="checkbox"
-                                checked={form.data.allow_upgrade}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'allow_upgrade',
-                                        e.target.checked,
-                                    )
-                                }
-                            />
-                            Mid-Term Add
-                        </label>
-                        <label className="flex items-center gap-1.5">
-                            <input
-                                type="checkbox"
-                                checked={form.data.allow_renewal}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'allow_renewal',
-                                        e.target.checked,
-                                    )
-                                }
-                            />
-                            Renewal
+                            Active
                         </label>
                     </div>
+                    <details className="rounded-md border border-border px-3 py-2">
+                        <summary className="cursor-pointer text-sm font-medium">
+                            Advanced options
+                        </summary>
+                        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1">
+                                <Label htmlFor="dr_method" required>
+                                    Calculation Method
+                                </Label>
+                                <select
+                                    id="dr_method"
+                                    value={form.data.discount_method}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'discount_method',
+                                            e.target.value,
+                                        )
+                                    }
+                                    className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                                >
+                                    {options.discount_methods.map((m) => (
+                                        <option key={m} value={m}>
+                                            {discountMethodLabel(m)}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="dr_stack" required>
+                                    Combine With Other Discounts
+                                </Label>
+                                <select
+                                    id="dr_stack"
+                                    value={form.data.stacking_policy}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'stacking_policy',
+                                            e.target.value,
+                                        )
+                                    }
+                                    className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                                >
+                                    {options.stacking_policies.map((s) => (
+                                        <option key={s} value={s}>
+                                            {discountStackingLabel(s)}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="dr_priority" required>
+                                    Application Order
+                                </Label>
+                                <NumericInput
+                                    decimals={0}
+                                    min={1}
+                                    id="dr_priority"
+                                    required
+                                    value={form.data.priority}
+                                    onChange={(value) =>
+                                        form.setData('priority', value)
+                                    }
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="dr_period">
+                                    Restrict to Billing Period
+                                </Label>
+                                <select
+                                    id="dr_period"
+                                    value={form.data.billing_period_code}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'billing_period_code',
+                                            e.target.value,
+                                        )
+                                    }
+                                    className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                                >
+                                    <option value="">Any billing period</option>
+                                    {periods.map((p) => (
+                                        <option key={p.code} value={p.code}>
+                                            {p.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="dr_from">Effective From</Label>
+                                <Input
+                                    id="dr_from"
+                                    type="date"
+                                    value={form.data.effective_from}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'effective_from',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="dr_until">
+                                    Effective Until
+                                </Label>
+                                <Input
+                                    id="dr_until"
+                                    type="date"
+                                    value={form.data.effective_until}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'effective_until',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                            </div>
+                            <div className="col-span-full flex flex-wrap gap-4 text-sm">
+                                <label className="flex items-center gap-1.5">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.allow_initial}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'allow_initial',
+                                                e.target.checked,
+                                            )
+                                        }
+                                    />
+                                    New Purchase
+                                </label>
+                                <label className="flex items-center gap-1.5">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.allow_upgrade}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'allow_upgrade',
+                                                e.target.checked,
+                                            )
+                                        }
+                                    />
+                                    Mid-Term Add
+                                </label>
+                                <label className="flex items-center gap-1.5">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.allow_renewal}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'allow_renewal',
+                                                e.target.checked,
+                                            )
+                                        }
+                                    />
+                                    Renewal
+                                </label>
+                            </div>
+                        </div>
+                    </details>
                     <div className="space-y-1">
                         <Label htmlFor="dr_remark" required>
                             Audit Remark
@@ -1503,7 +1538,7 @@ function DiscountRuleDialog({
                         form="discount-rule-form"
                         disabled={form.processing}
                     >
-                        Save Discount Rule
+                        Save Discount
                     </Button>
                 </DialogFooter>
             </DialogContent>
@@ -2269,5 +2304,38 @@ function PublishDraftDialog({
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+    );
+}
+
+function discountRuleTypeLabel(type: string): string {
+    return (
+        {
+            bundle_tier: 'Bundle',
+            billing_period: 'Billing Period',
+            renewal: 'Renewal',
+            capacity_tier: 'Capacity',
+            mid_term_module: 'Mid-Term Module',
+            custom_promotional: 'Custom',
+        }[type] ?? type
+    );
+}
+
+function discountMethodLabel(method: string): string {
+    return (
+        {
+            percentage: 'Percentage',
+            fixed_amount: 'Fixed Amount',
+            extra_months: 'Extra Months',
+        }[method] ?? method
+    );
+}
+
+function discountStackingLabel(policy: string): string {
+    return (
+        {
+            combine: 'Combine',
+            mutually_exclusive: 'Use only one',
+            highest_only: 'Highest only',
+        }[policy] ?? policy
     );
 }

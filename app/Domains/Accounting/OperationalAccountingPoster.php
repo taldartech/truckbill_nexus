@@ -36,6 +36,7 @@ use App\Models\PartloadDeliveryReceipt;
 use App\Models\PartloadMainChallan;
 use App\Models\Party;
 use App\Models\SubscriptionInvoice;
+use App\Models\SubscriptionInvoicePayment;
 use App\Models\TransporterBookBalanceEntry;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
@@ -1403,37 +1404,138 @@ final class OperationalAccountingPoster
             return null;
         }
 
+        $expenseLink = AccountingPostingLink::query()
+            ->where('company_id', $company->id)
+            ->where('source_type', SubscriptionInvoice::class)
+            ->where('source_id', $invoice->id)
+            ->where('posting_purpose', 'customer_subscription_expense')
+            ->where('status', AccountingPostingStatus::Posted->value)
+            ->first();
+        $paymentPosted = $this->hasPostedLink($company, SubscriptionInvoice::class, $invoice->id, 'customer_subscription_payment');
+        if ($expenseLink?->accounting_voucher_id !== null && ! $paymentPosted) {
+            $existing = AccountingVoucher::query()->with('lines.ledger')->find($expenseLink->accounting_voucher_id);
+            $creditedBank = $existing?->lines->contains(
+                fn ($line): bool => $line->ledger?->name === 'Bank' && bccomp((string) $line->credit_amount, '0', 2) === 1
+            ) ?? false;
+            if ($creditedBank) {
+                return $existing;
+            }
+        }
+
         $expense = $this->ledgers->requireByName($company, 'Software Subscription Expense');
+        $payable = $this->ledgers->requireByName($company, 'Vendor Payables');
         $bank = $this->ledgers->requireByName($company, 'Bank');
         $zero = $this->zeroAmount();
+        $invoiceDate = $invoice->invoice_date?->toDateString()
+            ?? CompanyBusinessClock::dateString($company, $invoice->issued_at);
+        $paymentDate = $invoice->payment_at !== null
+            ? CompanyBusinessClock::dateString($company, $invoice->payment_at)
+            : $invoiceDate;
 
-        $lines = [
+        $expenseLines = [
             ['gl_ledger_id' => $expense->id, 'debit_amount' => $taxable, 'credit_amount' => $zero, 'narration' => 'TruckBill subscription '.$invoice->invoice_number],
         ];
         if (bccomp($cgst, '0', 2) === 1) {
-            $lines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input CGST')->id, 'debit_amount' => $cgst, 'credit_amount' => $zero, 'narration' => 'Input CGST'];
+            $expenseLines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input CGST')->id, 'debit_amount' => $cgst, 'credit_amount' => $zero, 'narration' => 'Input CGST'];
         }
         if (bccomp($sgst, '0', 2) === 1) {
-            $lines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input SGST')->id, 'debit_amount' => $sgst, 'credit_amount' => $zero, 'narration' => 'Input SGST'];
+            $expenseLines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input SGST')->id, 'debit_amount' => $sgst, 'credit_amount' => $zero, 'narration' => 'Input SGST'];
         }
         if (bccomp($igst, '0', 2) === 1) {
-            $lines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input IGST')->id, 'debit_amount' => $igst, 'credit_amount' => $zero, 'narration' => 'Input IGST'];
+            $expenseLines[] = ['gl_ledger_id' => $this->ledgers->requireByName($company, 'Input IGST')->id, 'debit_amount' => $igst, 'credit_amount' => $zero, 'narration' => 'Input IGST'];
         }
-        $lines[] = ['gl_ledger_id' => $bank->id, 'debit_amount' => $zero, 'credit_amount' => $grand, 'narration' => 'Platform subscription payment '.$invoice->invoice_number];
+        $expenseLines[] = ['gl_ledger_id' => $payable->id, 'debit_amount' => $zero, 'credit_amount' => $grand, 'narration' => 'TruckBill subscription payable '.$invoice->invoice_number];
 
-        return $this->postOperational(
+        $expenseVoucher = $this->postOperational(
             company: $company,
             actor: $actor,
             header: [
-                'voucher_type' => AccountingVoucherType::Payment,
-                'voucher_date' => CompanyBusinessClock::dateString($company, $invoice->issued_at),
+                'voucher_type' => AccountingVoucherType::Purchase,
+                'voucher_date' => $invoiceDate,
                 'narration' => 'TruckBill Subscription Invoice '.$invoice->invoice_number,
                 'branch_id' => null,
                 'source_type' => SubscriptionInvoice::class,
                 'source_id' => $invoice->id,
                 'posting_purpose' => 'customer_subscription_expense',
             ],
-            lines: $lines,
+            lines: $expenseLines,
+        );
+
+        if (! $invoice->isInvoiceFirst()) {
+            $this->postOperational(
+                company: $company,
+                actor: $actor,
+                header: [
+                    'voucher_type' => AccountingVoucherType::Payment,
+                    'voucher_date' => $paymentDate,
+                    'narration' => 'TruckBill subscription payment '.$invoice->invoice_number,
+                    'branch_id' => null,
+                    'source_type' => SubscriptionInvoice::class,
+                    'source_id' => $invoice->id,
+                    'posting_purpose' => 'customer_subscription_payment',
+                ],
+                lines: [
+                    ['gl_ledger_id' => $payable->id, 'debit_amount' => $grand, 'credit_amount' => $zero, 'narration' => 'Settle TruckBill subscription '.$invoice->invoice_number],
+                    ['gl_ledger_id' => $bank->id, 'debit_amount' => $zero, 'credit_amount' => $grand, 'narration' => 'Platform subscription payment '.$invoice->invoice_number],
+                ],
+            );
+        }
+
+        return $expenseVoucher;
+    }
+
+    public function postSubscriptionReceiptForCustomer(
+        SubscriptionInvoice $invoice,
+        SubscriptionInvoicePayment $payment,
+        Company $company,
+        User $actor,
+    ): ?AccountingVoucher {
+        if (! $this->shouldAutoPost($company) || ! $payment->isVerifiedFunds()) {
+            return null;
+        }
+
+        $this->prepare($company);
+        $amount = $this->money($payment->amount);
+        if (bccomp($amount, '0', 2) !== 1) {
+            return null;
+        }
+
+        $purpose = 'sub_rcpt:'.$payment->id;
+        if ($this->hasPostedLink($company, SubscriptionInvoice::class, $invoice->id, $purpose)) {
+            $link = AccountingPostingLink::query()
+                ->where('company_id', $company->id)
+                ->where('source_type', SubscriptionInvoice::class)
+                ->where('source_id', $invoice->id)
+                ->where('posting_purpose', $purpose)
+                ->where('status', AccountingPostingStatus::Posted->value)
+                ->first();
+
+            return $link?->accounting_voucher_id !== null
+                ? AccountingVoucher::query()->find($link->accounting_voucher_id)
+                : null;
+        }
+
+        $payable = $this->ledgers->requireByName($company, 'Vendor Payables');
+        $bank = $this->ledgers->requireByName($company, 'Bank');
+        $zero = $this->zeroAmount();
+        $paymentDate = $payment->payment_date->toDateString();
+
+        return $this->postOperational(
+            company: $company,
+            actor: $actor,
+            header: [
+                'voucher_type' => AccountingVoucherType::Payment,
+                'voucher_date' => $paymentDate,
+                'narration' => 'TruckBill subscription receipt '.$invoice->invoice_number,
+                'branch_id' => null,
+                'source_type' => SubscriptionInvoice::class,
+                'source_id' => $invoice->id,
+                'posting_purpose' => $purpose,
+            ],
+            lines: [
+                ['gl_ledger_id' => $payable->id, 'debit_amount' => $amount, 'credit_amount' => $zero, 'narration' => 'Settle TruckBill subscription '.$invoice->invoice_number],
+                ['gl_ledger_id' => $bank->id, 'debit_amount' => $zero, 'credit_amount' => $amount, 'narration' => 'Platform subscription payment '.$invoice->invoice_number],
+            ],
         );
     }
 

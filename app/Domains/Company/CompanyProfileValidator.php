@@ -9,7 +9,7 @@ use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Geography\GeographyLookupService;
 use App\Models\GstRate;
 use App\Rules\IndianMobileNumber;
-use Illuminate\Support\Carbon;
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -135,9 +135,9 @@ final class CompanyProfileValidator
             $rate = GstRate::query()
                 ->whereKey($normalized['gst_rate_id'])
                 ->where('is_active', true)
-                ->where('effective_from', '<=', Carbon::today())
+                ->where('effective_from', '<=', CompanyBusinessClock::today(null))
                 ->where(function ($q): void {
-                    $q->whereNull('effective_to')->orWhere('effective_to', '>=', Carbon::today());
+                    $q->whereNull('effective_to')->orWhere('effective_to', '>=', CompanyBusinessClock::today(null));
                 })
                 ->first();
 

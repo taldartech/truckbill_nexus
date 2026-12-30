@@ -751,7 +751,7 @@ final class BrokerExtendedReportService
         }
 
         $bills = $query->orderBy('valid_until')->limit(500)->get();
-        $today = now()->toDateString();
+        $today = now('Asia/Kolkata')->toDateString();
         $expiredCount = 0;
         $rows = [];
         $sr = 0;

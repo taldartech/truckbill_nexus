@@ -161,6 +161,8 @@ it('does not expose Partload invoice navigation or routes without invoice.view p
     $drOnlyViewer = rbacBranchPersona($ctx, 'customer.viewer_no_freight', [
         PermissionCodes::PARTLOAD_DR_VIEW,
     ]);
+    rbacRevokeRolePermission('customer.viewer_no_freight', PermissionCodes::INVOICE_VIEW);
+    rbacRevokeRolePermission('customer.viewer_no_freight', PermissionCodes::BROKER_INVOICE_VIEW);
 
     rbacHttpAs($drOnlyViewer, $ctx);
 

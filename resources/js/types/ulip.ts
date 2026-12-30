@@ -6,7 +6,14 @@ export type UlipFeatureKey =
     | 'sarathi_dob_lookup'
     | 'tgsarathi_lookup'
     | 'udyam_lookup'
-    | 'mca';
+    | 'echallan_lookup'
+    | 'mca'
+    | 'vahan_lookup'
+    | 'vahan_chassis_lookup'
+    | 'tgvahan_lookup'
+    | 'fastag_crossings'
+    | 'fastag_details'
+    | 'toll_rates';
 
 export type UlipShare = {
     enabled: boolean;

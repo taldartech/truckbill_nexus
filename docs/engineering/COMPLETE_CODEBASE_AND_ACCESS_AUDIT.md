@@ -41,9 +41,9 @@
 ## Inventory (verified counts)
 
 - TSX pages: **88** (`admin` 15, `owner` 24, `branch` 37, `auth` 4, `settings` 3, `workspace` 3, + dashboard/welcome).
-- Customer permission codes: **41**.
+- Customer permission codes: **41** at the time of this audit. The current catalogue is documented in `docs/security/RBAC_PERMISSION_MATRIX.md`.
 - Default Customer roles: **5** (`customer.admin|operator|viewer|operator_no_freight|viewer_no_freight`).
-- Default Internal roles: **3** (`internal.admin|sales_executive|support_executive`) — no default PM grants.
+- Default Internal roles at the time of this audit: **3** (`internal.admin|sales_executive|support_executive`) with no default PM grants. Current defaults include Support Manager and Support Admin, and Internal Admin / Sales Executive now receive usable grants. See `docs/security/RBAC_PERMISSION_MATRIX.md`.
 - Playwright product specs: **6** (plus fixtures).
 - Named web routes: **216** total from `route:list` (includes framework/auth).
 
@@ -57,19 +57,19 @@
 
 ## Default Customer platform matrix (seeded)
 
-| Permission      | Admin        | Operator | Viewer | Op No Freight | Viewer No Freight |
-| --------------- | ------------ | -------- | ------ | ------------- | ----------------- |
-| view            | Y            | Y        | Y      | Y             | Y                 |
-| create          | Y            | Y        | N      | Y             | N                 |
-| edit            | Y            | N        | N      | N             | N                 |
-| delete          | N (explicit) | N        | N      | N             | N                 |
-| cancel          | Y            | N        | N      | N             | N                 |
-| print           | Y            | Y        | Y      | Y             | Y                 |
-| export          | Y            | N        | N      | N             | N                 |
-| manage_settings | Y            | N        | N      | N             | N                 |
-| view_freight    | Y            | Y        | Y      | N             | N                 |
+| Permission      | Admin | Operator | Viewer | Op No Freight | Viewer No Freight |
+| --------------- | ----- | -------- | ------ | ------------- | ----------------- |
+| view            | Y     | Y        | Y      | Y             | Y                 |
+| create          | Y     | Y        | N      | Y             | N                 |
+| edit            | Y     | N        | N      | N             | N                 |
+| delete          | Y     | N        | N      | N             | N                 |
+| cancel          | Y     | N        | N      | N             | N                 |
+| print           | Y     | Y        | Y      | Y             | Y                 |
+| export          | Y     | N        | N      | N             | N                 |
+| manage_settings | Y     | N        | N      | N             | N                 |
+| view_freight    | Y     | Y        | Y      | N             | N                 |
 
-Module codes (enquiry, quotation, lr, trip, invoice, payment): **registered, not granted by default**.
+Module codes at the time of this audit were registered and not granted by default. Current default grants follow `docs/security/RBAC_PERMISSION_MATRIX.md`.
 
 ## Next batches
 

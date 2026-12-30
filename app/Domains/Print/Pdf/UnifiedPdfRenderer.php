@@ -195,6 +195,7 @@ final class UnifiedPdfRenderer
             footerLeft: isset($section['footer_left']) ? (string) $section['footer_left'] : 'E. & O.E. Subject to local jurisdiction.',
             footerRight: isset($section['footer_right']) ? (string) $section['footer_right'] : 'For '.(string) ($document['company']['name'] ?? 'Company'),
         );
+        $this->drawInvoicePrintTerms($document);
         $this->drawTruckBillBrand();
 
         $this->pages[] = $this->currentStream;
@@ -277,7 +278,7 @@ final class UnifiedPdfRenderer
 
         $summaryCols = [
             ['label' => 'Charge Type', 'width' => 0.50, 'align' => 'left'],
-            ['label' => 'QTY (MT)', 'width' => 0.20, 'align' => 'right'],
+            ['label' => 'Weight', 'width' => 0.20, 'align' => 'right'],
             ['label' => 'Amount', 'width' => 0.30, 'align' => 'right'],
         ];
         $this->drawClassicMemoTableHeader($summaryCols, $x, $contentWidth, 14.0, 7.2);
@@ -306,8 +307,8 @@ final class UnifiedPdfRenderer
             ['label' => "Consign.\nNo", 'width' => 0.08, 'align' => 'left'],
             ['label' => 'Date', 'width' => 0.08, 'align' => 'left'],
             ['label' => 'Lane', 'width' => 0.08, 'align' => 'left'],
-            ['label' => "Load\nMT", 'width' => 0.07, 'align' => 'right'],
-            ['label' => "Unload\nMT", 'width' => 0.07, 'align' => 'right'],
+            ['label' => "Load\nWt", 'width' => 0.07, 'align' => 'right'],
+            ['label' => "Unload\nWt", 'width' => 0.07, 'align' => 'right'],
             ['label' => 'Rate', 'width' => 0.07, 'align' => 'right'],
             ['label' => 'Damage', 'width' => 0.06, 'align' => 'right'],
             ['label' => 'Shortage', 'width' => 0.07, 'align' => 'right'],
@@ -409,19 +410,34 @@ final class UnifiedPdfRenderer
 
         $companyName = (string) ($bill['company_name'] ?? ($document['company']['name'] ?? 'Company'));
         $companyAddress = (string) ($bill['company_address'] ?? '');
-        $phone = (string) ($bill['phone'] ?? '—');
-        if ($phone === '') {
-            $phone = '—';
-        }
+        $phone = trim((string) ($bill['phone'] ?? ($document['header_phone'] ?? '')));
+        $email = trim((string) ($bill['email'] ?? ($document['header_email'] ?? '')));
 
         $this->drawClassicPartyBillGridRow([
             ['text' => $companyName, 'span' => 11, 'align' => 'center', 'bold' => true, 'size' => 12.0],
         ], $cols, $x, $contentWidth, 16.0);
+        $addressLines = $this->wrapPdfText(
+            $companyAddress !== '' ? $companyAddress : '—',
+            9.0,
+            true,
+            $contentWidth - 5.0,
+        );
         $this->drawClassicPartyBillGridRow([
-            ['text' => $companyAddress !== '' ? $companyAddress : '—', 'span' => 11, 'align' => 'center', 'bold' => true, 'size' => 9.0],
-        ], $cols, $x, $contentWidth, 13.0);
+            ['text' => implode("\n", $addressLines), 'span' => 11, 'align' => 'center', 'bold' => true, 'size' => 9.0],
+        ], $cols, $x, $contentWidth, max(13.0, (count($addressLines) * 10.5) + 3.0));
+        if ($phone !== '' && $phone !== '—') {
+            $this->drawClassicPartyBillGridRow([
+                ['text' => 'Phone No: '.$phone, 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 9.0],
+            ], $cols, $x, $contentWidth, 12.0);
+        }
+        if ($email !== '') {
+            $this->drawClassicPartyBillGridRow([
+                ['text' => 'Email: '.$email, 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 9.0],
+            ], $cols, $x, $contentWidth, 12.0);
+        }
+        $branchName = trim((string) ($bill['branch_name'] ?? ''));
         $this->drawClassicPartyBillGridRow([
-            ['text' => 'Phone No: '.$phone, 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 9.0],
+            ['text' => 'Branch: '.($branchName !== '' ? $branchName : 'Main Branch'), 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 9.0],
         ], $cols, $x, $contentWidth, 12.0);
         $this->drawClassicPartyBillGridRow([
             ['text' => '', 'span' => 11, 'align' => 'center', 'bold' => false, 'size' => 8.0],
@@ -432,34 +448,40 @@ final class UnifiedPdfRenderer
 
         $customerName = (string) ($bill['customer_name'] ?? '—');
         $customerAddress = (string) ($bill['customer_address'] ?? '—');
-        $customerGstin = (string) ($bill['customer_gstin'] ?? '—');
-        $customerPan = (string) ($bill['customer_pan'] ?? '—');
+        $customerGstin = $this->presentPartyIdentity((string) ($bill['customer_gstin'] ?? ''));
+        $customerPan = $this->presentPartyIdentity((string) ($bill['customer_pan'] ?? ''));
         $customerState = (string) ($bill['customer_state'] ?? '—');
         $hideGstDetails = (bool) ($bill['hide_gst_details'] ?? false);
+        $customerGstinLine = $customerGstin !== null ? 'GSTIN: '.$customerGstin : '';
+        $customerPanLine = $customerPan !== null ? 'PAN No.: '.$customerPan : '';
         $metaPairs = $hideGstDetails
             ? [
                 ['To,', ''],
                 [$customerName, 'PAN No.: '.(string) ($bill['company_pan'] ?? '—')],
                 [$customerAddress, 'Bill No.: '.(string) ($bill['bill_no'] ?? '—')],
-                ['PAN No.: '.$customerPan, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
+                [$customerGstinLine, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
+                [$customerPanLine, ''],
                 ['State: '.$customerState, ''],
             ]
             : [
                 ['To,', ''],
                 [$customerName, 'PAN No.: '.(string) ($bill['company_pan'] ?? '—')],
                 [$customerAddress, 'Bill No.: '.(string) ($bill['bill_no'] ?? '—')],
-                ['GSTIN: '.$customerGstin, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
-                ['PAN No.: '.$customerPan, 'GSTIN: '.(string) ($bill['company_gstin'] ?? '—')],
+                [$customerGstinLine, 'Bill Date: '.(string) ($bill['bill_date'] ?? '—')],
+                [$customerPanLine, 'GSTIN: '.(string) ($bill['company_gstin'] ?? '—')],
                 ['State: '.$customerState, 'Reverse Charge: '.(string) ($bill['reverse_charge'] ?? '—')],
                 ['', 'SAC Code: '.(string) ($bill['sac_code'] ?? '996511')],
             ];
+        $leftMetaWidth = $contentWidth * array_sum(array_slice($cols, 0, 5));
         foreach ($metaPairs as $i => [$left, $right]) {
             $leftBold = $i <= 2;
+            $leftLines = $this->wrapPdfText($left, 7.6, $leftBold, $leftMetaWidth - 5.0);
+            $leftText = $leftLines !== [] ? implode("\n", $leftLines) : $left;
             $this->drawClassicPartyBillGridRow([
-                ['text' => $left, 'span' => 5, 'align' => 'left', 'bold' => $leftBold, 'size' => 7.6],
+                ['text' => $leftText, 'span' => 5, 'align' => 'left', 'bold' => $leftBold, 'size' => 7.6],
                 ['text' => '', 'span' => 2, 'align' => 'left', 'bold' => false, 'size' => 7.6],
                 ['text' => $right, 'span' => 4, 'align' => 'left', 'bold' => true, 'size' => 7.6],
-            ], $cols, $x, $contentWidth, 12.0);
+            ], $cols, $x, $contentWidth, max(12.0, (count($leftLines) * 9.1) + 3.0));
         }
 
         $this->drawClassicPartyBillGridRow([
@@ -495,7 +517,19 @@ final class UnifiedPdfRenderer
                     'size' => 6.4,
                 ];
             }
-            $this->drawClassicPartyBillGridRow($cells, $cols, $x, $contentWidth, 12.0);
+            $rowHeight = 12.0;
+            for ($i = 0; $i < 11; $i++) {
+                $rowHeight = max(
+                    $rowHeight,
+                    $this->classicInvoiceBiltyRowHeight(
+                        (string) ($row[$i] ?? ''),
+                        $contentWidth * (float) $cols[$i],
+                        6.4,
+                        12.0,
+                    ),
+                );
+            }
+            $this->drawClassicPartyBillGridRow($cells, $cols, $x, $contentWidth, $rowHeight);
         }
 
         $totals = is_array($bill['totals'] ?? null) ? $bill['totals'] : [];
@@ -532,6 +566,7 @@ final class UnifiedPdfRenderer
             ['text' => $bankText, 'span' => 6, 'align' => 'left', 'bold' => false, 'size' => 7.0, 'valign' => 'top'],
             ['text' => $signatory, 'span' => 5, 'align' => 'right', 'bold' => true, 'size' => 8.0, 'valign' => 'top'],
         ], $cols, $x, $contentWidth, $footerHeight);
+        $this->drawInvoicePrintTerms($document, $bill['invoice_terms'] ?? null);
         $this->drawTruckBillBrand();
 
         $this->pages[] = $this->currentStream;
@@ -558,10 +593,9 @@ final class UnifiedPdfRenderer
 
         $companyName = (string) ($bill['company_name'] ?? ($document['company']['name'] ?? 'Company'));
         $companyAddress = (string) ($bill['company_address'] ?? '');
-        $phone = (string) ($bill['phone'] ?? '—');
+        $phone = trim((string) ($bill['phone'] ?? ($document['header_phone'] ?? '')));
+        $email = trim((string) ($bill['email'] ?? ($document['header_email'] ?? '')));
         $branchName = trim((string) ($bill['branch_name'] ?? ''));
-        $status = (string) ($bill['payment_status'] ?? ($document['status_badge'] ?? ''));
-
         // Outer frame start marker — closed after content.
         $frameTop = $this->cursorY;
         $innerPad = 8.0;
@@ -582,23 +616,22 @@ final class UnifiedPdfRenderer
         // Company | TAX INVOICE (no vertical grid from line table)
         $companyLines = [mb_strtoupper($companyName)];
         if ($companyAddress !== '') {
-            $companyLines[] = $companyAddress;
+            foreach ($this->wrapPdfText($companyAddress, 9.0, false, $innerHalf - 4.0) as $addressLine) {
+                $companyLines[] = $addressLine;
+            }
         }
-        $contactLine = $branchName !== '' ? $branchName : '';
+        $companyLines[] = 'Branch: '.($branchName !== '' ? $branchName : 'Main Branch');
         if ($phone !== '' && $phone !== '—') {
-            $contactLine = $contactLine !== '' ? $contactLine.' · Mob: '.$phone : 'Mob: '.$phone;
+            $companyLines[] = 'Mob: '.$phone;
         }
-        if ($contactLine !== '') {
-            $companyLines[] = $contactLine;
+        if ($email !== '') {
+            $companyLines[] = 'Email: '.$email;
         }
         $headerH = max(34.0, (count($companyLines) * 11.0) + 8.0);
         $this->ensureSpace($headerH + 4.0);
         $this->drawStandardBillTextBlock($companyLines, $innerX, $this->cursorY, $innerHalf - 4.0, $headerH, 9.0, true, 'left');
         $hideGstDetails = (bool) ($bill['hide_gst_details'] ?? false);
         $taxLines = [(string) ($bill['document_heading'] ?? ($hideGstDetails ? 'INVOICE' : 'TAX INVOICE'))];
-        if ($status !== '') {
-            $taxLines[] = 'Status: '.$status;
-        }
         $this->drawStandardBillTextBlock($taxLines, $innerX + $innerHalf + 4.0, $this->cursorY, $innerHalf - 4.0, $headerH, 9.5, true, 'right');
         $this->cursorY -= $headerH;
         $this->setStrokeColor(0.06, 0.09, 0.16);
@@ -609,13 +642,19 @@ final class UnifiedPdfRenderer
         // Party | Bill meta — equal boxes
         $customerName = (string) ($bill['customer_name'] ?? '—');
         $customerAddress = (string) ($bill['customer_address'] ?? '—');
-        $customerGstin = (string) ($bill['customer_gstin'] ?? '—');
+        $customerGstin = $this->presentPartyIdentity((string) ($bill['customer_gstin'] ?? ''));
+        $customerPan = $this->presentPartyIdentity((string) ($bill['customer_pan'] ?? ''));
         $partyLines = ['TO / BILLING PARTY', $customerName];
         if ($customerAddress !== '' && $customerAddress !== '—') {
-            $partyLines[] = $customerAddress;
+            foreach ($this->wrapPdfText($customerAddress, 8.0, false, $innerHalf - 12.0) as $addressLine) {
+                $partyLines[] = $addressLine;
+            }
         }
-        if (! $hideGstDetails && $customerGstin !== '' && $customerGstin !== '—') {
+        if ($customerGstin !== null) {
             $partyLines[] = 'GSTIN: '.$customerGstin;
+        }
+        if ($customerPan !== null) {
+            $partyLines[] = 'PAN: '.$customerPan;
         }
         $metaPairs = [
             ['Bill No.', (string) ($bill['bill_no'] ?? '—')],
@@ -667,7 +706,7 @@ final class UnifiedPdfRenderer
 
         // Line items — closed table box only (preview parity)
         /** @var list<float> $lineCols */
-        $lineCols = [0.04, 0.12, 0.09, 0.10, 0.11, 0.09, 0.08, 0.09, 0.08, 0.08, 0.12];
+        $lineCols = [0.04, 0.16, 0.11, 0.12, 0.10, 0.08, 0.08, 0.09, 0.07, 0.07, 0.08];
         $headers = ['Sr.', 'GR / Memo No.', 'Date', 'Truck No.', 'Destination', 'Party Inv.', 'Wt / Pkgs', 'Freight', 'Charges', 'Shrt/Dmg', 'Amount (₹)'];
         $headerCells = [];
         foreach ($headers as $i => $label) {
@@ -700,7 +739,19 @@ final class UnifiedPdfRenderer
                     'size' => 6.6,
                 ];
             }
-            $this->drawClassicPartyBillGridRow($cells, $lineCols, $innerX, $innerW, 13.0);
+            $rowHeight = 13.0;
+            for ($i = 0; $i < 11; $i++) {
+                $rowHeight = max(
+                    $rowHeight,
+                    $this->classicInvoiceBiltyRowHeight(
+                        (string) ($row[$i] ?? ''),
+                        $innerW * (float) $lineCols[$i],
+                        6.6,
+                        13.0,
+                    ),
+                );
+            }
+            $this->drawClassicPartyBillGridRow($cells, $lineCols, $innerX, $innerW, $rowHeight);
         }
         $this->cursorY -= 8.0;
 
@@ -755,11 +806,13 @@ final class UnifiedPdfRenderer
             $this->drawRightAlignedText((string) ($total['value'] ?? ''), 8.0, $bold, $innerX + $innerW - 6.0, $rowTop - 9.0);
         }
         $this->cursorY = $footTop - $footerH - 18.0;
+        $this->drawInvoicePrintTerms($document, $bill['invoice_terms'] ?? null, $innerX, $innerW);
 
         $signatory = (string) ($bill['signatory'] ?? ('For '.$companyName.' · Authorised Signatory'));
+        $signWidth = min($innerW * 0.48, max(140.0, $this->boldFont->measureWidth($signatory, 8.5) + 8.0));
         $this->setStrokeColor(0.20, 0.25, 0.33);
         $this->currentStream .= "0.7 w\n";
-        $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $innerX, $this->cursorY + 10.0, $innerX + $innerW, $this->cursorY + 10.0);
+        $this->currentStream .= sprintf("%.2F %.2F m %.2F %.2F l S\n", $innerX + $innerW - $signWidth, $this->cursorY + 10.0, $innerX + $innerW, $this->cursorY + 10.0);
         $this->setFillColor(0.06, 0.09, 0.16);
         $this->drawRightAlignedText($signatory, 8.5, true, $innerX + $innerW, $this->cursorY);
         $this->cursorY -= 14.0;
@@ -868,7 +921,7 @@ final class UnifiedPdfRenderer
             $align = (string) ($cell['align'] ?? 'left');
             $valign = (string) ($cell['valign'] ?? 'middle');
             $raw = (string) $cell['text'];
-            $lines = preg_split("/\n/u", $raw) ?: [$raw];
+            $lines = $this->classicGridCellLines($raw, $fontSize, $bold, $width - 5.0);
             $lineGap = max($fontSize + 1.5, 9.0);
             $blockH = max(1, count($lines)) * $lineGap;
             if ($valign === 'top') {
@@ -879,7 +932,7 @@ final class UnifiedPdfRenderer
 
             $this->setFillColor(0.0, 0.0, 0.0);
             foreach ($lines as $lineIdx => $line) {
-                $fitted = $this->fitClassicMemoText(trim((string) $line), $fontSize, $bold, $width - 5.0);
+                $fitted = trim((string) $line);
                 $y = $textY - ($lineIdx * $lineGap);
                 if ($align === 'center') {
                     $this->drawCenteredText($fitted, $fontSize, $bold, $cx + ($width / 2.0), $y);
@@ -974,6 +1027,38 @@ final class UnifiedPdfRenderer
         $this->cursorY -= $height;
     }
 
+    /**
+     * @return list<string>
+     */
+    private function classicGridCellLines(string $text, float $fontSize, bool $bold, float $maxWidth): array
+    {
+        $segments = preg_split("/\n/u", $text) ?: [$text];
+        $font = $bold ? $this->boldFont : $this->regularFont;
+        $lines = [];
+        foreach ($segments as $segment) {
+            $trimmed = trim((string) $segment);
+            if ($trimmed === '') {
+                continue;
+            }
+            foreach ($font->wrapText($trimmed, $fontSize, max(8.0, $maxWidth)) as $wrapped) {
+                $lines[] = $wrapped;
+            }
+        }
+
+        return $lines === [] ? [''] : $lines;
+    }
+
+    private function classicInvoiceBiltyRowHeight(
+        string $label,
+        float $columnWidth,
+        float $fontSize,
+        float $baseHeight,
+    ): float {
+        $lineCount = count($this->classicGridCellLines($label, $fontSize, false, $columnWidth - 5.0));
+
+        return max($baseHeight, 4.0 + ($lineCount * 9.0));
+    }
+
     private function fitClassicMemoText(string $text, float $fontSize, bool $bold, float $maxWidth): string
     {
         $text = trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
@@ -1009,6 +1094,25 @@ final class UnifiedPdfRenderer
         return $best !== '' ? $best : $ellipsis;
     }
 
+    /**
+     * Wrap printable text onto as many lines as needed. Invoice addresses must
+     * stay complete; ellipsis truncation is reserved for fixed table cells.
+     *
+     * @return list<string>
+     */
+    private function wrapPdfText(string $text, float $fontSize, bool $bold, float $maxWidth): array
+    {
+        $normalized = trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
+        if ($normalized === '') {
+            return [];
+        }
+
+        $font = $bold ? $this->boldFont : $this->regularFont;
+        $lines = $font->wrapText($normalized, $fontSize, max(8.0, $maxWidth));
+
+        return $lines === [] ? [$normalized] : $lines;
+    }
+
     private function startNewPage(): void
     {
         if ($this->currentStream !== '') {
@@ -1029,6 +1133,47 @@ final class UnifiedPdfRenderer
                 $this->pageHeight - self::MARGIN_TOP - self::MARGIN_BOTTOM + 12,
             );
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $document
+     */
+    private function drawInvoicePrintTerms(
+        array $document,
+        mixed $terms = null,
+        ?float $x = null,
+        ?float $width = null,
+    ): void {
+        $text = is_string($terms) ? trim($terms) : '';
+        if ($text === '') {
+            $documentTerms = $document['invoice_terms'] ?? null;
+            $text = is_string($documentTerms) ? trim($documentTerms) : '';
+        }
+        if ($text === '') {
+            return;
+        }
+
+        $left = $x ?? self::MARGIN_X;
+        $blockWidth = $width ?? $this->contentWidth();
+        $lines = ['Terms & Conditions'];
+        $rawLines = preg_split("/\n/", str_replace(["\r\n", "\r"], "\n", $text)) ?: [];
+        foreach ($rawLines as $rawLine) {
+            $wrapped = $this->regularFont->wrapText((string) $rawLine, 7.0, $blockWidth);
+            foreach ($wrapped as $wrappedLine) {
+                $lines[] = $wrappedLine;
+            }
+        }
+        $lineHeight = 9.0;
+        $needed = (count($lines) * $lineHeight) + 8.0;
+        $this->ensureSpace($needed);
+        $this->cursorY -= 4.0;
+        foreach ($lines as $index => $line) {
+            $this->ensureSpace($lineHeight + 4.0);
+            $this->setFillColor(0.06, 0.09, 0.16);
+            $this->drawText($line, 7.0, $text !== '' && $index === 0, $left, $this->cursorY);
+            $this->cursorY -= $lineHeight;
+        }
+        $this->cursorY -= 4.0;
     }
 
     private function ensureSpace(float $neededHeight, ?callable $onNewPage = null): void
@@ -1090,13 +1235,22 @@ final class UnifiedPdfRenderer
         if (! empty($company['branch_line'])) {
             $leftLines[] = ['text' => (string) $company['branch_line'], 'size' => $this->baseFontSize - 0.6, 'bold' => false];
         }
+        $isCustomerInvoice = in_array((string) ($document['document_type'] ?? ''), ['customer_invoice', 'trip_invoice'], true);
+        $invoicePhone = trim((string) ($document['header_phone'] ?? ($company['mobile'] ?? ($company['contact'] ?? ''))));
+        $invoiceEmail = trim((string) ($document['header_email'] ?? ($company['email'] ?? '')));
         $taxParts = array_filter([
             ! empty($company['gstin']) ? 'GSTIN: '.$company['gstin'] : null,
             ! empty($company['pan']) ? 'PAN: '.$company['pan'] : null,
-            ! empty($company['contact']) ? 'Ph: '.$company['contact'] : null,
+            ! $isCustomerInvoice && ! empty($company['contact']) ? 'Ph: '.$company['contact'] : null,
         ]);
         if ($taxParts !== []) {
             $leftLines[] = ['text' => implode(' | ', $taxParts), 'size' => $this->baseFontSize - 0.6, 'bold' => true];
+        }
+        if ($isCustomerInvoice && $invoicePhone !== '') {
+            $leftLines[] = ['text' => 'Mob: '.$invoicePhone, 'size' => $this->baseFontSize - 0.6, 'bold' => false];
+        }
+        if ($isCustomerInvoice && $invoiceEmail !== '') {
+            $leftLines[] = ['text' => 'Email: '.$invoiceEmail, 'size' => $this->baseFontSize - 0.6, 'bold' => false];
         }
 
         if ($this->logoAlias !== null) {
@@ -1955,5 +2109,12 @@ final class UnifiedPdfRenderer
                 'compact' => false,
             ],
         };
+    }
+
+    private function presentPartyIdentity(string $value): ?string
+    {
+        $value = trim($value);
+
+        return ($value === '' || $value === '—') ? null : $value;
     }
 }

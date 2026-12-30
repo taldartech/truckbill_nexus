@@ -287,7 +287,7 @@ export function PartloadChallanSheet({
                         {totalAmount !== null
                             ? payByName === undefined
                                 ? fmtMoney(totalAmount)
-                                : `${Math.abs(netAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${drCr} To ${payByName || '—'}`
+                                : `${fmtMoney(Math.abs(netAmount))} ${drCr} To ${payByName || '—'}`
                             : '—'}
                     </div>
                     {deliveryAt !== undefined ? (

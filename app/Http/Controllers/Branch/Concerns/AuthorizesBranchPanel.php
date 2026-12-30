@@ -36,7 +36,7 @@ trait AuthorizesBranchPanel
             $this->assertBranchMutationEntitlement($company);
         }
 
-        WorkspaceSession::sync($request, $company->id, $branch->id);
+        WorkspaceSession::syncBranch($request, $branch->id);
 
         return $user;
     }
@@ -113,7 +113,7 @@ trait AuthorizesBranchPanel
     {
         return [
             'hub' => route('branch.masters.index', absolute: false),
-            'dashboard' => route('branch.dashboard', absolute: false),
+            'dashboard' => route('dashboard', absolute: false),
         ];
     }
 

@@ -11,6 +11,7 @@ import {
     formatPercent,
     formatQuantity,
 } from '@/lib/display-format';
+import { formatDisplayDateSmart } from '@/lib/dates';
 
 type Props = {
     company: { id: string; name: string; status: string };
@@ -56,6 +57,8 @@ type Props = {
         grace_ends_on: string | null;
         cancellation_effective_on: string | null;
         common_renewal_date: string | null;
+        display_date_label: string | null;
+        display_date: string | null;
         remaining_period_days: number | null;
     };
     trial_entitlements?: {
@@ -244,7 +247,7 @@ export default function SubscriptionOverview({
                     { label: 'Owner Panel', href: links.dashboard },
                     {
                         label: 'Subscriptions',
-                        href: '/management/subscriptions',
+                        href: '/subscriptions',
                     },
                     { label: company.name },
                 ]}
@@ -255,14 +258,12 @@ export default function SubscriptionOverview({
                             {lifecycle.status.replaceAll('_', ' ')}
                         </span>
                         <Button asChild variant="outline" size="sm">
-                            <Link href="/management/subscriptions">
+                            <Link href="/subscriptions">
                                 Back to Subscriptions
                             </Link>
                         </Button>
                         <Button asChild variant="outline" size="sm">
-                            <Link
-                                href={`/management/companies/${company.id}/settings`}
-                            >
+                            <Link href={`/companies/${company.id}/settings`}>
                                 View Company
                             </Link>
                         </Button>
@@ -381,9 +382,16 @@ export default function SubscriptionOverview({
                             </div>
                             <div className="flex justify-between gap-4">
                                 <dt className="text-muted-foreground">
-                                    Trial ends
+                                    {lifecycle.display_date_label ||
+                                        'Lifecycle date'}
                                 </dt>
-                                <dd>{lifecycle.trial_ends_at || '—'}</dd>
+                                <dd>
+                                    {lifecycle.display_date
+                                        ? formatDisplayDateSmart(
+                                              lifecycle.display_date,
+                                          )
+                                        : '—'}
+                                </dd>
                             </div>
                             {trial_entitlements ? (
                                 <>

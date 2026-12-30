@@ -30,12 +30,12 @@
         </tr>
         <tr>
             <td colspan="7" style="font-weight:700;">Charge Type</td>
-            <td colspan="3" style="font-weight:700;">QTY (MT)</td>
+            <td colspan="3" style="font-weight:700;">Weight</td>
             <td colspan="4" style="font-weight:700;">Amount</td>
         </tr>
         <tr>
             <td colspan="7">FTL Freight</td>
-            <td colspan="3" style="text-align:right;">10.00</td>
+            <td colspan="3" style="text-align:right;">10 MT</td>
             <td colspan="4" style="text-align:right;">18,500.00</td>
         </tr>
         <tr><td colspan="14">&nbsp;</td></tr>
@@ -46,8 +46,8 @@
             <th>Consignment No</th>
             <th>Date</th>
             <th>Lane</th>
-            <th>Loading QTY(MT)</th>
-            <th>Unloading QTY(MT)</th>
+            <th>Loading Weight</th>
+            <th>Unloading Weight</th>
             <th>Rate</th>
             <th>Damage</th>
             <th>Shortage</th>
@@ -62,8 +62,8 @@
             <td>LR-2026-0042</td>
             <td>09-12-2026</td>
             <td>FTL</td>
-            <td style="text-align:right;">10.000</td>
-            <td style="text-align:right;">10.000</td>
+            <td style="text-align:right;">10 MT</td>
+            <td style="text-align:right;">10 MT</td>
             <td style="text-align:right;">1,850.00</td>
             <td style="text-align:right;">0.00</td>
             <td style="text-align:right;">0.00</td>

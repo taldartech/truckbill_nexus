@@ -41,6 +41,10 @@ final class DocumentSamplePreviewService
         ?bool $withFreight = null,
         ?bool $showCompanyLogo = null,
         ?bool $showLogoWatermark = null,
+        ?bool $invoiceTermsEnabled = null,
+        ?string $invoiceTerms = null,
+        mixed $invoicePrintPhone = null,
+        mixed $invoicePrintEmail = null,
     ): ?string {
         $type = $this->registry->normalizeType($documentType);
         $document = $this->registry->document($type);
@@ -62,7 +66,11 @@ final class DocumentSamplePreviewService
             [PrintDocumentType::PartloadBilty->value, 'partload'] => 'print.template.partload-bilty',
             [PrintDocumentType::PartloadBilty->value, 'partload_bilingual'] => 'print.template.partload-bilingual',
             [PrintDocumentType::CustomerInvoice->value, 'standard'] => 'print.template.standard-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'emerald'] => 'print.template.standard-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'partload'] => 'print.template.standard-invoice',
             [PrintDocumentType::CustomerInvoice->value, 'broker_classic'] => 'print.template.broker-classic-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'legacy_modern'] => 'print.template.legacy-modern-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'legacy_compact'] => 'print.template.legacy-compact-invoice',
             [PrintDocumentType::VoucherPayment->value, 'standard'] => 'print.template.standard-voucher',
             [PrintDocumentType::MemoPod->value, 'broker_classic'] => 'print.template.broker-classic-memo',
             [PrintDocumentType::Challan->value, 'partload_challan'] => 'print.template.partload-challan',
@@ -129,6 +137,12 @@ final class DocumentSamplePreviewService
         $logoDataUri = ($effectiveShowCompanyLogo || $effectiveShowLogoWatermark)
             ? $this->resolveCompanyLogoDataUri($company)
             : null;
+        $companyIdentity = $this->sampleCompanyIdentity($company);
+        if ($this->isInvoiceDocumentType($type)) {
+            $headerContact = $this->invoicePreviewContact($company, $type, $invoicePrintPhone, $invoicePrintEmail);
+            $companyIdentity['mobile'] = (string) ($headerContact['phone'] ?? '');
+            $companyIdentity['email'] = (string) ($headerContact['email'] ?? '');
+        }
 
         return view($viewName, [
             'title' => $template['name'],
@@ -139,9 +153,12 @@ final class DocumentSamplePreviewService
             'show_logo_watermark' => $effectiveShowLogoWatermark,
             'with_freight' => $printWithFreight,
             'company' => [
-                ...$this->sampleCompanyIdentity($company),
+                ...$companyIdentity,
                 'logo_data_uri' => $logoDataUri,
             ],
+            'invoiceTerms' => $company !== null && $this->isInvoiceDocumentType($type)
+                ? (new InvoicePrintTerms)->textForCompanyPreview($company, $invoiceTermsEnabled, $invoiceTerms)
+                : null,
         ])->render();
     }
 
@@ -167,6 +184,10 @@ final class DocumentSamplePreviewService
         ?bool $withFreight = null,
         ?bool $showCompanyLogo = null,
         ?bool $showLogoWatermark = null,
+        ?bool $invoiceTermsEnabled = null,
+        ?string $invoiceTerms = null,
+        mixed $invoicePrintPhone = null,
+        mixed $invoicePrintEmail = null,
     ): array {
         $type = $this->registry->normalizeType($documentType);
         $document = $this->registry->document($type);
@@ -226,6 +247,33 @@ final class DocumentSamplePreviewService
             printWithFreight: $printWithFreight,
             showCompanyLogo: $effectiveShowCompanyLogo,
         );
+        if ($this->isInvoiceDocumentType($type)) {
+            $previewTerms = $company !== null
+                ? (new InvoicePrintTerms)->textForCompanyPreview($company, $invoiceTermsEnabled, $invoiceTerms)
+                : null;
+            $previewContact = $this->invoicePreviewContact($company, $type, $invoicePrintPhone, $invoicePrintEmail);
+            $payload['invoice_terms'] = $previewTerms;
+            $payload['header_phone'] = $previewContact['phone'];
+            $payload['header_email'] = $previewContact['email'];
+            $payload['company']['mobile'] = (string) ($previewContact['phone'] ?? '');
+            $payload['company']['contact'] = $payload['company']['mobile'];
+            $payload['company']['email'] = (string) ($previewContact['email'] ?? '');
+            foreach ($payload['pages'] as $pageIndex => $page) {
+                if (! is_array($page)) {
+                    continue;
+                }
+                if (isset($page['standard_party_bill']) && is_array($page['standard_party_bill'])) {
+                    $payload['pages'][$pageIndex]['standard_party_bill']['invoice_terms'] = $previewTerms;
+                    $payload['pages'][$pageIndex]['standard_party_bill']['phone'] = $previewContact['phone'] ?? '';
+                    $payload['pages'][$pageIndex]['standard_party_bill']['email'] = $previewContact['email'] ?? '';
+                }
+                if (isset($page['classic_party_bill']) && is_array($page['classic_party_bill'])) {
+                    $payload['pages'][$pageIndex]['classic_party_bill']['invoice_terms'] = $previewTerms;
+                    $payload['pages'][$pageIndex]['classic_party_bill']['phone'] = $previewContact['phone'] ?? '';
+                    $payload['pages'][$pageIndex]['classic_party_bill']['email'] = $previewContact['email'] ?? '';
+                }
+            }
+        }
 
         $bytes = $this->renderer->render($payload);
 
@@ -435,7 +483,7 @@ final class DocumentSamplePreviewService
                             ['label' => 'कुल रकम', 'width' => 16, 'align' => 'right'],
                         ],
                         'rows' => [
-                            ['LR-2026-0042', 'Industrial Machinery Parts', '20', '10000 KG', $showMoney ? '₹ 1,850.00' : '—', $showMoney ? '₹ 18,500.00' : '—'],
+                            ['LR-2026-0042', 'Industrial Machinery Parts', '20', DisplayNumberFormatter::printWeightFromKg(10000), $showMoney ? '₹ 1,850.00' : '—', $showMoney ? '₹ 18,500.00' : '—'],
                         ],
                     ],
                 ],
@@ -458,7 +506,7 @@ final class DocumentSamplePreviewService
         $freightCell = $showMoney ? '₹ 18,500.00' : '—';
         $rateCell = $showMoney ? '₹ 1,850.00' : '—';
         $totalCell = $showMoney ? '₹ 19,500.00' : 'Hidden';
-        $sampleWeight = $this->sampleBiltyWeight($type);
+        $sampleWeight = $this->sampleBiltyWeight();
 
         if ($templateKey === 'ownfleet_bilty' || $templateKey === 'ownfleet_bilty_gst') {
             return [
@@ -504,6 +552,9 @@ final class DocumentSamplePreviewService
             ['label' => 'Payment Term', 'value' => 'Paid'],
             ['label' => 'E-Way Bill', 'value' => '331009876543'],
         ];
+        if ($type === PrintDocumentType::OwnfleetBilty->value) {
+            $metaPairs[] = ['label' => 'Declared Value', 'value' => '₹2,50,000.00'];
+        }
 
         $partyBoxes = [
             ['heading' => 'Consignor / Party', 'lines' => ['Apex Manufacturing Pvt Ltd', 'MIDC Chakan, Pune', 'GSTIN: 27AAACA1234B1Z2']],
@@ -521,7 +572,9 @@ final class DocumentSamplePreviewService
                     ['label' => 'Amount', 'width' => 14, 'align' => 'right'],
                 ],
                 'rows' => [
-                    ['1', 'Industrial Machinery Parts (Boxes)', '20', $sampleWeight, $rateCell, $freightCell],
+                    $type === PrintDocumentType::PartloadBilty->value
+                        ? ['1', 'Industrial Machinery Parts (Boxes)', '20', $sampleWeight, $sampleWeight, $rateCell, $freightCell]
+                        : ['1', 'Industrial Machinery Parts (Boxes)', '20', $sampleWeight, $rateCell, $freightCell],
                 ],
             ],
         ];
@@ -550,18 +603,13 @@ final class DocumentSamplePreviewService
         ];
     }
 
-    /**
-     * OwnFleet Bilty / LR samples display MT; Partload and other sample tables keep their existing unit.
-     */
-    private function sampleBiltyWeight(string $type): string
+    private function sampleBiltyWeight(): string
     {
-        return $type === PrintDocumentType::OwnfleetBilty->value
-            ? DisplayNumberFormatter::kgAsMt(10000)
-            : '10000 KG';
+        return DisplayNumberFormatter::printWeightFromKg(10000);
     }
 
     /**
-     * @return array{name: string, gstin: string, pan: string, address: string, mobile: string}
+     * @return array{name: string, gstin: string, pan: string, address: string, mobile: string, email: string}
      */
     private function sampleCompanyIdentity(?Company $company): array
     {
@@ -572,6 +620,7 @@ final class DocumentSamplePreviewService
                 'pan' => 'AABCS1429B',
                 'address' => 'Plot 42, Transport Nagar, Mumbai - 400001',
                 'mobile' => '+91 98200 12345',
+                'email' => '',
             ];
         }
 
@@ -581,6 +630,7 @@ final class DocumentSamplePreviewService
             'pan' => $company->pan ?? 'AABCS1429B',
             'address' => $company->registered_address ?? 'Plot 42, Transport Nagar, Mumbai - 400001',
             'mobile' => $company->mobile ?? '+91 98200 12345',
+            'email' => (string) ($company->email ?? ''),
         ];
     }
 
@@ -614,5 +664,25 @@ final class DocumentSamplePreviewService
         }
 
         return app(PrivateFileService::class)->readCompanyFileBytes($file, $company->id);
+    }
+
+    /**
+     * @return array{phone: string|null, email: string|null}
+     */
+    private function invoicePreviewContact(?Company $company, string $type, mixed $phone, mixed $email): array
+    {
+        if ($company === null || ! $this->isInvoiceDocumentType($type)) {
+            return ['phone' => null, 'email' => null];
+        }
+
+        return (new InvoicePrintTerms)->headerContactForCompanyPreview($company, null, $phone, $email);
+    }
+
+    private function isInvoiceDocumentType(string $type): bool
+    {
+        return in_array($type, [
+            PrintDocumentType::CustomerInvoice->value,
+            PrintDocumentType::TripInvoice->value,
+        ], true);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domains\Company\BranchOperationalDependencyInspector;
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Rbac\InternalAuthorization;
@@ -166,6 +167,7 @@ class CompanyLifecycleController extends Controller
                 'created_at' => $entry->created_at->toIso8601String(),
             ])->values()->all(),
             'branches' => $branches,
+            'unresolved' => app(BranchOperationalDependencyInspector::class)->inspectCompany($company, $request->user() instanceof User ? $request->user() : null),
             'enquiries_entitled' => app(CompanyCapabilityResolver::class)
                 ->allowsRead($company, CompanyCapabilities::ENQUIRIES),
             'enquiry_webhook_endpoint' => route('webhooks.enquiries'),

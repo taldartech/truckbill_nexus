@@ -132,7 +132,7 @@ test('existing owner can create an additional company', function () {
         'name' => 'Second Owned Co',
         'create_initial_branch' => true,
         'initial_branch_name' => 'Main',
-    ]))->assertRedirect(route('owner.home'));
+    ]))->assertRedirect(route('dashboard'));
 
     $second = Company::query()->where('name', 'Second Owned Co')->firstOrFail();
     expect($second->owner_user_id)->toBe($owner->id)
@@ -171,11 +171,11 @@ test('member-only customer can access the approved creation entry', function () 
 
     // Member cannot open Owner Panel for a company they do not own, but shared
     // workspace props still expose Create Company for eligible Customers.
-    $this->get(route('owner.home'))->assertForbidden();
+    $this->get(route('owner.companies.index'))->assertForbidden();
 
     enterBranchWorkspace($company, $branch)->assertRedirect();
 
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.can_create_company', true)
@@ -241,7 +241,7 @@ test('owner dashboard exposes the correct creation url', function () {
 
     accessLoginCustomer($owner);
 
-    $this->get(route('owner.home'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/home')
@@ -257,7 +257,7 @@ test('company switcher shared props expose creation to eligible customers', func
 
     accessLoginCustomer($owner);
 
-    $this->get(route('owner.home'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('workspace.can_create_company', true)
@@ -354,7 +354,7 @@ test('cross-company authorization remains secure for owner panel', function () {
 
     accessLoginCustomer($ownerA);
 
-    $this->get(route('owner.home'))->assertOk();
+    $this->get(route('dashboard'))->assertOk();
 
     $this->post(route('workspace.context.company', ['company' => $companyB]))->assertForbidden();
 
@@ -362,7 +362,7 @@ test('cross-company authorization remains secure for owner panel', function () {
 
     enterManagementCompany($companyA)->assertRedirect();
 
-    $this->get(route('owner.settings'))->assertOk();
+    $this->get(route('owner.companies.settings', $companyA))->assertOk();
 
     expect($companyA->isOwnedBy($ownerA))->toBeTrue()
         ->and($companyB->isOwnedBy($ownerA))->toBeFalse();

@@ -27,7 +27,7 @@
 
 - All Branch Broker controllers call `AuthorizesBranchPanel` + `PermissionAuthorizer::allowsCustomer`.
 - `SubscriptionModule::Broker` entitlement required (`CoreModuleEntitlementResolver`).
-- Default `customer.admin` role has **no** blanket broker grants (Pest `LorryHireServiceTest`).
+- Current default `customer.admin` broker grants are defined in `docs/security/RBAC_PERMISSION_MATRIX.md`. Customer Admin receives applicable operational broker actions, including Delete where a Delete code exists. Tests may still grant extra codes explicitly when they construct a custom authorization path.
 
 ## Registers hub
 

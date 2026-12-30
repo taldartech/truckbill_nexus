@@ -132,7 +132,7 @@ export function LorryHireConfirmationDialog({
             open={open}
             onOpenChange={onOpenChange}
             tone={tone}
-            size={isEdit ? 'large' : 'xl'}
+            size="xl"
             title={
                 isEdit
                     ? `Confirm Lorry Hire Update — ${review.context.hireNumber ?? ''}`

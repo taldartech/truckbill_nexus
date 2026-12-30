@@ -6,9 +6,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   mysql-regression:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
 
     services:
       mysql:
@@ -49,7 +54,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.5'
           extensions: pdo_mysql, redis
@@ -71,6 +76,8 @@ jobs:
       - name: Run MySQL migrations
         run: php artisan migrate --force --no-interaction
 
+      # ParaTest accepts a single path, so each regression path runs in its own
+      # parallel process instead of one combined argument list.
       - name: Pest (MySQL — operational and parity regression)
         run: |
           set -euo pipefail
@@ -91,6 +98,7 @@ jobs:
 
   playwright-regression:
     runs-on: ubuntu-24.04
+    timeout-minutes: 40
 
     services:
       postgres:
@@ -133,7 +141,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.5'
           extensions: pdo_pgsql, redis
@@ -145,6 +153,14 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
+
+      - name: Cache Composer packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/composer
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
 
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist --optimize-autoloader
@@ -166,6 +182,14 @@ jobs:
 
       - name: Frontend production build
         run: npm run build
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
 
       - name: Install Playwright Chromium
         run: npx playwright install chromium --with-deps

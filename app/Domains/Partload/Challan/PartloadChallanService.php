@@ -682,7 +682,8 @@ final class PartloadChallanService
                         companyId: $company->id,
                         documentType: DocumentNumberType::PartloadChallan,
                         scopeType: DocumentNumberScopeType::Company,
-                        branchId: null,
+                        branchId: $branch->id,
+                        documentDate: filled($payload['challan_date'] ?? null) ? (string) $payload['challan_date'] : null,
                     );
 
                     $lineSnapshots = [

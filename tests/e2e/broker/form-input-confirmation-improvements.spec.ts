@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+    fillOperationalMt,
     loginAndEnterBrokerBranch,
     openGoodHiresRegister,
 } from '../fixtures/broker-workflow';
@@ -90,10 +91,10 @@ test.describe('Form input and global confirmation improvements', () => {
         await expect(unitsLabel).not.toHaveAttribute('data-required', 'true');
         await expect(units).not.toHaveAttribute('required', '');
 
-        await page.getByLabel('Actual weight MT row 1').fill('7.5');
-        await page.getByLabel('Charged weight MT row 1').fill('8');
+        await fillOperationalMt(page, 'Actual weight MT row 1', '7.5');
+        await fillOperationalMt(page, 'Charged weight MT row 1', '8');
         await expect(page.getByLabel('Actual weight MT row 1')).toHaveValue(
-            '7.5',
+            '7.500',
         );
         await expect(units).toHaveValue('');
 

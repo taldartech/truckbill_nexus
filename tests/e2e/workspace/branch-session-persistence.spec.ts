@@ -8,15 +8,15 @@ import {
 
 async function assertInBranchPanel(page: Page): Promise<void> {
     await expect(page).toHaveURL(
-        /\/(operations|lorry-receipts|parties|vehicles)/,
+        /\/(dashboard|lorry-receipts|parties|vehicles)/,
     );
     await expect(
-        page.getByRole('button', { name: /Return to Owner Portal/i }),
+        page.getByRole('button', { name: /Exit Branch/i }).first(),
     ).toBeVisible({ timeout: 15_000 });
 }
 
 async function assertInOwnerPanel(page: Page): Promise<void> {
-    await expect(page).toHaveURL(/\/management/);
+    await expect(page).toHaveURL(/\/dashboard/);
     await expect(
         page
             .getByRole('heading', { name: /Owner|Companies|Dashboard/i })
@@ -48,15 +48,17 @@ test.describe('Branch workspace session persistence', () => {
         ).toBeVisible({ timeout: 20_000 });
         await assertInBranchPanel(page);
 
-        // Hover Owner-adjacent chrome that previously prefetched /management.
-        const returnBtn = page.getByRole('button', {
-            name: /Return to Owner Portal/i,
-        });
+        // Hover Owner-adjacent chrome that previously prefetched /dashboard.
+        const returnBtn = page
+            .getByRole('button', {
+                name: /Exit Branch/i,
+            })
+            .first();
         await returnBtn.hover();
         await page.waitForTimeout(750);
 
         await page.goto('/operations');
-        await expect(page).toHaveURL(/\/operations/);
+        await expect(page).toHaveURL(/\/dashboard/);
         await assertInBranchPanel(page);
 
         await page.reload();
@@ -88,15 +90,15 @@ test.describe('Branch workspace session persistence', () => {
 
         const tab2 = await context.newPage();
         await tab2.goto('/operations');
-        await expect(tab2).toHaveURL(/\/operations/, { timeout: 20_000 });
+        await expect(tab2).toHaveURL(/\/dashboard/, { timeout: 20_000 });
         await expect(
-            tab2.getByRole('button', { name: /Return to Owner Portal/i }),
+            tab2.getByRole('button', { name: /Exit Branch/i }).first(),
         ).toBeVisible({ timeout: 15_000 });
 
         await page.goto('/parties');
         await expect(page).toHaveURL(/\/parties/, { timeout: 20_000 });
         await expect(
-            page.getByRole('button', { name: /Return to Owner Portal/i }),
+            page.getByRole('button', { name: /Exit Branch/i }).first(),
         ).toBeVisible();
 
         await tab2.close();

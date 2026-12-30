@@ -26,4 +26,13 @@ enum DocumentNumberType: string
     case StockAdjustment = 'stock_adjustment';
     case VehicleMaintenance = 'vehicle_maintenance';
     case VehicleBreakdown = 'vehicle_breakdown';
+    case AccountingContra = 'accounting_contra';
+    case AccountingPayment = 'accounting_payment';
+    case AccountingReceipt = 'accounting_receipt';
+    case AccountingJournal = 'accounting_journal';
+    case AccountingSales = 'accounting_sales';
+    case AccountingPurchase = 'accounting_purchase';
+    case AccountingCreditNote = 'accounting_credit_note';
+    case AccountingDebitNote = 'accounting_debit_note';
+    case AccountingOpening = 'accounting_opening';
 }

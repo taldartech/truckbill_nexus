@@ -59,7 +59,7 @@ test('customer can log in and first session is accepted', function () {
 
     expect(CustomerWebSession::query()->where('user_id', $user->id)->value('session_id'))->toBe($sessionId);
 
-    $this->get(route('dashboard'))->assertOk();
+    $this->get(route('dashboard'))->assertRedirect(route('workspace.no-access'));
 });
 
 test('customer second successful login invalidates the first session', function () {
@@ -77,7 +77,7 @@ test('customer second successful login invalidates the first session', function 
         ->and($service->isCustomerSessionValid($user, 'customer-session-one'))->toBeFalse()
         ->and($service->isCustomerSessionValid($user, $secondSessionId))->toBeTrue();
 
-    $this->get(route('dashboard'))->assertOk();
+    $this->get(route('dashboard'))->assertRedirect(route('workspace.no-access'));
 });
 
 test('failed customer login does not invalidate the existing session', function () {
@@ -204,7 +204,7 @@ test('password change revokes other sessions but keeps current', function () {
         ->and(CustomerWebSession::query()->where('user_id', $user->id)->value('session_id'))->toBe($current)
         ->and(AuditEntry::query()->where('remark', 'Password changed; other web sessions revoked')->exists())->toBeTrue();
 
-    $this->get(route('dashboard'))->assertOk();
+    $this->get(route('dashboard'))->assertRedirect(route('workspace.no-access'));
 });
 
 test('failed password change does not revoke sessions', function () {
@@ -367,7 +367,7 @@ test('registration remains disabled and session cookie flags remain secure defau
 
 test('customer session middleware does not break guest routes', function () {
     $this->get(route('login'))->assertOk();
-    $this->get(route('home'))->assertOk();
+    $this->get(route('home'))->assertRedirect(route('login'));
 });
 
 test('customer session registry lock serializes replacement', function () {

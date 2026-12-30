@@ -26,24 +26,22 @@ const inventoryPath = path.resolve(
     'route-inventory.json',
 );
 
-/** Canonical /management owner panel leaves (legacy /owner/* URLs 301 away). */
+/** Canonical /dashboard owner panel leaves (legacy /owner/* URLs 301 away). */
 const OWNER_PANEL_PATHS: Array<{ path: string; module: string }> = [
-    { path: '/management/companies', module: 'owner' },
-    { path: '/management/branches', module: 'owner' },
-    { path: '/management/users', module: 'owner' },
-    { path: '/management/subscriptions', module: 'owner' },
-    { path: '/management/support/tickets', module: 'owner' },
-    { path: '/management/company/settings', module: 'owner' },
-    { path: '/management/audit', module: 'owner' },
-    { path: '/management/print-configuration', module: 'owner' },
-    { path: '/management/subscription', module: 'owner' },
-    { path: '/management/subscription/credits', module: 'owner' },
-    { path: '/management/subscription/invoices', module: 'owner' },
-    { path: '/management/subscription/payments', module: 'owner' },
-    { path: '/management/subscription/purchase', module: 'owner' },
-    { path: '/management/company/audit', module: 'owner' },
-    { path: '/management/company/branches', module: 'owner' },
-    { path: '/management/company/users', module: 'owner' },
+    { path: '/companies', module: 'owner' },
+    { path: '/branches', module: 'owner' },
+    { path: '/users', module: 'owner' },
+    { path: '/subscriptions', module: 'owner' },
+    { path: '/help/tickets', module: 'owner' },
+    { path: '/companies', module: 'owner' },
+    { path: '/audit-logs', module: 'owner' },
+    { path: '/print-configuration', module: 'owner' },
+    { path: '/subscriptions', module: 'owner' },
+    { path: '/subscriptions', module: 'owner' },
+    { path: '/subscriptions/purchase', module: 'owner' },
+    { path: '/audit-logs', module: 'owner' },
+    { path: '/branches', module: 'owner' },
+    { path: '/users', module: 'owner' },
     { path: '/settings/profile', module: 'owner' },
     { path: '/settings/security', module: 'owner' },
     { path: '/settings/appearance', module: 'owner' },
@@ -140,7 +138,7 @@ test.describe('Global UX certification — admin / owner panel sweep', () => {
         await postWorkspaceContext(
             page,
             companyContextUrl(companyId),
-            '/management',
+            '/dashboard',
         );
 
         const failures = await runTargets(page, OWNER_PANEL_PATHS);

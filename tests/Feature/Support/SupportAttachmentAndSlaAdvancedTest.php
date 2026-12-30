@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__.'/../../Support/PlatformSupportTicketHelpers.php';
 require_once __DIR__.'/../../Support/RbacPersonaHelpers.php';
 
+use App\Domains\Auth\WebSessionService;
 use App\Domains\Support\Enums\SupportSlaEventType;
 use App\Domains\Support\Enums\SupportTicketPriority;
 use App\Domains\Support\Enums\SupportTicketSource;
@@ -12,6 +13,7 @@ use App\Domains\Support\Enums\SupportTicketStatus;
 use App\Domains\Support\SupportAttachmentService;
 use App\Domains\Support\SupportSlaBreachService;
 use App\Domains\Support\SupportTicketService;
+use App\Models\CustomerWebSession;
 use App\Models\Support\SupportSetting;
 use App\Models\Support\SupportSlaRule;
 use App\Models\Support\SupportTicket;
@@ -111,7 +113,10 @@ test('owner http create accepts multipart attachments', function (): void {
     $ticket = SupportTicket::query()->where('subject', 'Owner http attachment ticket')->firstOrFail();
     expect(SupportTicketAttachment::query()->where('ticket_id', $ticket->id)->count())->toBe(1);
 
-    rbacHttpAs($ctx['owner'], ['company' => $ctx['company'], 'branch' => $ctx['branch']]);
+    test()->flushSession();
+    CustomerWebSession::query()->where('user_id', $ctx['owner']->id)->delete();
+    $this->actingAs($ctx['owner']);
+    session()->forget(WebSessionService::SESSION_VERSION_KEY);
     $this->get(route('owner.support.tickets.show', $ticket))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->has('messages.0.attachments', 1));

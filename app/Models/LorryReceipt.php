@@ -8,7 +8,6 @@ use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use Database\Factories\LorryReceiptFactory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -21,6 +20,7 @@ use Illuminate\Support\Str;
  * @property LrStatus $status
  * @property Carbon|null $lr_date
  * @property Carbon|null $lc_date
+ * @property string|null $client_reference_number
  * @property Carbon|null $delivered_at
  * @property Carbon|null $cancelled_at
  * @property PartloadFreightPaymentTerm|null $freight_payment_term
@@ -51,7 +51,7 @@ class LorryReceipt extends Model
 
     protected $fillable = [
         'id', 'company_id', 'branch_id', 'workflow_context', 'lr_number',
-        'external_gr_number', 'client_invoice_number', 'lc_number', 'lc_date', 'seal_number',
+        'external_gr_number', 'client_invoice_number', 'client_reference_number', 'lc_number', 'lc_date', 'seal_number',
         'reference_by', 'reference_by_party_id',
         'lr_date',
         'from_text', 'to_text', 'from_station_id', 'to_station_id',

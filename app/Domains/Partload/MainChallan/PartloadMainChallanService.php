@@ -468,7 +468,8 @@ final class PartloadMainChallanService
                         companyId: $company->id,
                         documentType: DocumentNumberType::PartloadMainChallan,
                         scopeType: DocumentNumberScopeType::Company,
-                        branchId: null,
+                        branchId: $branch->id,
+                        documentDate: filled($payload['main_challan_date'] ?? null) ? (string) $payload['main_challan_date'] : null,
                     );
 
                     $main = PartloadMainChallan::query()->create([

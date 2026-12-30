@@ -10,21 +10,22 @@ use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\Exceptions\DocumentPrintException;
 use App\Domains\Print\Pdf\HeadlessChromePdfRenderer;
 use App\Domains\Print\Pdf\UnifiedPdfRenderer;
+use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
-use App\Domains\Tax\CustomerInvoiceGstPrintPolicy;
-use App\Models\BankCashAccount;
 use App\Models\Branch;
-use App\Models\BrokerInvoice;
 use App\Models\Company;
 use App\Models\LorryReceipt;
 use App\Models\PartloadChallan;
 use App\Models\PartloadDeliveryReceipt;
 use App\Models\PartloadMainChallan;
+use App\Models\SubscriptionInvoice;
 use App\Models\TransporterVoucher;
 use App\Models\User;
 use App\Support\Formatting\DisplayNumberFormatter;
 use App\Support\Money\DecimalMoney;
 use App\Support\Presentation\PostalAddressFormatter;
+use App\Support\Print\SignatureImageTrimmer;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Unified authoritative document attachment & PDF generation facade shared across
@@ -42,6 +43,7 @@ final class DocumentPrintAttachmentService
         ?PrintTemplateResolver $resolver = null,
         ?DocumentPrintDataProvider $dataProvider = null,
         ?UnifiedPdfRenderer $renderer = null,
+        private readonly SubscriptionInvoiceDocumentService $subscriptionInvoices = new SubscriptionInvoiceDocumentService,
     ) {
         $this->resolver = $resolver ?? new PrintTemplateResolver(
             new PrintTemplateRegistry,
@@ -88,7 +90,7 @@ final class DocumentPrintAttachmentService
                 'paper_size' => 'A4',
                 'orientation' => 'portrait',
                 'resolution' => 'approved_snapshot',
-                'filename' => "{$slug}-subscription_tax_invoice.pdf",
+                'filename' => $this->subscriptionInvoicePdfFilename((string) ($fallbackLabel ?: $subjectId)),
             ];
         }
 
@@ -170,15 +172,12 @@ final class DocumentPrintAttachmentService
         );
 
         $html = $this->renderTemplateHtml($document, $company->id, (string) ($company->city ?? ''), (string) ($company->mobile ?? ''), $hideFreight ? false : null, $subjectType, $subjectId, $branch);
-        $bytes = $html !== null
-            ? (new HeadlessChromePdfRenderer)->renderHtml($html)
-            : null;
-        if ($bytes === null) {
-            $bytes = $this->renderer->render($document);
-        }
+        $bytes = $this->pdfBytesForDocument($document, $html, $subjectType);
         $fallbackSlug = preg_replace('/[^a-zA-Z0-9_-]+/', '-', strtolower((string) ($payload['subject'] ?? $subjectType.'-'.$subjectId)));
         $fallbackSlug = trim((string) $fallbackSlug, '-') ?: 'document';
-        $defaultFilename = "{$fallbackSlug}-{$document['template_key']}.pdf";
+        $defaultFilename = $subjectType === 'subscription_invoice'
+            ? $this->subscriptionInvoicePdfFilename((string) ($document['document_number'] ?? $payload['subject'] ?? $subjectId))
+            : "{$fallbackSlug}-{$document['template_key']}.pdf";
 
         return [
             'filename' => (string) ($payload['attachment_filename'] ?? $defaultFilename),
@@ -217,17 +216,18 @@ final class DocumentPrintAttachmentService
         );
 
         $html = $this->renderTemplateHtml($document, $company->id, (string) ($company->city ?? ''), (string) ($company->mobile ?? ''), $withFreight, $subjectType, $subjectId, $branch);
-        $bytes = $html !== null
-            ? (new HeadlessChromePdfRenderer)->renderHtml($html)
-            : null;
-        if ($bytes === null) {
-            $bytes = $this->renderer->render($document);
+        $bytes = $this->pdfBytesForDocument($document, $html, $subjectType);
+        $rawNumber = (string) ($document['document_number'] ?: $subjectId);
+        if ($subjectType === 'subscription_invoice') {
+            $filename = $this->subscriptionInvoicePdfFilename($rawNumber);
+        } else {
+            $docNum = preg_replace('/[^a-zA-Z0-9_-]+/', '-', strtolower($rawNumber));
+            $docNum = trim((string) $docNum, '-') ?: 'document';
+            $filename = "{$docNum}-{$document['template_key']}.pdf";
         }
-        $docNum = preg_replace('/[^a-zA-Z0-9_-]+/', '-', strtolower((string) ($document['document_number'] ?: $subjectId)));
-        $docNum = trim((string) $docNum, '-') ?: 'document';
 
         return [
-            'filename' => "{$docNum}-{$document['template_key']}.pdf",
+            'filename' => $filename,
             'bytes' => $bytes,
             'template_key' => (string) $document['template_key'],
             'resolution' => (string) $document['resolution'],
@@ -249,12 +249,28 @@ final class DocumentPrintAttachmentService
         $type = (string) ($document['document_type'] ?? '');
         $templateKey = (string) ($document['template_key'] ?? '');
 
+        if ($type === 'subscription_invoice' && $subjectId !== '') {
+            $invoice = SubscriptionInvoice::query()
+                ->where('company_id', $companyId)
+                ->find($subjectId);
+            if ($invoice !== null && $invoice->isApprovedForCustomer()) {
+                return $this->subscriptionInvoices->renderHtml($invoice);
+            }
+
+            return null;
+        }
+
         $viewName = match ([$type, $templateKey]) {
             [PrintDocumentType::OwnfleetBilty->value, 'ownfleet_bilty'] => 'print.template.ownfleet-bilty',
             [PrintDocumentType::OwnfleetBilty->value, 'ownfleet_bilty_gst'] => 'print.template.ownfleet-bilty-gst',
             [PrintDocumentType::PartloadBilty->value, 'partload'] => 'print.template.partload-bilty',
             [PrintDocumentType::PartloadBilty->value, 'partload_bilingual'] => 'print.template.partload-bilingual',
             [PrintDocumentType::CustomerInvoice->value, 'standard'] => 'print.template.standard-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'emerald'] => 'print.template.standard-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'partload'] => 'print.template.standard-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'broker_classic'] => 'print.template.broker-classic-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'legacy_modern'] => 'print.template.legacy-modern-invoice',
+            [PrintDocumentType::CustomerInvoice->value, 'legacy_compact'] => 'print.template.legacy-compact-invoice',
             [PrintDocumentType::Challan->value, 'partload_challan'] => 'print.template.partload-challan',
             [PrintDocumentType::MainChallan->value, 'partload_main_challan'] => 'print.template.partload-main-challan',
             [PrintDocumentType::DeliveryReceipt->value, 'partload_delivery_receipt'] => 'print.template.partload-delivery-receipt',
@@ -272,6 +288,9 @@ final class DocumentPrintAttachmentService
             ? 'data:image/png;base64,'.base64_encode($logoBytes)
             : null;
         $signatureBytes = $company['signature_bytes'] ?? null;
+        if ($templateKey === 'ownfleet_bilty_gst' && is_string($signatureBytes) && $signatureBytes !== '') {
+            $signatureBytes = SignatureImageTrimmer::trim($signatureBytes);
+        }
         $signatureDataUri = (is_string($signatureBytes) && $signatureBytes !== '')
             ? 'data:image/png;base64,'.base64_encode($signatureBytes)
             : null;
@@ -302,11 +321,14 @@ final class DocumentPrintAttachmentService
             ->all();
 
         $includeFreight = $withFreight !== false && ($document['freight_visible'] ?? true) !== false;
+        $invoiceHeaderPhone = $type === PrintDocumentType::CustomerInvoice->value
+            ? (string) ($document['header_phone'] ?? '')
+            : '';
+        $invoiceHeaderEmail = $type === PrintDocumentType::CustomerInvoice->value
+            ? (string) ($document['header_email'] ?? '')
+            : '';
 
         $standardInvoiceData = null;
-        if ($type === PrintDocumentType::CustomerInvoice->value && $templateKey === 'standard' && $subjectType === 'broker_invoice' && $subjectId !== '') {
-            $standardInvoiceData = $this->buildStandardBrokerInvoiceData($companyId, $subjectId, $includeFreight);
-        }
 
         $partloadChallanData = null;
         if ($type === PrintDocumentType::Challan->value && $templateKey === 'partload_challan' && $subjectType === 'partload_challan' && $subjectId !== '') {
@@ -350,6 +372,9 @@ final class DocumentPrintAttachmentService
             'show_company_logo' => (bool) ($document['options']['show_company_logo'] ?? true),
             'show_logo_watermark' => (bool) ($document['options']['show_logo_watermark'] ?? true),
             'with_freight' => $includeFreight,
+            'invoiceTerms' => is_array($standardInvoiceData)
+                ? ($standardInvoiceData['invoice_terms'] ?? null)
+                : ($document['invoice_terms'] ?? null),
             'company' => [
                 'name' => (string) ($company['name'] ?? ''),
                 'gstin' => (string) ($company['gstin'] ?? ''),
@@ -363,9 +388,14 @@ final class DocumentPrintAttachmentService
                     )
                     : (string) ($company['address'] ?? ''),
                 'city' => $companyCity,
-                'mobile' => $type === PrintDocumentType::OwnfleetBilty->value && filled($branch?->contact_number)
-                    ? (string) $branch->contact_number
-                    : ($companyMobile !== '' ? $companyMobile : (string) ($company['contact'] ?? '')),
+                'mobile' => $type === PrintDocumentType::CustomerInvoice->value
+                    ? $invoiceHeaderPhone
+                    : ($type === PrintDocumentType::OwnfleetBilty->value && filled($branch?->contact_number)
+                        ? (string) $branch->contact_number
+                        : ($companyMobile !== '' ? $companyMobile : (string) ($company['contact'] ?? ''))),
+                'email' => $type === PrintDocumentType::CustomerInvoice->value
+                    ? $invoiceHeaderEmail
+                    : (string) ($company['email'] ?? ''),
                 'logo_data_uri' => $logoDataUri,
                 'signature_data_uri' => $signatureDataUri,
             ],
@@ -446,9 +476,9 @@ final class DocumentPrintAttachmentService
             'destination' => (string) ($lr->toStation->name ?? ($lr->to_text ?? '—')),
             'goods_description' => $goodsLabels !== [] ? implode(', ', $goodsLabels) : '',
             'pickup_date' => $lr->lr_date?->toDateString() ?: '',
-            'total_weight' => DisplayNumberFormatter::kgAsMt($weightKg),
+            'total_weight' => DisplayNumberFormatter::printWeightFromKg($weightKg),
             'packages' => $hasPackages ? (string) $packageTotal : '',
-            'declared_value' => $lr->goods_value !== null ? (string) $lr->goods_value : '',
+            'declared_value' => app(OwnFleetBiltyDeclaredValue::class)->formatted($lr) ?? '',
             'freight_total' => DisplayNumberFormatter::amount($lr->freight_total ?? 0),
             'ewb_number' => $ewb !== null ? (string) $ewb->ewb_number : '',
             'ewb_date' => $ewb?->ewb_date?->toDateString() ?: '',
@@ -477,87 +507,6 @@ final class DocumentPrintAttachmentService
     /**
      * @return array<string, mixed>|null
      */
-    private function buildStandardBrokerInvoiceData(string $companyId, string $invoiceId, bool $includeFreight = true): ?array
-    {
-        $invoice = BrokerInvoice::query()
-            ->where('company_id', $companyId)
-            ->with(['billingCustomer', 'lines.lorryReceipt.toStation', 'lines.lorryReceipt.vehicle', 'lines.lorryReceipt.goodsRows', 'payments'])
-            ->find($invoiceId);
-        if ($invoice === null) {
-            return null;
-        }
-
-        $bank = BankCashAccount::query()
-            ->where('company_id', $companyId)
-            ->where('account_kind', 'bank')
-            ->where('is_active', true)
-            ->orderByDesc('id')
-            ->first(['name', 'account_holder_name', 'bank_name', 'account_number', 'ifsc']);
-
-        $tdsTotal = DecimalMoney::sum(
-            $invoice->payments->whereNull('deleted_at')->pluck('tds_amount'),
-            2,
-        );
-        $snapshot = is_array($invoice->gst_rate_snapshot) ? $invoice->gst_rate_snapshot : [];
-        $hideGstDetails = (new CustomerInvoiceGstPrintPolicy)->hidesGstDetails($snapshot);
-
-        $rows = [];
-        foreach ($invoice->lines as $idx => $line) {
-            $lr = $line->lorryReceipt;
-            $chargedKg = '0.000';
-            $packageCount = '0.000';
-            if ($lr !== null) {
-                $chargedKg = DecimalMoney::sum($lr->goodsRows->pluck('charged_weight'), 3);
-                $packageCount = DecimalMoney::sum($lr->goodsRows->pluck('package_count'), 3);
-            }
-            if (bccomp($chargedKg, '0', 3) === 1) {
-                $wt = DisplayNumberFormatter::kgAsMt($chargedKg);
-            } elseif (bccomp($packageCount, '0', 3) === 1) {
-                $wt = DisplayNumberFormatter::quantity($packageCount).' Pkgs';
-            } else {
-                $wt = '—';
-            }
-            $rows[] = [
-                'sr' => $idx + 1,
-                'gr_memo' => $lr?->lr_number ?: ($line->description ?: '—'),
-                'date' => $lr?->lr_date?->format('d-m-Y') ?: '—',
-                'truck_no' => $lr?->vehicle?->registration_number ?: '—',
-                'destination' => $lr?->toStation?->name ?: ($lr?->to_text ?: '—'),
-                'party_inv' => $lr?->client_invoice_number ?: '—',
-                'lc_number' => filled($line->lc_number) ? (string) $line->lc_number : '',
-                'lc_date' => $line->lc_date?->format('d-m-Y') ?: '',
-                'wt_pkgs' => $wt,
-                'freight' => $this->moneyText($line->freight_amount ?? $line->line_total ?? 0, $includeFreight),
-                'charges' => $this->moneyText($line->charges_amount ?? 0, $includeFreight),
-                'shrt_dmg' => $this->moneyText($line->shortage_damage_amount ?? 0, $includeFreight),
-                'amount' => $this->moneyText($line->line_total ?? 0, $includeFreight),
-            ];
-        }
-
-        return [
-            'bank' => $bank ? [
-                'bank_name' => $bank->bank_name,
-                'account_name' => $bank->account_holder_name ?: $bank->name,
-                'account_number' => $bank->account_number,
-                'ifsc' => $bank->ifsc,
-            ] : null,
-            'rows' => $rows,
-            'taxable_value' => $this->moneyText($invoice->taxable_total, $includeFreight),
-            'total_gst' => $this->moneyText($invoice->gst_amount, $includeFreight),
-            'grand_total' => $this->moneyText($invoice->invoice_total, $includeFreight),
-            'received_tds' => $includeFreight
-                ? $this->moneyText($invoice->amount_received, true).' / '.$this->moneyText($tdsTotal, true)
-                : '—',
-            'balance_due' => $this->moneyText($invoice->balance_due, $includeFreight),
-            'reverse_charge' => strtolower((string) data_get($invoice->gst_rate_snapshot, 'tax_liability', '')) === 'rcm' ? 'Yes' : 'No',
-            'hide_gst_details' => $hideGstDetails,
-            'document_heading' => (new CustomerInvoiceGstPrintPolicy)->documentHeading($hideGstDetails),
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
     private function buildPartloadChallanData(string $companyId, string $challanId, bool $includeFreight = true): ?array
     {
         $challan = PartloadChallan::query()
@@ -579,7 +528,7 @@ final class DocumentPrintAttachmentService
             return null;
         }
 
-        $fmtKg = static fn (mixed $kg): string => DisplayNumberFormatter::weightKg($kg);
+        $fmtKg = static fn (mixed $kg): string => DisplayNumberFormatter::printWeightFromKg($kg);
 
         $lines = [];
         $totalBookingFreight = DecimalMoney::zero();
@@ -603,7 +552,7 @@ final class DocumentPrintAttachmentService
                 'item_name' => filled($itemNames) ? $itemNames : '—',
                 'to_station' => $line->toStation?->name ?: '—',
                 'consignee_name' => $lr?->consignee?->name ?: '—',
-                'weight' => DisplayNumberFormatter::weightKg($line->weight_kg),
+                'weight' => DisplayNumberFormatter::printWeightFromKg($line->weight_kg),
                 'freight' => $this->moneyText($freight, $includeFreight),
             ];
         }
@@ -636,7 +585,7 @@ final class DocumentPrintAttachmentService
             'to' => $challan->toStation?->name ?: '—',
             'lines' => $lines,
             'total_packages' => rtrim(rtrim((string) $challan->total_packages, '0'), '.') ?: '0',
-            'total_weight' => DisplayNumberFormatter::weightKg($challan->total_weight_kg),
+            'total_weight' => DisplayNumberFormatter::printWeightFromKg($challan->total_weight_kg),
             'total_booking_freight' => $this->moneyText($totalBookingFreight, $includeFreight),
             'total_crossing_freight' => $this->moneyText($crossingFreight, $includeFreight),
             'left_total' => $this->moneyText($leftTotal, $includeFreight),
@@ -682,7 +631,7 @@ final class DocumentPrintAttachmentService
         }
 
         $trimNum = static fn (mixed $v): string => rtrim(rtrim((string) ($v ?? '0'), '0'), '.') ?: '0';
-        $fmtKg = static fn (mixed $kg): string => DisplayNumberFormatter::weightKg($kg);
+        $fmtKg = static fn (mixed $kg): string => DisplayNumberFormatter::printWeightFromKg($kg);
 
         $lines = [];
         $totalPaidFrt = DecimalMoney::zero();
@@ -718,7 +667,7 @@ final class DocumentPrintAttachmentService
                 'challan_no' => $ch?->challan_number ?: '—',
                 'to_station' => $ch?->toStation?->name ?: '—',
                 'nugs' => $trimNum($ch->total_packages ?? 0),
-                'weight' => DisplayNumberFormatter::weightKg($ch->total_weight_kg ?? 0),
+                'weight' => DisplayNumberFormatter::printWeightFromKg($ch->total_weight_kg ?? 0),
                 'paid_frt' => $this->moneyText($paid, $includeFreight),
                 'to_pay_frt' => $this->moneyText($toPay, $includeFreight),
                 'lab_cro' => $includeFreight ? $this->plainAmount($labCro) : '—',
@@ -760,7 +709,7 @@ final class DocumentPrintAttachmentService
             'to' => $main->toStation?->name ?: '—',
             'lines' => $lines,
             'total_packages' => $trimNum($main->total_packages),
-            'total_weight' => DisplayNumberFormatter::weightKg($main->total_weight_kg),
+            'total_weight' => DisplayNumberFormatter::printWeightFromKg($main->total_weight_kg),
             'total_paid_frt' => $this->moneyText($totalPaidFrt, $includeFreight),
             'total_to_pay_frt' => $this->moneyText($totalToPayFrt, $includeFreight),
             'total_lab_cro' => $includeFreight ? $this->plainAmount($totalLabCro) : '—',
@@ -830,7 +779,7 @@ final class DocumentPrintAttachmentService
                 $weightKg = DecimalMoney::normalize($inward->weight_kg, 3);
             }
         }
-        $weightStr = DisplayNumberFormatter::weightKg($weightKg);
+        $weightStr = DisplayNumberFormatter::printWeightFromKg($weightKg);
         $basis = strtoupper((string) (
             $lr?->freight_payment_term?->label()
             ?: ($inward !== null ? $inward->basis_of_booking : null)
@@ -947,5 +896,47 @@ final class DocumentPrintAttachmentService
         $grouped = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $whole) ?? $whole;
 
         return ($negative ? '-' : '').$grouped.'.'.$fraction;
+    }
+
+    /**
+     * @param  array<string, mixed>  $document
+     */
+    private function pdfBytesForDocument(array $document, ?string $html, string $subjectType): string
+    {
+        $chrome = new HeadlessChromePdfRenderer;
+        $bytes = $html !== null ? $chrome->renderHtml($html) : null;
+
+        if ($subjectType === 'subscription_invoice') {
+            if (is_string($bytes) && str_starts_with($bytes, '%PDF')) {
+                return $bytes;
+            }
+
+            $reason = $chrome->lastFailureReason()
+                ?? ($html === null
+                    ? 'Approved subscription invoice HTML was not available for PDF rendering.'
+                    : 'Headless Chrome returned no PDF.');
+
+            Log::error('Subscription invoice PDF rendering failed.', [
+                'reason' => $reason,
+            ]);
+
+            throw new DocumentPrintException(
+                'pdf_renderer_unavailable',
+                'The subscription invoice PDF could not be generated. Please try again later or contact support.',
+            );
+        }
+
+        if ($bytes === null) {
+            return $this->renderer->render($document);
+        }
+
+        return $bytes;
+    }
+
+    private function subscriptionInvoicePdfFilename(string $invoiceNumber): string
+    {
+        $safe = preg_replace('/[^A-Za-z0-9._-]+/', '-', $invoiceNumber);
+
+        return (trim((string) $safe, '-') ?: 'subscription-invoice').'.pdf';
     }
 }

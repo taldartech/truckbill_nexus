@@ -3,7 +3,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import { e2eArtisanEnv, e2eProcessEnv } from './e2e-environment';
 import { loginAs } from './fixtures/auth';
+import { restoreSharedDemoWorkspace } from './fixtures/restore-demo-workspace';
 import {
     activateSubscriptionViaDirectPayment,
     assertSimulateCheckoutRoutesRemoved,
@@ -25,10 +27,8 @@ const PROFILE_1_EDITED_NAME = 'E2E TruckBill West Revised LLP';
 const PROFILE_2_NAME = 'E2E TruckBill North Billing Pvt Ltd';
 
 function runPhp(code: string): string {
-    if (
-        process.env.DB_DATABASE !== 'nexus_test' &&
-        process.env.APP_ENV !== 'testing'
-    ) {
+    const env = e2eProcessEnv();
+    if (env.DB_DATABASE !== 'nexus_test' && env.APP_ENV !== 'testing') {
         throw new Error(
             'Refusing E2E fixture setup outside nexus_test / testing environment.',
         );
@@ -37,10 +37,7 @@ function runPhp(code: string): string {
     try {
         return execFileSync('php', ['artisan', 'tinker', '--execute', code], {
             cwd: process.cwd(),
-            env: {
-                ...process.env,
-                CACHE_STORE: process.env.CACHE_STORE ?? 'file',
-            },
+            env: e2eArtisanEnv(),
             encoding: 'utf8',
             timeout: 120_000,
             stdio: ['ignore', 'pipe', 'pipe'],
@@ -54,10 +51,8 @@ function runPhp(code: string): string {
 }
 
 function seedIsolatedFixtures(): void {
-    if (
-        process.env.DB_DATABASE !== 'nexus_test' ||
-        process.env.APP_ENV !== 'testing'
-    ) {
+    const env = e2eProcessEnv();
+    if (env.DB_DATABASE !== 'nexus_test' || env.APP_ENV !== 'testing') {
         throw new Error(
             'Refusing E2E migrate:fresh outside nexus_test / testing.',
         );
@@ -67,10 +62,7 @@ function seedIsolatedFixtures(): void {
         ['artisan', 'migrate:fresh', '--force', '--no-interaction'],
         {
             cwd: process.cwd(),
-            env: {
-                ...process.env,
-                CACHE_STORE: process.env.CACHE_STORE ?? 'file',
-            },
+            env: e2eArtisanEnv(),
             encoding: 'utf8',
             timeout: 120_000,
             stdio: ['ignore', 'pipe', 'pipe'],
@@ -80,13 +72,17 @@ function seedIsolatedFixtures(): void {
     const php = `
 use App\\Domains\\Company\\CompanyWorkspaceService;
 use App\\Domains\\Rbac\\Enums\\PermissionDomain;
+use App\\Domains\\Rbac\\PermissionCodes;
+use App\\Domains\\Rbac\\PermissionMasterService;
 use App\\Domains\\Rbac\\RoleAssignmentService;
 use App\\Models\\City;
 use App\\Models\\Company;
 use App\\Models\\GstRate;
 use App\\Models\\InternalRoleAssignment;
+use App\\Models\\Permission;
 use App\\Models\\PlatformBillingProfile;
 use App\\Models\\Role;
+use App\\Models\\RolePermission;
 use App\\Models\\State;
 use App\\Models\\SubscriptionInvoice;
 use App\\Models\\SubscriptionTaxSetting;
@@ -145,7 +141,37 @@ $makeUser = static function (string $email, string $name, string $type, bool $su
 
 $superAdmin = $makeUser('${EMAILS.superAdmin}', 'E2E Super Admin', 'internal', true);
 $admin = $makeUser('${EMAILS.internalAdmin}', 'E2E Internal Admin', 'internal', false);
-$adminRole = Role::query()->where('domain', PermissionDomain::Internal->value)->where('slug', 'internal.admin')->firstOrFail();
+$master = app(PermissionMasterService::class);
+$adminRole = Role::query()
+    ->where('domain', PermissionDomain::Internal->value)
+    ->where('slug', 'e2e.internal.billing')
+    ->first();
+if ($adminRole === null) {
+    $adminRole = $master->createRole($superAdmin, [
+        'domain' => PermissionDomain::Internal,
+        'name' => 'E2E Billing Admin',
+        'slug' => 'e2e.internal.billing',
+        'description' => 'E2E fixture role for Direct Payment and invoice approval',
+    ]);
+}
+foreach ([
+    PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_VIEW,
+    PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE,
+    PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_VIEW,
+    PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_RECORD,
+    PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_VERIFY,
+] as $code) {
+    $permission = Permission::query()->where('code', $code)->firstOrFail();
+    $alreadyAssigned = RolePermission::query()
+        ->where('role_id', $adminRole->id)
+        ->where('permission_id', $permission->id)
+        ->whereNull('deactivated_at')
+        ->whereNull('deleted_at')
+        ->exists();
+    if (! $alreadyAssigned) {
+        $master->assignPermissionToRole($superAdmin, $adminRole, $permission, 'E2E grant '.$code);
+    }
+}
 InternalRoleAssignment::query()->firstOrCreate(
     ['user_id' => $admin->id, 'role_id' => $adminRole->id, 'deactivated_at' => null],
     ['id' => (string) Str::uuid()],
@@ -262,6 +288,10 @@ test.describe
         seedIsolatedFixtures();
     });
 
+    test.afterAll(() => {
+        restoreSharedDemoWorkspace();
+    });
+
     test('authentication routing works cleanly across all internal and customer personas without branch redirect error', async ({
         browser,
     }) => {
@@ -313,7 +343,7 @@ test.describe
         const ctx5 = await browser.newContext();
         const p5 = await ctx5.newPage();
         await loginAs(p5, EMAILS.branchUser, PASSWORD);
-        await expect(p5).toHaveURL(/\/operations\/?$/, { timeout: 15_000 });
+        await expect(p5).toHaveURL(/\/dashboard\/?$/, { timeout: 15_000 });
         await logoutViaUi(p5);
         await p5.locator('#email').fill(EMAILS.superAdmin);
         await p5.locator('#password').fill(PASSWORD);
@@ -324,18 +354,18 @@ test.describe
         ).toHaveCount(0);
         await ctx5.close();
 
-        // 6. Customer Owner login lands on Owner Panel (/management)
+        // 6. Customer Owner login lands on Owner Panel (/dashboard)
         const ctx6 = await browser.newContext();
         const p6 = await ctx6.newPage();
         await loginAs(p6, EMAILS.owner, PASSWORD);
-        await expect(p6).toHaveURL(/\/management/, { timeout: 15_000 });
+        await expect(p6).toHaveURL(/\/dashboard/, { timeout: 15_000 });
         await ctx6.close();
 
         // 7. Customer User login lands on Branch Panel (/operations)
         const ctx7 = await browser.newContext();
         const p7 = await ctx7.newPage();
         await loginAs(p7, EMAILS.branchUser, PASSWORD);
-        await expect(p7).toHaveURL(/\/operations\/?$/, { timeout: 15_000 });
+        await expect(p7).toHaveURL(/\/dashboard\/?$/, { timeout: 15_000 });
         await ctx7.close();
     });
 
@@ -354,7 +384,8 @@ test.describe
         });
         await expect(
             adminPage.getByRole('heading', {
-                name: 'Company Billing Profiles',
+                name: 'Billing profiles',
+                exact: true,
             }),
         ).toBeVisible();
 
@@ -445,14 +476,17 @@ test.describe
         const ownerCtx = await browser.newContext();
         const ownerPage = await ownerCtx.newPage();
         await loginAs(ownerPage, EMAILS.owner, PASSWORD);
-        await ownerPage.goto('/management/subscription/purchase', {
+        await ownerPage.goto('/subscriptions/purchase', {
             waitUntil: 'networkidle',
         });
         await expect(ownerPage.getByText(/Status:\s*active/i)).toBeVisible({
             timeout: 15_000,
         });
 
-        await ownerPage.goto('/management/subscription/payments', {
+        const ownerPaymentsPath = `/companies/${companyId}/subscription/payments`;
+        const ownerInvoicesPath = `/companies/${companyId}/subscription/invoices`;
+
+        await ownerPage.goto(ownerPaymentsPath, {
             waitUntil: 'networkidle',
         });
         await expect(
@@ -462,7 +496,7 @@ test.describe
             ownerPage.getByRole('link', { name: /Download invoice/i }),
         ).toHaveCount(0);
 
-        await ownerPage.goto('/management/subscription/invoices', {
+        await ownerPage.goto(ownerInvoicesPath, {
             waitUntil: 'networkidle',
         });
         await expect(
@@ -476,11 +510,11 @@ test.describe
         expect(pendingId.length).toBeGreaterThan(10);
 
         const directShowResp = await ownerPage.goto(
-            `/management/subscription/invoices/${pendingId}`,
+            `${ownerInvoicesPath}/${pendingId}`,
         );
         expect(directShowResp?.status()).toBe(403);
         const directDownloadResp = await ownerPage.goto(
-            `/management/subscription/invoices/${pendingId}/download`,
+            `${ownerInvoicesPath}/${pendingId}/download`,
         );
         expect(directDownloadResp?.status()).toBe(403);
 
@@ -560,14 +594,14 @@ test.describe
         ).toHaveCount(0);
 
         // Step 4: Customer Owner can now view & download approved invoice from Owner Panel -> Payment History.
-        await ownerPage.goto('/management/subscription/payments', {
+        await ownerPage.goto(ownerPaymentsPath, {
             waitUntil: 'networkidle',
         });
         await expect(
             ownerPage.getByText('E2E-INV-2026-001').first(),
         ).toBeVisible({ timeout: 10_000 });
         const approvedShowResp = await ownerPage.goto(
-            `/management/subscription/invoices/${pendingId}`,
+            `${ownerInvoicesPath}/${pendingId}`,
             { waitUntil: 'networkidle' },
         );
         expect(approvedShowResp?.status()).toBe(200);
@@ -577,7 +611,7 @@ test.describe
         ).toBeVisible();
 
         const downloadResp = await ownerPage.request.get(
-            `/management/subscription/invoices/${pendingId}/download`,
+            `${ownerInvoicesPath}/${pendingId}/download`,
         );
         expect(downloadResp.status()).toBe(200);
         const downloadedHtml = await downloadResp.text();
@@ -616,7 +650,7 @@ test.describe
 
         // Step 6: Verify historical approved invoice snapshot remains completely UNCHANGED!
         const postEditDownload = await ownerPage.request.get(
-            `/management/subscription/invoices/${pendingId}/download`,
+            `${ownerInvoicesPath}/${pendingId}/download`,
         );
         expect(postEditDownload.status()).toBe(200);
         const postEditHtml = await postEditDownload.text();
@@ -633,7 +667,7 @@ test.describe
             moduleLabel: 'OwnFleet',
             transactionReference: `E2E-OWNFLEET-${Date.now()}`,
         });
-        await ownerPage.goto('/management/subscription/purchase', {
+        await ownerPage.goto('/subscriptions/purchase', {
             waitUntil: 'networkidle',
         });
         await expect(ownerPage.getByText(/Status:\s*active/i)).toBeVisible({

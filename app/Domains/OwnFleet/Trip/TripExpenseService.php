@@ -631,6 +631,25 @@ final class TripExpenseService
         }
     }
 
+    /**
+     * Business date of an event, kept inside the Trip's allowed expense window.
+     */
+    public function expenseDateFor(Trip $trip, Company $company, CarbonImmutable $occurredAt): string
+    {
+        $timezone = $this->companyTimezone($company);
+        $trip->loadMissing('lorryReceipt');
+
+        $date = $occurredAt->timezone($timezone)->toDateString();
+        $start = $this->tripExpenseStartBusinessDate($trip, $timezone);
+        $end = $this->tripExpenseEndBusinessDate($trip, $timezone);
+
+        if ($start !== null && $date < $start) {
+            return $start;
+        }
+
+        return $end !== null && $date > $end ? $end : $date;
+    }
+
     private function companyTimezone(Company $company): string
     {
         return filled($company->timezone) ? (string) $company->timezone : 'Asia/Kolkata';

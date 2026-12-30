@@ -2,7 +2,6 @@ import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { BranchContextEnterControl } from '@/components/workspace/branch-context-enter-control';
 import { useMemo, useState } from 'react';
 import OwnerBranchesController from '@/actions/App/Http/Controllers/Owner/OwnerBranchesController';
-import { ownerCompanyBranchUpdate } from '@/lib/owner-explicit-routes';
 import InputError from '@/components/input-error';
 import { FormSection } from '@/components/form-section';
 import { diffScalarFields } from '@/components/form-confirmation/diff';
@@ -11,6 +10,7 @@ import type { ChangeReview } from '@/components/form-confirmation/types';
 import {
     OwnerBranchDeactivateDialog,
     OwnerBranchEditConfirmationDialog,
+    OwnerBranchReactivateDialog,
 } from '@/components/owner/owner-branch-confirmation-dialogs';
 import type { OwnerBranchMemberAccess } from '@/components/owner/owner-branch-confirmation-dialogs';
 import { GstinLookup } from '@/components/gst/gstin-lookup';
@@ -37,6 +37,18 @@ type OwnerBranchesShowProps = {
     canManage: boolean;
     canEnterBranch: boolean;
     canDeactivate: boolean;
+    canReactivate: boolean;
+    unresolved: {
+        blocked: boolean;
+        message: string | null;
+        records: Array<{
+            type: string;
+            id: string;
+            label: string;
+            status: string;
+            view_path: string | null;
+        }>;
+    };
     branch: {
         id: string;
         name: string;
@@ -116,6 +128,7 @@ type OwnerBranchesShowProps = {
         index: string;
         update: string;
         deactivate: string;
+        reactivate: string;
         enter: string;
         users: string;
     };
@@ -136,6 +149,8 @@ export default function OwnerBranchesShow({
     canManage,
     canEnterBranch,
     canDeactivate,
+    canReactivate,
+    unresolved,
     branch,
     effective_gst,
     company_gst,
@@ -150,6 +165,7 @@ export default function OwnerBranchesShow({
     const { flash, errors } = page.props;
     const canQuickCreateGeography = readCanQuickCreateGeography(page.props);
     const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+    const [confirmReactivate, setConfirmReactivate] = useState(false);
 
     const [branchName, setBranchName] = useState(branch.name);
     const [contactNumber, setContactNumber] = useState(
@@ -380,7 +396,12 @@ export default function OwnerBranchesShow({
                         <BranchContextEnterControl
                             company={company}
                             branch={branch}
-                            redirect="/operations"
+                            redirect="/dashboard"
+                            label={
+                                branch.status === 'Deactivated'
+                                    ? 'Resolve existing work'
+                                    : 'Enter Branch Panel'
+                            }
                             className="bg-[#2FB36F] text-white hover:bg-[#279960]"
                         />
                     ) : null}
@@ -443,9 +464,7 @@ export default function OwnerBranchesShow({
                 {canManage ? (
                     <Form
                         id="owner-branch-edit-form"
-                        {...OwnerBranchesController.update[
-                            ownerCompanyBranchUpdate
-                        ].form({
+                        {...OwnerBranchesController.update.form({
                             company: company.id,
                             branch: branch.id,
                         })}
@@ -1023,27 +1042,99 @@ export default function OwnerBranchesShow({
                     )}
                 </FormSection>
 
+                {unresolved.blocked ? (
+                    <FormSection
+                        title="Unresolved transactions"
+                        description="Complete, cancel, or delete these records using existing branch rules before deactivating this branch."
+                        columns={1}
+                    >
+                        {unresolved.message ? (
+                            <p
+                                role="status"
+                                className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm"
+                            >
+                                {unresolved.message}
+                            </p>
+                        ) : null}
+                        <ul className="space-y-2" role="list">
+                            {unresolved.records.map((record) => (
+                                <li
+                                    key={`${record.type}-${record.id}`}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm"
+                                >
+                                    <div>
+                                        <div className="font-medium">
+                                            {record.label}
+                                        </div>
+                                        <div className="text-muted-foreground">
+                                            {record.status}
+                                        </div>
+                                    </div>
+                                    {canEnterBranch && record.view_path ? (
+                                        <BranchContextEnterControl
+                                            company={company}
+                                            branch={branch}
+                                            redirect={record.view_path}
+                                            label="View"
+                                            buttonVariant="outline"
+                                        />
+                                    ) : null}
+                                </li>
+                            ))}
+                        </ul>
+                    </FormSection>
+                ) : null}
+
                 {canDeactivate ? (
                     <FormSection
                         title="Deactivate branch"
-                        description="Soft deactivation with audit trail. The last active branch cannot be deactivated."
+                        description="Soft deactivation with audit trail. The last active branch cannot be deactivated. Unresolved operational work must be completed or cancelled first."
                         columns={1}
                     >
-                        <div>
-                            <Button
-                                type="button"
-                                variant="destructive"
-                                onClick={() => setConfirmDeactivate(true)}
-                            >
-                                Deactivate…
-                            </Button>
-                        </div>
+                        {unresolved.blocked ? (
+                            <p className="text-sm text-muted-foreground">
+                                {unresolved.message}
+                            </p>
+                        ) : (
+                            <div>
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    onClick={() => setConfirmDeactivate(true)}
+                                >
+                                    Deactivate…
+                                </Button>
+                            </div>
+                        )}
                         <OwnerBranchDeactivateDialog
                             open={confirmDeactivate}
                             onOpenChange={setConfirmDeactivate}
                             url={links.deactivate}
                             branch={branchIdentity}
                             affectedMembers={affectedMembers}
+                        />
+                    </FormSection>
+                ) : null}
+
+                {canReactivate ? (
+                    <FormSection
+                        title="Reactivate branch"
+                        description="Reactivation resumes branch operations subject to subscription capacity. It is not a restore of a deleted branch."
+                        columns={1}
+                    >
+                        <div>
+                            <Button
+                                type="button"
+                                onClick={() => setConfirmReactivate(true)}
+                            >
+                                Reactivate…
+                            </Button>
+                        </div>
+                        <OwnerBranchReactivateDialog
+                            open={confirmReactivate}
+                            onOpenChange={setConfirmReactivate}
+                            url={links.reactivate}
+                            branch={branchIdentity}
                         />
                     </FormSection>
                 ) : null}

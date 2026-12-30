@@ -106,7 +106,7 @@ class FtlInvoiceController extends Controller
             'previous' => null,
             'defaults' => [
                 'invoice_date' => CarbonImmutable::now($this->timezone($company))->toDateString(),
-                'invoice_number' => $this->invoices->suggestedInvoiceNumber($company),
+                'invoice_number' => $this->invoices->suggestedInvoiceNumber($company, $branch->id),
                 'credit_days' => self::CREDIT_DAYS,
             ],
             'permissions' => ['can_view_freight' => $maySeeFreight],

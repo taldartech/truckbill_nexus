@@ -66,7 +66,7 @@ class AccountingReportController extends Controller
             'urls' => [
                 'index' => route('branch.accounting.reports.trial-balance', absolute: false),
             ],
-            'export_urls' => $this->accountingReportExportUrls('trial_balance', [
+            'export_urls' => $this->authorizedAccountingReportExportUrls($actor, $company, $branch, $this->authorizer, 'trial_balance', [
                 'from_date' => $from,
                 'to_date' => $to,
             ]),
@@ -123,7 +123,7 @@ class AccountingReportController extends Controller
             'urls' => [
                 'index' => route('branch.accounting.reports.profit-and-loss', absolute: false),
             ],
-            'export_urls' => $this->accountingReportExportUrls('profit_and_loss', [
+            'export_urls' => $this->authorizedAccountingReportExportUrls($actor, $company, $branch, $this->authorizer, 'profit_and_loss', [
                 'from_date' => $report['from_date'],
                 'to_date' => $report['to_date'],
                 'report_branch_id' => $targetBranch->id ?? null,
@@ -149,7 +149,7 @@ class AccountingReportController extends Controller
             'urls' => [
                 'index' => route('branch.accounting.reports.balance-sheet', absolute: false),
             ],
-            'export_urls' => $this->accountingReportExportUrls('balance_sheet', [
+            'export_urls' => $this->authorizedAccountingReportExportUrls($actor, $company, $branch, $this->authorizer, 'balance_sheet', [
                 'as_of' => $report['as_of'],
             ]),
         ]);
@@ -186,7 +186,7 @@ class AccountingReportController extends Controller
             'urls' => [
                 'index' => route('branch.accounting.reports.cash-flow', absolute: false),
             ],
-            'export_urls' => $this->accountingReportExportUrls('cash_flow', [
+            'export_urls' => $this->authorizedAccountingReportExportUrls($actor, $company, $branch, $this->authorizer, 'cash_flow', [
                 'from_date' => $report['from_date'],
                 'to_date' => $report['to_date'],
             ]),
@@ -212,7 +212,7 @@ class AccountingReportController extends Controller
             'urls' => [
                 'index' => route('branch.accounting.reports.funds-flow', absolute: false),
             ],
-            'export_urls' => $this->accountingReportExportUrls('funds_flow', [
+            'export_urls' => $this->authorizedAccountingReportExportUrls($actor, $company, $branch, $this->authorizer, 'funds_flow', [
                 'from_date' => $report['from_date'],
                 'to_date' => $report['to_date'],
             ]),

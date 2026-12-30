@@ -43,7 +43,7 @@ import { NumericInput } from '@/components/numeric-input';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { formatDisplayToday } from '@/lib/dates';
+import { formatDisplayToday, todayIsoDate } from '@/lib/dates';
 import { formatAmount, formatPercent } from '@/lib/display-format';
 
 type Props = {
@@ -60,6 +60,15 @@ type Props = {
         due_date?: string | null;
         effective_due_date?: string | null;
         billing_customer_name: string | null;
+        branch_name?: string | null;
+        billing_customer?: {
+            name: string | null;
+            gstin: string | null;
+            pan: string | null;
+            address: string | null;
+            city: string | null;
+            state: string | null;
+        } | null;
         taxable_total: string | null;
         gst_amount: string | null;
         cgst_amount?: string | null;
@@ -270,10 +279,44 @@ export default function BrokerInvoiceShow({
                             >
                                 <FbInfoGrid>
                                     <FbInfoItem
-                                        label="Customer"
-                                        value={invoice.billing_customer_name}
+                                        label="To / Billing"
+                                        value={
+                                            invoice.billing_customer?.name ??
+                                            invoice.billing_customer_name
+                                        }
                                         accent
                                     />
+                                    <FbInfoItem
+                                        label="Billing address"
+                                        value={
+                                            [
+                                                invoice.billing_customer
+                                                    ?.address,
+                                                invoice.billing_customer?.city,
+                                                invoice.billing_customer?.state,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(', ') || null
+                                        }
+                                    />
+                                    <FbInfoItem
+                                        label="Branch"
+                                        value={invoice.branch_name ?? null}
+                                    />
+                                    {invoice.billing_customer?.gstin ? (
+                                        <FbInfoItem
+                                            label="Billing GSTIN"
+                                            value={
+                                                invoice.billing_customer.gstin
+                                            }
+                                        />
+                                    ) : null}
+                                    {invoice.billing_customer?.pan ? (
+                                        <FbInfoItem
+                                            label="Billing PAN"
+                                            value={invoice.billing_customer.pan}
+                                        />
+                                    ) : null}
                                     <FbInfoItem
                                         label="Manual invoice #"
                                         value={invoice.manual_invoice_number}
@@ -720,7 +763,7 @@ function PaymentsPanel({
     const [reversing, setReversing] = useState(false);
     const [reversalError, setReversalError] = useState<string | null>(null);
 
-    const todayIso = new Date().toLocaleDateString('en-CA');
+    const todayIso = todayIsoDate();
     const tdsBasis = Number(
         invoice.tds_basis_freight ?? invoice.taxable_total ?? 0,
     );

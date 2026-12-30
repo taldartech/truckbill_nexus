@@ -16,6 +16,7 @@ use App\Models\Company;
 use App\Models\Station;
 use App\Models\User;
 use App\Support\Presentation\FreightAmountPresentation;
+use App\Support\Time\CompanyBusinessClock;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -68,8 +69,8 @@ class PartloadReportController extends Controller
             'report' => $dataset,
             'filters' => [
                 'report' => $dataset['report'],
-                'from_date' => $validated['from_date'] ?? now()->startOfMonth()->toDateString(),
-                'to_date' => $validated['to_date'] ?? now()->toDateString(),
+                'from_date' => $validated['from_date'] ?? CompanyBusinessClock::now($company)->startOfMonth()->toDateString(),
+                'to_date' => $validated['to_date'] ?? CompanyBusinessClock::today($company),
                 'station_id' => $validated['station_id'] ?? '',
                 'party_id' => $validated['party_id'] ?? '',
                 'payment_term' => $validated['payment_term'] ?? '',
@@ -89,6 +90,7 @@ class PartloadReportController extends Controller
             ],
             'permissions' => [
                 'can_view_freight' => $maySeeFreight,
+                'can_export' => $this->canExportReports($actor, $company, $branch),
             ],
             'urls' => [
                 'index' => route('branch.partload.reports.index', absolute: false),
@@ -101,6 +103,7 @@ class PartloadReportController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertCanViewReports($actor, $company, $branch);
+        $this->assertCanExportReports($actor, $company, $branch);
 
         $validated = $this->validatedFilters($request);
         $report = (string) ($validated['report'] ?? 'bilty_register');
@@ -164,5 +167,24 @@ class PartloadReportController extends Controller
         }
 
         abort(403, 'Not authorized to view Partload reports.');
+    }
+
+    private function assertCanExportReports(User $actor, Company $company, Branch $branch): void
+    {
+        abort_unless(
+            $this->canExportReports($actor, $company, $branch),
+            403,
+            'Not authorized to export Partload reports.',
+        );
+    }
+
+    private function canExportReports(User $actor, Company $company, Branch $branch): bool
+    {
+        if ((int) $actor->id === (int) $company->owner_user_id) {
+            return true;
+        }
+
+        return $this->authorizer->allowsCustomer($actor, PermissionCodes::REPORTS_EXPORT, $company, $branch)
+            || $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_EXPORT, $company, $branch);
     }
 }

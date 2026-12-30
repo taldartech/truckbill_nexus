@@ -15,6 +15,7 @@ use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
 use App\Support\Audit\AuditEntry;
 use App\Support\Audit\AuditWriter;
+use App\Support\Audit\UserActorIds;
 use App\Support\Observability\CorrelationContext;
 use App\Support\Observability\CorrelationId;
 use App\Support\Tenant\TenantContext;
@@ -70,11 +71,16 @@ final class RolePermissionManagementService
             ->groupBy('role_id')
             ->pluck('total', 'role_id');
 
+        $upgradeRows = collect(app(DefaultRoleUpgradeService::class)->inspect())->keyBy('slug');
+
         $permissionCounts = RolePermission::query()
-            ->whereNull('deactivated_at')
-            ->whereNull('deleted_at')
-            ->selectRaw('role_id, count(*) as total')
-            ->groupBy('role_id')
+            ->join('permissions', 'permissions.id', '=', 'role_permissions.permission_id')
+            ->whereNull('role_permissions.deactivated_at')
+            ->whereNull('role_permissions.deleted_at')
+            ->whereNull('permissions.deactivated_at')
+            ->whereNull('permissions.deleted_at')
+            ->selectRaw('role_permissions.role_id, count(distinct role_permissions.permission_id) as total')
+            ->groupBy('role_permissions.role_id')
             ->pluck('total', 'role_id');
 
         $internal = [];
@@ -95,6 +101,8 @@ final class RolePermissionManagementService
                     ? ($internalCounts[$role->id] ?? 0)
                     : ($customerCounts[$role->id] ?? 0)),
                 'permission_count' => (int) ($permissionCounts[$role->id] ?? 0),
+                'expected_permission_count' => (int) ($upgradeRows[$role->slug]['expected_count'] ?? 0),
+                'requires_initialization' => in_array($upgradeRows[$role->slug]['status'] ?? null, ['uninitialized', 'missing_role'], true),
                 'edit_url' => route('admin.roles.edit', $role),
                 'toggle_url' => route('admin.roles.toggle', $role),
             ];
@@ -112,9 +120,12 @@ final class RolePermissionManagementService
             ->limit(40)
             ->get();
 
-        $actorNames = User::query()
-            ->whereIn('id', $auditRows->pluck('actor_id')->filter()->unique()->all())
-            ->pluck('name', 'id');
+        $userActorIds = UserActorIds::numeric($auditRows->pluck('actor_id'));
+        $actorNames = $userActorIds === []
+            ? collect()
+            : User::query()
+                ->whereIn('id', $userActorIds)
+                ->pluck('name', 'id');
 
         $auditLogs = array_values($auditRows->map(fn (AuditEntry $log): array => [
             'id' => $log->id,
@@ -162,10 +173,13 @@ final class RolePermissionManagementService
             ->get();
 
         $assignedIds = RolePermission::query()
-            ->where('role_id', $role->id)
-            ->whereNull('deactivated_at')
-            ->whereNull('deleted_at')
-            ->pluck('permission_id')
+            ->join('permissions', 'permissions.id', '=', 'role_permissions.permission_id')
+            ->where('role_permissions.role_id', $role->id)
+            ->whereNull('role_permissions.deactivated_at')
+            ->whereNull('role_permissions.deleted_at')
+            ->whereNull('permissions.deactivated_at')
+            ->whereNull('permissions.deleted_at')
+            ->pluck('role_permissions.permission_id')
             ->values()
             ->all();
 
@@ -519,9 +533,12 @@ final class RolePermissionManagementService
             ->limit(30)
             ->get();
 
-        $actorNames = User::query()
-            ->whereIn('id', $rows->pluck('actor_id')->filter()->unique()->all())
-            ->pluck('name', 'id');
+        $userActorIds = UserActorIds::numeric($rows->pluck('actor_id'));
+        $actorNames = $userActorIds === []
+            ? collect()
+            : User::query()
+                ->whereIn('id', $userActorIds)
+                ->pluck('name', 'id');
 
         return array_values($rows->map(fn (AuditEntry $log): array => [
             'id' => $log->id,

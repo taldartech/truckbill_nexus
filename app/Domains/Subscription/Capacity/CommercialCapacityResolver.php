@@ -3,6 +3,7 @@
 namespace App\Domains\Subscription\Capacity;
 
 use App\Domains\Subscription\Catalogue\SubscriptionCatalogueAdminService;
+use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\SubscriptionCatalogueVersion;
 use App\Models\SubscriptionIncludedCapacityRule;
 use App\Models\SubscriptionPlan;
@@ -42,7 +43,7 @@ final class CommercialCapacityResolver
         Collection $plans,
         ?CarbonImmutable $asOf = null,
     ): array {
-        $now = $asOf ?? CarbonImmutable::now();
+        $now = $asOf ?? app(SubscriptionClock::class)->now();
         $rules = $catalogue === null
             ? collect()
             : SubscriptionIncludedCapacityRule::query()

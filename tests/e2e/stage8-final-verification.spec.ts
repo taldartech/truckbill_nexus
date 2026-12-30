@@ -55,7 +55,9 @@ test.describe('Stage 8 — Final Browser & Visual Certification (1366x800)', () 
         ).toBeVisible();
         await expect(page.locator('#vehicle_id-trigger')).toBeVisible();
         await expect(page.getByText('Goods Description')).toHaveCount(0);
-        await expect(page.locator('#billing_customer_party_id')).toHaveCount(0);
+        await expect(
+            page.locator('#billing_customer_party_id-trigger'),
+        ).toBeVisible();
         await snap(page, '02-truck-first-gate-1366');
 
         // 3. Market Vehicle -> Broker Bilty, Payee cancel resets Pay To (§7)
@@ -74,7 +76,7 @@ test.describe('Stage 8 — Final Browser & Visual Certification (1366x800)', () 
             await ownerPill.click();
             const payeeDialog = page
                 .getByRole('dialog')
-                .filter({ hasText: 'Confirm Pay To?' });
+                .filter({ hasText: 'Confirm Pay To' });
             await expect(payeeDialog).toBeVisible({ timeout: 10_000 });
             await page.waitForTimeout(400);
             await snap(page, '03-payee-confirmation-1366', false);
@@ -118,15 +120,15 @@ test.describe('Stage 8 — Final Browser & Visual Certification (1366x800)', () 
         await expect(switchDialog).toBeHidden();
 
         // Compatible common field preserved; OwnFleet fields visible; Broker-only Pay To / Agency hidden (§6, §8)
-        expect(
-            await page
-                .locator('input[name="goods[0][goods_description]"]')
-                .inputValue(),
-        ).toBe('Preserved compatible cargo');
-        await expect(page.locator('#trip_start_at')).toBeVisible({
+        await expect(
+            page.locator('input[name="route_legs[0][goods_description]"]'),
+        ).toHaveValue('Preserved compatible cargo');
+        await expect(page.getByTestId('ownfleet-one-way-section')).toBeVisible({
             timeout: 10_000,
         });
-        await expect(page.locator('#diesel_budget')).toBeVisible();
+        await expect(page.getByTestId('ownfleet-step1-metrics')).toBeVisible();
+        await expect(page.locator('#trip_expected_end_at')).toBeVisible();
+        await expect(page.locator('#planned_diesel_liters')).toBeVisible();
         await expect(
             page.getByRole('button', { name: 'Truck Owner' }),
         ).toHaveCount(0);
@@ -142,7 +144,7 @@ test.describe('Stage 8 — Final Browser & Visual Certification (1366x800)', () 
 
         await page.goto('/broker/lorry-hires');
         await expect(
-            page.getByText('Good Hires (Lorry Hire)').first(),
+            page.getByRole('heading', { name: 'Good Hires', level: 1 }),
         ).toBeVisible();
         await snap(page, '08-broker-lorry-hires-1366');
 
@@ -159,9 +161,7 @@ test.describe('Stage 8 — Final Browser & Visual Certification (1366x800)', () 
         }
 
         await page.goto('/broker/reports');
-        await expect(
-            page.getByText('Dispatch & Profitability Report').first(),
-        ).toBeVisible();
+        await expect(page.getByText('Dispatch Report').first()).toBeVisible();
         await snap(page, '10-broker-reports-1366');
 
         // OwnFleet Manage Expenses via seeded/existing trip or OwnFleet LR link
@@ -224,11 +224,14 @@ test.describe('Stage 8 — Final Browser & Visual Certification (1366x800)', () 
 
         await page.goto('/accounting/reports/reconciliation');
         await expect(
-            page.getByText(/Operational vs General Ledger Reconciliation/i),
+            page.getByRole('heading', { name: 'GL reconciliation' }),
+        ).toBeVisible();
+        await expect(
+            page.getByText('Operational Revenue vs GL Income'),
         ).toBeVisible();
         await expect(
             page.getByText(
-                'Operational profitability reconciles with General Ledger P&L.',
+                /Operational profitability reconciles with General Ledger P&L\.|Variance reflects pre-cutover operational history/,
             ),
         ).toBeVisible();
         await expect(

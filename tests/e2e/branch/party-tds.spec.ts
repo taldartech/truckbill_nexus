@@ -21,7 +21,7 @@ test.describe('Party Master transporter TDS panel', () => {
         await loginAs(page, e2eEmails.owner, e2ePassword());
         const fixture = loadOwnerGlobalPanelFixture();
 
-        await page.goto('/management/branches');
+        await page.goto('/branches');
         await page.locator('#company').selectOption(fixture.shared.company_id);
         await page.getByRole('button', { name: /apply/i }).click();
         await expect(page).toHaveURL(new RegExp(fixture.shared.company_id));
@@ -30,7 +30,7 @@ test.describe('Party Master transporter TDS panel', () => {
             .first()
             .click();
         await confirmBranchEntryDialog(page);
-        await expect(page).toHaveURL(/\/operations\/?$/);
+        await expect(page).toHaveURL(/\/dashboard\/?$/);
 
         await page.goto(partyCreateUrl());
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(

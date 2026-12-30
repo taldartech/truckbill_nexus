@@ -54,7 +54,7 @@ export const CONFIRMATION_SIZE_CLASS: Record<ConfirmationSize, string> = {
     large: 'sm:max-w-4xl',
     xl: 'sm:max-w-6xl',
     fullscreen:
-        'sm:h-[calc(100dvh-2rem)] sm:max-w-[min(96rem,calc(100vw-2rem))]',
+        'sm:max-h-[calc(100svh-8px)] sm:max-w-[min(96rem,calc(100vw-2rem))]',
 };
 
 const BLUE = {

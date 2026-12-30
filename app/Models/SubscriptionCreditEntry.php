@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 

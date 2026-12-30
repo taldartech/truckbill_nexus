@@ -73,6 +73,69 @@ Retry with `PrivateFileService::cleanupReplaced()` for rows where `pending_clean
 2. Search logs for `correlation_id`.
 3. Follow the same id on outbox messages and `ProcessOutboxMessageJob` context.
 
+## Subscription invoice PDF rendering
+
+Subscription invoice preview, browser print, PDF download, and email attachments use the approved HTML layout rendered by Headless Chrome. If Chrome cannot render, the application logs `Headless Chrome PDF rendering failed` / `Subscription invoice PDF rendering failed` and returns HTTP 503. It does not emit the older Unified PDF layout.
+
+Production must keep debug off:
+
+```bash
+# In the server .env
+APP_ENV=production
+APP_DEBUG=false
+```
+
+Install a real Chrome/Chromium binary that `www-data` can execute. Ubuntu `chromium-browser` is a Snap wrapper. Snap applications cannot run as the PHP system user (`www-data cannot run snap applications`). ARM hosts must use Google's arm64 `.deb`, not the amd64 package and not Snap Chromium.
+
+```bash
+uname -m
+php -v
+systemctl list-units --type=service --all | grep -E 'php.*fpm|nginx|apache'
+ls -l /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser /snap/bin/chromium 2>/dev/null
+
+sudo apt-get update
+sudo apt-get install -y fonts-liberation fonts-noto-core curl
+cd /tmp
+# amd64:
+# curl -fsSLO https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+# ARM64 / Graviton:
+curl -fsSLO https://dl.google.com/linux/direct/google-chrome-stable_current_arm64.deb
+sudo apt-get install -y ./google-chrome-stable_current_arm64.deb
+google-chrome --version
+```
+
+Point Laravel at that binary, then refresh configuration. Do not set `PRINT_CHROME_BINARY` to `/usr/bin/chromium-browser` or `/snap/bin/chromium` on Ubuntu.
+
+```bash
+# PRINT_CHROME_BINARY=/usr/bin/google-chrome
+# PRINT_CHROME_TIMEOUT=45
+# PRINT_CHROME_NO_SANDBOX=true
+
+php artisan config:clear
+php artisan config:cache
+php artisan queue:restart
+# Reload the unit that exists, for example:
+# sudo systemctl reload php8.5-fpm
+# sudo systemctl reload php8.4-fpm
+# sudo systemctl reload php8.3-fpm
+# sudo systemctl reload apache2
+```
+
+Verify rendering as the web-server user and the queue-worker user, not only from an interactive shell:
+
+```bash
+# Replace www-data with the actual PHP-FPM and worker accounts.
+sudo -u www-data HOME=/tmp /usr/bin/google-chrome --headless=new --disable-gpu --no-sandbox \
+  --print-to-pdf=/tmp/truckbill-chrome-smoke.pdf --no-pdf-header-footer about:blank
+ls -l /tmp/truckbill-chrome-smoke.pdf
+sudo -u www-data php artisan tinker --execute 'echo app()->environment(), " debug=", (int) config("app.debug"), PHP_EOL;'
+
+# Confirm a downloaded invoice PDF contains "Invoice Number:" and "www.truckbill.in",
+# and does not contain "EMAILED" or "AMOUNT IN WORDS".
+```
+
+After each deploy, repeat `php artisan config:cache`, `php artisan queue:restart`, and the web-user Chrome smoke test. Search `storage/logs/laravel.log` for the Chrome failure reason if invoice PDF download returns 503.
+
 ## Safe diagnostics
 
 Never log or share: passwords, access tokens, session secrets, API keys, encryption keys, full `Authorization` headers, uploaded document contents, or unnecessary personal data.

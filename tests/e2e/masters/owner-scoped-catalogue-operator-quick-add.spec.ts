@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { e2eArtisanEnv } from '../e2e-environment';
 import { loginAs } from '../fixtures/auth';
 
 const SCREENSHOTS =
@@ -120,10 +121,7 @@ function provisionOperator(): ProvisionResult {
         ['artisan', 'tinker', '--execute', php],
         {
             cwd: process.cwd(),
-            env: {
-                ...process.env,
-                CACHE_STORE: process.env.CACHE_STORE ?? 'file',
-            },
+            env: e2eArtisanEnv(),
             encoding: 'utf8',
             timeout: 120_000,
             stdio: ['ignore', 'pipe', 'pipe'],
@@ -187,8 +185,8 @@ test.describe('Owner-scoped catalogue Quick Add by Branch Operator', () => {
         await expect(truckTypeField).toBeVisible({ timeout: 15_000 });
         const addTruckType = page
             .locator('label[for="truck_type_id"]')
-            .locator('..')
-            .getByRole('button', { name: '+ Add', exact: true });
+            .locator('xpath=..')
+            .getByRole('button', { name: '+ Add' });
 
         await expect(addTruckType).toBeVisible({ timeout: 15_000 });
         fs.mkdirSync(SCREENSHOTS, { recursive: true });

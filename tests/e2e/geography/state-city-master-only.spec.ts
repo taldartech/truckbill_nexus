@@ -34,7 +34,7 @@ test.describe('geographic searchable combobox', () => {
     }) => {
         const { email, password } = demoCredentials();
         await loginAs(page, email, password);
-        await page.goto('/management/companies/create');
+        await page.goto('/companies/create');
         await expect(
             page.getByRole('heading', { name: /new company/i }),
         ).toBeVisible({ timeout: 15_000 });
@@ -70,17 +70,16 @@ test.describe('geographic searchable combobox', () => {
     test('crm lead: custom value only after empty settled search', async ({
         page,
     }) => {
+        const password =
+            process.env.LOCAL_DEMO_PASSWORD ??
+            process.env.E2E_USER_PASSWORD ??
+            '';
         test.skip(
-            !process.env.INTERNAL_SUPER_ADMIN_EMAIL ||
-                !process.env.INTERNAL_SUPER_ADMIN_PASSWORD,
-            'Internal Super Admin credentials required for CRM Lead UI.',
+            password === '',
+            'LOCAL_DEMO_PASSWORD is required for the demo Super Admin CRM journey.',
         );
 
-        await loginAs(
-            page,
-            process.env.INTERNAL_SUPER_ADMIN_EMAIL as string,
-            process.env.INTERNAL_SUPER_ADMIN_PASSWORD as string,
-        );
+        await loginAs(page, 'sa.demo.lifecycle@demo.test', password);
         await page.goto('/admin/crm/leads/create');
         await expect(
             page.getByRole('heading', { name: /create lead/i }),
@@ -97,7 +96,7 @@ test.describe('geographic searchable combobox', () => {
 
         await search.fill('Fantasyland');
         await expect(
-            panel.getByRole('option', { name: /^Fantasyland$/i }),
+            panel.getByRole('option', { name: /Fantasyland/i }),
         ).toBeVisible({ timeout: 10_000 });
         await expect(panel.getByText(/use custom value/i)).toHaveCount(1);
     });

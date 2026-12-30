@@ -25,6 +25,7 @@ Set and verify (values never committed):
 
 - `APP_ENV=production`, `APP_DEBUG=false`, `APP_KEY`
 - `APP_URL` (`https://...` — `AppServiceProvider` enforces `URL::forceScheme('https')` in production when `APP_URL` is HTTPS)
+- `APP_TIMEZONE=Asia/Kolkata`, `APP_SCHEDULE_TIMEZONE=Asia/Kolkata`, `SUBSCRIPTION_TIMEZONE=Asia/Kolkata`, `DB_TIMEZONE=UTC` (see `docs/APPLICATION_TIMEZONE.md`)
 - `DB_*` PostgreSQL credentials / SSL mode
 - `REDIS_*`, `CACHE_STORE`, `QUEUE_CONNECTION`, `SESSION_DRIVER`
 - `SESSION_SECURE_COOKIE` defaults to `true` in `config/session.php` when `APP_ENV=production` or `APP_URL` is HTTPS (`http_only=true`, `same_site=lax`)

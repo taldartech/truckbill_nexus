@@ -1,7 +1,8 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, FileSearch, FileText, Pencil, Wallet } from 'lucide-react';
+import { ArrowLeft, FileText, Pencil, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
+import { AuditHistoryAction } from '@/components/audit-history-action';
 import { BookBalanceDialog } from '@/components/broker/book-balance-dialog';
 import {
     FbDetailCard,
@@ -172,12 +173,8 @@ export default function PartyShow({
                                 visible={permissions.can_edit}
                             />
                             {links.audit_history ? (
-                                <AppIconAction
-                                    icon={FileSearch}
-                                    label="View Audit History"
+                                <AuditHistoryAction
                                     href={links.audit_history}
-                                    variant="secondary"
-                                    size="sm"
                                 />
                             ) : null}
                         </>

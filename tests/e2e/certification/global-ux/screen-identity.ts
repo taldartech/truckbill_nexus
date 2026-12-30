@@ -26,6 +26,11 @@ const WORKSPACE_GATE_PREFIXES = [
 
 const UNEXPECTED_FALLBACK_PATHS = new Set(['/dashboard', '/workspace']);
 
+const APPROVED_LANDING_REDIRECTS: Record<string, string> = {
+    '/workspace': '/dashboard',
+    '/operations': '/dashboard',
+};
+
 function normalizePath(pathname: string): string {
     if (pathname.length > 1 && pathname.endsWith('/')) {
         return pathname.slice(0, -1);
@@ -89,6 +94,13 @@ export function evaluateScreenIdentity(
                 message: `Unexpected workspace gate redirect (${pathname})`,
             };
         }
+    }
+
+    if (
+        APPROVED_LANDING_REDIRECTS[normalizePath(expectedRoutePath)] ===
+        normalizePath(pathname)
+    ) {
+        return null;
     }
 
     if (

@@ -308,7 +308,8 @@ final class BrokerInvoiceService
                             companyId: $company->id,
                             documentType: DocumentNumberType::BrokerInvoice,
                             scopeType: DocumentNumberScopeType::Company,
-                            branchId: null,
+                            branchId: $branch->id,
+                            documentDate: $invoiceDate,
                         );
                     } catch (DocumentNumberConflictException $e) {
                         throw new BrokerConflictException($e->getMessage(), previous: $e);
@@ -596,7 +597,8 @@ final class BrokerInvoiceService
                             companyId: $company->id,
                             documentType: DocumentNumberType::BrokerInvoice,
                             scopeType: DocumentNumberScopeType::Company,
-                            branchId: null,
+                            branchId: $branch->id,
+                            documentDate: $invoiceDate,
                         );
                     } catch (DocumentNumberConflictException $e) {
                         throw new BrokerConflictException($e->getMessage(), previous: $e);
@@ -641,6 +643,7 @@ final class BrokerInvoiceService
                             'pod_number' => $line['pod_number'],
                             'lc_number' => $line['lc_number'],
                             'lc_date' => $line['lc_date'],
+                            'client_reference_number' => $line['client_reference_number'],
                             'description' => 'LR '.$line['lr_number'],
                             'freight_amount' => $line['freight_amount'],
                             'charges_amount' => $line['charges_amount'],
@@ -822,6 +825,7 @@ final class BrokerInvoiceService
                                 'pod_number' => $line['pod_number'],
                                 'lc_number' => $line['lc_number'],
                                 'lc_date' => $line['lc_date'],
+                                'client_reference_number' => $line['client_reference_number'],
                                 'description' => 'LR '.$line['lr_number'],
                                 'freight_amount' => $line['freight_amount'],
                                 'charges_amount' => $line['charges_amount'],
@@ -961,9 +965,10 @@ final class BrokerInvoiceService
                     companyId: $company->id,
                     documentType: DocumentNumberType::BrokerCustomerReceipt,
                     scopeType: DocumentNumberScopeType::Company,
-                    branchId: null,
+                    branchId: $branch->id,
                     allocatedToId: $paymentId,
                     allocatedToType: BrokerInvoicePayment::class,
+                    documentDate: $paymentDate,
                 );
 
                 $payment = BrokerInvoicePayment::query()->create([
@@ -1217,7 +1222,7 @@ final class BrokerInvoiceService
     {
         $company = Company::query()->findOrFail($invoice->company_id);
         $branch = Branch::query()->findOrFail($invoice->branch_id);
-        $this->assertSourceWorkflowMutation($actor, $company, $branch, $invoice, 'cancel');
+        $this->assertSourceWorkflowMutation($actor, $company, $branch, $invoice, 'delete');
 
         $remark = trim($remark);
         if ($remark === '') {
@@ -1426,6 +1431,7 @@ final class BrokerInvoiceService
                 'pod_number' => $receipt->delivery?->pod_number,
                 'lc_number' => $receipt->lc_number,
                 'lc_date' => $receipt->lc_date?->toDateString(),
+                'client_reference_number' => $receipt->client_reference_number,
                 ...$amounts,
             ];
             $taxableBase = bcadd($taxableBase, $this->storedDecimal($amounts['line_total']), 2);
@@ -1694,7 +1700,7 @@ final class BrokerInvoiceService
     /**
      * HTTP / service entry for source-workflow authorization on an existing invoice.
      *
-     * @param  'edit'|'pay'|'cancel'|'print'|'view'  $operation
+     * @param  'edit'|'pay'|'cancel'|'delete'|'print'|'view'  $operation
      */
     public function assertAuthorizedForInvoice(
         User $actor,
@@ -1716,7 +1722,7 @@ final class BrokerInvoiceService
      * Authorize mutate/pay/cancel against the invoice's actual Bilty workflow sources.
      * OwnFleet-only invoices must not require the Broker Invoice add-on.
      *
-     * @param  'edit'|'pay'|'cancel'  $operation
+     * @param  'edit'|'pay'|'cancel'|'delete'  $operation
      */
     private function assertSourceWorkflowMutation(
         User $actor,
@@ -1730,7 +1736,7 @@ final class BrokerInvoiceService
     }
 
     /**
-     * @param  'edit'|'pay'|'cancel'|'print'|'view'  $operation
+     * @param  'edit'|'pay'|'cancel'|'delete'|'print'|'view'  $operation
      */
     private function assertSourceWorkflowAccess(
         User $actor,
@@ -1746,6 +1752,7 @@ final class BrokerInvoiceService
             'edit' => $access->editableContexts($actor, $company, $branch),
             'pay' => $access->payableContexts($actor, $company, $branch),
             'cancel' => $access->cancellableContexts($actor, $company, $branch),
+            'delete' => $access->deletableContexts($actor, $company, $branch),
             'print' => $access->printableContexts($actor, $company, $branch),
         };
 

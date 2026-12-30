@@ -371,7 +371,7 @@ test('ownfleet gst bilty print shows lc details only when provided', function ()
         ->and($filledHtml)->toContain('LC Number')
         ->and($filledHtml)->toContain('LC-GST-0044')
         ->and($filledHtml)->toContain('LC Date')
-        ->and($filledHtml)->toContain('12-12-2026');
+        ->and($filledHtml)->toContain('12-Dec-2026');
 });
 
 test('standard bilty browser print payload keeps lc fields for the inertia preview', function (): void {
@@ -453,7 +453,7 @@ test('ownfleet bilty and lr prints keep weight in mt only', function (): void {
         ->and($ownFleetHtml)->not->toContain('KG')
         ->and($ownFleetGstHtml)->toContain('MT')
         ->and($ownFleetGstHtml)->not->toContain('KG')
-        ->and(printFormatPdfText($partloadSample['bytes'])['text'])->toContain('10000 KG');
+        ->and(printFormatPdfText($partloadSample['bytes'])['text'])->toContain('10 MT');
 
     $ctx = tripWorkspace([SubscriptionModule::OwnFleet->value]);
     tripActivate($ctx['company'], $ctx['branch']);

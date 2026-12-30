@@ -32,6 +32,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -307,28 +308,6 @@ class SubscriptionCatalogueController extends Controller
                 'included_branches' => $resolvedIncluded['included_branches'],
                 'seats_per_included_branch' => $resolvedIncluded['seats_per_included_branch'],
                 'included_storage_gb' => $resolvedIncluded['included_storage_gb'],
-                'bundle_discounts' => $discountRules
-                    ->where('rule_type', SubscriptionDiscountRule::TYPE_BUNDLE_TIER)
-                    ->where('is_enabled', true)
-                    ->map(fn (SubscriptionDiscountRule $r): array => [
-                        'label' => $r->name,
-                        'percent' => $r->formattedValue(),
-                    ])->values()->all() ?: [
-                        ['label' => '1 module', 'percent' => '0'],
-                        ['label' => '2 modules', 'percent' => '10'],
-                        ['label' => '3 modules', 'percent' => '15'],
-                    ],
-                'tenures' => $billingPeriods->where('is_active', true)->isNotEmpty()
-                    ? $billingPeriods->where('is_active', true)->map(fn (SubscriptionBillingPeriod $period): array => [
-                        'value' => $period->code,
-                        'label' => $period->name,
-                        'discount_percent' => $period->formattedDiscountPercent(),
-                    ])->values()->all()
-                    : array_map(fn (SubscriptionTenure $tenure): array => [
-                        'value' => $tenure->value,
-                        'label' => self::tenureLabel($tenure),
-                        'discount_percent' => $tenure->discountPercent(),
-                    ], SubscriptionTenure::cases()),
             ],
             'gst' => [
                 'gst_rate_id' => $taxSetting?->gst_rate_id,
@@ -687,6 +666,7 @@ class SubscriptionCatalogueController extends Controller
             'effective_until' => ['nullable', 'date', 'after_or_equal:effective_from'],
             'remark' => ['required', 'string', 'max:500'],
         ]);
+        $this->assertPercentageDiscount($validated['discount_method'], $validated['discount_value']);
 
         $catalogue = $this->catalogue->resolveEditableCatalogue($validated['catalogue_version_id'] ?? null);
 
@@ -729,6 +709,10 @@ class SubscriptionCatalogueController extends Controller
             'effective_until' => ['nullable', 'date', 'after_or_equal:effective_from'],
             'remark' => ['required', 'string', 'max:500'],
         ]);
+        $this->assertPercentageDiscount(
+            $validated['discount_method'] ?? $rule->discount_method,
+            $validated['discount_value'],
+        );
 
         return $this->respond(
             fn () => $this->commercialConfig->updateDiscountRule($rule, $validated, $validated['remark']),
@@ -817,6 +801,19 @@ class SubscriptionCatalogueController extends Controller
     private static function capacityLabel(string $module): string
     {
         return $module === 'ownfleet' ? 'Vehicles' : 'LR credits / year';
+    }
+
+    private function assertPercentageDiscount(string $method, mixed $value): void
+    {
+        if ($method !== SubscriptionDiscountRule::METHOD_PERCENTAGE) {
+            return;
+        }
+
+        if ((float) $value > 100) {
+            throw ValidationException::withMessages([
+                'discount_value' => 'Discount percentage must be between 0 and 100.',
+            ]);
+        }
     }
 
     private function respond(callable $action, string $successMessage): RedirectResponse

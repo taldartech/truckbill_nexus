@@ -1,6 +1,15 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
+import {
+    CREATE_FORM_KEYS,
+    mergeCreateFormDraft,
+} from '@/lib/create-form-draft';
+import {
+    useCreateFormDraftAutosave,
+    useRestoredCreateFormDraft,
+} from '@/hooks/use-create-form-draft';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
     SearchableCombobox,
@@ -87,6 +96,16 @@ type DetailLine = {
     privateMarka: string;
 };
 
+type LoadingReportCreateDraft = {
+    fromStationId: string;
+    toStationId: string;
+    vehicleId: string;
+    driverValue: string;
+    date: string;
+    remark: string;
+    lines: DetailLine[];
+};
+
 function queryParamFromUrl(pageUrl: string, name: string): string {
     const queryStart = pageUrl.indexOf('?');
 
@@ -136,24 +155,59 @@ export default function PartloadLoadingReportCreate({
     urls,
 }: Props) {
     const { url: pageUrl } = usePage();
+    const queryFrom =
+        defaults?.from_station_id ||
+        queryParamFromUrl(pageUrl, 'from_station_id');
+    const queryTo =
+        defaults?.to_station_id || queryParamFromUrl(pageUrl, 'to_station_id');
+    const restored = useRestoredCreateFormDraft<LoadingReportCreateDraft>(
+        true,
+        CREATE_FORM_KEYS.partloadLoadingReports,
+        `${queryFrom}:${queryTo}`,
+    );
 
     const [fromStationId, setFromStationId] = useState(
-        () =>
-            defaults?.from_station_id ||
-            queryParamFromUrl(pageUrl, 'from_station_id'),
+        () => restored?.fromStationId ?? queryFrom,
     );
     const [toStationId, setToStationId] = useState(
-        () =>
-            defaults?.to_station_id ||
-            queryParamFromUrl(pageUrl, 'to_station_id'),
+        () => restored?.toStationId ?? queryTo,
     );
-    const [vehicleId, setVehicleId] = useState('');
-    const [driverValue, setDriverValue] = useState('');
-    const [date, setDate] = useState(defaultDate);
-    const [remark, setRemark] = useState('');
+    const [vehicleId, setVehicleId] = useState(restored?.vehicleId ?? '');
+    const [driverValue, setDriverValue] = useState(restored?.driverValue ?? '');
+    const [date, setDate] = useState(restored?.date ?? defaultDate);
+    const [remark, setRemark] = useState(restored?.remark ?? '');
     const [addForStationId, setAddForStationId] = useState('');
     const [addForMessage, setAddForMessage] = useState<string | null>(null);
-    const [lines, setLines] = useState<DetailLine[]>(() => [emptyLine()]);
+    const [lines, setLines] = useState<DetailLine[]>(() =>
+        restored?.lines
+            ? mergeCreateFormDraft([emptyLine()], restored.lines)
+            : [emptyLine()],
+    );
+    const draft = useCreateFormDraftAutosave({
+        enabled: true,
+        formKey: CREATE_FORM_KEYS.partloadLoadingReports,
+        contextId: `${queryFrom}:${queryTo}`,
+        formId: FORM_ID,
+        watch: {
+            fromStationId,
+            toStationId,
+            vehicleId,
+            driverValue,
+            date,
+            remark,
+            lines,
+        },
+        getSnapshot: () =>
+            ({
+                fromStationId,
+                toStationId,
+                vehicleId,
+                driverValue,
+                date,
+                remark,
+                lines,
+            }) satisfies LoadingReportCreateDraft,
+    });
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [addLineConfirmOpen, setAddLineConfirmOpen] = useState(false);
     const [submitting, setSubmitting] = useState(false);
@@ -501,7 +555,10 @@ export default function PartloadLoadingReportCreate({
                     submitAllowed.current = false;
                     setSubmitting(false);
                 },
-                onSuccess: () => setConfirmOpen(false),
+                onSuccess: () => {
+                    draft.markSubmittedSuccessfully();
+                    setConfirmOpen(false);
+                },
             },
         );
     };
@@ -1023,6 +1080,11 @@ export default function PartloadLoadingReportCreate({
                                 </p>
                             ) : null}
                             <PartloadBiltyFormActions>
+                                <CreateFormDraftClearButton
+                                    enabled
+                                    disabled={submitting}
+                                    onClear={draft.clearDraftAndReload}
+                                />
                                 <Button asChild variant="outline">
                                     <Link href={urls.pending_loading}>
                                         Cancel

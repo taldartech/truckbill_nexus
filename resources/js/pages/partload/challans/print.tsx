@@ -10,7 +10,7 @@ import {
 import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import {
     formatAmount,
-    formatWeightKg,
+    formatPrintWeightFromKg,
     formatQuantity,
 } from '@/lib/display-format';
 import {
@@ -219,7 +219,9 @@ export default function PartloadChallanPrint({
                                                     '—'}
                                             </td>
                                             <td className="border border-black px-1.5 py-1 text-right">
-                                                {formatWeightKg(line.weight_kg)}
+                                                {formatPrintWeightFromKg(
+                                                    line.weight_kg,
+                                                )}
                                             </td>
                                             <td className="border border-black px-1.5 py-1 text-right">
                                                 {formatAmount(
@@ -249,7 +251,7 @@ export default function PartloadChallanPrint({
                                             className="border border-black px-1.5 py-1"
                                         />
                                         <td className="border border-black px-1.5 py-1 text-right">
-                                            {formatWeightKg(
+                                            {formatPrintWeightFromKg(
                                                 challan.total_weight_kg,
                                             )}
                                         </td>
@@ -286,7 +288,9 @@ export default function PartloadChallanPrint({
                                 <p>
                                     <strong>Total Pkgs / Wt:</strong>{' '}
                                     {formatQuantity(challan.total_packages)} /{' '}
-                                    {formatWeightKg(challan.total_weight_kg)}
+                                    {formatPrintWeightFromKg(
+                                        challan.total_weight_kg,
+                                    )}
                                 </p>
                                 <p>
                                     <strong>Paid / To-Pay Frt:</strong>{' '}
@@ -363,7 +367,9 @@ export default function PartloadChallanPrint({
                                             {formatQuantity(line.packages)}
                                         </td>
                                         <td>
-                                            {formatWeightKg(line.weight_kg)}
+                                            {formatPrintWeightFromKg(
+                                                line.weight_kg,
+                                            )}
                                         </td>
                                         <td>
                                             {line.freight_payment_term ?? '—'}
@@ -389,7 +395,9 @@ export default function PartloadChallanPrint({
                             </p>
                             <p>
                                 Weight:{' '}
-                                {formatWeightKg(challan.total_weight_kg)}
+                                {formatPrintWeightFromKg(
+                                    challan.total_weight_kg,
+                                )}
                             </p>
                             <p>Paid Frt: {formatAmount(challan.paid_amount)}</p>
                             <p>

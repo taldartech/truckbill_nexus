@@ -362,7 +362,12 @@ final class VehicleMaintenanceService
                 $numType = $mode === MaintenanceWorkflowMode::Breakdown
                     ? DocumentNumberType::VehicleBreakdown
                     : DocumentNumberType::VehicleMaintenance;
-                $recordNumber = $this->numbers->next($company->id, $numType, $resolvedBranch->id);
+                $recordNumber = $this->numbers->next(
+                    $company->id,
+                    $numType,
+                    $resolvedBranch->id,
+                    documentDate: $maintenanceDate,
+                );
 
                 $initialStatus = match (true) {
                     $completeImmediately => MaintenanceStatus::Completed,

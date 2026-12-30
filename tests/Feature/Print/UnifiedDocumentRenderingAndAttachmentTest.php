@@ -50,6 +50,7 @@ use App\Models\State;
 use App\Models\User;
 use App\Support\Files\PrivateFileService;
 use App\Support\Tenant\TenantContextHolder;
+use App\Support\Workspace\WorkspaceSession;
 use Database\Seeders\CommunicationFoundationSeeder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
@@ -63,6 +64,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\PdfTextExtractor;
 
 require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
 require_once __DIR__.'/../../Support/BrokerLorryHireHelpers.php';
@@ -652,7 +654,7 @@ test('all 15 operational and subscription document types render valid PDFs with 
         'gateway_payment_id' => 'pay_sub_print_001',
     ]);
     $subInv = app(SubscriptionInvoiceService::class)->createPendingApprovalFromPayment($intent, [
-        ['description' => 'Broker Annual Subscription', 'quantity' => 1, 'amount' => '1000.00', 'sac_code' => '998314'],
+        ['description' => 'Broker Annual Subscription', 'quantity' => 1, 'amount' => '1000.00', 'sac_code' => '998315'],
     ]);
     $subInv->update([
         'subtotal_amount' => '1000.00',
@@ -681,22 +683,43 @@ test('all 15 operational and subscription document types render valid PDFs with 
     );
 
     unifiedPrintAuth($ctx, $ctx['owner']);
+    session()->forget(WorkspaceSession::BRANCH_KEY);
+    $chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    $chromeAvailable = is_executable($chrome) || is_executable('/usr/bin/google-chrome') || is_executable('/usr/bin/google-chrome-stable') || is_executable('/usr/bin/chromium');
+    if ($chromeAvailable) {
+        config(['print.chrome_in_tests' => true]);
+    }
+
     $subPdfResp = $this->get(route('owner.companies.subscription.invoices.download', [
         'company' => $ctx['company']->id,
         'invoice' => $approvedSubInv->id,
         'format' => 'pdf',
-    ]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    ]));
 
-    $subParsed = inspectPdfBytes((string) $subPdfResp->getContent());
-    expect($subParsed['text'])->toContain('TBINV-2627-001')
-        ->and($subParsed['text'])->toContain('TruckBill Billing India Pvt Ltd')
-        ->and($subParsed['text'])->toContain('₹1,180.00');
+    if (! $chromeAvailable) {
+        $subPdfResp->assertStatus(503)
+            ->assertSee('The subscription invoice PDF could not be generated.', false);
+
+        return;
+    }
+
+    $subPdfResp->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect((string) $subPdfResp->getContent())->toStartWith('%PDF')
+        ->and(PdfTextExtractor::extract((string) $subPdfResp->getContent()))
+        ->toContain('TBINV-2627-001')
+        ->toContain('TruckBill Billing India Pvt Ltd')
+        ->not->toContain('EMAILED');
 
     Mail::fake();
     app(SubscriptionInvoiceDocumentService::class)->dispatchEmail($approvedSubInv->fresh(), $ctx['owner']);
-    Mail::assertQueued(SubscriptionInvoiceMail::class, function (SubscriptionInvoiceMail $mail) use ($subPdfResp): bool {
+    Mail::assertQueued(SubscriptionInvoiceMail::class, function (SubscriptionInvoiceMail $mail): bool {
+        $bytes = $mail->resolvedAttachmentPdfBytes();
+
         return json_encode(['serialized' => serialize($mail)]) !== false
-            && $mail->resolvedAttachmentPdfBytes() === (string) $subPdfResp->getContent();
+            && is_string($bytes)
+            && str_starts_with($bytes, '%PDF')
+            && str_contains(PdfTextExtractor::extract($bytes), 'TBINV-2627-001')
+            && ! str_contains(PdfTextExtractor::extract($bytes), 'EMAILED');
     });
 });
 

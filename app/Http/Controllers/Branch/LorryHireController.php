@@ -107,6 +107,10 @@ class LorryHireController extends Controller
             : $defaultEnd;
         $sortBy = (string) ($validated['sort_by'] ?? 'created_at');
         $sortDir = (string) ($validated['sort_dir'] ?? 'desc');
+        $maySeeFreightForSort = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
+        if (! $maySeeFreightForSort && in_array($sortBy, ['freight_total', 'outstanding_amount'], true)) {
+            $sortBy = 'created_at';
+        }
 
         $page = $this->lorryHires->search(
             company: $company,

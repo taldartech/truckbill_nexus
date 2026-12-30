@@ -15,6 +15,7 @@
  */
 
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\LorryReceiptOperationalStatusService;
@@ -63,7 +64,7 @@ test('owner designation allows subscribed branch mutations without branch role w
     ))->toBeTrue();
 
     rbacHttpAs($ctx['owner'], $ctx);
-    test()->get(route('branch.dashboard'))->assertOk();
+    test()->get(route('dashboard'))->assertOk();
 
     // Subscribed OwnFleet mutation succeeds for Owner without an ordinary branch role.
     rbacHttpAs($ctx['owner'], $ctx);
@@ -75,10 +76,12 @@ test('owner designation allows subscribed branch mutations without branch role w
 
     // Cross-company Owner/user cannot cancel another company's trip.
     $pending = tripCreatePendingTrip($ctx);
-    test()->actingAs($otherOwner);
+    $otherCompany = app(CompanyWorkspaceService::class)->createCompany($otherOwner, 'Foreign Cancel Co');
+    $otherBranch = $otherCompany->branches()->firstOrFail();
+    rbacHttpAs($otherOwner, ['company' => $otherCompany, 'branch' => $otherBranch]);
     test()->post(route('branch.trips.cancel', $pending), [
         'cancellation_remark' => 'Cross-tenant forged cancel',
-    ])->assertForbidden();
+    ])->assertNotFound();
     expect($pending->fresh()->status)->toBe(TripStatus::Pending);
 });
 
@@ -86,6 +89,7 @@ test('branch operator without trip.create cannot forge atomic ownfleet bilty and
     $ctx = tripWorkspace();
     tripActivate($ctx['company'], $ctx['branch']);
     $customer = tripCreateBillingCustomer($ctx, 'AAECP1111Z');
+    rbacRevokeRolePermission('customer.operator', PermissionCodes::TRIP_CREATE);
     $operator = rbacBranchPersona($ctx, 'customer.operator', [
         PermissionCodes::LR_VIEW,
         PermissionCodes::LR_CREATE,
@@ -209,6 +213,7 @@ test('viewer and operator forged broker lorry hire and voucher writes are denied
     $hireCount = LorryHire::query()->count();
     $voucherCount = TransporterVoucher::query()->count();
 
+    rbacRevokeRolePermission('customer.operator', PermissionCodes::BROKER_VOUCHER_CREATE);
     $operator = rbacBranchPersona($ctx, 'customer.operator', [
         PermissionCodes::LR_VIEW,
         PermissionCodes::BROKER_LORRY_HIRE_VIEW,

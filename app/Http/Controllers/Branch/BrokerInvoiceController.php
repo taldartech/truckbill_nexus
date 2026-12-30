@@ -16,6 +16,7 @@ use App\Domains\CustomerInvoice\Enums\CustomerInvoiceSource;
 use App\Domains\CustomerInvoice\Enums\InvoiceAdjustmentEntryKind;
 use App\Domains\CustomerInvoice\UnifiedCustomerInvoiceReadFacade;
 use App\Domains\Print\Enums\PrintDocumentType;
+use App\Domains\Print\InvoicePrintTerms;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Tax\CustomerInvoiceGstPrintPolicy;
@@ -57,6 +58,7 @@ class BrokerInvoiceController extends Controller
         private readonly CustomerTaxInvoicePresentation $taxInvoicePresentation,
         private readonly CustomerInvoiceTaxFooting $taxFooting = new CustomerInvoiceTaxFooting,
         private readonly CustomerInvoiceGstPrintPolicy $gstPrintPolicy = new CustomerInvoiceGstPrintPolicy,
+        private readonly InvoicePrintTerms $invoicePrintTerms = new InvoicePrintTerms,
     ) {}
 
     public function index(Request $request, Company $company, Branch $branch): RedirectResponse
@@ -199,6 +201,7 @@ class BrokerInvoiceController extends Controller
             'lines.lorryHire',
             'payments',
             'billingCustomer',
+            'branch',
         ]);
 
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
@@ -270,6 +273,7 @@ class BrokerInvoiceController extends Controller
                 ]),
                 'payments' => fn ($q) => $q->withTrashed(),
                 'billingCustomer' => fn ($q) => $q->withTrashed(),
+                'branch',
             ])
             ->firstOrFail();
 
@@ -374,7 +378,7 @@ class BrokerInvoiceController extends Controller
     {
         $actor = $this->activateBranchPanel($request, $company, $branch, $this->access);
         $this->assertInvoiceTenant($brokerInvoice, $company, $branch);
-        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'cancel');
+        $this->assertSourceWorkflowPermission($actor, $company, $branch, $brokerInvoice, 'delete');
 
         $validated = $request->validate([
             'delete_remark' => ['required', 'string', 'max:500'],
@@ -395,7 +399,9 @@ class BrokerInvoiceController extends Controller
 
         try {
             $this->invoices->softDelete($brokerInvoice, $actor, $validated['delete_remark']);
-        } catch (BrokerAuthorizationException|ValidationException $e) {
+        } catch (BrokerAuthorizationException $e) {
+            abort(403, $e->getMessage());
+        } catch (ValidationException $e) {
             throw $e;
         } catch (BrokerConflictException|BrokerDomainException $e) {
             return redirect()
@@ -422,6 +428,7 @@ class BrokerInvoiceController extends Controller
             'lines.lorryReceipt.goodsRows.goodsType',
             'payments',
             'billingCustomer',
+            'branch',
         ]);
         $maySeeFreight = $this->freightPresentation->viewerMaySeeFreight($actor, $company, $branch);
 
@@ -433,9 +440,13 @@ class BrokerInvoiceController extends Controller
         $snapshotAddress = data_get($brokerInvoice->gst_rate_snapshot, 'supplier_address');
         $printInvoice = $this->detailPayload($brokerInvoice, $maySeeFreight, $hideGstDetails);
         $printInvoice['show_gst_details'] = ! $hideGstDetails;
-        if ($hideGstDetails && is_array($printInvoice['billing_customer'] ?? null)) {
-            $printInvoice['billing_customer']['gstin'] = null;
-        }
+        $printInvoice['invoice_terms'] = $this->invoicePrintTerms->textForInvoice($brokerInvoice);
+        $printContact = $this->invoicePrintTerms->contactForInvoice($brokerInvoice);
+        $printInvoice['invoice_print_phone'] = $printContact['phone'];
+        $printInvoice['invoice_print_email'] = $printContact['email'];
+        $headerContact = $this->invoicePrintTerms->headerContactForInvoice($brokerInvoice, $company, $branch);
+        $printInvoice['header_phone'] = $headerContact['phone'];
+        $printInvoice['header_email'] = $headerContact['email'];
         $company->loadMissing(['branches']);
         $defaultBank = BankCashAccount::query()
             ->where('company_id', $company->id)
@@ -756,6 +767,7 @@ class BrokerInvoiceController extends Controller
             'effective_due_date_iso' => $invoice->effectiveDueDate()?->toDateString(),
             'billing_customer_party_id' => $invoice->billing_customer_party_id,
             'billing_customer_name' => $invoice->billingCustomer?->name,
+            'branch_name' => $invoice->branch?->name,
             'billing_customer' => $invoice->billingCustomer ? [
                 'name' => $invoice->billingCustomer->name,
                 'gstin' => $invoice->billingCustomer->gstin,
@@ -828,6 +840,7 @@ class BrokerInvoiceController extends Controller
                     'client_invoice_number' => $lr?->client_invoice_number,
                     'lc_number' => $line->lc_number,
                     'lc_date' => $line->lc_date?->format('d-m-Y'),
+                    'client_reference_number' => $line->client_reference_number,
                     'packages' => $packagesTotal > 0 ? $packagesTotal : null,
                     'weight_kg' => $chargedKg > 0 ? number_format($chargedKg, 3, '.', '') : null,
                     'weight_mt' => $chargedKg > 0 ? number_format($chargedKg / 1000, 2, '.', '') : null,
@@ -904,7 +917,7 @@ class BrokerInvoiceController extends Controller
     }
 
     /**
-     * @param  'edit'|'pay'|'cancel'|'print'|'view'  $operation
+     * @param  'edit'|'pay'|'cancel'|'delete'|'print'|'view'  $operation
      */
     private function allowsSourceWorkflow(
         User $actor,
@@ -930,7 +943,7 @@ class BrokerInvoiceController extends Controller
     }
 
     /**
-     * @param  'edit'|'pay'|'cancel'|'print'|'view'  $operation
+     * @param  'edit'|'pay'|'cancel'|'delete'|'print'|'view'  $operation
      */
     private function assertSourceWorkflowPermission(
         User $actor,

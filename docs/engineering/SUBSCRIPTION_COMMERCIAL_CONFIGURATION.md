@@ -1,7 +1,7 @@
 # Subscription Commercial Configuration (Control Plane Guide)
 
 **Authority:** `App\Domains\Subscription\{Catalogue,Capacity,Lifecycle}`  
-**Last updated:** 2026-12-04  
+**Last updated:** 2026-12-24  
 **Admin Surface:** `/admin/subscription-catalogue` (`Admin\SubscriptionCatalogueController`)
 
 ## 1. Overview & Architecture
@@ -9,6 +9,8 @@
 TruckBill commercial billing configuration is database-driven and platform-administered via `Admin → Subscription Catalogue`. Changes to live prices, add-on dependencies, included capacities, billing periods, discount rules, or lifecycle thresholds require no application redeployment and preserve every existing contracted subscription and finalized invoice snapshot.
 
 All mutating control-plane actions run inside `AuditedTransaction` under platform internal tenant context (`TenantContext(isInternal: true)`), enforce a mandatory non-empty audit `remark`, and emit immutable `AuditLog` entries.
+
+Discount Configuration lists live discount names, percentages, and status. Authorized administrators can edit a percentage, activate or deactivate a discount, and add a supported rule. Priority, effective dates, and stacking stay under Advanced options. The Effective Pricing & Capacity Snapshot shows included capacity only.
 
 ## 2. Dynamic Billing Periods & Period Pricing
 
@@ -19,6 +21,7 @@ All mutating control-plane actions run inside `AuditedTransaction` under platfor
     - `SubscriptionPlanPeriodPrice` (`subscription_plan_period_prices`) and `SubscriptionAddonPeriodPrice` (`subscription_addon_period_prices`) allow explicit prices per `(plan|addon, billing_period_code)`.
     - `BillingPeriodService::resolvePlanPeriodPrice()` and `resolveAddonPeriodPrice()` use active explicit period price overrides first, falling back to proportional scaling from `annual_price` (`annual_price * duration_days / 365` or `annual_price * billing_months / 12`).
 - **Owner Checkout Simplification:** When only one eligible billing period exists for a flow (`initial` or `renewal`), `/management/companies/{company}/subscription/purchase` automatically locks and compacts the billing period selector.
+- **Admin UI:** Billing Period Configuration lists live period names, discounts, and status. Authorized administrators can change a discount or availability independently. Inactive periods remain valid on existing contracts and are hidden from new selections. Duration, eligibility, and sort order stay under Advanced options.
 
 ## 3. Configurable Parent-Dependent Add-ons
 

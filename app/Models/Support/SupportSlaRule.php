@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Models\Support;
 
 use App\Domains\Support\Enums\SupportTicketPriority;
+use App\Models\Model;
 use Database\Factories\Support\SupportSlaRuleFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 
 /**
  * @property string $id

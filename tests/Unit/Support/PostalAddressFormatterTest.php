@@ -19,3 +19,12 @@ test('postal address formatter appends missing city and state only', function ()
 
     expect(PostalAddressFormatter::line('  ', null, null, null))->toBe('');
 });
+
+test('postal address formatter does not repeat city state or pin already in a full snapshot line', function (): void {
+    expect(PostalAddressFormatter::line(
+        '101 Tech Park, Baner Road, Pune, Maharashtra, 411045',
+        'Pune',
+        'Maharashtra',
+        '411045',
+    ))->toBe('101 Tech Park, Baner Road, Pune, Maharashtra, 411045');
+});

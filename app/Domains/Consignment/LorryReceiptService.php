@@ -5,6 +5,8 @@ namespace App\Domains\Consignment;
 use App\Domains\Accounting\OperationalAccountingPoster;
 use App\Domains\Broker\Enums\LorryHireStatus;
 use App\Domains\Communications\OperationalNotificationBridge;
+use App\Domains\Company\BranchOperationalDependencyInspector;
+use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Company\MasterDataVisibilityResolver;
 use App\Domains\Consignment\Dependency\CompositeLrDependencyGuard;
 use App\Domains\Consignment\Enums\FreightRateSemantics;
@@ -83,6 +85,7 @@ final class LorryReceiptService
         private readonly LrFinancialImmutabilityService $financialImmutability = new LrFinancialImmutabilityService,
         private readonly OperationalAccountingPoster $accounting = new OperationalAccountingPoster,
         private readonly BiltyGstPayableBy $gstPayableBy = new BiltyGstPayableBy(new EffectiveGstConfigurationResolver),
+        private readonly BranchOperationalDependencyInspector $operationalDependencies = new BranchOperationalDependencyInspector,
     ) {}
 
     private function dependencyGuard(): CompositeLrDependencyGuard
@@ -394,6 +397,7 @@ final class LorryReceiptService
 
         $this->ensureTenantMatches($company, $branch);
         $this->assertLifecycleAllowsMutation($company);
+        $this->assertBranchAcceptsNewOperations($branch);
 
         $normalized = $this->normalizePayload($company, $branch, $payload, forUpdate: false, lockedContext: null);
         $this->assertContextEntitled($company, $normalized['workflow_context']);
@@ -417,6 +421,7 @@ final class LorryReceiptService
 
         $lorryReceipt = $this->auditedTransaction->run(function () use ($company, $branch, $actor, $normalized): LorryReceipt {
             return $this->withTenant($company, $branch, function () use ($company, $branch, $actor, $normalized): LorryReceipt {
+                $this->assertBranchAcceptsNewOperations($branch);
                 [$lrNumber, $allocation] = $this->allocateNumber($company, $branch, $normalized);
 
                 $lr = new LorryReceipt;
@@ -442,6 +447,7 @@ final class LorryReceiptService
                     'goods_value' => $normalized['goods_value'],
                     'external_gr_number' => filled($normalized['external_gr_number']) ? $normalized['external_gr_number'] : $lrNumber,
                     'client_invoice_number' => $normalized['client_invoice_number'],
+                    'client_reference_number' => $normalized['client_reference_number'],
                     'lc_number' => $normalized['lc_number'],
                     'lc_date' => $normalized['lc_date'],
                     'seal_number' => $normalized['seal_number'],
@@ -484,6 +490,7 @@ final class LorryReceiptService
                         'workflow_context' => $lr->workflow_context->value,
                         'status' => LrStatus::Pending->value,
                         'freight_total' => $lr->freight_total,
+                        'client_reference_number' => $lr->client_reference_number,
                         'lc_number' => $lr->lc_number,
                         'lc_date' => $lr->lc_date?->toDateString(),
                         'seal_number' => $lr->seal_number,
@@ -584,6 +591,7 @@ final class LorryReceiptService
                     'lr_number' => $lorryReceipt->lr_number,
                     'status' => $lorryReceipt->status->value,
                     'freight_total' => $lorryReceipt->freight_total,
+                    'client_reference_number' => $lorryReceipt->client_reference_number,
                     'lc_number' => $lorryReceipt->lc_number,
                     'lc_date' => $lorryReceipt->lc_date?->toDateString(),
                     'seal_number' => $lorryReceipt->seal_number,
@@ -611,6 +619,7 @@ final class LorryReceiptService
                     'goods_value' => $normalized['goods_value'],
                     'external_gr_number' => filled($normalized['external_gr_number']) ? $normalized['external_gr_number'] : $lorryReceipt->lr_number,
                     'client_invoice_number' => $normalized['client_invoice_number'],
+                    'client_reference_number' => $normalized['client_reference_number'],
                     'lc_number' => $normalized['lc_number'],
                     'lc_date' => $normalized['lc_date'],
                     'seal_number' => $normalized['seal_number'],
@@ -644,6 +653,7 @@ final class LorryReceiptService
                         'lr_number' => $lorryReceipt->lr_number,
                         'status' => $lorryReceipt->status->value,
                         'freight_total' => $lorryReceipt->freight_total,
+                        'client_reference_number' => $lorryReceipt->client_reference_number,
                         'lc_number' => $lorryReceipt->lc_number,
                         'lc_date' => $lorryReceipt->lc_date?->toDateString(),
                         'seal_number' => $lorryReceipt->seal_number,
@@ -1096,6 +1106,7 @@ final class LorryReceiptService
             'goods_value' => $resolvedGoodsValue,
             'external_gr_number' => $this->optionalTrimmedString($payload['external_gr_number'] ?? null, 100),
             'client_invoice_number' => $this->optionalTrimmedString($payload['client_invoice_number'] ?? null, 100),
+            'client_reference_number' => $this->optionalClientReferenceNumber($payload['client_reference_number'] ?? null),
             'lc_number' => $this->optionalTrimmedString($payload['lc_number'] ?? null, 100),
             'lc_date' => $this->normalizeDate($payload['lc_date'] ?? null, 'lc_date'),
             'seal_number' => $this->optionalTrimmedString($payload['seal_number'] ?? null, 100),
@@ -1437,6 +1448,17 @@ final class LorryReceiptService
         }
     }
 
+    private function assertBranchAcceptsNewOperations(Branch $branch): void
+    {
+        try {
+            $this->operationalDependencies->lockAndAssertAcceptsNewOperations($branch);
+        } catch (CompanyDomainException $e) {
+            throw ValidationException::withMessages([
+                'branch' => $e->getMessage(),
+            ]);
+        }
+    }
+
     private function assertContextEntitled(Company $company, LrWorkflowContext $context): void
     {
         if (! $this->entitlements->isEntitled($company, $context)) {
@@ -1455,7 +1477,8 @@ final class LorryReceiptService
         $scopeType = $this->visibility->isShared($company)
             ? DocumentNumberScopeType::Company
             : DocumentNumberScopeType::Branch;
-        $scopeBranchId = $scopeType === DocumentNumberScopeType::Branch ? $branch->id : null;
+        $scopeBranchId = $branch->id;
+        $documentDate = isset($normalized['lr_date']) ? (string) $normalized['lr_date'] : null;
 
         try {
             if ($normalized['number_mode'] === 'manual') {
@@ -1475,6 +1498,7 @@ final class LorryReceiptService
                 documentType: DocumentNumberType::LorryReceipt,
                 scopeType: $scopeType,
                 branchId: $scopeBranchId,
+                documentDate: $documentDate,
             );
 
             return [$result['number'], $result['allocation']];
@@ -2162,6 +2186,22 @@ final class LorryReceiptService
         }
 
         return mb_substr($trimmed, 0, $maxLength);
+    }
+
+    private function optionalClientReferenceNumber(mixed $value): ?string
+    {
+        $normalized = $this->optionalTrimmedString($value, 100);
+        if ($normalized === null) {
+            return null;
+        }
+
+        if (preg_match('/^[A-Za-z0-9\/\-]+$/', $normalized) !== 1) {
+            throw ValidationException::withMessages([
+                'client_reference_number' => 'Client Reference Number may contain letters, numbers, hyphens, and slashes only.',
+            ]);
+        }
+
+        return $normalized;
     }
 
     private function normalizeFreightPaymentTerm(mixed $value, LrWorkflowContext $context): ?string

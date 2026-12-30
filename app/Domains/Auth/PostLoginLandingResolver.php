@@ -30,6 +30,14 @@ final class PostLoginLandingResolver
         '/workspace',
         '/management',
         '/operations',
+        '/companies',
+        '/branches',
+        '/users',
+        '/subscriptions',
+        '/print-configuration',
+        '/stationery-layouts',
+        '/audit-logs',
+        '/help',
         '/parties',
         '/vehicles',
         '/lorry-receipts',
@@ -65,7 +73,7 @@ final class PostLoginLandingResolver
 
         if ($user->isInternal()) {
             // Clear any incompatible Customer company/branch context immediately.
-            if (WorkspaceSession::companyId($request) !== null || WorkspaceSession::branchId($request) !== null) {
+            if (WorkspaceSession::branchId($request) !== null || $request->session()->has(WorkspaceSession::COMPANY_KEY)) {
                 WorkspaceSession::clear($request);
             }
 
@@ -84,13 +92,21 @@ final class PostLoginLandingResolver
 
         $this->pruneIncompatibleCustomerSession($request, $user);
 
+        if (WorkspaceSession::branchId($request) !== null) {
+            if (is_string($intended) && $this->isAuthorizedMemberIntended($request, $user, $intended)) {
+                return $intended;
+            }
+
+            return route('dashboard');
+        }
+
         $owned = $this->navigation->ownedCompanies($user);
         if ($owned->isNotEmpty()) {
             if (is_string($intended) && $this->isAuthorizedOwnerIntended($request, $user, $intended)) {
                 return $intended;
             }
 
-            return route('owner.home');
+            return route('dashboard');
         }
 
         $defaultLanding = $this->resolveCustomerMemberLanding($request, $user);
@@ -104,39 +120,29 @@ final class PostLoginLandingResolver
 
     private function pruneIncompatibleCustomerSession(Request $request, User $user): void
     {
-        $companyId = WorkspaceSession::companyId($request);
-        if ($companyId === null) {
+        if ($request->session()->has(WorkspaceSession::COMPANY_KEY) && WorkspaceSession::branchId($request) === null) {
+            $request->session()->forget(WorkspaceSession::COMPANY_KEY);
+        }
+
+        $branchId = WorkspaceSession::branchId($request);
+        if ($branchId === null) {
             return;
         }
 
-        $company = Company::query()->whereKey($companyId)->whereNull('deleted_at')->first();
-        if ($company === null) {
+        $branch = Branch::query()->whereKey($branchId)->whereNull('deleted_at')->first();
+        $company = $branch instanceof Branch
+            ? Company::query()->whereKey($branch->company_id)->whereNull('deleted_at')->first()
+            : null;
+
+        if (! $branch instanceof Branch || $company === null) {
             WorkspaceSession::clear($request);
 
             return;
         }
 
-        $branchId = WorkspaceSession::branchId($request);
-        if ($branchId !== null) {
-            $branch = Branch::query()->whereKey($branchId)->whereNull('deleted_at')->first();
-            if ($branch === null || $branch->company_id !== $company->id) {
-                WorkspaceSession::clear($request);
-
-                return;
-            }
-
-            try {
-                $this->access->activateContext($user, $company, $branch);
-
-                return;
-            } catch (CompanyAccessException) {
-                WorkspaceSession::clear($request);
-
-                return;
-            }
-        }
-
-        if (! $this->access->canAccessOwnerPanel($user, $company)) {
+        try {
+            $this->access->activateContext($user, $company, $branch);
+        } catch (CompanyAccessException) {
             WorkspaceSession::clear($request);
         }
     }
@@ -175,9 +181,9 @@ final class PostLoginLandingResolver
                     return route('workspace.no-access');
                 }
 
-                WorkspaceSession::sync($request, $company->id, $branch->id);
+                WorkspaceSession::enterBranch($request, $branch->id);
 
-                return route('branch.dashboard');
+                return route('dashboard');
             }
 
             return route('workspace.branches.select', ['company' => $company]);
@@ -206,7 +212,7 @@ final class PostLoginLandingResolver
 
         $middlewares = $route->gatherMiddleware();
         if (in_array('branch.workspace', $middlewares, true)
-            || in_array('management.company', $middlewares, true)) {
+            || in_array('owner.panel', $middlewares, true)) {
             return false;
         }
 
@@ -259,15 +265,23 @@ final class PostLoginLandingResolver
         }
 
         $name = (string) ($route->getName() ?? '');
-        if ($name === '' || $name === 'dashboard' || Str::startsWith($name, 'admin.')) {
+        if ($name === '' || Str::startsWith($name, 'admin.')) {
             return false;
         }
 
-        if (in_array('branch.workspace', $route->gatherMiddleware(), true) || Str::startsWith($name, 'branch.')) {
-            return WorkspaceSession::companyId($request) !== null && WorkspaceSession::branchId($request) !== null;
+        if ($name === 'dashboard') {
+            return WorkspaceSession::branchId($request) === null;
         }
 
-        return Str::startsWith($name, ['owner.', 'workspace.', 'profile.', 'user-password.', 'two-factor.', 'appearance.']);
+        if (in_array('branch.workspace', $route->gatherMiddleware(), true) || Str::startsWith($name, 'branch.')) {
+            return WorkspaceSession::branchId($request) !== null;
+        }
+
+        if (in_array('owner.panel', $route->gatherMiddleware(), true) || Str::startsWith($name, 'owner.')) {
+            return WorkspaceSession::branchId($request) === null;
+        }
+
+        return Str::startsWith($name, ['workspace.', 'profile.', 'user-password.', 'two-factor.', 'appearance.']);
     }
 
     private function isAuthorizedMemberIntended(Request $request, User $user, string $intended): bool
@@ -283,12 +297,16 @@ final class PostLoginLandingResolver
         }
 
         $name = (string) ($route->getName() ?? '');
-        if ($name === '' || $name === 'dashboard' || Str::startsWith($name, ['admin.', 'owner.'])) {
+        if ($name === '' || Str::startsWith($name, ['admin.', 'owner.'])) {
             return false;
         }
 
+        if ($name === 'dashboard') {
+            return WorkspaceSession::branchId($request) !== null;
+        }
+
         if (in_array('branch.workspace', $route->gatherMiddleware(), true) || Str::startsWith($name, 'branch.')) {
-            return WorkspaceSession::companyId($request) !== null && WorkspaceSession::branchId($request) !== null;
+            return WorkspaceSession::branchId($request) !== null;
         }
 
         return Str::startsWith($name, ['workspace.', 'profile.', 'user-password.', 'two-factor.', 'appearance.']);

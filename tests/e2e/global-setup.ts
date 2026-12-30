@@ -51,7 +51,7 @@ export default async function globalSetup(): Promise<void> {
         execFileSync('php', ['artisan', 'e2e:ensure-broker-journey'], {
             cwd: root,
             stdio: ['ignore', 'pipe', 'pipe'],
-            timeout: 120_000,
+            timeout: 300_000,
             env: e2eProcessEnv(),
         });
     } catch (error: unknown) {

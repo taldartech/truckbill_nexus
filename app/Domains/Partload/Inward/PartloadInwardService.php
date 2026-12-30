@@ -271,7 +271,8 @@ final class PartloadInwardService
                     companyId: $company->id,
                     documentType: DocumentNumberType::PartloadInward,
                     scopeType: DocumentNumberScopeType::Company,
-                    branchId: null,
+                    branchId: $branch->id,
+                    documentDate: filled($payload['inward_date'] ?? null) ? (string) $payload['inward_date'] : null,
                 );
 
                 $inward = PartloadInwardRegister::query()->create([
@@ -480,7 +481,7 @@ final class PartloadInwardService
     public function destroy(Company $company, Branch $branch, User $actor, PartloadInwardRegister $inward, string $remark): void
     {
         $this->assertEntitled($company);
-        $this->assertPermission($actor, $company, $branch, PermissionCodes::PARTLOAD_INWARD_CREATE);
+        $this->assertPermission($actor, $company, $branch, PermissionCodes::PLATFORM_DELETE);
         $this->ensureTenantMatches($company, $branch);
 
         $remark = trim($remark);

@@ -25,7 +25,7 @@ test.describe('Enter Branch Panel', () => {
         await loginAs(page, e2eEmails.owner, e2ePassword());
         const fixture = loadOwnerGlobalPanelFixture();
 
-        await page.goto('/management/branches');
+        await page.goto('/branches');
         await expect(
             page.getByRole('heading', { name: 'Branches' }),
         ).toBeVisible();
@@ -43,7 +43,7 @@ test.describe('Enter Branch Panel', () => {
         await enterButtons.first().click();
         await confirmBranchEntryDialog(page);
 
-        await expect(page).toHaveURL(/\/operations\/?$/);
+        await expect(page).toHaveURL(/\/dashboard\/?$/);
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(
             'Dashboard',
         );
@@ -53,10 +53,10 @@ test.describe('Enter Branch Panel', () => {
         );
         await expect(page.getByText(/^Owner Panel$/i)).toHaveCount(0);
         await expect(
-            page.getByRole('button', { name: 'Return to Owner Portal' }),
+            page.getByRole('button', { name: 'Exit Branch' }),
         ).toHaveCount(1);
         await expect(
-            page.getByRole('button', { name: 'Return to Owner Portal' }),
+            page.getByRole('button', { name: 'Exit Branch' }),
         ).toBeVisible();
         await expect(page.getByTestId('company-switcher')).toHaveCount(0);
         await expect(page.getByTestId('branch-context-readonly')).toHaveCount(
@@ -68,12 +68,10 @@ test.describe('Enter Branch Panel', () => {
         ).toBeVisible();
 
         // Return and enter the other shared branch.
-        await page
-            .getByRole('button', { name: 'Return to Owner Portal' })
-            .click();
-        await expect(page).toHaveURL(/\/management\/?$/);
+        await page.getByRole('button', { name: 'Exit Branch' }).click();
+        await expect(page).toHaveURL(/\/dashboard\/?$/);
 
-        await page.goto('/management/branches');
+        await page.goto('/branches');
         await page.locator('#company').selectOption(fixture.shared.company_id);
         await page.getByRole('button', { name: /apply/i }).click();
         await page.waitForURL(/company=/);
@@ -81,14 +79,14 @@ test.describe('Enter Branch Panel', () => {
         await expect(enterButtons.nth(1)).toBeVisible();
         await enterButtons.nth(1).click();
         await confirmBranchEntryDialog(page);
-        await expect(page).toHaveURL(/\/operations\/?$/);
+        await expect(page).toHaveURL(/\/dashboard\/?$/);
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(
             'Dashboard',
         );
         await expect(page.getByTestId('app-topbar-context')).toBeVisible();
 
         // Mobile viewport — Enter Branch icon still reachable from Branches list.
-        await page.goto('/management/branches');
+        await page.goto('/branches');
         await page.setViewportSize({ width: 390, height: 844 });
         await page.locator('#company').selectOption(fixture.shared.company_id);
         await page.getByRole('button', { name: /apply/i }).click();

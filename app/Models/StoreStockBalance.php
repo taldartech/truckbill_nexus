@@ -6,7 +6,6 @@ namespace App\Models;
 
 use App\Domains\OwnFleetAssets\Support\FleetDecimal;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 

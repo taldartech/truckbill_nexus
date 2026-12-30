@@ -21,7 +21,7 @@
  * Tests\Support\Payments\HarnessPaymentGateway.
  */
 return [
-    'timezone' => env('SUBSCRIPTION_TIMEZONE', 'UTC'),
+    'timezone' => env('SUBSCRIPTION_TIMEZONE', 'Asia/Kolkata'),
 
     'trial' => [
         'days' => (int) env('SUBSCRIPTION_TRIAL_DAYS', 15),
@@ -53,7 +53,7 @@ return [
 
     'billing' => [
         'currency' => 'INR',
-        'default_sac_code' => env('SUBSCRIPTION_SAC_CODE', '998314'),
+        'default_sac_code' => env('SUBSCRIPTION_SAC_CODE', '998315'),
         'invoice_number_prefix' => env('SUBSCRIPTION_INVOICE_PREFIX', 'TB'),
         // Financial year starts April (India) — configurable.
         'financial_year_start_month' => (int) env('SUBSCRIPTION_FY_START_MONTH', 4),

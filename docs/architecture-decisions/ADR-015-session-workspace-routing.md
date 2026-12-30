@@ -42,6 +42,17 @@ Product Owner defect: Create Branch failed with “Company administration writes
 15. Operational workspace session is established **only** by explicit Enter Company / Enter Branch context POSTs. **Return to Owner Portal** (`POST /workspace/context/leave-branch`) clears **both** company and branch session keys so administration cannot inherit a stale operational company.
 16. Company-scoped `/management/company/*` and `/management/subscription` routes may continue to use `management.company` session resolution for clean URLs; Prefer migrating mutations to company-addressed routes. Session context must never override an explicit route company on those new routes.
 
+## Amendment — Session branch is the only panel authority (26 December 2026)
+
+Product Owner reconstruction: Nexus Owner and Branch panels follow the legacy Broker session-panel approach. Legacy Broker enters a Company; Nexus enters a Branch.
+
+17. Panel identity comes from authenticated role plus session context, not URL prefixes. Canonical dashboards share `/dashboard`.
+18. `workspace.branch_id` is the only operational session authority. Company is resolved from the branch. Leftover `workspace.company_id` is forgotten on enter/clear and is not used for tenant resolution.
+19. Owner Panel routes use `owner.panel` and are denied with 403 while a valid branch session exists. Branch Panel routes use `branch.workspace` and require a valid session branch.
+20. Canonical Owner URLs are unprefixed (`/companies`, `/branches`, `/users`, `/subscriptions`, `/companies/{company}/settings`, `/audit-logs`). `/management/*` and `/operations` remain compatibility redirects only.
+21. Entering another branch while one is active returns 409. Exit Branch is Owner-only and returns the Owner to `/dashboard`.
+22. Explicit company IDs in Owner URLs identify the administered resource. They do not select the active panel.
+
 ## Consequences
 
 - Controllers keep type-hinted Company/Branch after middleware injection; resource route params precede session params in method signatures.

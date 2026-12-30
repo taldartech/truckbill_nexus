@@ -2,20 +2,23 @@
 
 namespace Database\Seeders;
 
+use App\Domains\Rbac\DefaultRolePermissionMatrix;
+use App\Domains\Rbac\DefaultRoleUpgradeService;
 use App\Domains\Rbac\Enums\PermissionDomain;
+use App\Domains\Rbac\PermissionCacheInvalidator;
 use App\Domains\Rbac\PermissionCodes;
-use App\Models\Permission;
-use App\Models\RolePermission;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Idempotent Permission Master seed (P2-WS-3).
+ * Idempotent Permission Master seed.
  *
- * Customer default matrix follows PRD §6. Delete is never assigned by default.
- * Internal ordinary roles are seeded without permissions (configurable by Super Admin).
- * Internal CRM dashboard permission codes remain unresolved until those modules are authorized.
+ * Fresh default roles receive the approved matrix. Reseeding repairs
+ * uninitialized and unmodified system roles, never restores revoked grants on
+ * customized roles, and never reactivates deactivated catalogue records.
+ * Use `php artisan rbac:upgrade-default-roles` to review upgrades, and
+ * `--reset=<slug> --apply` to restore one system role.
  */
 class RbacSeeder extends Seeder
 {
@@ -23,138 +26,32 @@ class RbacSeeder extends Seeder
     {
         $permissionDefinitions = $this->allPermissionDefinitions();
         $roleDefinitions = $this->allRoleDefinitions();
-        $customerMatrix = $this->customerDefaultMatrix();
-        $internalSupportMatrix = $this->internalSupportDefaultMatrix();
+        $customerMatrix = DefaultRolePermissionMatrix::customerDefaults();
+        $internalMatrix = DefaultRolePermissionMatrix::internalDefaults();
+        $grantsChanged = false;
 
-        $runSync = function () use ($permissionDefinitions, $roleDefinitions, $customerMatrix, $internalSupportMatrix): void {
-            if ($this->alreadyMatchesBaseline($permissionDefinitions, $roleDefinitions, $customerMatrix, $internalSupportMatrix)) {
-                return;
-            }
-
+        $runSync = function () use ($permissionDefinitions, $roleDefinitions, $customerMatrix, $internalMatrix, &$grantsChanged): void {
             $permissions = $this->syncPermissions($permissionDefinitions);
             $roles = $this->syncRoles($roleDefinitions);
-            $this->syncCustomerDefaultMatrix($roles, $permissions, $customerMatrix);
-            $this->syncInternalDefaultMatrix($roles, $permissions, $internalSupportMatrix);
+            $customerGrantsChanged = $this->assignDefaultsToNewRoles($roles['ids'], $roles['created'], $permissions, $customerMatrix, PermissionDomain::Customer);
+            $internalGrantsChanged = $this->assignDefaultsToNewRoles($roles['ids'], $roles['created'], $permissions, $internalMatrix, PermissionDomain::Internal);
+            $grantsChanged = $customerGrantsChanged || $internalGrantsChanged;
         };
 
         if (DB::transactionLevel() > 0) {
             $runSync();
-
-            return;
+        } else {
+            DB::transaction($runSync);
         }
 
-        DB::transaction($runSync);
-    }
-
-    /**
-     * @param  list<array{domain: PermissionDomain, module: string, submodule: ?string, name: string, code: string, description: string}>  $permissionDefinitions
-     * @param  list<array{domain: PermissionDomain, name: string, slug: string, is_default: bool, is_system: bool, description: string}>  $roleDefinitions
-     * @param  array<string, list<string>>  $customerMatrix
-     * @param  array<string, list<string>>  $internalMatrix
-     */
-    private function alreadyMatchesBaseline(
-        array $permissionDefinitions,
-        array $roleDefinitions,
-        array $customerMatrix,
-        array $internalMatrix,
-    ): bool {
-        $expectedMatrixCount = 0;
-        foreach ([$customerMatrix, $internalMatrix] as $matrix) {
-            foreach ($matrix as $codes) {
-                $expectedMatrixCount += count($codes);
-            }
+        $upgrade = app(DefaultRoleUpgradeService::class)->applyApprovedUpgrades();
+        if ($upgrade['applied'] !== []) {
+            $grantsChanged = true;
         }
 
-        $counts = DB::selectOne(
-            'SELECT
-                (SELECT COUNT(*) FROM permissions WHERE deleted_at IS NULL) AS p_count,
-                (SELECT COUNT(*) FROM roles WHERE deleted_at IS NULL) AS r_count,
-                (SELECT COUNT(*) FROM role_permissions WHERE deactivated_at IS NULL AND deleted_at IS NULL) AS rp_count'
-        );
-
-        return $counts !== null
-            && (int) $counts->p_count === count($permissionDefinitions)
-            && (int) $counts->r_count === count($roleDefinitions)
-            && (int) $counts->rp_count === $expectedMatrixCount;
-    }
-
-    /**
-     * @return array<string, list<string>>
-     */
-    private function customerDefaultMatrix(): array
-    {
-        return [
-            'customer.admin' => [
-                PermissionCodes::PLATFORM_VIEW,
-                PermissionCodes::PLATFORM_CREATE,
-                PermissionCodes::PLATFORM_EDIT,
-                PermissionCodes::PLATFORM_CANCEL,
-                PermissionCodes::PLATFORM_PRINT,
-                PermissionCodes::PLATFORM_EXPORT,
-                PermissionCodes::PLATFORM_MANAGE_SETTINGS,
-                PermissionCodes::PLATFORM_VIEW_FREIGHT,
-                PermissionCodes::SUPPORT_VIEW,
-                PermissionCodes::SUPPORT_CREATE,
-                PermissionCodes::SUPPORT_REPLY,
-                // Delete intentionally omitted — explicit only.
-            ],
-            'customer.operator' => [
-                PermissionCodes::PLATFORM_VIEW,
-                PermissionCodes::PLATFORM_CREATE,
-                PermissionCodes::PLATFORM_PRINT,
-                PermissionCodes::PLATFORM_VIEW_FREIGHT,
-                PermissionCodes::SUPPORT_VIEW,
-                PermissionCodes::SUPPORT_CREATE,
-                PermissionCodes::SUPPORT_REPLY,
-            ],
-            'customer.viewer' => [
-                PermissionCodes::PLATFORM_VIEW,
-                PermissionCodes::PLATFORM_PRINT,
-                PermissionCodes::PLATFORM_VIEW_FREIGHT,
-                PermissionCodes::SUPPORT_VIEW,
-            ],
-            'customer.operator_no_freight' => [
-                PermissionCodes::PLATFORM_VIEW,
-                PermissionCodes::PLATFORM_CREATE,
-                PermissionCodes::PLATFORM_PRINT,
-                PermissionCodes::SUPPORT_VIEW,
-                PermissionCodes::SUPPORT_CREATE,
-                PermissionCodes::SUPPORT_REPLY,
-            ],
-            'customer.viewer_no_freight' => [
-                PermissionCodes::PLATFORM_VIEW,
-                PermissionCodes::PLATFORM_PRINT,
-                PermissionCodes::SUPPORT_VIEW,
-            ],
-        ];
-    }
-
-    /**
-     * @return array<string, list<string>>
-     */
-    private function internalSupportDefaultMatrix(): array
-    {
-        return [
-            'internal.support_executive' => [
-                PermissionCodes::INTERNAL_SUPPORT_VIEW,
-                PermissionCodes::INTERNAL_SUPPORT_REPLY,
-            ],
-            'internal.support_manager' => [
-                PermissionCodes::INTERNAL_SUPPORT_VIEW,
-                PermissionCodes::INTERNAL_SUPPORT_REPLY,
-                PermissionCodes::INTERNAL_SUPPORT_ASSIGN,
-                PermissionCodes::INTERNAL_SUPPORT_MANAGE,
-                PermissionCodes::INTERNAL_SUPPORT_REPORTS,
-            ],
-            'internal.support_admin' => [
-                PermissionCodes::INTERNAL_SUPPORT_VIEW,
-                PermissionCodes::INTERNAL_SUPPORT_REPLY,
-                PermissionCodes::INTERNAL_SUPPORT_ASSIGN,
-                PermissionCodes::INTERNAL_SUPPORT_MANAGE,
-                PermissionCodes::INTERNAL_SUPPORT_CONFIGURE,
-                PermissionCodes::INTERNAL_SUPPORT_REPORTS,
-            ],
-        ];
+        if ($grantsChanged) {
+            app(PermissionCacheInvalidator::class)->bumpGlobal();
+        }
     }
 
     /**
@@ -191,6 +88,7 @@ class RbacSeeder extends Seeder
             [PermissionCodes::MASTERS_CREATE, 'masters', 'general', 'Create Masters', 'Create operational master records'],
             [PermissionCodes::MASTERS_EDIT, 'masters', 'general', 'Edit Masters', 'Edit operational master records'],
             [PermissionCodes::MASTERS_MANAGE, 'masters', 'general', 'Manage Masters', 'Deactivate/manage operational master configurations'],
+            [PermissionCodes::MASTERS_FASTAG_LOOKUP, 'masters', 'general', 'Fetch FASTag Details', 'Fetch and select FASTag details for a truck through ULIP FASTAG_02'],
             [PermissionCodes::REPORTS_VIEW, 'reports', 'general', 'View Operational Reports', 'View branch operational and outstanding reports'],
             [PermissionCodes::REPORTS_EXPORT, 'reports', 'general', 'Export Operational Reports', 'Export branch operational and outstanding reports'],
             [PermissionCodes::ENQUIRY_VIEW, 'enquiry', null, 'View enquiries', 'View company/branch enquiries'],
@@ -217,6 +115,8 @@ class RbacSeeder extends Seeder
             [PermissionCodes::TRIP_COMPLETE, 'trip', null, 'Complete Trips', 'Complete OwnFleet Trips'],
             [PermissionCodes::TRIP_CANCEL, 'trip', null, 'Cancel Trips', 'Cancel OwnFleet Trips (Owner/Admin business rule)'],
             [PermissionCodes::TRIP_DELETE, 'trip', null, 'Delete Trips', 'Soft-delete Pending OwnFleet Trips'],
+            [PermissionCodes::TRIP_TOLL_FETCH, 'trip', null, 'Fetch Toll Transactions', 'Fetch OwnFleet trip toll crossings through ULIP FASTAG_01'],
+            [PermissionCodes::TRIP_TOLL_RATES, 'trip', null, 'Fetch Toll Rates', 'Look up toll plaza tariffs through ULIP TOLL_01'],
             [PermissionCodes::GENERAL_EXPENSE_VIEW, 'general_expense', null, 'View General Expenses', 'View branch general business expenses'],
             [PermissionCodes::GENERAL_EXPENSE_CREATE, 'general_expense', null, 'Create General Expenses', 'Record general business expenses'],
             [PermissionCodes::GENERAL_EXPENSE_EDIT, 'general_expense', null, 'Edit General Expenses', 'Edit general business expenses'],
@@ -352,17 +252,19 @@ class RbacSeeder extends Seeder
      */
     private function allRoleDefinitions(): array
     {
+        $descriptions = DefaultRolePermissionMatrix::defaultRoleDescriptions();
+
         return [
-            ['domain' => PermissionDomain::Internal, 'name' => 'Admin', 'slug' => 'internal.admin', 'is_default' => true, 'is_system' => true, 'description' => 'Ordinary Internal role (permissions configured by Super Admin).'],
-            ['domain' => PermissionDomain::Internal, 'name' => 'Sales Executive', 'slug' => 'internal.sales_executive', 'is_default' => true, 'is_system' => true, 'description' => 'Ordinary Internal role (permissions configured by Super Admin).'],
-            ['domain' => PermissionDomain::Internal, 'name' => 'Support Executive', 'slug' => 'internal.support_executive', 'is_default' => true, 'is_system' => true, 'description' => 'Platform support triage and customer-visible replies.'],
-            ['domain' => PermissionDomain::Internal, 'name' => 'Support Manager', 'slug' => 'internal.support_manager', 'is_default' => true, 'is_system' => true, 'description' => 'Platform support assignment, resolution and reporting.'],
-            ['domain' => PermissionDomain::Internal, 'name' => 'Support Admin', 'slug' => 'internal.support_admin', 'is_default' => true, 'is_system' => true, 'description' => 'Platform support configuration and full workspace administration.'],
-            ['domain' => PermissionDomain::Customer, 'name' => 'Admin', 'slug' => 'customer.admin', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
-            ['domain' => PermissionDomain::Customer, 'name' => 'Operator', 'slug' => 'customer.operator', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
-            ['domain' => PermissionDomain::Customer, 'name' => 'Viewer', 'slug' => 'customer.viewer', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
-            ['domain' => PermissionDomain::Customer, 'name' => 'Operator–No Freight', 'slug' => 'customer.operator_no_freight', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
-            ['domain' => PermissionDomain::Customer, 'name' => 'Viewer–No Freight', 'slug' => 'customer.viewer_no_freight', 'is_default' => true, 'is_system' => true, 'description' => 'Customer default role (PRD §6).'],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Admin', 'slug' => 'internal.admin', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.admin']],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Sales Executive', 'slug' => 'internal.sales_executive', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.sales_executive']],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Support Executive', 'slug' => 'internal.support_executive', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.support_executive']],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Support Manager', 'slug' => 'internal.support_manager', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.support_manager']],
+            ['domain' => PermissionDomain::Internal, 'name' => 'Support Admin', 'slug' => 'internal.support_admin', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.support_admin']],
+            ['domain' => PermissionDomain::Customer, 'name' => 'Admin', 'slug' => 'customer.admin', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['customer.admin']],
+            ['domain' => PermissionDomain::Customer, 'name' => 'Operator', 'slug' => 'customer.operator', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['customer.operator']],
+            ['domain' => PermissionDomain::Customer, 'name' => 'Viewer', 'slug' => 'customer.viewer', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['customer.viewer']],
+            ['domain' => PermissionDomain::Customer, 'name' => 'Operator–No Freight', 'slug' => 'customer.operator_no_freight', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['customer.operator_no_freight']],
+            ['domain' => PermissionDomain::Customer, 'name' => 'Viewer–No Freight', 'slug' => 'customer.viewer_no_freight', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['customer.viewer_no_freight']],
         ];
     }
 
@@ -432,7 +334,7 @@ class RbacSeeder extends Seeder
 
     /**
      * @param  list<array{domain: PermissionDomain, name: string, slug: string, is_default: bool, is_system: bool, description: string}>  $definitions
-     * @return array<string, string> "domain|slug" => id
+     * @return array{ids: array<string, string>, created: array<string, true>}
      */
     private function syncRoles(array $definitions): array
     {
@@ -442,6 +344,7 @@ class RbacSeeder extends Seeder
             ->get(['id', 'domain', 'name', 'slug', 'description', 'is_default', 'is_system'])
             ->keyBy(static fn (object $role): string => $role->domain.'|'.$role->slug);
         $keyToId = [];
+        $created = [];
         $inserts = [];
 
         foreach ($definitions as $def) {
@@ -452,6 +355,7 @@ class RbacSeeder extends Seeder
             if ($current === null) {
                 $id = (string) Str::uuid();
                 $keyToId[$key] = $id;
+                $created[$key] = true;
                 $inserts[] = [
                     'id' => $id,
                     'domain' => $def['domain']->value,
@@ -490,65 +394,44 @@ class RbacSeeder extends Seeder
             DB::table('roles')->insert($inserts);
         }
 
-        return $keyToId;
+        return ['ids' => $keyToId, 'created' => $created];
     }
 
     /**
+     * Assign the current default matrix only when the default role is created.
+     * Existing assignments, including revoked history, are left untouched.
+     *
      * @param  array<string, string>  $roles
+     * @param  array<string, true>  $created
      * @param  array<string, string>  $permissions
      * @param  array<string, list<string>>  $matrix
      */
-    private function syncCustomerDefaultMatrix(array $roles, array $permissions, array $matrix): void
-    {
-        $this->syncRolePermissionMatrix($roles, $permissions, $matrix, PermissionDomain::Customer);
-    }
-
-    /**
-     * @param  array<string, string>  $roles
-     * @param  array<string, string>  $permissions
-     * @param  array<string, list<string>>  $matrix
-     */
-    private function syncInternalDefaultMatrix(array $roles, array $permissions, array $matrix): void
-    {
-        $this->syncRolePermissionMatrix($roles, $permissions, $matrix, PermissionDomain::Internal);
-    }
-
-    /**
-     * @param  array<string, string>  $roles
-     * @param  array<string, string>  $permissions
-     * @param  array<string, list<string>>  $matrix
-     */
-    private function syncRolePermissionMatrix(
+    private function assignDefaultsToNewRoles(
         array $roles,
+        array $created,
         array $permissions,
         array $matrix,
         PermissionDomain $domain,
-    ): void {
-        $roleIds = [];
-        foreach (array_keys($matrix) as $slug) {
-            $roleId = $roles[$domain->value.'|'.$slug] ?? null;
-            if ($roleId === null) {
-                throw new \RuntimeException("Missing default role [{$domain->value}|{$slug}].");
-            }
-            $roleIds[$slug] = $roleId;
-        }
-
-        /** @var array<string, true> $existingPairs */
-        $existingPairs = [];
-        RolePermission::query()
-            ->whereIn('role_id', array_values($roleIds))
-            ->whereNull('deactivated_at')
-            ->whereNull('deleted_at')
-            ->get(['role_id', 'permission_id'])
-            ->each(static function (RolePermission $pivot) use (&$existingPairs): void {
-                $existingPairs[$pivot->role_id.'|'.$pivot->permission_id] = true;
-            });
-
+    ): bool {
         $now = now();
         $inserts = [];
+        $deactivatedPermissionIds = DB::table('permissions')
+            ->whereNotNull('deactivated_at')
+            ->whereNull('deleted_at')
+            ->pluck('id')
+            ->flip()
+            ->all();
 
         foreach ($matrix as $slug => $codes) {
-            $roleId = $roleIds[$slug];
+            $key = $domain->value.'|'.$slug;
+            if (! isset($created[$key])) {
+                continue;
+            }
+
+            $roleId = $roles[$key] ?? null;
+            if ($roleId === null) {
+                throw new \RuntimeException("Missing default role [{$key}].");
+            }
 
             foreach ($codes as $code) {
                 $permissionId = $permissions[$code] ?? null;
@@ -556,12 +439,10 @@ class RbacSeeder extends Seeder
                     throw new \RuntimeException("Missing permission [{$code}].");
                 }
 
-                $pairKey = $roleId.'|'.$permissionId;
-                if (isset($existingPairs[$pairKey])) {
+                if (isset($deactivatedPermissionIds[$permissionId])) {
                     continue;
                 }
 
-                $existingPairs[$pairKey] = true;
                 $inserts[] = [
                     'id' => (string) Str::uuid(),
                     'role_id' => $roleId,
@@ -573,8 +454,12 @@ class RbacSeeder extends Seeder
             }
         }
 
-        if ($inserts !== []) {
-            DB::table('role_permissions')->insert($inserts);
+        if ($inserts === []) {
+            return false;
         }
+
+        DB::table('role_permissions')->insert($inserts);
+
+        return true;
     }
 }

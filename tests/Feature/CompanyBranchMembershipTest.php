@@ -223,7 +223,7 @@ test('cross-company branch assignment is rejected', function () {
         ->toThrow(CompanyDomainException::class);
 });
 
-test('inactive branch denies access for members and owners', function () {
+test('inactive branch denies member access while the owner may enter to resolve leftover work', function () {
     ['owner' => $owner, 'company' => $company, 'headOffice' => $headOffice] = createOwnedCompany();
     $member = User::factory()->customer()->create();
     $membership = workspace()->addMembership($company, $member, 'Join');
@@ -231,7 +231,7 @@ test('inactive branch denies access for members and owners', function () {
 
     workspace()->deactivateBranch($headOffice, 'Closed for renovations');
 
-    expect(access()->canAccessBranch($owner, $company, $headOffice))->toBeFalse()
+    expect(access()->canAccessBranch($owner, $company, $headOffice))->toBeTrue()
         ->and(access()->canAccessBranch($member, $company, $headOffice))->toBeFalse();
 });
 

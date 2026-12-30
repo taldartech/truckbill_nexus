@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Models\Support;
 
+use App\Models\Model;
 use App\Models\User;
 use App\Support\Files\StoredFile;
 use Database\Factories\Support\SupportTicketAttachmentFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**

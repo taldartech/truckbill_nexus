@@ -68,7 +68,7 @@ test.describe('OwnFleet complete workflow', () => {
 
         await page.goto('/invoices');
         await expect(
-            page.getByRole('heading', { name: 'Invoices' }),
+            page.getByRole('heading', { name: 'Invoices', exact: true }),
         ).toBeVisible({ timeout: 15_000 });
         await expect(
             page

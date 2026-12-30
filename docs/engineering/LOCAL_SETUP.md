@@ -48,6 +48,7 @@ Use any free port (5433 is often taken by SSH tunnels).
 ```bash
 cp .env.example .env
 # Edit DB_* and REDIS_* credentials
+# Keep APP_TIMEZONE, APP_SCHEDULE_TIMEZONE, and SUBSCRIPTION_TIMEZONE on Asia/Kolkata. Keep DB_TIMEZONE=UTC. See docs/APPLICATION_TIMEZONE.md.
 composer install
 php artisan key:generate
 php artisan migrate
@@ -128,6 +129,13 @@ php artisan db:seed --class=LocalDemoWorkspaceSeeder
 ```
 
 Never wired into `DatabaseSeeder`. See `docs/engineering/LOCAL_DEMO_DATA_SETUP.md`.
+
+Workflow-specific demo companies (Broker, Partload, OwnFleet) are also opt-in and never wired into `DatabaseSeeder`:
+
+```bash
+LOCAL_DEMO_PASSWORD='your-local-secret' \
+php artisan db:seed --class=WorkflowDemoCompanySeeder
+```
 
 ### Secure credential management
 

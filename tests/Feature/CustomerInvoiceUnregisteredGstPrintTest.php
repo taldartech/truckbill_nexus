@@ -176,7 +176,7 @@ test('unregistered company invoice print hides gst details and uses invoice head
             ->component('broker/invoices/print')
             ->where('invoice.show_gst_details', false)
             ->where('company.gstin', null)
-            ->where('invoice.billing_customer.gstin', null)
+            ->where('invoice.billing_customer.gstin', '27CUSTOMER001Z5')
             ->where('invoice.tax_footing.rows', fn ($rows) => collect($rows)->every(
                 fn ($row) => ! in_array($row['kind'], ['cgst', 'sgst', 'igst', 'gst'], true)
                     && ! str_contains((string) $row['label'], 'GST'),

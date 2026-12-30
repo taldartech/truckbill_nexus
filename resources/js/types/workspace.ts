@@ -100,6 +100,7 @@ export type WorkspaceShare = {
     active_company_status?: string | null;
     active_branch_name?: string | null;
     active_branch_status?: string | null;
+    panel?: 'owner' | 'branch' | 'workspace';
     context_version?: number;
     can_create_company?: boolean;
     create_company_url?: string | null;

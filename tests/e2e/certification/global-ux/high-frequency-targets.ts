@@ -26,7 +26,7 @@ export const HIGH_FREQUENCY_SCREENS: HighFrequencyScreen[] = [
         id: 'operations-dashboard',
         module: 'dashboard',
         title: 'Branch operations dashboard',
-        path: '/operations',
+        path: '/dashboard',
         heading: /^dashboard$/i,
         primaryAction: /create bilty/i,
     },

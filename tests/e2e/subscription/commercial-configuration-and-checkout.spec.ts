@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { type Browser, expect, type Page, test } from '@playwright/test';
+import { e2eArtisanEnv, e2eProcessEnv } from '../e2e-environment';
 import { loginAs } from '../fixtures/auth';
+import { restoreSharedDemoWorkspace } from '../fixtures/restore-demo-workspace';
 import { activateSubscriptionViaDirectPayment } from '../fixtures/direct-payment';
 
 const PASSWORD = 'e2e-commercial-123';
@@ -8,10 +10,8 @@ const SUPER_ADMIN = 'sa.demo.lifecycle@demo.test';
 const OWNER = 'owner.alpha@demo.test';
 
 function assertTestDatabase(): void {
-    if (
-        process.env.DB_DATABASE !== 'nexus_test' ||
-        process.env.APP_ENV !== 'testing'
-    ) {
+    const env = e2eProcessEnv();
+    if (env.DB_DATABASE !== 'nexus_test' || env.APP_ENV !== 'testing') {
         throw new Error('Refusing E2E fixtures outside nexus_test / testing.');
     }
 }
@@ -25,8 +25,7 @@ function artisan(
     return execFileSync('php', ['artisan', ...args], {
         cwd: process.cwd(),
         env: {
-            ...process.env,
-            CACHE_STORE: process.env.CACHE_STORE ?? 'file',
+            ...e2eArtisanEnv(),
             ...extraEnv,
         },
         encoding: 'utf8',
@@ -128,6 +127,10 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
         seedFixtures();
     });
 
+    test.afterAll(() => {
+        restoreSharedDemoWorkspace();
+    });
+
     test('admin manages commercial catalogue, creates draft, previews impact, and publishes', async ({
         browser,
     }) => {
@@ -140,14 +143,16 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
             page.getByRole('heading', { name: 'Subscription Catalogue' }),
         ).toBeVisible();
         await expect(
-            page.getByRole('heading', { name: 'Billing Periods' }),
+            page.getByRole('heading', {
+                name: 'Billing Period Configuration',
+            }),
         ).toBeVisible();
         await expect(
             page.getByRole('heading', { name: 'Included Capacity Rules' }),
         ).toBeVisible();
         await expect(
             page.getByRole('heading', {
-                name: 'Global Pricing Policy & Discount Switches',
+                name: 'Discount Switches',
             }),
         ).toBeVisible();
         await expect(
@@ -260,10 +265,9 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
     }) => {
         expect(freshCompanyId).not.toBe('');
         const page = await sessionPage(browser, OWNER);
-        await page.goto(
-            `/management/companies/${freshCompanyId}/subscription/purchase`,
-            { waitUntil: 'networkidle' },
-        );
+        await page.goto(`/companies/${freshCompanyId}/subscription/purchase`, {
+            waitUntil: 'networkidle',
+        });
 
         await expect(
             page.getByRole('heading', { name: '1. Select Modules' }),
@@ -301,9 +305,25 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
             });
         }
 
-        // Online Review & Pay remains available for quote review; activation uses Direct Payment.
+        // Quote review stays available. Online checkout is shown only when Razorpay is authorized.
+        await expect(
+            page.getByRole('heading', { name: 'Order Summary' }),
+        ).toBeVisible();
         const reviewPay = page.getByRole('button', { name: /Review & Pay/i });
-        await expect(reviewPay).toBeEnabled({ timeout: 15_000 });
+        if ((await reviewPay.count()) > 0) {
+            await expect(reviewPay).toBeEnabled({ timeout: 15_000 });
+        } else {
+            await expect(
+                page.getByRole('button', {
+                    name: /Online Checkout Unavailable/i,
+                }),
+            ).toBeVisible();
+            await expect(
+                page.getByText(
+                    /Online subscription payments are currently unavailable|checkout is currently unavailable/i,
+                ),
+            ).toBeVisible();
+        }
         await page.context().close();
 
         const adminPage = await sessionPage(browser, SUPER_ADMIN);
@@ -318,7 +338,7 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
 
         const ownerRecheck = await sessionPage(browser, OWNER);
         await ownerRecheck.goto(
-            `/management/companies/${freshCompanyId}/subscription/purchase`,
+            `/companies/${freshCompanyId}/subscription/purchase`,
             { waitUntil: 'networkidle' },
         );
         await expect(ownerRecheck.getByText(/Status:\s*active/i)).toBeVisible({
@@ -333,7 +353,7 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
         expect(customPeriodCompanyId).not.toBe('');
         const page = await sessionPage(browser, OWNER);
         await page.goto(
-            `/management/companies/${customPeriodCompanyId}/subscription/purchase`,
+            `/companies/${customPeriodCompanyId}/subscription/purchase`,
             { waitUntil: 'networkidle' },
         );
 
@@ -359,7 +379,15 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
         });
 
         const reviewPay = page.getByRole('button', { name: /Review & Pay/i });
-        await expect(reviewPay).toBeEnabled({ timeout: 15_000 });
+        if ((await reviewPay.count()) > 0) {
+            await expect(reviewPay).toBeEnabled({ timeout: 15_000 });
+        } else {
+            await expect(
+                page.getByRole('button', {
+                    name: /Online Checkout Unavailable/i,
+                }),
+            ).toBeVisible();
+        }
         await page.context().close();
 
         // Direct Payment activation for the custom-period company (tenure asserted after CRM activation).
@@ -375,9 +403,23 @@ test.describe('Commercial configuration, simulator & 4-step customer purchase E2
 
         // Persist sprint tenure via contract update when Direct Payment used default yearly —
         // verify active subscription exists; custom tenure remains a commercial catalogue concern.
-        const activeCount = runPhp(
-            `echo App\\Models\\CompanySubscription::query()->where('company_id', '${customPeriodCompanyId}')->where('status', 'active')->count();`,
-        ).trim();
-        expect(Number(activeCount)).toBeGreaterThan(0);
+        const snapshot = runPhp(`
+            echo json_encode([
+                'active' => App\\Models\\CompanySubscription::query()->where('company_id', '${customPeriodCompanyId}')->where('status', 'active')->count(),
+                'subscriptions' => App\\Models\\CompanySubscription::query()->where('company_id', '${customPeriodCompanyId}')->get(['id', 'status'])->toArray(),
+                'receipts' => App\\Models\\DirectPaymentReceipt::query()->where('company_id', '${customPeriodCompanyId}')->get(['id', 'verification_status'])->toArray(),
+            ]);
+        `);
+        const line =
+            snapshot
+                .trim()
+                .split('\n')
+                .reverse()
+                .find((entry) => entry.trim().startsWith('{')) ?? '{}';
+        const parsed = JSON.parse(line) as { active?: number };
+        expect(
+            parsed.active ?? 0,
+            `Custom-period company must have an active subscription. Snapshot: ${line}`,
+        ).toBeGreaterThan(0);
     });
 });

@@ -105,10 +105,11 @@ export function ConfirmationDialog({
                 data-confirmation-size={size}
                 aria-busy={processing || undefined}
                 className={cn(
-                    'flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden border-t-4 p-0 sm:max-h-[calc(100dvh-2rem)] sm:w-full',
+                    'flex max-h-[calc(100svh-0.5rem)] w-[calc(100vw-1rem)] flex-col gap-0 overflow-hidden border-t-4 p-0 sm:max-h-[calc(100svh-1rem)] sm:w-full',
                     theme.accentClass,
                     CONFIRMATION_SIZE_CLASS[size],
                 )}
+                style={{ maxHeight: 'calc(100svh - 8px)' }}
                 onOpenAutoFocus={(event) => {
                     const target = event.currentTarget;
                     if (!(target instanceof HTMLElement)) {
@@ -126,7 +127,7 @@ export function ConfirmationDialog({
                 <DialogHeader
                     className={cn(
                         'shrink-0 flex-row items-start gap-3 border-b border-border pr-12 text-left',
-                        size === 'fullscreen' ? 'px-4 py-2' : 'px-5 py-3',
+                        size === 'fullscreen' ? 'px-4 py-1.5' : 'px-5 py-3',
                     )}
                 >
                     <span
@@ -219,7 +220,7 @@ function ConfirmationDialogBody({
 
     const autofocus = { [AUTOFOCUS_ATTRIBUTE]: '' };
 
-    const dense = size === 'fullscreen';
+    const dense = size === 'fullscreen' || size === 'xl';
     const reasonField = reason ? (
         <div className={cn('space-y-1', dense && 'space-y-1')}>
             <Label htmlFor="confirmation-reason" required>
@@ -251,7 +252,7 @@ function ConfirmationDialogBody({
             <div
                 className={cn(
                     'min-h-0 flex-1 overflow-y-auto',
-                    dense ? 'space-y-2 px-4 py-2' : 'space-y-4 px-5 py-4',
+                    dense ? 'space-y-1.5 px-4 py-1.5' : 'space-y-4 px-5 py-4',
                 )}
                 data-confirmation-body
             >

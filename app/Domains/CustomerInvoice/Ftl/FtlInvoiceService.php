@@ -193,9 +193,9 @@ final class FtlInvoiceService
         ];
     }
 
-    public function suggestedInvoiceNumber(Company $company): string
+    public function suggestedInvoiceNumber(Company $company, ?string $branchId = null, ?string $invoiceDate = null): string
     {
-        return $this->numbering->suggestedNumber($company);
+        return $this->numbering->suggestedNumber($company, $branchId, $invoiceDate);
     }
 
     /**
@@ -249,7 +249,14 @@ final class FtlInvoiceService
                     $customer,
                 );
                 $invoiceId = (string) Str::uuid();
-                $number = $this->numbering->reserve($company, $requestedNumber, $payload['suggested_invoice_number'], $invoiceId);
+                $number = $this->numbering->reserve(
+                    $company,
+                    $requestedNumber,
+                    $payload['suggested_invoice_number'],
+                    $invoiceId,
+                    $branch->id,
+                    $invoiceDate,
+                );
                 $single = ($receipts->count() === 1 && $legs->isEmpty()) ? $receipts->first() : null;
 
                 $invoice = BrokerInvoice::query()->create([
@@ -558,6 +565,7 @@ final class FtlInvoiceService
                 'pod_number' => $receipt->delivery?->pod_number,
                 'lc_number' => $receipt->lc_number,
                 'lc_date' => $receipt->lc_date?->toDateString(),
+                'client_reference_number' => $receipt->client_reference_number,
                 'description' => 'Bilty '.$receipt->lr_number,
                 'freight_amount' => $line['freight_amount'],
                 'charges_amount' => $line['charges_amount'],
@@ -587,6 +595,7 @@ final class FtlInvoiceService
                     'pod_number' => $lr !== null ? $lr->delivery?->pod_number : null,
                     'lc_number' => $lr !== null ? $lr->lc_number : null,
                     'lc_date' => $lr !== null ? $lr->lc_date?->toDateString() : null,
+                    'client_reference_number' => $lr !== null ? $lr->client_reference_number : null,
                     'description' => 'Bilty '.$lrNumber.' · Stop '.$leg->sequence_no.$routeSuffix,
                     'freight_amount' => $line['freight_amount'],
                     'charges_amount' => $line['charges_amount'],

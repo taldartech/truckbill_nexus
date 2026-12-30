@@ -80,10 +80,20 @@ test('mca04 rejects disabled API without dispatch', function () {
 });
 
 test('unimplemented catalogue API stays non-executable', function () {
+    UlipApi::query()->create([
+        'code' => 'FUTURE_01',
+        'name' => 'Future API',
+        'category' => 'Future',
+        'implementation_status' => 'pending_implementation',
+        'is_enabled' => true,
+        'supported_consumer_types' => ['internal_admin'],
+        'approved_purposes' => ['internal_staging_test'],
+    ]);
+
     $result = app(UlipService::class)->execute(
         ulipExecutionContext(),
-        'ECHALLAN_01',
-        ['challan' => '1'],
+        'FUTURE_01',
+        ['toll' => '1'],
     );
 
     expect($result->status)->toBe(UlipResultStatus::NotImplemented)

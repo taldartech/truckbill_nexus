@@ -18,6 +18,7 @@ use App\Models\LorryReceipt;
 use App\Models\Party;
 use App\Models\State;
 use App\Models\TripRouteLeg;
+use App\Support\Presentation\PostalAddressFormatter;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -272,7 +273,12 @@ final class FtlInvoiceCalculator
             'supplier_name' => $company->name,
             'supplier_gstin' => $effective->gstin,
             'supplier_pan' => $company->pan,
-            'supplier_address' => implode(', ', array_filter([$company->registered_address, $company->city, $company->state, $company->pin])),
+            'supplier_address' => PostalAddressFormatter::line(
+                $company->registered_address,
+                $company->city,
+                $company->state,
+                $company->pin,
+            ),
             'supplier_state' => $effective->supplierState,
             'supplier_state_gst_code' => $effective->supplierStateGstCode,
             'gst_mode' => $effective->mode->value,

@@ -283,9 +283,14 @@ test('purchase HTTP page, attachment upload, cancellation reversal, and permissi
     $purchase = InventoryPurchase::query()->where('company_id', $company->id)->firstOrFail();
     expect(StoreStockBalance::query()->where('store_id', $store->id)->where('spare_part_id', $part->id)->value('physical_qty'))->toBe('3.000');
 
-    // Viewer cannot record purchases or view masked freight
+    // Viewer cannot record purchases. No-Freight hides purchase amounts.
     tripGrantMany('customer.viewer', [PermissionCodes::FLEET_INVENTORY_VIEW]);
     accountingActAs($ctx, $viewer);
+    $this->get('/fleet/purchases')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('permissions.can_view_amounts', true));
+
+    $noFreightViewer = rbacBranchPersona($ctx, 'customer.viewer_no_freight');
+    accountingActAs($ctx, $noFreightViewer);
     $this->get('/fleet/purchases')->assertOk()
         ->assertInertia(fn ($page) => $page->where('permissions.can_view_amounts', false));
 

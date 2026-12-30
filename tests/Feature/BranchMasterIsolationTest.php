@@ -110,7 +110,8 @@ test('branch-wise restricted party show from another branch is denied', function
         'create',
     );
 
-    enterBranchWorkspace($company, $branchB);
+    $this->post(route('workspace.context.leave-branch'))->assertRedirect(route('dashboard'));
+    enterBranchWorkspace($company, $branchB)->assertRedirect();
 
     $this->get(route('branch.parties.show', [$party]))->assertNotFound();
     $this->get(route('branch.parties.edit', [$party]))->assertNotFound();
@@ -132,7 +133,8 @@ test('branch-wise restricted vehicle show from another branch is denied', functi
         $branchA,
     );
 
-    enterBranchWorkspace($company, $branchB);
+    $this->post(route('workspace.context.leave-branch'))->assertRedirect(route('dashboard'));
+    enterBranchWorkspace($company, $branchB)->assertRedirect();
 
     $this->get(route('branch.vehicles.show', [$vehicle]))->assertNotFound();
 });

@@ -27,7 +27,7 @@ test.describe('Owner global panel', () => {
 
         // A — Management home + Companies (no /owner, no company switcher)
         await page.goto('/workspace');
-        await expect(page).toHaveURL(/\/management\/?$/);
+        await expect(page).toHaveURL(/\/dashboard\/?$/);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await expect(page.getByTestId('company-switcher')).toHaveCount(0);
 
@@ -35,8 +35,8 @@ test.describe('Owner global panel', () => {
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await page.setViewportSize({ width: 1280, height: 720 });
 
-        await page.goto('/management/companies');
-        await expect(page).toHaveURL(/\/management\/companies\/?$/);
+        await page.goto('/companies');
+        await expect(page).toHaveURL(/\/companies\/?$/);
         await expect(page.getByTestId('company-switcher')).toHaveCount(0);
 
         // Edit company via accessible icon action
@@ -45,15 +45,15 @@ test.describe('Owner global panel', () => {
             .first()
             .click();
         await expect(page).toHaveURL(
-            /\/management\/companies\/[0-9a-f-]{36}\/settings\/?$/,
+            /\/companies\/[0-9a-f-]{36}\/settings\/?$/,
         );
         await expect(page.getByTestId('company-switcher')).toHaveCount(0);
-        await page.goto('/management/companies');
-        await expect(page).toHaveURL(/\/management\/companies\/?$/);
+        await page.goto('/companies');
+        await expect(page).toHaveURL(/\/companies\/?$/);
 
         // B — Branches → Enter Branch Panel (session context)
         const fixture = loadOwnerGlobalPanelFixture();
-        await page.goto('/management/branches');
+        await page.goto('/branches');
         await expect(
             page.getByRole('heading', { name: 'Branches' }),
         ).toBeVisible();
@@ -68,20 +68,18 @@ test.describe('Owner global panel', () => {
             .first()
             .click();
         await confirmBranchEntryDialog(page);
-        await expect(page).toHaveURL(/\/operations\/?$/);
+        await expect(page).toHaveURL(/\/dashboard\/?$/);
         await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(
             /Companies|Management/i,
         );
         await expect(
-            page.getByRole('button', { name: /Return to Owner Portal/i }),
+            page.getByRole('button', { name: /Exit Branch/i }),
         ).toBeVisible();
-        await page
-            .getByRole('button', { name: /Return to Owner Portal/i })
-            .click();
-        await expect(page).toHaveURL(/\/management\/?$/);
+        await page.getByRole('button', { name: /Exit Branch/i }).click();
+        await expect(page).toHaveURL(/\/dashboard\/?$/);
 
         // C — Subscriptions → Manage via icon
-        await page.goto('/management/subscriptions');
+        await page.goto('/subscriptions');
         await expect(
             page.getByRole('heading', { name: 'Subscriptions' }),
         ).toBeVisible();
@@ -93,10 +91,10 @@ test.describe('Owner global panel', () => {
             .first()
             .click();
         await expect(page).toHaveURL(
-            /\/management\/companies\/[0-9a-f-]{36}\/subscription\/?$/,
+            /\/companies\/[0-9a-f-]{36}\/subscription\/?$/,
         );
-        await page.goto('/management/subscriptions');
-        await expect(page).toHaveURL(/\/management\/subscriptions\/?$/);
+        await page.goto('/subscriptions');
+        await expect(page).toHaveURL(/\/subscriptions\/?$/);
 
         // D — Shared party via session branch context
         await postWorkspaceContext(
@@ -146,9 +144,9 @@ test.describe('Owner global panel', () => {
         await postWorkspaceContext(
             page,
             companyContextUrl(fixture.shared.company_id),
-            '/management/companies',
+            '/companies',
         );
-        await page.goto('/management/companies');
+        await page.goto('/companies');
         await page.setViewportSize({ width: 390, height: 844 });
         const overflow = await page.locator('table').evaluate((table) => {
             const parent = table.parentElement;
@@ -165,7 +163,7 @@ test.describe('Owner global panel', () => {
         page,
     }) => {
         await loginAs(page, e2eEmails.internal, e2ePassword());
-        const response = await page.goto('/management/companies');
+        const response = await page.goto('/companies');
         expect(response?.status()).toBe(403);
     });
 });

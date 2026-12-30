@@ -14,7 +14,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\DocumentAttachment;
 use App\Models\User;
-use Carbon\CarbonImmutable;
+use App\Support\Time\CompanyBusinessClock;
 
 trait PresentsDocumentDrawer
 {
@@ -102,7 +102,10 @@ trait PresentsDocumentDrawer
     protected function presentDocumentAttachment(DocumentAttachment $attachment, Company $company, Branch $branch, DocumentContext $context): array
     {
         $file = $attachment->storedFile;
-        $expiryStatus = DocumentExpiryStatus::forExpiry($attachment->expires_on, CarbonImmutable::today());
+        $expiryStatus = DocumentExpiryStatus::forExpiry(
+            $attachment->expires_on,
+            CompanyBusinessClock::now($company),
+        );
 
         return [
             'id' => $attachment->id,

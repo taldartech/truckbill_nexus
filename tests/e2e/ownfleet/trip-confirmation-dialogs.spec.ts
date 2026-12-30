@@ -8,6 +8,7 @@ import {
     releaseOwnFleetDemoVehicles,
     submitTripCreateFromLr,
 } from '../fixtures/ownfleet-workflow';
+import { todayIsoDate } from '../fixtures/ist-dates';
 
 const DISMISS = /^(Go Back|Back to Edit)$/;
 
@@ -31,10 +32,6 @@ async function selectOptionIndex(field: Locator, index: number): Promise<void> {
         throw new Error(`No option at index ${index}`);
     }
     await field.selectOption(value);
-}
-
-function todayIsoDate(): string {
-    return new Date().toISOString().slice(0, 10);
 }
 
 test.describe('OwnFleet trip confirmation dialogs', () => {
@@ -71,8 +68,8 @@ test.describe('OwnFleet trip confirmation dialogs', () => {
         // Diesel expense — Back to Edit keeps entered values, then record.
         const expenseForm = page.locator('form[action$="/expenses"]');
         await page
-            .getByRole('group', { name: 'Quick expense types' })
-            .getByRole('button', { name: 'Diesel' })
+            .getByRole('group', { name: 'Expense categories' })
+            .getByRole('button', { name: 'Fuel' })
             .click();
         await expenseForm.locator('#diesel_litres').fill('40');
         await expenseForm.locator('#diesel_rate_per_litre').fill('95.5');
@@ -86,14 +83,16 @@ test.describe('OwnFleet trip confirmation dialogs', () => {
         ).toContainText('3,820.00');
         await certifyConfirmation(page, 'ownfleet', '01-expense-diesel');
         await dismissConfirmation(page);
-        await expect(expenseForm.locator('#diesel_litres')).toHaveValue('40');
+        await expect(expenseForm.locator('#diesel_litres')).toHaveValue(
+            '40.000',
+        );
         await expenseForm.getByRole('button', { name: 'Save expense' }).click();
         await confirmOwnFleetDialog(page, 'Record Diesel Expense');
         await expect(page.getByText('3,820.00').first()).toBeVisible();
 
         // FASTag / Toll expense.
         await page
-            .getByRole('group', { name: 'Quick expense types' })
+            .getByRole('group', { name: 'Expense categories' })
             .getByRole('button', { name: 'Toll / FASTag' })
             .click();
         await expenseForm.locator('#expense_date').fill(todayIsoDate());
@@ -168,7 +167,9 @@ test.describe('OwnFleet trip confirmation dialogs', () => {
         );
         await expect(confirmationDialog(page)).toBeVisible();
         await dismissConfirmation(page);
-        await expect(driverForm.locator('#adv_amount')).toHaveValue('2500');
+        await expect(driverForm.locator('#adv_amount')).toHaveValue(
+            /2500(\.00)?/,
+        );
         await selectOptionIndex(
             driverForm.locator('#adv_bank_cash_account_id'),
             0,

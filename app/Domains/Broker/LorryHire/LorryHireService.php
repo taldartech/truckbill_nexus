@@ -562,7 +562,8 @@ final class LorryHireService
                         companyId: $company->id,
                         documentType: DocumentNumberType::LorryHire,
                         scopeType: DocumentNumberScopeType::Company,
-                        branchId: null,
+                        branchId: $branch->id,
+                        documentDate: $lorryReceipt->lr_date?->toDateString(),
                     );
 
                     $hire = LorryHire::query()->create([

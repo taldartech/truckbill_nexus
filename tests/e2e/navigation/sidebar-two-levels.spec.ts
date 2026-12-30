@@ -229,7 +229,7 @@ test.describe('Maximum Two-Level Sidebar Navigation', () => {
 
         // 1. Owner Panel (sessionless — no operational Company session)
         await loginAs(page, 'owner.alpha@demo.test', password);
-        await page.goto('/management', { waitUntil: 'networkidle' });
+        await page.goto('/dashboard', { waitUntil: 'networkidle' });
 
         const ownerSidebar = sidebarRoot(page);
         await assertRenderedSidebarMaxTwoLevels(ownerSidebar);
@@ -261,7 +261,7 @@ test.describe('Maximum Two-Level Sidebar Navigation', () => {
         ).toHaveAttribute('data-state', 'closed');
 
         // Active route auto-expansion on direct child page
-        await page.goto('/management/subscriptions', {
+        await page.goto('/subscriptions', {
             waitUntil: 'networkidle',
         });
         await assertRenderedSidebarMaxTwoLevels(ownerSidebar);

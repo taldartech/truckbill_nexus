@@ -6,9 +6,9 @@ namespace App\Models\Ulip;
 
 use App\Models\Company;
 use App\Models\Crm\Lead;
+use App\Models\Model;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 

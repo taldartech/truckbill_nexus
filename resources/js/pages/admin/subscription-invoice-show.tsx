@@ -1,6 +1,6 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, Download } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { ArrowLeft, Download, Printer } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
     SubscriptionCreditNoteDialog,
@@ -16,8 +16,40 @@ import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
+import {
+    SubscriptionInvoiceDocument,
+    type SubscriptionInvoiceLayout,
+} from '@/components/subscription/subscription-invoice-document';
 import { formatDisplayDateSmart } from '@/lib/dates';
-import { formatAmount, formatPercent } from '@/lib/display-format';
+
+const INVOICE_PRINT_MONTHS = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+] as const;
+
+function formatInvoicePrintDate(value: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) {
+        return value;
+    }
+
+    const month = INVOICE_PRINT_MONTHS[Number(match[2]) - 1];
+    if (!month) {
+        return value;
+    }
+
+    return `${month} ${Number(match[3])}, ${match[1]}`;
+}
 
 type ActiveProfileOption = {
     id: string;
@@ -67,46 +99,81 @@ type Props = {
             statutory_deadline: string | null;
             credit_note_reason: string | null;
         };
-        line_items: {
-            description?: string;
-            name?: string;
-            quantity?: number;
-            amount?: string;
-        }[];
-        payment_reference: string | null;
+        layout: SubscriptionInvoiceLayout;
         totals: {
-            subtotal_amount: string;
-            discount_amount: string;
+            amount: string;
             taxable_amount: string;
             gst_rate_percent: string;
             cgst_amount: string;
             sgst_amount: string;
             igst_amount: string;
-            total_tax_amount: string;
-            amount: string;
-            currency: string;
         };
     };
     canManage: boolean;
     activeProfiles: ActiveProfileOption[];
     approvalDefaults: {
         invoice_date: string;
-        min_date: string;
+        min_date: string | null;
         max_date: string;
         payment_date: string;
         statutory_deadline: string;
         window_exceeded: boolean;
+        today: string;
+    };
+    collection?: {
+        payment_status: string;
+        collection_mode: string;
+        received_amount: string;
+        outstanding_amount: string;
+        email_status: string | null;
+        activated_at: string | null;
+        company_id: string | null;
+        can_collect: boolean;
+        can_activate: boolean;
+        can_cancel: boolean;
+        can_edit: boolean;
+        payments: {
+            id: string;
+            payment_mode: string;
+            payment_date: string;
+            amount: string;
+            transaction_reference: string | null;
+            cheque_number: string | null;
+            cheque_cleared_on: string | null;
+            verification_status: string;
+            proof_url: string | null;
+            verify_url: string;
+            reject_url: string;
+        }[];
+        payment_modes: Record<
+            string,
+            {
+                label: string;
+                requires_reference: boolean;
+                requires_cheque: boolean;
+            }
+        >;
+        receiving_accounts: { id: string; label: string }[];
+        companies: { id: string; name: string }[];
     };
     links: {
         index: string;
         approve: string | null;
         download: string | null;
+        suggested_number: string | null;
         credit_note: string | null;
+        email: string | null;
+        cancel: string | null;
+        edit: string | null;
+        record_payment: string | null;
+        link_company: string | null;
+        activate: string | null;
     };
 };
 
 export default function AdminSubscriptionInvoiceShow({
     document,
+    collection,
     canManage,
     activeProfiles,
     approvalDefaults,
@@ -138,11 +205,60 @@ export default function AdminSubscriptionInvoiceShow({
         billing_profile_id: firstCompatible,
         invoice_number: initialInvoiceNumber,
         invoice_date: approvalDefaults.invoice_date,
+        remark: '',
     });
 
     const [invoiceNumberDirty, setInvoiceNumberDirty] = useState(false);
 
     const [confirmOpen, setConfirmOpen] = useState(false);
+
+    useEffect(() => {
+        if (
+            invoiceNumberDirty ||
+            !links.suggested_number ||
+            !approvalForm.data.billing_profile_id ||
+            !approvalForm.data.invoice_date
+        ) {
+            return;
+        }
+
+        const controller = new AbortController();
+        const params = new URLSearchParams({
+            billing_profile_id: approvalForm.data.billing_profile_id,
+            invoice_date: approvalForm.data.invoice_date,
+        });
+
+        void fetch(`${links.suggested_number}?${params.toString()}`, {
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            signal: controller.signal,
+        })
+            .then(async (response) => {
+                if (!response.ok) {
+                    return;
+                }
+                const payload = (await response.json()) as {
+                    suggested_invoice_number?: string;
+                };
+                if (payload.suggested_invoice_number) {
+                    approvalForm.setData(
+                        'invoice_number',
+                        payload.suggested_invoice_number,
+                    );
+                }
+            })
+            .catch(() => undefined);
+
+        return () => controller.abort();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+        approvalForm.data.billing_profile_id,
+        approvalForm.data.invoice_date,
+        invoiceNumberDirty,
+        links.suggested_number,
+    ]);
 
     const selectedProfile = useMemo(
         () =>
@@ -171,6 +287,46 @@ export default function AdminSubscriptionInvoiceShow({
 
     const [creditNoteOpen, setCreditNoteOpen] = useState(false);
     const [creditAmount, setCreditAmount] = useState('');
+    const paymentForm = useForm({
+        payment_mode: 'upi',
+        platform_billing_profile_id:
+            collection?.receiving_accounts[0]?.id ?? '',
+        payment_date: approvalDefaults.today,
+        amount: collection?.outstanding_amount ?? '',
+        transaction_reference: '',
+        cheque_number: '',
+        cheque_cleared_on: '',
+        remarks: '',
+        proof: null as File | null,
+    });
+    const [chequeClearance, setChequeClearance] = useState<
+        Record<string, string>
+    >({});
+    const cancelForm = useForm({ remark: '' });
+    const linkForm = useForm({ customer_company: '' });
+    const previewLayout = useMemo(() => {
+        if (
+            document.is_approved ||
+            !canManage ||
+            !links.approve ||
+            approvalForm.data.invoice_date === ''
+        ) {
+            return document.layout;
+        }
+
+        return {
+            ...document.layout,
+            invoice_date: formatInvoicePrintDate(
+                approvalForm.data.invoice_date,
+            ),
+        };
+    }, [
+        approvalForm.data.invoice_date,
+        canManage,
+        document.is_approved,
+        document.layout,
+        links.approve,
+    ]);
     const invoiceIdentity = [
         { label: 'Invoice Number', value: inv.invoice_number || '—' },
         {
@@ -198,7 +354,9 @@ export default function AdminSubscriptionInvoiceShow({
                 description={
                     document.is_approved
                         ? `FY ${inv.financial_year} · Invoice Date ${formatDisplayDateSmart(inv.invoice_date ?? inv.issued_at)} · Approved by ${inv.approved_by_name || 'Internal Team'}`
-                        : `Payment Date ${formatDisplayDateSmart(approvalDefaults.payment_date)} · Statutory Issuance Deadline ${formatDisplayDateSmart(approvalDefaults.statutory_deadline)}`
+                        : collection?.collection_mode === 'invoice_first'
+                          ? `Invoice Date ${formatDisplayDateSmart(inv.invoice_date ?? approvalDefaults.invoice_date)} · Statutory Issuance Deadline ${formatDisplayDateSmart(approvalDefaults.statutory_deadline)}`
+                          : `Payment Date ${formatDisplayDateSmart(approvalDefaults.payment_date)} · Statutory Issuance Deadline ${formatDisplayDateSmart(approvalDefaults.statutory_deadline)}`
                 }
                 badges={
                     <WorkspaceStatusBadge
@@ -218,9 +376,26 @@ export default function AdminSubscriptionInvoiceShow({
                             size="sm"
                         />
                         <AppIconAction
+                            icon={Printer}
+                            label="Print"
+                            href={
+                                links.download
+                                    ? `${links.download}${links.download.includes('?') ? '&' : '?'}print=1`
+                                    : undefined
+                            }
+                            external
+                            variant="info"
+                            size="sm"
+                            visible={Boolean(links.download)}
+                        />
+                        <AppIconAction
                             icon={Download}
-                            label="Download / Print"
-                            href={links.download ?? undefined}
+                            label="Download PDF"
+                            href={
+                                links.download
+                                    ? `${links.download}${links.download.includes('?') ? '&' : '?'}format=pdf`
+                                    : undefined
+                            }
                             external
                             variant="info"
                             size="sm"
@@ -237,9 +412,430 @@ export default function AdminSubscriptionInvoiceShow({
                         'billing_profile_id',
                         'invoice_number',
                         'invoice_date',
+                        'remark',
                         'credit_note',
+                        'payment',
+                        'proof',
+                        'invoice',
                     ]}
                 />
+
+                {collection ? (
+                    <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <WorkspaceStatusBadge
+                                status={collection.payment_status}
+                            />
+                            <WorkspaceStatusBadge
+                                status={
+                                    document.is_approved
+                                        ? document.invoice.status
+                                        : 'pending_approval'
+                                }
+                            />
+                            {collection.email_status ? (
+                                <WorkspaceStatusBadge
+                                    status={collection.email_status}
+                                />
+                            ) : (
+                                <span className="text-xs text-muted-foreground">
+                                    Email not sent
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-sm">
+                            Received {collection.received_amount} · Outstanding{' '}
+                            {collection.outstanding_amount}
+                        </p>
+                        {canManage && links.edit ? (
+                            <Button asChild size="sm" variant="outline">
+                                <Link href={links.edit}>Edit draft</Link>
+                            </Button>
+                        ) : null}
+                        {canManage && links.email ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                    links.email && router.post(links.email)
+                                }
+                            >
+                                Send Email
+                            </Button>
+                        ) : null}
+                        {canManage &&
+                        collection.can_collect &&
+                        links.record_payment ? (
+                            <form
+                                className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    paymentForm.post(links.record_payment!, {
+                                        forceFormData: true,
+                                    });
+                                }}
+                            >
+                                <div className="space-y-1">
+                                    <Label htmlFor="payment_mode">
+                                        Record Payment
+                                    </Label>
+                                    <select
+                                        id="payment_mode"
+                                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                        value={paymentForm.data.payment_mode}
+                                        onChange={(e) =>
+                                            paymentForm.setData(
+                                                'payment_mode',
+                                                e.target.value,
+                                            )
+                                        }
+                                    >
+                                        {Object.entries(
+                                            collection.payment_modes,
+                                        ).map(([value, mode]) => (
+                                            <option key={value} value={value}>
+                                                {mode.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="payment_date">
+                                        Payment date
+                                    </Label>
+                                    <Input
+                                        id="payment_date"
+                                        type="date"
+                                        value={paymentForm.data.payment_date}
+                                        onChange={(e) =>
+                                            paymentForm.setData(
+                                                'payment_date',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="payment_amount">
+                                        Amount
+                                    </Label>
+                                    <Input
+                                        id="payment_amount"
+                                        value={paymentForm.data.amount}
+                                        onChange={(e) =>
+                                            paymentForm.setData(
+                                                'amount',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="receiving_account">
+                                        Receiving account
+                                    </Label>
+                                    <select
+                                        id="receiving_account"
+                                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                        value={
+                                            paymentForm.data
+                                                .platform_billing_profile_id
+                                        }
+                                        onChange={(e) =>
+                                            paymentForm.setData(
+                                                'platform_billing_profile_id',
+                                                e.target.value,
+                                            )
+                                        }
+                                    >
+                                        {collection.receiving_accounts.map(
+                                            (account) => (
+                                                <option
+                                                    key={account.id}
+                                                    value={account.id}
+                                                >
+                                                    {account.label}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="payment_ref">
+                                        Transaction reference
+                                    </Label>
+                                    <Input
+                                        id="payment_ref"
+                                        value={
+                                            paymentForm.data
+                                                .transaction_reference
+                                        }
+                                        onChange={(e) =>
+                                            paymentForm.setData(
+                                                'transaction_reference',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                {collection.payment_modes[
+                                    paymentForm.data.payment_mode
+                                ]?.requires_cheque ? (
+                                    <>
+                                        <div className="space-y-1">
+                                            <Label htmlFor="cheque_number">
+                                                Cheque number
+                                            </Label>
+                                            <Input
+                                                id="cheque_number"
+                                                value={
+                                                    paymentForm.data
+                                                        .cheque_number
+                                                }
+                                                onChange={(e) =>
+                                                    paymentForm.setData(
+                                                        'cheque_number',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label htmlFor="cheque_cleared_on">
+                                                Cheque clearance date
+                                            </Label>
+                                            <Input
+                                                id="cheque_cleared_on"
+                                                type="date"
+                                                value={
+                                                    paymentForm.data
+                                                        .cheque_cleared_on
+                                                }
+                                                onChange={(e) =>
+                                                    paymentForm.setData(
+                                                        'cheque_cleared_on',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                    </>
+                                ) : null}
+                                <div className="space-y-1">
+                                    <Label htmlFor="payment_proof">
+                                        Payment proof
+                                    </Label>
+                                    <Input
+                                        id="payment_proof"
+                                        type="file"
+                                        accept=".pdf,.png,.jpg,.jpeg,.webp"
+                                        onChange={(e) =>
+                                            paymentForm.setData(
+                                                'proof',
+                                                e.target.files?.[0] ?? null,
+                                            )
+                                        }
+                                    />
+                                </div>
+                                <div className="flex items-end">
+                                    <Button
+                                        type="submit"
+                                        size="sm"
+                                        disabled={paymentForm.processing}
+                                    >
+                                        Record Payment
+                                    </Button>
+                                </div>
+                            </form>
+                        ) : null}
+                        {collection.payments.length > 0 ? (
+                            <div>
+                                <p className="mb-2 text-xs font-medium">
+                                    View Payments
+                                </p>
+                                <ul className="space-y-2">
+                                    {collection.payments.map((payment) => (
+                                        <li
+                                            key={payment.id}
+                                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"
+                                        >
+                                            <span>
+                                                {payment.payment_date} ·{' '}
+                                                {payment.payment_mode} ·{' '}
+                                                {payment.amount} ·{' '}
+                                                {payment.verification_status}
+                                            </span>
+                                            {payment.proof_url ? (
+                                                <a
+                                                    href={payment.proof_url}
+                                                    className="text-[var(--brand-blue)] underline-offset-2 hover:underline"
+                                                >
+                                                    Proof
+                                                </a>
+                                            ) : null}
+                                            {canManage &&
+                                            payment.verification_status ===
+                                                'pending_verification' ? (
+                                                <span className="flex flex-wrap items-center gap-2">
+                                                    {payment.payment_mode ===
+                                                    'cheque' ? (
+                                                        <Input
+                                                            type="date"
+                                                            aria-label="Cheque clearance date"
+                                                            className="h-8 w-40"
+                                                            value={
+                                                                chequeClearance[
+                                                                    payment.id
+                                                                ] ??
+                                                                payment.cheque_cleared_on ??
+                                                                ''
+                                                            }
+                                                            onChange={(e) =>
+                                                                setChequeClearance(
+                                                                    (
+                                                                        current,
+                                                                    ) => ({
+                                                                        ...current,
+                                                                        [payment.id]:
+                                                                            e
+                                                                                .target
+                                                                                .value,
+                                                                    }),
+                                                                )
+                                                            }
+                                                        />
+                                                    ) : null}
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        onClick={() =>
+                                                            router.post(
+                                                                payment.verify_url,
+                                                                {
+                                                                    confirm_funds_received: true,
+                                                                    cheque_cleared_on:
+                                                                        chequeClearance[
+                                                                            payment
+                                                                                .id
+                                                                        ] ??
+                                                                        payment.cheque_cleared_on ??
+                                                                        undefined,
+                                                                },
+                                                            )
+                                                        }
+                                                    >
+                                                        Verify
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() =>
+                                                            router.post(
+                                                                payment.reject_url,
+                                                                {
+                                                                    reason: 'Payment could not be verified.',
+                                                                },
+                                                            )
+                                                        }
+                                                    >
+                                                        Reject
+                                                    </Button>
+                                                </span>
+                                            ) : null}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ) : null}
+                        {canManage &&
+                        !collection.company_id &&
+                        links.link_company ? (
+                            <form
+                                className="flex flex-wrap items-end gap-2"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    linkForm.post(links.link_company!);
+                                }}
+                            >
+                                <div className="space-y-1">
+                                    <Label htmlFor="link_company">
+                                        Link customer company
+                                    </Label>
+                                    <select
+                                        id="link_company"
+                                        className="flex h-9 min-w-56 rounded-md border border-input bg-background px-3 text-sm"
+                                        value={linkForm.data.customer_company}
+                                        onChange={(e) =>
+                                            linkForm.setData(
+                                                'customer_company',
+                                                e.target.value,
+                                            )
+                                        }
+                                    >
+                                        <option value="">Select company</option>
+                                        {collection.companies.map((company) => (
+                                            <option
+                                                key={company.id}
+                                                value={company.id}
+                                            >
+                                                {company.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <Button type="submit" size="sm">
+                                    Link company
+                                </Button>
+                            </form>
+                        ) : null}
+                        {canManage &&
+                        links.activate &&
+                        collection.can_activate ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                onClick={() =>
+                                    links.activate &&
+                                    router.post(links.activate)
+                                }
+                            >
+                                Activate after verified payment
+                            </Button>
+                        ) : null}
+                        {canManage && collection.can_cancel && links.cancel ? (
+                            <form
+                                className="space-y-2"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    cancelForm.post(links.cancel!);
+                                }}
+                            >
+                                <Label htmlFor="cancel_remark">
+                                    Cancel draft invoice
+                                </Label>
+                                <Input
+                                    id="cancel_remark"
+                                    value={cancelForm.data.remark}
+                                    onChange={(e) =>
+                                        cancelForm.setData(
+                                            'remark',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                                <Button
+                                    type="submit"
+                                    size="sm"
+                                    variant="destructive"
+                                >
+                                    Cancel draft
+                                </Button>
+                            </form>
+                        ) : null}
+                    </section>
+                ) : null}
 
                 {approvalDefaults.window_exceeded && !document.is_approved ? (
                     <div
@@ -333,7 +929,6 @@ export default function AdminSubscriptionInvoiceShow({
                                     id="invoice_date"
                                     type="date"
                                     required
-                                    min={approvalDefaults.min_date}
                                     max={approvalDefaults.max_date}
                                     value={approvalForm.data.invoice_date}
                                     onChange={(e) =>
@@ -344,17 +939,44 @@ export default function AdminSubscriptionInvoiceShow({
                                     }
                                 />
                                 <p className="text-[11px] text-muted-foreground">
-                                    Valid window:{' '}
-                                    {formatDisplayDateSmart(
-                                        approvalDefaults.min_date,
-                                    )}{' '}
-                                    to{' '}
+                                    Latest permitted date:{' '}
                                     {formatDisplayDateSmart(
                                         approvalDefaults.max_date,
                                     )}
                                 </p>
                             </div>
                         </div>
+
+                        {approvalForm.data.invoice_date <
+                        approvalDefaults.today ? (
+                            <div className="space-y-3">
+                                <p
+                                    role="alert"
+                                    className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-100"
+                                >
+                                    You are creating a backdated transaction.
+                                    Please verify the selected dates before
+                                    proceeding.
+                                </p>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="approval_remark" required>
+                                        Remark
+                                    </Label>
+                                    <textarea
+                                        id="approval_remark"
+                                        required
+                                        className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                                        value={approvalForm.data.remark}
+                                        onChange={(e) =>
+                                            approvalForm.setData(
+                                                'remark',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </div>
+                            </div>
+                        ) : null}
 
                         {selectedProfile ? (
                             <div
@@ -411,7 +1033,12 @@ export default function AdminSubscriptionInvoiceShow({
                                     !selectedProfile.compatible ||
                                     approvalForm.data.invoice_number.trim() ===
                                         '' ||
-                                    approvalDefaults.window_exceeded
+                                    approvalForm.data.invoice_date >
+                                        approvalDefaults.max_date ||
+                                    (approvalForm.data.invoice_date <
+                                        approvalDefaults.today &&
+                                        approvalForm.data.remark.trim().length <
+                                            5)
                                 }
                             >
                                 Review &amp; Approve Invoice
@@ -420,170 +1047,28 @@ export default function AdminSubscriptionInvoiceShow({
                     </form>
                 ) : null}
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="rounded-xl border border-border bg-card p-4 text-xs">
-                        <p className="mb-1 font-semibold text-muted-foreground uppercase">
-                            Supplier Snapshot
-                        </p>
-                        {document.supplier ? (
-                            <>
-                                {document.supplier_logo_data_uri ? (
-                                    <img
-                                        src={document.supplier_logo_data_uri}
-                                        alt="Supplier Logo"
-                                        className="mb-2 max-h-12 max-w-[160px] object-contain"
-                                    />
-                                ) : null}
-                                <p className="text-sm font-semibold">
-                                    {document.supplier.legal_name}
-                                </p>
-                                <p>{document.supplier.registered_address}</p>
-                                <p>
-                                    {[
-                                        document.supplier.city,
-                                        document.supplier.state_name,
-                                        document.supplier.pin_code,
-                                    ]
-                                        .filter(Boolean)
-                                        .join(', ')}
-                                </p>
-                                <p className="font-mono">
-                                    GSTIN:{' '}
-                                    {document.supplier.gstin || 'Unregistered'}{' '}
-                                    · PAN: {document.supplier.pan || '—'}
-                                </p>
-                                {document.supplier.bank_name ? (
-                                    <p className="mt-1 text-muted-foreground">
-                                        Bank: {document.supplier.bank_name} ·
-                                        A/c:{' '}
-                                        {document.supplier.bank_account_number}{' '}
-                                        · IFSC: {document.supplier.bank_ifsc}
-                                    </p>
-                                ) : null}
-                            </>
-                        ) : (
-                            <p className="text-muted-foreground">
-                                Supplier Billing Profile will lock upon invoice
-                                approval.
-                            </p>
-                        )}
-                    </div>
-                    <div className="rounded-xl border border-border bg-card p-4 text-xs">
-                        <p className="mb-1 font-semibold text-muted-foreground uppercase">
-                            Customer Company Billing Information
-                        </p>
-                        <p className="text-sm font-semibold">
-                            {document.customer.legal_name}
-                        </p>
-                        <p>
-                            {[
-                                document.customer.registered_address,
-                                document.customer.city,
-                                document.customer.state,
-                                document.customer.pin_code,
-                            ]
-                                .filter(Boolean)
-                                .join(', ')}
-                        </p>
-                        <p className="font-mono">
-                            GSTIN: {document.customer.gstin || 'Unregistered'}
-                        </p>
-                        <p className="text-muted-foreground">
-                            Service Period:{' '}
-                            {inv.service_period_start && inv.service_period_end
-                                ? `${formatDisplayDateSmart(inv.service_period_start)} to ${formatDisplayDateSmart(inv.service_period_end)}`
-                                : '—'}
-                        </p>
-                        <p className="text-muted-foreground">
-                            Payment Ref: {document.payment_reference || '—'} ·
-                            Payment Date:{' '}
-                            {formatDisplayDateSmart(inv.payment_date)}
-                        </p>
-                    </div>
-                </div>
+                {document.banner ? (
+                    <p
+                        role="status"
+                        className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+                    >
+                        {document.banner}
+                    </p>
+                ) : null}
 
-                <div className="overflow-x-auto rounded-xl border border-border bg-card">
-                    <table className="min-w-full text-left text-sm">
-                        <thead className="border-b border-border bg-muted/30">
-                            <tr>
-                                <th className="px-3 py-2">Description</th>
-                                <th className="px-3 py-2">SAC</th>
-                                <th className="px-3 py-2 text-right">Qty</th>
-                                <th className="px-3 py-2 text-right">Amount</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {document.line_items.map((item, idx) => (
-                                <tr
-                                    key={idx}
-                                    className="border-b border-border last:border-0"
-                                >
-                                    <td className="px-3 py-2">
-                                        {item.description || item.name}
-                                    </td>
-                                    <td className="px-3 py-2 font-mono text-xs">
-                                        {inv.sac_code || '998314'}
-                                    </td>
-                                    <td className="px-3 py-2 text-right">
-                                        {item.quantity ?? 1}
-                                    </td>
-                                    <td className="px-3 py-2 text-right">
-                                        {formatAmount(item.amount)}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                        <tfoot className="bg-muted/15 text-xs">
-                            <tr>
-                                <td
-                                    colSpan={3}
-                                    className="px-3 py-1.5 text-right"
-                                >
-                                    Discounts
-                                </td>
-                                <td className="px-3 py-1.5 text-right">
-                                    - {formatAmount(totals.discount_amount)}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td
-                                    colSpan={3}
-                                    className="px-3 py-1.5 text-right"
-                                >
-                                    Taxable Amount
-                                </td>
-                                <td className="px-3 py-1.5 text-right">
-                                    {formatAmount(totals.taxable_amount)}
-                                </td>
-                            </tr>
-                            <tr>
-                                <td
-                                    colSpan={3}
-                                    className="px-3 py-1.5 text-right"
-                                >
-                                    GST (
-                                    {formatPercent(totals.gst_rate_percent)})
-                                </td>
-                                <td className="px-3 py-1.5 text-right">
-                                    {Number(totals.igst_amount) > 0
-                                        ? `IGST ${formatAmount(totals.igst_amount)}`
-                                        : `CGST ${formatAmount(totals.cgst_amount)} + SGST ${formatAmount(totals.sgst_amount)}`}
-                                </td>
-                            </tr>
-                            <tr className="border-t border-border text-sm font-bold">
-                                <td
-                                    colSpan={3}
-                                    className="px-3 py-2 text-right"
-                                >
-                                    Grand Total
-                                </td>
-                                <td className="px-3 py-2 text-right">
-                                    {formatAmount(totals.amount)}
-                                </td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                </div>
+                {document.layout.sac_review ? (
+                    <p
+                        role="status"
+                        className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm"
+                    >
+                        {document.layout.sac_review}
+                    </p>
+                ) : null}
+
+                <SubscriptionInvoiceDocument
+                    layout={previewLayout}
+                    logoDataUri={document.supplier_logo_data_uri}
+                />
 
                 {canManage && links.credit_note ? (
                     <section className="space-y-3 rounded-xl border border-border bg-card p-4">

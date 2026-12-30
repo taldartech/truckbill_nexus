@@ -6,6 +6,7 @@ use App\Domains\Rbac\PermissionMasterService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
 use App\Domains\Subscription\Contract\CompanySubscriptionContractService;
 use App\Domains\Subscription\Enums\SubscriptionTenure;
+use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Purchase\SubscriptionPurchaseService;
 use App\Models\City;
 use App\Models\CompanySubscription;
@@ -14,9 +15,12 @@ use App\Models\InternalRoleAssignment;
 use App\Models\PaymentIntent;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\RolePermission;
 use App\Models\State;
 use App\Models\SubscriptionAddon;
+use App\Models\SubscriptionBillingPeriod;
 use App\Models\SubscriptionCatalogueVersion;
+use App\Models\SubscriptionDiscountRule;
 use App\Models\SubscriptionPlan;
 use App\Models\SubscriptionTaxSetting;
 use App\Models\User;
@@ -85,7 +89,14 @@ function catalogueSalesUser(User $superAdmin): User
     $sales = User::factory()->internal()->create();
     $role = Role::query()->where('domain', PermissionDomain::Internal->value)->where('slug', 'internal.sales_executive')->firstOrFail();
     $permission = Permission::query()->where('code', 'internal.crm.view')->firstOrFail();
-    app(PermissionMasterService::class)->assignPermissionToRole($superAdmin, $role, $permission, 'Sales may view CRM');
+    $alreadyGranted = RolePermission::query()
+        ->where('role_id', $role->id)
+        ->where('permission_id', $permission->id)
+        ->whereNull('deactivated_at')
+        ->exists();
+    if (! $alreadyGranted) {
+        app(PermissionMasterService::class)->assignPermissionToRole($superAdmin, $role, $permission, 'Sales may view CRM');
+    }
     InternalRoleAssignment::query()->create(['id' => (string) Str::uuid(), 'user_id' => $sales->id, 'role_id' => $role->id]);
 
     return $sales;
@@ -245,4 +256,116 @@ test('calculator derives additional capacity, persists nothing and matches owner
     expect($response->json('quote.total_payable'))->toBe($ownerQuote['total_payable'])
         ->and($response->json('quote.taxable_amount'))->toBe($ownerQuote['taxable_amount'])
         ->and($response->json('quote.gst.total_tax_amount'))->toBe($ownerQuote['gst']['total_tax_amount']);
+});
+
+test('internal admins can update discount and billing period configuration from live catalogue values', function () {
+    $fx = catalogueAdminFixture();
+    $bundle = SubscriptionDiscountRule::query()->where('code', 'bundle_2_modules')->firstOrFail();
+    $yearly = SubscriptionBillingPeriod::query()->where('code', 'yearly')->firstOrFail();
+    $quarterly = SubscriptionBillingPeriod::query()->where('code', 'quarterly')->firstOrFail();
+    $broker = brokerPlan('micro');
+    $ownfleet = SubscriptionPlan::query()->where('module', 'ownfleet')->where('code', 'lite')->firstOrFail();
+    $owner = User::factory()->customer()->create();
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Config Update Logistics');
+    TenantContextHolder::clear();
+
+    $this->actingAs($fx['superAdmin']);
+    $this->get(route('admin.subscription-catalogue'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/subscription-catalogue')
+            ->where('canManage', true)
+            ->where('discountRules.0.name', SubscriptionDiscountRule::query()->orderBy('priority')->orderBy('name')->value('name'))
+            ->where('billingPeriods.0.name', SubscriptionBillingPeriod::query()->orderBy('sort_order')->orderBy('billing_months')->value('name'))
+            ->missing('pricingRules.bundle_discounts')
+            ->missing('pricingRules.tenures')
+            ->has('pricingRules.included_branches'));
+
+    $this->put(route('admin.subscription-catalogue.discount-rules.update', $bundle), [
+        'name' => $bundle->name,
+        'discount_value' => '120',
+        'stacking_policy' => $bundle->stacking_policy,
+        'priority' => $bundle->priority,
+        'is_enabled' => true,
+        'allow_initial' => $bundle->allow_initial,
+        'allow_upgrade' => $bundle->allow_upgrade,
+        'allow_renewal' => $bundle->allow_renewal,
+        'remark' => 'Reject invalid bundle percentage',
+    ])->assertSessionHasErrors('discount_value');
+
+    $this->put(route('admin.subscription-catalogue.discount-rules.update', $bundle), [
+        'name' => $bundle->name,
+        'discount_value' => '12.00',
+        'stacking_policy' => $bundle->stacking_policy,
+        'priority' => $bundle->priority,
+        'is_enabled' => true,
+        'allow_initial' => $bundle->allow_initial,
+        'allow_upgrade' => $bundle->allow_upgrade,
+        'allow_renewal' => $bundle->allow_renewal,
+        'remark' => 'Increase two-module bundle discount',
+    ])->assertSessionHasNoErrors();
+
+    expect((string) $bundle->fresh()->discount_value)->toBe('12.00')
+        ->and(AuditEntry::query()->where('subject_type', SubscriptionDiscountRule::class)->where('remark', 'Increase two-module bundle discount')->exists())->toBeTrue();
+
+    $quoted = app(SubscriptionPurchaseService::class)->quote($company, [
+        'plan_ids' => [$broker->id, $ownfleet->id],
+        'tenure' => 'yearly',
+        'mode' => 'initial',
+    ]);
+    expect($quoted['discount_details']['bundle_percent'])->toBe('12');
+
+    $this->put(route('admin.subscription-catalogue.discount-rules.update', $bundle->fresh()), [
+        'name' => $bundle->name,
+        'discount_value' => '12.00',
+        'stacking_policy' => $bundle->stacking_policy,
+        'priority' => $bundle->priority,
+        'is_enabled' => false,
+        'allow_initial' => $bundle->allow_initial,
+        'allow_upgrade' => $bundle->allow_upgrade,
+        'allow_renewal' => $bundle->allow_renewal,
+        'remark' => 'Pause two-module bundle discount',
+    ])->assertSessionHasNoErrors();
+
+    $withoutBundle = app(SubscriptionPurchaseService::class)->quote($company, [
+        'plan_ids' => [$broker->id, $ownfleet->id],
+        'tenure' => 'yearly',
+        'mode' => 'initial',
+    ]);
+    expect($withoutBundle['discount_details']['bundle_percent'])->toBe('0');
+
+    $this->put(route('admin.subscription-catalogue.billing-periods.update', $yearly), [
+        'name' => $yearly->name,
+        'duration_value' => $yearly->duration_value,
+        'duration_unit' => $yearly->duration_unit,
+        'instalment_count' => $yearly->instalment_count,
+        'discount_percent' => '10',
+        'is_active' => true,
+        'allow_new_purchase' => $yearly->allow_new_purchase,
+        'allow_renewal' => $yearly->allow_renewal,
+        'sort_order' => $yearly->sort_order,
+        'remark' => 'Adjust yearly billing period discount',
+    ])->assertSessionHasNoErrors();
+
+    expect((string) $yearly->fresh()->discount_percent)->toBe('10.00');
+
+    $this->put(route('admin.subscription-catalogue.billing-periods.update', $quarterly), [
+        'name' => $quarterly->name,
+        'duration_value' => $quarterly->duration_value,
+        'duration_unit' => $quarterly->duration_unit,
+        'instalment_count' => $quarterly->instalment_count,
+        'discount_percent' => $quarterly->discount_percent,
+        'is_active' => false,
+        'allow_new_purchase' => $quarterly->allow_new_purchase,
+        'allow_renewal' => $quarterly->allow_renewal,
+        'sort_order' => $quarterly->sort_order,
+        'remark' => 'Hide quarterly from new purchases',
+    ])->assertSessionHasNoErrors();
+
+    expect($quarterly->fresh()->is_active)->toBeFalse()
+        ->and(fn () => app(SubscriptionPurchaseService::class)->quote($company, [
+            'plan_ids' => [$broker->id],
+            'tenure' => 'quarterly',
+            'mode' => 'initial',
+        ]))->toThrow(SubscriptionDomainException::class);
 });

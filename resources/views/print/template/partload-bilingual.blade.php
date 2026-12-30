@@ -170,7 +170,7 @@
                                             <td style="text-align:center;">{{ $row[2] ?? '' }}</td>
                                             <td>{{ $row[1] ?? '' }}</td>
                                             <td style="text-align:center;">{{ isset($row[4]) && $row[4] !== '' ? (($row[3] ?? '').' / '.$row[4]) : ($row[3] ?? '') }}</td>
-                                            <td style="text-align:right;">{{ $showMoney ? ($row[5] ?? '') : '' }}</td>
+                                            <td style="text-align:right;">{{ $showMoney ? ($row[6] ?? $row[5] ?? '') : '' }}</td>
                                             <td>{{ $showMoney ? ($chargeRow['label'] ?? '') : ($rowIdx === 0 ? 'Total Freight' : '') }}</td>
                                             <td style="text-align:right;">{{ $showMoney ? ($chargeRow['value'] ?? '') : '' }}</td>
                                         </tr>
@@ -179,7 +179,7 @@
                                     <tr style="color:#000;">
                                         <td style="text-align:center;">20</td>
                                         <td>Industrial Machinery Parts</td>
-                                        <td style="text-align:center;">10000 KG</td>
+                                        <td style="text-align:center;">10 MT</td>
                                         <td style="text-align:right;">{{ $showMoney ? '1,850.00' : '' }}</td>
                                         <td>Total Freight</td>
                                         <td style="text-align:right;">{{ $showMoney ? '18,500.00' : '' }}</td>
@@ -218,7 +218,7 @@
                                             {{ $liabilityNote ?: '' }}
                                         @endif
                                     </td>
-                                    <td style="text-align:center;">{{ isset($goodsRows[0][4]) && $goodsRows[0][4] !== '' ? (($goodsRows[0][3] ?? '').' / '.$goodsRows[0][4]) : ($goodsRows[0][3] ?? '10000 KG') }}</td>
+                                    <td style="text-align:center;">{{ isset($goodsRows[0][4]) && $goodsRows[0][4] !== '' ? (($goodsRows[0][3] ?? '').' / '.$goodsRows[0][4]) : ($goodsRows[0][3] ?? '10 MT') }}</td>
                                     <td></td>
                                     <td style="text-align:right; color:#1e3a8a;">Total</td>
                                     <td style="text-align:right;">{{ $showMoney ? ($totalRow['value'] ?? '18,500.00') : 'TBB' }}</td>

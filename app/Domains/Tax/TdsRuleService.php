@@ -43,7 +43,7 @@ final class TdsRuleService
      */
     public function create(User $actor, array $attributes, string $remark = 'Create TDS rule'): TdsRule
     {
-        $this->assertPlatformMutate($actor);
+        $this->assertPlatformMutate($actor, PermissionCodes::INTERNAL_TDS_CREATE);
         $this->validatePayload($attributes);
 
         return $this->withPlatformTenant(function () use ($attributes, $remark): TdsRule {
@@ -79,7 +79,7 @@ final class TdsRuleService
      */
     public function update(User $actor, TdsRule $rule, array $attributes, string $remark): TdsRule
     {
-        $this->assertPlatformMutate($actor);
+        $this->assertPlatformMutate($actor, PermissionCodes::INTERNAL_TDS_EDIT);
 
         if (isset($attributes['condition_logic']) || isset($attributes['conditions'])) {
             $this->validatePayload(array_merge($rule->toArray(), $attributes));
@@ -153,13 +153,13 @@ final class TdsRuleService
         }
     }
 
-    private function assertPlatformMutate(User $actor): void
+    private function assertPlatformMutate(User $actor, string $permissionCode): void
     {
         if (! $actor->isInternal()) {
             throw new TaxDomainException('Only internal platform operators may mutate central TDS rules.');
         }
 
-        if (! $this->authorizer->allowsInternal($actor, PermissionCodes::PLATFORM_MANAGE_SETTINGS)) {
+        if (! $this->authorizer->allowsInternal($actor, $permissionCode)) {
             throw new TaxDomainException('Not authorized to manage central TDS rules.');
         }
     }

@@ -279,7 +279,7 @@ final class VehicleOptionQuery
             $payload['has_active_trip'] = $hasActiveTrip;
             $payload['selectable'] = ! $hasActiveTrip && ! $blockingMaintenance && ! $blockingDocs;
             $payload['ineligible_reason'] = $hasActiveTrip
-                ? 'Vehicle already has an active OwnFleet Trip.'
+                ? 'Vehicle already has an active OwnFleet Trip in this company.'
                 : ($blockingMaintenance
                     ? 'Vehicle is currently '.$vehicle->operational_status->label().'.'
                     : ($blockingDocs

@@ -1,4 +1,4 @@
-import { FileText, HandCoins, Receipt } from 'lucide-react';
+import { ArrowDownLeft, FileText, Receipt } from 'lucide-react';
 import { ConfirmationBadge } from '@/components/form-confirmation/confirmation-badges';
 import { ConfirmationDataTable } from '@/components/form-confirmation/confirmation-data-table';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
@@ -268,7 +268,7 @@ export function PartloadInvoiceReceiptDialog({
         >
             <ConfirmationSection
                 title="Customer Receipt"
-                icon={HandCoins}
+                icon={ArrowDownLeft}
                 tone="success"
                 aside={
                     <ConfirmationBadge tone="success">

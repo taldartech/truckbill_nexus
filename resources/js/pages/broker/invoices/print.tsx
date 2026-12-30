@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import { InvoicePrintTerms } from '@/components/print/invoice-print-terms';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { PrintOuterFrame } from '@/components/print/print-outer-frame';
 import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
@@ -6,10 +7,12 @@ import { PrintToolbar } from '@/components/print/print-toolbar';
 import {
     formatAmount,
     formatAmountInWords,
-    formatKgAsMt,
+    formatPrintWeightFromKg,
+    formatPrintWeightFromMt,
     formatPercent,
     formatQuantity,
 } from '@/lib/display-format';
+import { formatPostalAddressLine } from '@/lib/postal-address';
 import type { PrintTemplateProps } from '@/lib/print-template';
 
 type BankDetails = {
@@ -77,6 +80,7 @@ type Props = {
             client_invoice_number?: string | null;
             lc_number?: string | null;
             lc_date?: string | null;
+            client_reference_number?: string | null;
             packages?: number | null;
             weight_kg?: string | null;
             weight_mt?: string | null;
@@ -95,6 +99,11 @@ type Props = {
             deduction_amount: string | null;
         }>;
         show_gst_details?: boolean;
+        invoice_terms?: string | null;
+        invoice_print_phone?: string | null;
+        invoice_print_email?: string | null;
+        header_phone?: string | null;
+        header_email?: string | null;
     };
     company: {
         name: string;
@@ -140,18 +149,18 @@ function reverseChargeLabel(taxLiability: string | null | undefined): string {
         return 'Yes (RCM)';
     }
 
-    return taxLiability === 'reverse_charge' ? 'Yes' : 'No';
+    return taxLiability === 'reverse_charge' || taxLiability === 'rcm'
+        ? 'Yes'
+        : 'No';
 }
 
 function companyAddressLine(company: Props['company']): string {
-    return [
+    return formatPostalAddressLine(
         company.registered_address,
         company.city,
         company.state,
         company.pin,
-    ]
-        .filter(Boolean)
-        .join(', ');
+    );
 }
 
 function customerAddressLine(
@@ -166,6 +175,31 @@ function customerAddressLine(
             .filter(Boolean)
             .join(', ') || '—'
     );
+}
+
+function presentPartyIdentity(value: string | null | undefined): string | null {
+    const text = value?.trim() ?? '';
+
+    return text === '' || text === '—' ? null : text;
+}
+
+function billingIdentityLine(
+    customer: BillingCustomer | null | undefined,
+): string | null {
+    const gstin = presentPartyIdentity(customer?.gstin);
+    const pan = presentPartyIdentity(customer?.pan);
+    const parts = [
+        gstin ? `GSTIN: ${gstin}` : null,
+        pan ? `PAN: ${pan}` : null,
+    ].filter((part): part is string => part !== null);
+
+    return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+function branchPrintLabel(branchName: string | null | undefined): string {
+    const name = branchName?.trim() ?? '';
+
+    return `Branch: ${name !== '' ? name : 'Main Branch'}`;
 }
 
 function TaxBreakdownRows({ invoice }: { invoice: Props['invoice'] }) {
@@ -260,6 +294,12 @@ export default function BrokerInvoicePrint({
     const addr = companyAddressLine(company);
     const customer = invoice.billing_customer;
     const bank = company.bank_details;
+    const customerGstin = presentPartyIdentity(customer?.gstin);
+    const customerPan = presentPartyIdentity(customer?.pan);
+    const customerIdentityLine = billingIdentityLine(customer);
+    const branchLabel = branchPrintLabel(branch?.name);
+    const headerPhone = invoice.header_phone?.trim() ?? '';
+    const headerEmail = invoice.header_email?.trim() ?? '';
 
     const toolbar = (
         <PrintToolbar
@@ -305,6 +345,11 @@ export default function BrokerInvoicePrint({
             </td>
             <td className="border border-black/60 px-1 py-1 font-medium">
                 {line.lr_number}
+                {line.client_reference_number ? (
+                    <span className="block text-[7pt] font-normal text-slate-600">
+                        Reference Number: {line.client_reference_number}
+                    </span>
+                ) : null}
                 {line.memo_number ? (
                     <span className="block text-[7pt] text-slate-600">
                         Memo: {line.memo_number}
@@ -321,10 +366,10 @@ export default function BrokerInvoicePrint({
                     </span>
                 ) : null}
             </td>
-            <td className="border border-black/60 px-1 py-1">
+            <td className="border border-black/60 px-1 py-1 whitespace-nowrap">
                 {line.lr_date ?? '—'}
             </td>
-            <td className="border border-black/60 px-1 py-1">
+            <td className="border border-black/60 px-1 py-1 whitespace-nowrap">
                 {line.vehicle_registration ?? '—'}
             </td>
             <td className="border border-black/60 px-1 py-1">
@@ -333,23 +378,23 @@ export default function BrokerInvoicePrint({
             <td className="border border-black/60 px-1 py-1">
                 {line.client_invoice_number ?? '—'}
             </td>
-            <td className="border border-black/60 px-1 py-1 text-right tabular-nums">
+            <td className="border border-black/60 px-1 py-1 text-right whitespace-nowrap tabular-nums">
                 {line.weight_kg
-                    ? formatKgAsMt(line.weight_kg)
+                    ? formatPrintWeightFromKg(line.weight_kg)
                     : line.packages
                       ? `${formatQuantity(line.packages)} pkgs`
                       : '—'}
             </td>
-            <td className="border border-black/60 px-1 py-1 text-right tabular-nums">
+            <td className="border border-black/60 px-1 py-1 text-right whitespace-nowrap tabular-nums">
                 {formatAmount(line.freight_amount)}
             </td>
-            <td className="border border-black/60 px-1 py-1 text-right tabular-nums">
+            <td className="border border-black/60 px-1 py-1 text-right whitespace-nowrap tabular-nums">
                 {formatAmount(line.charges_amount)}
             </td>
-            <td className="border border-black/60 px-1 py-1 text-right tabular-nums">
+            <td className="border border-black/60 px-1 py-1 text-right whitespace-nowrap tabular-nums">
                 {formatAmount(line.shortage_damage_amount)}
             </td>
-            <td className="border border-black/60 px-1 py-1 text-right font-semibold tabular-nums">
+            <td className="border border-black/60 px-1 py-1 text-right font-semibold whitespace-nowrap tabular-nums">
                 {formatAmount(line.line_total)}
             </td>
         </tr>
@@ -360,6 +405,7 @@ export default function BrokerInvoicePrint({
             Declaration: Services classified under SAC 996511 (Goods Transport
             Agency).{' '}
             {invoice.tax_liability === 'reverse_charge' ||
+            invoice.tax_liability === 'rcm' ||
             !invoice.tax_liability
                 ? 'GST under Reverse Charge Mechanism is payable by the recipient.'
                 : 'GST charged under Forward Charge as applicable.'}
@@ -367,7 +413,7 @@ export default function BrokerInvoicePrint({
     ) : null;
 
     if (isBrokerClassic) {
-        const phone = branch?.contact_number || company.mobile || '—';
+        const phone = headerPhone;
         const customerAddress = [
             customer?.address,
             customer?.city,
@@ -417,17 +463,37 @@ export default function BrokerInvoicePrint({
                                     <tr>
                                         <td
                                             colSpan={11}
-                                            className="border border-black px-2 py-0.5 text-center text-[11.5px] font-bold"
+                                            className="border border-black px-2 py-0.5 text-center text-[11.5px] font-bold break-words whitespace-normal"
                                         >
                                             {addr || '—'}
                                         </td>
                                     </tr>
+                                    {phone !== '' ? (
+                                        <tr>
+                                            <td
+                                                colSpan={11}
+                                                className="border border-black px-2 py-0.5 text-center text-[10.5px]"
+                                            >
+                                                Phone No: {phone}
+                                            </td>
+                                        </tr>
+                                    ) : null}
+                                    {headerEmail !== '' ? (
+                                        <tr>
+                                            <td
+                                                colSpan={11}
+                                                className="border border-black px-2 py-0.5 text-center text-[10.5px]"
+                                            >
+                                                Email: {headerEmail}
+                                            </td>
+                                        </tr>
+                                    ) : null}
                                     <tr>
                                         <td
                                             colSpan={11}
                                             className="border border-black px-2 py-0.5 text-center text-[10.5px]"
                                         >
-                                            Phone No: {phone}
+                                            {branchLabel}
                                         </td>
                                     </tr>
                                     <tr>
@@ -491,7 +557,7 @@ export default function BrokerInvoicePrint({
                                     <tr>
                                         <td
                                             colSpan={5}
-                                            className="border border-black px-2 py-0.5 font-bold"
+                                            className="border border-black px-2 py-0.5 font-bold break-words whitespace-normal"
                                         >
                                             {customerAddress || '—'}
                                         </td>
@@ -513,83 +579,67 @@ export default function BrokerInvoicePrint({
                                                 invoice.invoice_number}
                                         </td>
                                     </tr>
-                                    {showGstDetails ? (
-                                        <tr>
+                                    <tr>
+                                        <td
+                                            colSpan={5}
+                                            className="border border-black px-2 py-0.5"
+                                        >
+                                            {customerGstin
+                                                ? `GSTIN: ${customerGstin}`
+                                                : ''}
+                                        </td>
+                                        <td
+                                            colSpan={2}
+                                            className="border border-black"
+                                        />
+                                        <td
+                                            colSpan={2}
+                                            className="border border-black px-2 py-0.5 font-bold"
+                                        >
+                                            Bill Date:
+                                        </td>
+                                        <td
+                                            colSpan={2}
+                                            className="border border-black px-2 py-0.5 font-bold"
+                                        >
+                                            {invoice.invoice_date ?? '—'}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td
+                                            colSpan={5}
+                                            className="border border-black px-2 py-0.5"
+                                        >
+                                            {customerPan
+                                                ? `PAN No.: ${customerPan}`
+                                                : ''}
+                                        </td>
+                                        <td
+                                            colSpan={2}
+                                            className="border border-black"
+                                        />
+                                        {showGstDetails ? (
+                                            <>
+                                                <td
+                                                    colSpan={2}
+                                                    className="border border-black px-2 py-0.5 font-bold"
+                                                >
+                                                    GSTIN:
+                                                </td>
+                                                <td
+                                                    colSpan={2}
+                                                    className="border border-black px-2 py-0.5"
+                                                >
+                                                    {company.gstin ?? '—'}
+                                                </td>
+                                            </>
+                                        ) : (
                                             <td
-                                                colSpan={5}
-                                                className="border border-black px-2 py-0.5"
-                                            >
-                                                GSTIN: {customer?.gstin ?? '—'}
-                                            </td>
-                                            <td
-                                                colSpan={2}
+                                                colSpan={4}
                                                 className="border border-black"
                                             />
-                                            <td
-                                                colSpan={2}
-                                                className="border border-black px-2 py-0.5 font-bold"
-                                            >
-                                                Bill Date:
-                                            </td>
-                                            <td
-                                                colSpan={2}
-                                                className="border border-black px-2 py-0.5 font-bold"
-                                            >
-                                                {invoice.invoice_date ?? '—'}
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        <tr>
-                                            <td
-                                                colSpan={5}
-                                                className="border border-black px-2 py-0.5"
-                                            >
-                                                PAN No.: {customer?.pan ?? '—'}
-                                            </td>
-                                            <td
-                                                colSpan={2}
-                                                className="border border-black"
-                                            />
-                                            <td
-                                                colSpan={2}
-                                                className="border border-black px-2 py-0.5 font-bold"
-                                            >
-                                                Bill Date:
-                                            </td>
-                                            <td
-                                                colSpan={2}
-                                                className="border border-black px-2 py-0.5 font-bold"
-                                            >
-                                                {invoice.invoice_date ?? '—'}
-                                            </td>
-                                        </tr>
-                                    )}
-                                    {showGstDetails ? (
-                                        <tr>
-                                            <td
-                                                colSpan={5}
-                                                className="border border-black px-2 py-0.5"
-                                            >
-                                                PAN No.: {customer?.pan ?? '—'}
-                                            </td>
-                                            <td
-                                                colSpan={2}
-                                                className="border border-black"
-                                            />
-                                            <td
-                                                colSpan={2}
-                                                className="border border-black px-2 py-0.5 font-bold"
-                                            >
-                                                GSTIN:
-                                            </td>
-                                            <td
-                                                colSpan={2}
-                                                className="border border-black px-2 py-0.5"
-                                            >
-                                                {company.gstin ?? '—'}
-                                            </td>
-                                        </tr>
-                                    ) : null}
+                                        )}
+                                    </tr>
                                     {showGstDetails ? (
                                         <tr>
                                             <td
@@ -694,11 +744,25 @@ export default function BrokerInvoicePrint({
                                                 </td>
                                                 <td className="border border-black px-1 py-1">
                                                     {line.lr_number}
+                                                    {line.client_reference_number ? (
+                                                        <span className="block text-[7pt] font-normal text-slate-600">
+                                                            Reference Number:{' '}
+                                                            {
+                                                                line.client_reference_number
+                                                            }
+                                                        </span>
+                                                    ) : null}
+                                                    {line.memo_number ? (
+                                                        <span className="block text-[7pt] text-slate-600">
+                                                            Memo:{' '}
+                                                            {line.memo_number}
+                                                        </span>
+                                                    ) : null}
                                                 </td>
-                                                <td className="border border-black px-1 py-1">
+                                                <td className="border border-black px-1 py-1 whitespace-nowrap">
                                                     {line.lr_date ?? '—'}
                                                 </td>
-                                                <td className="border border-black px-1 py-1">
+                                                <td className="border border-black px-1 py-1 whitespace-nowrap">
                                                     {line.vehicle_registration ??
                                                         '—'}
                                                 </td>
@@ -717,14 +781,15 @@ export default function BrokerInvoicePrint({
                                                     {line.goods_label ?? '—'}
                                                 </td>
                                                 <td className="border border-black px-1 py-1 text-right tabular-nums">
-                                                    {line.weight_mt ??
-                                                        (line.weight_kg
-                                                            ? (
-                                                                  Number(
-                                                                      line.weight_kg,
-                                                                  ) / 1000
-                                                              ).toFixed(2)
-                                                            : '—')}
+                                                    {line.weight_kg
+                                                        ? formatPrintWeightFromKg(
+                                                              line.weight_kg,
+                                                          )
+                                                        : line.weight_mt
+                                                          ? formatPrintWeightFromMt(
+                                                                line.weight_mt,
+                                                            )
+                                                          : '—'}
                                                 </td>
                                                 <td className="border border-black px-1 py-1 text-right tabular-nums">
                                                     {line.rate
@@ -906,6 +971,7 @@ export default function BrokerInvoicePrint({
                                     </tr>
                                 </tbody>
                             </table>
+                            <InvoicePrintTerms terms={invoice.invoice_terms} />
                         </div>
                     </PrintOuterFrame>
                 </div>
@@ -943,10 +1009,13 @@ export default function BrokerInvoicePrint({
                                             {company.name}
                                         </p>
                                         {addr ? (
-                                            <p className="text-[7.8pt] opacity-95">
+                                            <p className="text-[7.8pt] break-words whitespace-normal opacity-95">
                                                 {addr}
                                             </p>
                                         ) : null}
+                                        <p className="text-[7.8pt] opacity-95">
+                                            {branchLabel}
+                                        </p>
                                         <p className="text-[7.8pt] opacity-95">
                                             {showGstDetails
                                                 ? `GSTIN: ${company.gstin ?? '—'}`
@@ -954,10 +1023,15 @@ export default function BrokerInvoicePrint({
                                             {company.pan
                                                 ? `${showGstDetails ? ' · ' : ''}PAN: ${company.pan}`
                                                 : ''}
-                                            {company.mobile
-                                                ? ` · Mob: ${company.mobile}`
+                                            {headerPhone !== ''
+                                                ? ` · Mob: ${headerPhone}`
                                                 : ''}
                                         </p>
+                                        {headerEmail !== '' ? (
+                                            <p className="text-[7.8pt] opacity-95">
+                                                Email: {headerEmail}
+                                            </p>
+                                        ) : null}
                                     </div>
                                 </div>
                                 <div className="text-right">
@@ -984,17 +1058,14 @@ export default function BrokerInvoicePrint({
                                                 invoice.billing_customer_name ??
                                                 '—'}
                                         </p>
-                                        <p className="text-[7.8pt] text-slate-700">
+                                        <p className="text-[7.8pt] break-words whitespace-normal text-slate-700">
                                             {customerAddressLine(customer)}
                                         </p>
-                                        <p className="text-[7.8pt]">
-                                            {showGstDetails
-                                                ? `GSTIN: ${customer?.gstin ?? '—'}`
-                                                : null}
-                                            {customer?.pan
-                                                ? `${showGstDetails ? ' · ' : ''}PAN: ${customer.pan}`
-                                                : ''}
-                                        </p>
+                                        {customerIdentityLine ? (
+                                            <p className="text-[7.8pt]">
+                                                {customerIdentityLine}
+                                            </p>
+                                        ) : null}
                                     </div>
                                     <div className="space-y-0.5 text-right text-[8pt]">
                                         <p>
@@ -1086,6 +1157,10 @@ export default function BrokerInvoicePrint({
                                     </table>
                                 </div>
 
+                                <InvoicePrintTerms
+                                    terms={invoice.invoice_terms}
+                                />
+
                                 <div className="flex items-end justify-between pt-2">
                                     <TruckBillPrintBrand />
                                     <SignatureBlock company={company} />
@@ -1131,16 +1206,24 @@ export default function BrokerInvoicePrint({
                                             {company.name}
                                         </p>
                                         <p className="text-[7.2pt] text-[#eaf8ff]">
+                                            {branchLabel}
+                                        </p>
+                                        <p className="text-[7.2pt] text-[#eaf8ff]">
                                             {showGstDetails
                                                 ? `GSTIN: ${company.gstin ?? '—'}`
                                                 : null}
                                             {company.pan
                                                 ? `${showGstDetails ? ' · ' : ''}PAN: ${company.pan}`
                                                 : ''}
-                                            {company.mobile
-                                                ? ` · Mob: ${company.mobile}`
+                                            {headerPhone !== ''
+                                                ? ` · Mob: ${headerPhone}`
                                                 : ''}
                                         </p>
+                                        {headerEmail !== '' ? (
+                                            <p className="text-[7.2pt] text-[#eaf8ff]">
+                                                Email: {headerEmail}
+                                            </p>
+                                        ) : null}
                                     </div>
                                 </div>
                                 <div className="text-right text-[7.8pt]">
@@ -1159,14 +1242,22 @@ export default function BrokerInvoicePrint({
                                         invoice.billing_customer_name ??
                                         '—'}
                                     <br />
-                                    <span>{customerAddressLine(customer)}</span>
+                                    <span className="break-words whitespace-normal">
+                                        {customerAddressLine(customer)}
+                                    </span>
                                 </div>
                                 <div className="text-right">
+                                    {customerGstin ? (
+                                        <>
+                                            <span>GSTIN: {customerGstin}</span>
+                                            <br />
+                                        </>
+                                    ) : null}
+                                    {customerPan ? (
+                                        <span>PAN: {customerPan}</span>
+                                    ) : null}
                                     {showGstDetails ? (
                                         <>
-                                            <span>
-                                                GSTIN: {customer?.gstin ?? '—'}
-                                            </span>
                                             <br />
                                             <span>
                                                 RCM:{' '}
@@ -1175,9 +1266,7 @@ export default function BrokerInvoicePrint({
                                                 )}
                                             </span>
                                         </>
-                                    ) : (
-                                        <span>PAN: {customer?.pan ?? '—'}</span>
-                                    )}
+                                    ) : null}
                                 </div>
                             </div>
 
@@ -1234,6 +1323,8 @@ export default function BrokerInvoicePrint({
                                 </table>
                             </div>
 
+                            <InvoicePrintTerms terms={invoice.invoice_terms} />
+
                             <div className="mt-2 flex items-end justify-between">
                                 <TruckBillPrintBrand />
                                 <SignatureBlock company={company} />
@@ -1260,7 +1351,7 @@ export default function BrokerInvoicePrint({
                         </p>
                     ) : null}
 
-                    <div className="break-inside-avoid border border-black bg-white px-1 pt-1 pb-0.5">
+                    <div className="border border-black bg-white px-1 pt-1 pb-0.5">
                         <div className="border-[1.5px] border-black p-3">
                             <p className="mb-2 border-b border-black pb-1 text-center text-base font-extrabold tracking-widest uppercase">
                                 TRANSPORTATION BILL
@@ -1280,28 +1371,28 @@ export default function BrokerInvoicePrint({
                                             {company.name}
                                         </h1>
                                         {addr ? (
-                                            <p className="text-[7.8pt]">
+                                            <p className="text-[7.8pt] break-words whitespace-normal">
                                                 {addr}
                                             </p>
                                         ) : null}
                                         <p className="text-[7.8pt]">
-                                            Branch:{' '}
-                                            {branch?.name ?? 'Main Branch'}
-                                            {company.mobile
-                                                ? ` · Mob: ${company.mobile}`
-                                                : ''}
+                                            {branchLabel}
                                         </p>
+                                        {headerPhone !== '' ? (
+                                            <p className="text-[7.8pt]">
+                                                Mob: {headerPhone}
+                                            </p>
+                                        ) : null}
+                                        {headerEmail !== '' ? (
+                                            <p className="text-[7.8pt]">
+                                                Email: {headerEmail}
+                                            </p>
+                                        ) : null}
                                     </div>
                                 </div>
                                 <div className="text-right text-[7.8pt]">
                                     <p className="font-bold">
                                         {invoiceHeading}
-                                    </p>
-                                    <p>
-                                        Status:{' '}
-                                        <span className="uppercase">
-                                            {invoice.payment_status}
-                                        </span>
                                     </p>
                                 </div>
                             </header>
@@ -1316,17 +1407,14 @@ export default function BrokerInvoicePrint({
                                             invoice.billing_customer_name ??
                                             '—'}
                                     </p>
-                                    <p className="text-[7.8pt]">
+                                    <p className="text-[7.8pt] break-words whitespace-normal">
                                         {customerAddressLine(customer)}
                                     </p>
-                                    <p className="text-[7.8pt]">
-                                        {showGstDetails
-                                            ? `GSTIN: ${customer?.gstin ?? '—'}`
-                                            : null}
-                                        {customer?.pan
-                                            ? `${showGstDetails ? ' · ' : ''}PAN: ${customer.pan}`
-                                            : ''}
-                                    </p>
+                                    {customerIdentityLine ? (
+                                        <p className="text-[7.8pt]">
+                                            {customerIdentityLine}
+                                        </p>
+                                    ) : null}
                                 </div>
                                 <table className="w-full border-collapse text-[7.8pt]">
                                     <tbody>
@@ -1468,6 +1556,8 @@ export default function BrokerInvoicePrint({
                                     </tbody>
                                 </table>
                             </div>
+
+                            <InvoicePrintTerms terms={invoice.invoice_terms} />
 
                             <div className="mt-3 flex items-end justify-end">
                                 <SignatureBlock company={company} />

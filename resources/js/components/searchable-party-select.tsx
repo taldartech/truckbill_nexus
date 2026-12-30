@@ -135,7 +135,10 @@ export function SearchablePartySelect({
                 map.set(option.id, option);
             }
         }
-        partyByIdRef.current = map;
+        for (const party of map.values()) {
+            partyByIdRef.current.set(party.id, party);
+        }
+
         return [...map.values()];
     }, [options, extraOptions, driverModule, currentValue]);
 
@@ -160,6 +163,9 @@ export function SearchablePartySelect({
     const canQuickCreate = Boolean(
         createStoreUrl && createStoreUrl !== '' && quickCreateRole,
     );
+    const rolesKey = roles?.join('|') ?? '';
+    const rolesRef = useRef(roles);
+    rolesRef.current = roles;
 
     const buildSearchParams = useCallback(
         (query: string, selectedId: string) => {
@@ -171,8 +177,9 @@ export function SearchablePartySelect({
             if (role) {
                 params.set('role', canonicalRole(role));
             }
-            if (roles && roles.length > 0) {
-                for (const item of roles) {
+            const currentRoles = rolesRef.current;
+            if (currentRoles && currentRoles.length > 0) {
+                for (const item of currentRoles) {
                     params.append('roles[]', canonicalRole(item));
                 }
             }
@@ -191,7 +198,7 @@ export function SearchablePartySelect({
             }
             return params;
         },
-        [role, roles, purpose, driverModule],
+        [role, rolesKey, purpose, driverModule],
     );
 
     const mapResponse = useCallback((json: unknown): ComboboxOption[] => {
@@ -232,7 +239,7 @@ export function SearchablePartySelect({
                 options={comboboxOptions}
                 value={value}
                 defaultValue={defaultValue}
-                onValueChange={(nextId) => {
+                onValueChange={(nextId, option) => {
                     if (nextId === '') {
                         applyParty(null);
                         return;
@@ -240,7 +247,17 @@ export function SearchablePartySelect({
                     const party =
                         partyByIdRef.current.get(nextId) ??
                         mergedOptions.find((item) => item.id === nextId) ??
-                        null;
+                        (option ? { id: option.id, name: option.label } : null);
+                    if (
+                        party &&
+                        !mergedOptions.some((item) => item.id === party.id)
+                    ) {
+                        setExtraOptions((current) =>
+                            current.some((item) => item.id === party.id)
+                                ? current
+                                : [...current, party],
+                        );
+                    }
                     applyParty(party);
                 }}
                 searchUrl={remoteEnabled && searchUrl ? searchUrl : undefined}

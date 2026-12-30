@@ -37,68 +37,20 @@ export type AppNavigation = {
     inOwnerCompanyDetail: boolean;
 };
 
-const OPS_ROOTS = [
-    '/operations',
-    '/enquiries',
-    '/parties',
-    '/drivers',
-    '/vehicles',
-    '/vehicle-drivers',
-    '/bank-cash',
-    '/stations',
-    '/goods-types',
-    '/truck-types',
-    '/tyre-layouts',
-    '/document-types',
-    '/expense-categories',
-    '/general-expenses',
-    '/package-types',
-    '/invoices',
-    '/documents',
-    '/settings/branch',
-    '/lorry-receipts',
-    '/trips',
-    '/trip-invoices',
-    '/payments',
-    '/broker',
-    '/partload',
-    '/accounting',
-    '/support',
-];
-
 function resolveWorkspace(options: {
     isCustomer: boolean;
-    pathname: string;
-    activeCompanyId: string | null;
     activeBranchId: string | null;
     ownsAnyCompany: boolean;
 }): ResolvedWorkspace {
-    const inOwnerPanel =
-        options.isCustomer &&
-        (options.pathname.startsWith('/management') ||
-            options.pathname.startsWith('/owner'));
-
-    const inOpsPath =
-        OPS_ROOTS.some(
-            (root) =>
-                options.pathname === root ||
-                options.pathname.startsWith(`${root}/`),
-        ) || options.pathname.startsWith('/branch');
-
-    const inBranchPanel =
-        (Boolean(options.activeCompanyId && options.activeBranchId) &&
-            !inOwnerPanel) ||
-        inOpsPath;
-
     if (!options.isCustomer) {
         return { kind: 'admin', inBranchPanel: false, inOwnerPanel: false };
     }
 
-    if (inBranchPanel) {
+    if (options.activeBranchId) {
         return { kind: 'branch', inBranchPanel: true, inOwnerPanel: false };
     }
 
-    if (options.ownsAnyCompany || inOwnerPanel) {
+    if (options.ownsAnyCompany) {
         return { kind: 'owner', inBranchPanel: false, inOwnerPanel: true };
     }
 
@@ -111,7 +63,7 @@ function resolveWorkspace(options: {
 
 /**
  * Same branch, owner, and admin menus the sidebar renders.
- * Items are already limited by entitlement and permission in the builders.
+ * Panel identity comes from the session branch, not the URL.
  */
 export function useAppNavigation(): AppNavigation {
     const page = usePage<PageProps>();
@@ -132,7 +84,7 @@ export function useAppNavigation(): AppNavigation {
                 (company) => company.id === activeCompanyId,
             ) ?? null;
         const ownerPathCompanyMatch = pathname.match(
-            /^\/management\/companies\/([0-9a-f-]{36})(?:\/|$)/i,
+            /^\/companies\/([0-9a-f-]{36})(?:\/|$)/i,
         );
         const ownedActiveCompanyId =
             activeCompanyId &&
@@ -144,15 +96,9 @@ export function useAppNavigation(): AppNavigation {
             ownedActiveCompanyId ??
             ownedCompanies[0]?.id ??
             null;
-        const inOwnerCompanyDetail =
-            isCustomer &&
-            ownsAnyCompany &&
-            pathname.startsWith('/management/company');
 
         const resolved = resolveWorkspace({
             isCustomer,
-            pathname,
-            activeCompanyId,
             activeBranchId,
             ownsAnyCompany,
         });
@@ -194,7 +140,7 @@ export function useAppNavigation(): AppNavigation {
             isCustomer &&
             resolved.inBranchPanel &&
             ownsAnyCompany &&
-            Boolean(activeCompanyId && activeBranchId);
+            Boolean(activeBranchId);
 
         const branchIdentity =
             resolved.inBranchPanel && activeCompany && activeBranchId
@@ -211,7 +157,7 @@ export function useAppNavigation(): AppNavigation {
             activeCompany,
             showReturnToOwnerPortal,
             branchIdentity,
-            inOwnerCompanyDetail,
+            inOwnerCompanyDetail: false,
         };
     }, [auth.internal_permissions, auth.user, page.props, pathname, workspace]);
 }

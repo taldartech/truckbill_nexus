@@ -36,12 +36,23 @@ The create workspace does **not** expose an **Amount Received** field. Allocatio
 | Topic              | Behaviour                                                                                                                                                                                                                                                                      |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Final Payable**  | Single source of truth from catalogue quote; persisted on receipt as `amount_received` / `allocated_amount` matching payable (never client-supplied amount).                                                                                                                   |
-| **Remarks**        | Optional `remark` on record/verify (internal note only).                                                                                                                                                                                                                       |
+| **Remarks**        | Optional `remark` on current-date record/verify (internal note only). A remark of at least 5 characters is required when the subscription start date, payment date, or invoice date is before today.                                                                           |
 | **Promo / coupon** | Apply and remove via the same promo engine as Owner purchase: `promo_code` on the quote endpoint and store request; invalid codes do not silently discount.                                                                                                                    |
 | **GST display**    | Use `quote.gst` (`cgst_amount`, `sgst_amount`, `igst_amount`, `total_tax_amount`, `configured`). **Root cause of prior GST bugs:** the UI mapped a non-existent `gst_amount` and did not treat `gst.configured` together with `billing_profile_configured`.                    |
 | **Tax incomplete** | **Blocks** record and immediate activation: backend throws when `billing_profile_configured` is false; UI disables submit when `billing_profile_configured === false` or `gst.configured === false`. Configure Platform Billing Profile GSTIN and Subscription Tax Rate first. |
 
-Quote refresh: `POST /admin/direct-payments/quote` (plan/addon/tenure + optional `promo_code`).
+Quote refresh: `POST /admin/direct-payments/quote` (plan/addon/tenure + optional `promo_code` and `subscription_start_date`).
+
+## Backdated internal recording
+
+Authorized Internal Team members with direct-payment record permission can select a historical **Subscription start date**, **Payment date**, and **Invoice date** on the existing Record Payment workspace. Dates default to today (Asia/Kolkata). Future dates are rejected. Customer Owner checkout cannot supply an as-of date.
+
+- Expiry and status use the selected start date and billing period. A backdated period that has already expired is not treated as the current active contract.
+- Historical catalogue pricing is resolved as of the selected start date. Catalogue name and service period are shown on the quote.
+- Backdated start dates apply to a new initial period only. Renewals and upgrades keep existing contract dates.
+- Overlapping activated periods are rejected and existing subscription history is preserved.
+- The selected invoice date is stored on the pending invoice and used for preview, print, PDF, numbering financial year, and customer expense recognition. Payment accounting uses the payment date.
+- Approval of a previous invoice date also requires a remark. Closed accounting periods remain blocked.
 
 ## Amount rules (reconciliation)
 

@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers\Owner;
 
+use App\Domains\Company\DashboardFilter;
+use App\Domains\Company\OwnerDashboardService;
 use App\Domains\Company\OwnerGlobalPanelService;
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
+use App\Models\Company;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -16,6 +20,7 @@ class OwnerHomeController extends Controller
 {
     public function __construct(
         private readonly OwnerGlobalPanelService $panel,
+        private readonly OwnerDashboardService $dashboard,
     ) {}
 
     public function __invoke(Request $request): Response
@@ -25,19 +30,38 @@ class OwnerHomeController extends Controller
         // Designated Owners only — branch members must not open /owner via direct URL.
         $this->panel->assertOwnsAtLeastOneCompany($user);
 
-        // Do not WorkspaceSession::clear() here — Inertia prefetch of /management
-        // must not destroy an active Branch Panel. Explicit leave-branch clears it.
+        // Owner dashboard must not clear an active branch session.
+        // Branch Panel access is denied by owner.panel until the user exits.
 
-        $payload = $this->panel->dashboardPayload($user);
+        $filter = DashboardFilter::fromRequest($request, ownerPanel: true);
+        $companies = Company::query()
+            ->where('owner_user_id', $user->id)
+            ->whereNull('deleted_at')
+            ->orderBy('name')
+            ->get(['id', 'name']);
+        $branches = Branch::query()
+            ->whereIn('company_id', $companies->pluck('id'))
+            ->whereNull('deleted_at')
+            ->whereNull('deactivated_at')
+            ->orderBy('name')
+            ->get(['id', 'company_id', 'name']);
 
         return Inertia::render('owner/home', [
-            ...$payload,
+            'owner_name' => $user->name,
+            'insights' => $this->dashboard->forOwner($user, $filter->period, $filter),
+            'filterOptions' => [
+                'companies' => $companies->map(fn (Company $company): array => [
+                    'id' => $company->id,
+                    'name' => $company->name,
+                ])->values()->all(),
+                'branches' => $branches->map(fn (Branch $branch): array => [
+                    'id' => $branch->id,
+                    'company_id' => $branch->company_id,
+                    'name' => $branch->name,
+                ])->values()->all(),
+            ],
             'links' => [
                 'companies' => route('owner.companies.index'),
-                'branches' => route('owner.branches.all'),
-                'users' => route('owner.users.all'),
-                'subscriptions' => route('owner.subscriptions.index'),
-                'audit' => route('owner.audit.all'),
                 'create_company' => route('owner.companies.create'),
             ],
         ]);

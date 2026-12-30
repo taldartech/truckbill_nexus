@@ -7,6 +7,7 @@ use App\Domains\Broker\LinkedBilty\LinkedBiltyGroupService;
 use App\Domains\Broker\LorryHire\LorryHireService;
 use App\Domains\Communications\DocumentCommunicationSummaryService;
 use App\Domains\Company\CompanyAccessService;
+use App\Domains\Company\Enums\DataVisibility;
 use App\Domains\Consignment\Dependency\CompositeLrDependencyGuard;
 use App\Domains\Consignment\Enums\FreightRateSemantics;
 use App\Domains\Consignment\Enums\FreightRateType;
@@ -25,11 +26,15 @@ use App\Domains\Document\DocumentAttachmentService;
 use App\Domains\Document\DocumentParentTypes;
 use App\Domains\Document\DocumentTypeCatalog;
 use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
+use App\Domains\Numbering\DocumentNumberAllocator;
+use App\Domains\Numbering\Enums\DocumentNumberScopeType;
+use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\OwnFleet\Enums\TripStatus;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\OwnFleetBiltyTripOrchestrator;
 use App\Domains\OwnFleet\Trip\TripService;
 use App\Domains\Print\Enums\PrintDocumentType;
+use App\Domains\Print\OwnFleetBiltyDeclaredValue;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
@@ -192,8 +197,8 @@ class LorryReceiptController extends Controller
                 'sort_dir' => $sortDir,
             ],
             'defaultDateRange' => [
-                'from_date' => now()->startOfMonth()->toDateString(),
-                'to_date' => now()->toDateString(),
+                'from_date' => CompanyBusinessClock::now($company)->startOfMonth()->toDateString(),
+                'to_date' => CompanyBusinessClock::today($company),
             ],
             'filterOptions' => $this->lorryReceipts->registerFilterOptions(
                 $company,
@@ -270,6 +275,14 @@ class LorryReceiptController extends Controller
             'workflowContext' => null,
             'contextLabel' => 'Lorry Receipt',
             'lorryReceipt' => null,
+            'suggestedLrNumber' => (new DocumentNumberAllocator)->peekNext(
+                $company->id,
+                DocumentNumberType::LorryReceipt,
+                $company->data_visibility === DataVisibility::SharedData
+                    ? DocumentNumberScopeType::Company
+                    : DocumentNumberScopeType::Branch,
+                $branch->id,
+            ),
             'formOptions' => $this->formOptions($company, $branch, $actor, LrWorkflowContextResolver::FORM_TRUCK),
             'permissions' => $this->lrPermissions(
                 $actor,
@@ -960,7 +973,8 @@ class LorryReceiptController extends Controller
     {
         return [
             'can_view' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_VIEW),
-            'can_create' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_CREATE),
+            'can_create' => $branch->isActive()
+                && $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_CREATE),
             'can_edit' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_EDIT),
             'can_cancel' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_CANCEL),
             'can_delete' => $this->customerAllows($actor, $company, $branch, PermissionCodes::LR_DELETE),
@@ -1479,7 +1493,12 @@ class LorryReceiptController extends Controller
      */
     private function printBiltyPayload(LorryReceipt $lr, Company $company, Branch $branch, bool $maySeeFreight): array
     {
-        return $this->detailPayload($lr, $maySeeFreight);
+        $payload = $this->detailPayload($lr, $maySeeFreight);
+        if ($lr->workflow_context === LrWorkflowContext::OwnFleet) {
+            $payload['declared_value'] = app(OwnFleetBiltyDeclaredValue::class)->formatted($lr);
+        }
+
+        return $payload;
     }
 
     /**

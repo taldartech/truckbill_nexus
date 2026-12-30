@@ -18,7 +18,7 @@ use InvalidArgumentException;
 
 /**
  * Maps a saved Partload Bilty (LorryReceipt) onto stationery registry field keys.
- * Weights are always KG for Partload (ADV-WEIGHT-KG).
+ * Partload goods weights are stored in KG. Print output uses the dynamic KG/MT formatter.
  */
 final class StationeryPartloadBiltyValueMapper
 {
@@ -89,8 +89,8 @@ final class StationeryPartloadBiltyValueMapper
                 'goods_description' => $desc.$pkgType,
                 'hsn_code' => $hsn ?? '',
                 'packing' => (string) ($row->packageType->name ?? ''),
-                'actual_weight_kg' => DisplayNumberFormatter::weightKg($actual),
-                'charged_weight_kg' => DisplayNumberFormatter::weightKg($charged),
+                'actual_weight_kg' => DisplayNumberFormatter::printWeightFromKg($actual),
+                'charged_weight_kg' => DisplayNumberFormatter::printWeightFromKg($charged),
                 'freight_type' => (string) $row->freight_rate_type->value,
                 'freight_rate' => $includeFreight ? $this->formatMoney($row->freight_rate ?? 0) : '',
                 'line_freight' => $includeFreight ? $this->formatMoney($row->freight_amount ?? 0) : '',
@@ -155,8 +155,8 @@ final class StationeryPartloadBiltyValueMapper
             'seal_number' => (string) ($lr->seal_number ?? ''),
             'eway_bill_numbers' => $ewb,
             'total_packages' => DisplayNumberFormatter::quantity($totalPackages),
-            'total_actual_weight_kg' => DisplayNumberFormatter::weightKg($totalActual),
-            'total_charged_weight_kg' => DisplayNumberFormatter::weightKg($totalCharged),
+            'total_actual_weight_kg' => DisplayNumberFormatter::printWeightFromKg($totalActual),
+            'total_charged_weight_kg' => DisplayNumberFormatter::printWeightFromKg($totalCharged),
             'amount_in_words' => $includeFreight ? (string) (IndianAmountInWords::format($grand) ?? '') : '',
         ];
 
@@ -187,6 +187,8 @@ final class StationeryPartloadBiltyValueMapper
      */
     public function sample(): array
     {
+        $sampleWeight = DisplayNumberFormatter::printWeightFromKg(250);
+
         return [
             'values' => [
                 'gr_number' => 'TRL-SAMPLE-001',
@@ -204,8 +206,8 @@ final class StationeryPartloadBiltyValueMapper
                 'goods_name' => 'General Goods',
                 'packing' => 'Bags',
                 'packages' => '10',
-                'actual_weight_kg' => '250.000',
-                'charged_weight_kg' => '250.000',
+                'actual_weight_kg' => $sampleWeight,
+                'charged_weight_kg' => $sampleWeight,
                 'freight_type' => 'Per Kg',
                 'freight_rate' => '12.00',
                 'line_freight' => '3,000.00',
@@ -230,8 +232,8 @@ final class StationeryPartloadBiltyValueMapper
                 'seal_number' => 'SEAL-42',
                 'eway_bill_numbers' => '123456789012',
                 'total_packages' => '10',
-                'total_actual_weight_kg' => '250.000',
-                'total_charged_weight_kg' => '250.000',
+                'total_actual_weight_kg' => $sampleWeight,
+                'total_charged_weight_kg' => $sampleWeight,
                 'amount_in_words' => 'Three Thousand One Hundred Fifty Rupees Only',
             ],
             'goods_rows' => [[
@@ -240,8 +242,8 @@ final class StationeryPartloadBiltyValueMapper
                 'goods_description' => 'General Goods (Bags)',
                 'hsn_code' => '2523',
                 'packing' => 'Bags',
-                'actual_weight_kg' => '250.000',
-                'charged_weight_kg' => '250.000',
+                'actual_weight_kg' => $sampleWeight,
+                'charged_weight_kg' => $sampleWeight,
                 'freight_type' => 'Per Kg',
                 'freight_rate' => '12.00',
                 'line_freight' => '3,000.00',

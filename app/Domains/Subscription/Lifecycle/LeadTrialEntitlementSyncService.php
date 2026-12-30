@@ -511,7 +511,7 @@ final class LeadTrialEntitlementSyncService
 
     private function trialEligibleForLeadSync(CompanySubscriptionTrial $trial): bool
     {
-        $ends = CarbonImmutable::parse($trial->ends_at)->timezone(config('subscription.timezone', 'UTC'));
+        $ends = CarbonImmutable::parse($trial->ends_at)->timezone(config('subscription.timezone', 'Asia/Kolkata'));
         if ($this->clock->now()->greaterThan($ends)) {
             return false;
         }
@@ -522,6 +522,9 @@ final class LeadTrialEntitlementSyncService
         }
 
         $decision = $this->gate->evaluate($company);
+        if ($decision['has_activated_paid_contract']) {
+            return false;
+        }
 
         return ! in_array($decision['status'], [
             SubscriptionLifecycleStatus::Active,

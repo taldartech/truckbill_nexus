@@ -75,6 +75,7 @@ final class SubscriptionPurchaseService
      *     mode?: string|null,
      *     promo_code?: string|null,
      *     as_of_date?: string|null,
+     *     historical_as_of?: bool,
      *     catalogue_version_id?: string|null,
      *     skip_quote_persist?: bool,
      *     quote_token?: string|null
@@ -83,10 +84,24 @@ final class SubscriptionPurchaseService
      */
     public function quote(Company $company, array $input): array
     {
-        $catalogue = $this->activeCatalogueOrFail();
-        if (! empty($input['catalogue_version_id']) && (string) $input['catalogue_version_id'] !== (string) $catalogue->id) {
-            throw new SubscriptionDomainException('Only the currently published subscription catalogue may be used for customer checkout.');
+        $historical = (bool) ($input['historical_as_of'] ?? false);
+        if (! $historical) {
+            unset($input['as_of_date'], $input['historical_as_of']);
+            $catalogue = $this->activeCatalogueOrFail();
+            if (! empty($input['catalogue_version_id']) && (string) $input['catalogue_version_id'] !== (string) $catalogue->id) {
+                throw new SubscriptionDomainException('Only the currently published subscription catalogue may be used for customer checkout.');
+            }
+
+            return $this->computeQuote($company, $input, $catalogue);
         }
+
+        $asOf = ! empty($input['as_of_date'])
+            ? CarbonImmutable::parse((string) $input['as_of_date'], 'Asia/Kolkata')->startOfDay()
+            : $this->clock->now()->timezone('Asia/Kolkata')->startOfDay();
+        $catalogue = (new EffectiveCatalogueResolver($this->clock))->resolveLiveOrFail(
+            $asOf->timezone('Asia/Kolkata')->endOfDay(),
+        );
+        $input = $this->remapSelectionToCatalogue($input, $catalogue);
 
         return $this->computeQuote($company, $input, $catalogue);
     }
@@ -329,7 +344,9 @@ final class SubscriptionPurchaseService
      *     tenure?: string|null,
      *     mode?: string|null,
      *     promo_code?: string|null,
-     *     quote_token?: string|null
+     *     quote_token?: string|null,
+     *     as_of_date?: string|null,
+     *     historical_as_of?: bool
      * }  $input
      * @return array{intent: PaymentIntent, subscription: CompanySubscription, quote: array<string, mixed>}
      */
@@ -343,6 +360,14 @@ final class SubscriptionPurchaseService
         $quote = $this->quote($company, [...$input, 'skip_quote_persist' => true]);
         if (! ($quote['payable'] ?? false) || DecimalMath::compare((string) $quote['total_payable'], '0', 2) <= 0) {
             throw new SubscriptionDomainException((string) ($quote['validation_message'] ?? 'Select modules or add-ons with a positive payable total to continue.'));
+        }
+
+        if (($quote['mode'] ?? '') === 'initial') {
+            $this->assertNoOverlappingPaidPeriod(
+                $company,
+                (string) ($quote['service_period_start'] ?? ''),
+                (string) ($quote['service_period_end'] ?? ''),
+            );
         }
 
         if ($quoteToken !== '') {
@@ -370,7 +395,10 @@ final class SubscriptionPurchaseService
             }
         }
 
-        $catalogue = $this->activeCatalogueOrFail();
+        $catalogueId = (string) ($quote['catalogue_version_id'] ?? '');
+        $catalogue = $catalogueId !== ''
+            ? SubscriptionCatalogueVersion::query()->whereKey($catalogueId)->firstOrFail()
+            : $this->activeCatalogueOrFail();
         $mode = (string) $quote['mode'];
         $tenureCode = (string) $quote['tenure'];
         $period = $this->periods->resolveOrFail(
@@ -1823,6 +1851,8 @@ final class SubscriptionPurchaseService
             'validation_message' => $validationMessage,
             'ineligible_addons' => $ineligibleAddons,
             'catalogue_version_id' => $catalogueVersionId,
+            'catalogue_name' => $catalogue?->name,
+            'catalogue_code' => $catalogue?->code,
             'fingerprint_hash' => $fingerprint,
             'currency' => 'INR',
             'tenure' => $period->code,
@@ -2059,14 +2089,128 @@ final class SubscriptionPurchaseService
             return null;
         }
 
+        $today = $this->clock->now()->timezone('Asia/Kolkata')->toDateString();
+
         return CompanySubscription::query()
             ->where('company_id', $company->id)
             ->where('status', 'active')
             ->whereNotNull('activated_at')
             ->whereNull('deleted_at')
+            ->where(function ($query) use ($today): void {
+                $query->whereNull('paid_through_date')
+                    ->orWhereDate('grace_ends_on', '>=', $today)
+                    ->orWhere(function ($inner) use ($today): void {
+                        $inner->whereNull('grace_ends_on')
+                            ->whereDate('paid_through_date', '>=', $today);
+                    });
+            })
             ->with(['items.addon'])
             ->orderByDesc('activated_at')
             ->first();
+    }
+
+    private function assertNoOverlappingPaidPeriod(Company $company, string $start, string $end): void
+    {
+        if (! $company->exists || $start === '' || $end === '') {
+            return;
+        }
+
+        $overlap = CompanySubscription::query()
+            ->where('company_id', $company->id)
+            ->whereNotNull('activated_at')
+            ->whereNull('deleted_at')
+            ->where('status', '!=', 'cancelled')
+            ->whereDate('activated_at', '<=', $end)
+            ->where(function ($query) use ($start): void {
+                $query->whereNull('paid_through_date')
+                    ->orWhereDate('paid_through_date', '>=', $start);
+            })
+            ->exists();
+
+        if ($overlap) {
+            throw new SubscriptionDomainException(
+                'This subscription period overlaps an existing subscription. Choose dates that do not overlap recorded subscription history.'
+            );
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private function remapSelectionToCatalogue(array $input, SubscriptionCatalogueVersion $catalogue): array
+    {
+        $plans = SubscriptionPlan::query()
+            ->where('catalogue_version_id', $catalogue->id)
+            ->where('is_active', true)
+            ->get(['id', 'code'])
+            ->toBase();
+        $addons = SubscriptionAddon::query()
+            ->where('catalogue_version_id', $catalogue->id)
+            ->where('is_active', true)
+            ->get(['id', 'code'])
+            ->toBase();
+
+        $input['plan_ids'] = $this->remapCatalogueIds(
+            array_values(array_map('strval', $input['plan_ids'] ?? [])),
+            $plans,
+            SubscriptionPlan::class,
+            'plan',
+        );
+        $input['addon_ids'] = $this->remapCatalogueIds(
+            array_values(array_map('strval', $input['addon_ids'] ?? [])),
+            $addons,
+            SubscriptionAddon::class,
+            'add-on',
+        );
+
+        $quantities = [];
+        foreach (($input['addon_quantities'] ?? []) as $addonId => $qty) {
+            $mapped = $this->remapCatalogueIds(
+                [(string) $addonId],
+                $addons,
+                SubscriptionAddon::class,
+                'add-on',
+            );
+            $quantities[$mapped[0]] = $qty;
+        }
+        $input['addon_quantities'] = $quantities;
+
+        return $input;
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @param  iterable<int, SubscriptionPlan|SubscriptionAddon>  $catalogueItems
+     * @param  class-string<SubscriptionPlan|SubscriptionAddon>  $model
+     * @return list<string>
+     */
+    private function remapCatalogueIds(array $ids, iterable $catalogueItems, string $model, string $label): array
+    {
+        $items = Collection::make($catalogueItems);
+        $byId = $items->keyBy('id');
+        $byCode = $items->keyBy('code');
+        $mapped = [];
+
+        foreach ($ids as $id) {
+            if ($byId->has($id)) {
+                $mapped[] = $id;
+
+                continue;
+            }
+
+            $source = $model::query()->whereKey($id)->first();
+            $code = $source !== null ? (string) $source->code : '';
+            $target = $code !== '' ? $byCode->get($code) : null;
+            if ($target === null) {
+                throw new SubscriptionDomainException(
+                    'The selected '.$label.' is not available on the catalogue effective for the chosen subscription start date.'
+                );
+            }
+            $mapped[] = (string) $target->id;
+        }
+
+        return array_values(array_unique($mapped));
     }
 
     private function periodLabel(SubscriptionBillingPeriod $period): string

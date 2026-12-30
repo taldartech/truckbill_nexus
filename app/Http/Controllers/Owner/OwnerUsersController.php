@@ -140,7 +140,7 @@ class OwnerUsersController extends Controller
             ])->values(),
             'links' => [
                 'index' => route('owner.users.all', ['company' => $company->id]),
-                'dashboard' => route('owner.home'),
+                'dashboard' => route('dashboard'),
                 'deactivate' => route('owner.companies.users.deactivate', [
                     'company' => $company,
                     'membership' => $membership,

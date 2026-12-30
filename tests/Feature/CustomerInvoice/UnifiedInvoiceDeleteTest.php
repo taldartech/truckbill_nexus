@@ -128,6 +128,7 @@ test('only the latest unpaid invoice across ownfleet, broker, and partload in br
         PermissionCodes::INVOICE_EDIT,
         PermissionCodes::INVOICE_CANCEL,
         PermissionCodes::INVOICE_DELETE,
+        PermissionCodes::PLATFORM_DELETE,
         PermissionCodes::INVOICE_PRINT,
         PermissionCodes::PAYMENT_CREATE,
     ]);

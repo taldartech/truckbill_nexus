@@ -1,7 +1,10 @@
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
-import { SearchablePartySelect } from '@/components/searchable-party-select';
+import {
+    SearchablePartySelect,
+    type PartyOption,
+} from '@/components/searchable-party-select';
 import {
     normalizeEditableDecimal,
     sanitizeDecimalDraft,
@@ -14,6 +17,8 @@ type Props = {
     onChangePlanning: (patch: Partial<OwnFleetTripPlanningState>) => void;
     clientInvoiceNumber: string;
     onClientInvoiceNumberChange: (value: string) => void;
+    clientReferenceNumber: string;
+    onClientReferenceNumberChange: (value: string) => void;
     lcNumber: string;
     onLcNumberChange: (value: string) => void;
     lcDate: string;
@@ -25,6 +30,7 @@ type Props = {
     referenceByText: string;
     onReferencePartyChange: (nextId: string, nextText?: string) => void;
     partiesOptionsUrl?: string | null;
+    partyOptions?: PartyOption[];
     partiesStoreUrl?: string | null;
     partiesCreateUrl?: string | null;
     errors: Record<string, string | undefined>;
@@ -35,6 +41,8 @@ export function OwnFleetAdvancedSection({
     onChangePlanning,
     clientInvoiceNumber,
     onClientInvoiceNumberChange,
+    clientReferenceNumber,
+    onClientReferenceNumberChange,
     lcNumber,
     onLcNumberChange,
     lcDate,
@@ -46,6 +54,7 @@ export function OwnFleetAdvancedSection({
     referenceByText,
     onReferencePartyChange,
     partiesOptionsUrl,
+    partyOptions = [],
     partiesStoreUrl,
     partiesCreateUrl,
     errors,
@@ -54,6 +63,7 @@ export function OwnFleetAdvancedSection({
         Boolean(
             planning.ending_odometer ||
             clientInvoiceNumber ||
+            clientReferenceNumber ||
             lcNumber ||
             lcDate ||
             sealNumber ||
@@ -164,6 +174,28 @@ export function OwnFleetAdvancedSection({
 
                     <div className="trf-lf">
                         <label
+                            htmlFor="client_reference_number"
+                            className="trf-lf__lbl text-xs"
+                        >
+                            Client Reference Number
+                        </label>
+                        <input
+                            id="client_reference_number"
+                            name="client_reference_number"
+                            type="text"
+                            maxLength={100}
+                            value={clientReferenceNumber}
+                            onChange={(e) =>
+                                onClientReferenceNumberChange(e.target.value)
+                            }
+                            placeholder="Optional"
+                            className="trf-input h-9"
+                        />
+                        <InputError message={errors.client_reference_number} />
+                    </div>
+
+                    <div className="trf-lf">
+                        <label
                             htmlFor="lc_number"
                             className="trf-lf__lbl text-xs"
                         >
@@ -227,7 +259,10 @@ export function OwnFleetAdvancedSection({
                             name="reference_by_party_id"
                             label="Reference"
                             options={
-                                referenceByPartyId
+                                referenceByPartyId &&
+                                !partyOptions.some(
+                                    (party) => party.id === referenceByPartyId,
+                                )
                                     ? [
                                           {
                                               id: referenceByPartyId,
@@ -235,8 +270,9 @@ export function OwnFleetAdvancedSection({
                                                   referenceByPartyName ??
                                                   referenceByPartyId,
                                           },
+                                          ...partyOptions,
                                       ]
-                                    : []
+                                    : partyOptions
                             }
                             value={referenceByPartyId}
                             onValueChange={(next) => {

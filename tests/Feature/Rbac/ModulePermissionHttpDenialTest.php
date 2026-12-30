@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 
 require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
+require_once __DIR__.'/../../Support/RbacPersonaHelpers.php';
 
 beforeEach(function () {
     TenantContextHolder::clear();
@@ -130,7 +131,8 @@ test('operator without lr.view is forbidden on LR index', function () {
         'Operator without lr.view',
     );
 
-    // Platform create/view only — no lr.view grant.
+    rbacRevokeRolePermission('customer.operator', PermissionCodes::LR_VIEW);
+
     expect(
         app(PermissionAuthorizer::class)->allowsCustomer(
             $operator,

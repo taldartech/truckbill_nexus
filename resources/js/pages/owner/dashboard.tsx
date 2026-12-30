@@ -50,7 +50,7 @@ export default function OwnerDashboard({
             <OwnerPageHeader
                 title={company.name}
                 breadcrumbs={[
-                    { label: 'Companies', href: '/management/companies' },
+                    { label: 'Companies', href: '/companies' },
                     { label: company.name },
                 ]}
                 badges={<WorkspaceStatusBadge status={company.status} />}

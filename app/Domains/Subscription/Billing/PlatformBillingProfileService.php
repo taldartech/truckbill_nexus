@@ -4,8 +4,10 @@ namespace App\Domains\Subscription\Billing;
 
 use App\Domains\Company\CompanyProfileValidator;
 use App\Domains\Geography\GeographyLookupService;
+use App\Domains\Print\InvoicePrintTerms;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Domains\Subscription\Support\DecimalMath;
+use App\Domains\Subscription\Support\SubscriptionClock;
 use App\Models\Company;
 use App\Models\GstRate;
 use App\Models\PlatformBillingProfile;
@@ -24,7 +26,6 @@ use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -305,7 +306,7 @@ final class PlatformBillingProfileService
     ): array {
         $taxable = DecimalMath::of($taxableAmount, 2);
         $activeProfile = $profile ?? $this->current();
-        $defaultSac = (string) config('subscription.billing.default_sac_code', '998314');
+        $defaultSac = (string) config('subscription.billing.default_sac_code', '998315');
 
         [$customerState, $customerCode] = $this->resolveCompanyState($company);
 
@@ -484,7 +485,12 @@ final class PlatformBillingProfileService
             }
         }
 
-        $notesTerms = filled($payload['notes_terms'] ?? null) ? trim((string) $payload['notes_terms']) : null;
+        $notesTerms = app(InvoicePrintTerms::class)->normalize(
+            is_string($payload['notes_terms'] ?? null) ? $payload['notes_terms'] : null,
+        );
+        $printInvoiceTerms = array_key_exists('print_invoice_terms', $payload)
+            ? filter_var($payload['print_invoice_terms'], FILTER_VALIDATE_BOOLEAN)
+            : true;
 
         return [
             'legal_name' => $legalName,
@@ -505,12 +511,13 @@ final class PlatformBillingProfileService
             'bank_ifsc' => $bankIfsc,
             'website' => $website,
             'notes_terms' => $notesTerms,
+            'print_invoice_terms' => $printInvoiceTerms,
         ];
     }
 
     private function resolveEffectiveGstRate(string $gstRateId): GstRate
     {
-        $today = Carbon::today();
+        $today = app(SubscriptionClock::class)->now()->startOfDay();
         $gstRate = $gstRateId === '' ? null : GstRate::query()
             ->whereKey($gstRateId)
             ->where('is_active', true)

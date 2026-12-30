@@ -147,7 +147,11 @@ final class StockTransferService
 
         return $this->masterAccess->withTenant($actor, $company, $resolvedBranch, function () use ($actor, $company, $resolvedBranch, $sourceStore, $destStore, $transferDate, $lines, $payload): StockTransfer {
             return $this->auditedTransaction->run(function () use ($actor, $company, $resolvedBranch, $sourceStore, $destStore, $transferDate, $lines, $payload): StockTransfer {
-                $transferNumber = $this->numbers->next($company->id, DocumentNumberType::StockTransfer);
+                $transferNumber = $this->numbers->next(
+                    $company->id,
+                    DocumentNumberType::StockTransfer,
+                    documentDate: $transferDate,
+                );
                 $transfer = StockTransfer::query()->create([
                     'id' => (string) Str::uuid(),
                     'company_id' => $company->id,

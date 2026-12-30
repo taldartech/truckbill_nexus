@@ -12,11 +12,11 @@ use App\Support\Workspace\SafeInternalRedirect;
 use App\Support\Workspace\WorkspaceSession;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Explicit, CSRF-protected workspace context switches (PO session routing).
- * Company/branch come from route model binding — never request body tenant IDs
- * (RejectClientTenantIdentifiers).
+ * Explicit, CSRF-protected workspace context switches.
+ * Company/branch come from route model binding — never request body tenant IDs.
  */
 class WorkspaceContextController extends Controller
 {
@@ -33,14 +33,16 @@ class WorkspaceContextController extends Controller
         ]);
 
         if (! $this->access->isCompanyOwner($user, $company)) {
-            abort(403, 'Only the designated company owner may open management company context.');
+            abort(403, 'Only the designated company owner may open Owner Panel company resources.');
         }
 
-        WorkspaceSession::put($request, $company->id, null);
+        if (WorkspaceSession::hasBranch($request)) {
+            abort(409, 'Exit the current branch before opening the Owner Panel.');
+        }
 
         return redirect()->to(SafeInternalRedirect::normalize(
             $validated['redirect'] ?? null,
-            SafeInternalRedirect::route('owner.companies.index'),
+            SafeInternalRedirect::route('owner.companies.settings', ['company' => $company]),
         ));
     }
 
@@ -56,17 +58,22 @@ class WorkspaceContextController extends Controller
             abort(404);
         }
 
+        $activeBranchId = WorkspaceSession::branchId($request);
+        if ($activeBranchId !== null && $activeBranchId !== $branch->id) {
+            abort(409, 'Exit the current branch before entering another.');
+        }
+
         try {
             $this->access->activateContext($user, $company, $branch);
         } catch (CompanyAccessException) {
             abort(403, 'Branch access denied.');
         }
 
-        WorkspaceSession::put($request, $company->id, $branch->id);
+        WorkspaceSession::enterBranch($request, $branch->id);
 
         return redirect()->to(SafeInternalRedirect::normalize(
             $validated['redirect'] ?? null,
-            SafeInternalRedirect::route('branch.dashboard'),
+            SafeInternalRedirect::route('dashboard'),
         ));
     }
 
@@ -78,28 +85,44 @@ class WorkspaceContextController extends Controller
     }
 
     /**
-     * Explicit Return to Owner Panel — clears operational company and branch session.
-     * Owner Panel administration does not require an active WorkspaceSession company.
+     * Exit Branch — owners return to Owner Panel. Employees must not gain Owner Panel access.
      */
     public function leaveBranch(Request $request): RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
 
-        $companyId = WorkspaceSession::companyId($request);
-        $wasOwner = false;
+        $ownsCompany = Company::query()
+            ->where('owner_user_id', $user->id)
+            ->whereNull('deleted_at')
+            ->exists();
 
-        if ($companyId !== null) {
-            $company = Company::query()->whereKey($companyId)->whereNull('deleted_at')->first();
-            $wasOwner = $company !== null && $this->access->isCompanyOwner($user, $company);
+        if (! $ownsCompany) {
+            abort(403, 'Only a company owner may exit to the Owner Panel.');
+        }
+
+        $intended = $request->input('intended');
+        $auditPath = null;
+        if (is_string($intended) && trim($intended) !== '') {
+            $path = SafeInternalRedirect::normalize($intended, '/dashboard');
+            $onlyPath = parse_url($path, PHP_URL_PATH);
+            if (
+                ! is_string($onlyPath)
+                || ($onlyPath !== '/audit-logs' && ! str_starts_with($onlyPath, '/audit-logs/'))
+            ) {
+                throw ValidationException::withMessages([
+                    'redirect' => 'Leave-branch intended redirect must target Owner audit logs.',
+                ]);
+            }
+            $auditPath = $path;
         }
 
         WorkspaceSession::clear($request);
 
-        if ($wasOwner || Company::query()->where('owner_user_id', $user->id)->whereNull('deleted_at')->exists()) {
-            return redirect()->route('owner.home');
+        if ($auditPath !== null) {
+            return redirect()->to($auditPath);
         }
 
-        return redirect()->route('workspace.landing');
+        return redirect()->route('dashboard');
     }
 }

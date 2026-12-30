@@ -74,7 +74,7 @@ test('branch panel pages and sidebar never expose CompanySwitcher', function () 
     $appNav = File::get(resource_path('js/navigation/use-app-navigation.ts'));
     expect($sidebar)
         ->not->toContain('CompanySwitcher')
-        ->and($sidebar)->toContain('Return to Owner Portal')
+        ->and($sidebar)->toContain('Exit Branch')
         ->and($sidebar)->toContain("from '@/navigation/use-app-navigation'")
         ->and($sidebar)->not->toContain("href: '/masters'")
         ->and($sidebar)->not->toContain('branch-context-readonly');
@@ -94,7 +94,8 @@ test('branch panel pages and sidebar never expose CompanySwitcher', function () 
     expect($topbar)
         ->toContain('app-topbar-context')
         ->and($topbar)->toContain('Owner Portal')
-        ->and($topbar)->toContain('Internal Portal');
+        ->and($topbar)->toContain('Internal Portal')
+        ->and($topbar)->toContain('Exit Branch');
 });
 
 test('branch inertia share exposes read-only company and branch names without switcher', function () {
@@ -108,10 +109,10 @@ test('branch inertia share exposes read-only company and branch names without sw
     navigationLogin($owner);
     enterBranchWorkspace($company, $branch)->assertRedirect();
 
-    $this->get(route('branch.dashboard'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('company.name', 'Readonly Context Co')
+            ->component('branch/dashboard')
             ->where('branch.name', 'Pune')
             ->where('workspace.active_company_name', 'Readonly Context Co')
             ->where('workspace.active_branch_name', 'Pune')
@@ -128,7 +129,7 @@ test('owner global and company subscription routes clear workspace and open with
     navigationLogin($owner);
 
     foreach ([
-        route('owner.home'),
+        route('dashboard'),
         route('owner.companies.index'),
         route('owner.branches.all'),
         route('owner.users.all'),
@@ -138,9 +139,9 @@ test('owner global and company subscription routes clear workspace and open with
         $this->get($url)->assertOk();
     }
 
-    enterManagementCompany($company, route('owner.subscription'))->assertRedirect();
-    $this->get(route('owner.subscription'))->assertOk();
-    $this->get(route('owner.settings'))->assertOk();
+    enterManagementCompany($company, route('owner.companies.subscription', $company))->assertRedirect();
+    $this->get(route('owner.companies.subscription', $company))->assertOk();
+    $this->get(route('owner.companies.settings', $company))->assertOk();
 });
 
 test('branch member cannot open owner panel return target', function () {
@@ -156,5 +157,5 @@ test('branch member cannot open owner panel return target', function () {
 
     navigationLogin($member, 'member-secret');
 
-    $this->get(route('owner.home'))->assertForbidden();
+    $this->get(route('owner.companies.index'))->assertForbidden();
 });

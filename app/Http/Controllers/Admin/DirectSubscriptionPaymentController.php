@@ -18,8 +18,8 @@ use App\Models\PlatformBillingProfile;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
-use App\Support\Files\PrivateFileService;
-use App\Support\Files\StoredFile;
+use App\Support\Files\Exceptions\FileNotAvailableException;
+use App\Support\Files\Exceptions\FileValidationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -126,9 +126,15 @@ class DirectSubscriptionPaymentController extends Controller
             'tenure' => ['nullable', 'string'],
             'mode' => ['nullable', 'string'],
             'promo_code' => ['nullable', 'string', 'max:64'],
+            'subscription_start_date' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
         $company = Company::query()->whereKey($validated['customer_company'])->firstOrFail();
+        $today = now('Asia/Kolkata')->toDateString();
+        $startDate = $validated['subscription_start_date'] ?? $today;
+        if ($startDate > $today) {
+            return response()->json(['message' => 'Subscription start date cannot be in the future.'], 422);
+        }
 
         try {
             $quote = $this->purchase->quote($company, [
@@ -138,6 +144,8 @@ class DirectSubscriptionPaymentController extends Controller
                 'tenure' => $validated['tenure'] ?? null,
                 'mode' => $validated['mode'] ?? null,
                 'promo_code' => $validated['promo_code'] ?? null,
+                'as_of_date' => $startDate,
+                'historical_as_of' => $startDate < $today,
                 'skip_quote_persist' => true,
             ]);
         } catch (SubscriptionDomainException $e) {
@@ -165,13 +173,15 @@ class DirectSubscriptionPaymentController extends Controller
             'promo_code' => ['nullable', 'string', 'max:64'],
             'payment_mode' => ['required', 'string', Rule::in($modes)],
             'platform_billing_profile_id' => ['required', 'uuid', 'exists:platform_billing_profiles,id'],
-            'payment_date' => ['required', 'date'],
+            'payment_date' => ['required', 'date_format:Y-m-d'],
+            'subscription_start_date' => ['nullable', 'date_format:Y-m-d'],
+            'invoice_date' => ['nullable', 'date_format:Y-m-d'],
             'transaction_reference' => ['nullable', 'string', 'max:120'],
             'cheque_number' => ['nullable', 'string', 'max:80'],
             'cheque_cleared_on' => ['nullable', 'date'],
             'payer_name' => ['nullable', 'string', 'max:160'],
             'remark' => ['nullable', 'string', 'max:2000'],
-            'proof' => ['nullable', 'file', 'max:5120'],
+            'proof' => ['nullable', 'file', 'max:2048', 'mimes:jpg,jpeg,png,webp,pdf'],
             'activate_immediately' => ['sometimes', 'boolean'],
             'confirm_funds_received' => ['sometimes', 'boolean'],
         ]);
@@ -198,6 +208,8 @@ class DirectSubscriptionPaymentController extends Controller
                     'payment_mode' => $validated['payment_mode'],
                     'platform_billing_profile_id' => $validated['platform_billing_profile_id'],
                     'payment_date' => $validated['payment_date'],
+                    'subscription_start_date' => $validated['subscription_start_date'] ?? null,
+                    'invoice_date' => $validated['invoice_date'] ?? null,
                     'transaction_reference' => $validated['transaction_reference'] ?? null,
                     'cheque_number' => $validated['cheque_number'] ?? null,
                     'cheque_cleared_on' => $validated['cheque_cleared_on'] ?? null,
@@ -211,6 +223,8 @@ class DirectSubscriptionPaymentController extends Controller
             );
         } catch (SubscriptionDomainException $e) {
             return back()->withErrors(['direct_payment' => $e->getMessage()])->withInput();
+        } catch (FileValidationException|FileNotAvailableException $e) {
+            return back()->withErrors(['proof' => $e->getMessage()])->withInput();
         }
 
         $message = $result['activated']
@@ -314,12 +328,8 @@ class DirectSubscriptionPaymentController extends Controller
     public function proof(Request $request, DirectPaymentReceipt $receipt): StreamedResponse
     {
         $this->authorizeView($request);
-        if ($receipt->proof_stored_file_id === null) {
-            abort(404);
-        }
-        $file = StoredFile::query()->whereKey($receipt->proof_stored_file_id)->firstOrFail();
 
-        return app(PrivateFileService::class)->downloadPlatformFile($file);
+        return $this->directPayments->downloadProof($receipt);
     }
 
     /**
@@ -437,6 +447,7 @@ class DirectSubscriptionPaymentController extends Controller
                 ['value' => 'monthly', 'label' => 'Monthly'],
             ],
             'can_verify' => $this->canVerify($request),
+            'today' => now('Asia/Kolkata')->toDateString(),
             'urls' => [
                 'store' => route('admin.direct-payments.store'),
                 'quote' => route('admin.direct-payments.quote'),
@@ -477,6 +488,11 @@ class DirectSubscriptionPaymentController extends Controller
     {
         return array_merge($this->receiptSummary($r), [
             'remark' => $r->remark,
+            'subscription_start_date' => is_array($r->meta) ? ($r->meta['subscription_start_date'] ?? null) : null,
+            'invoice_date' => is_array($r->meta) ? ($r->meta['invoice_date'] ?? null) : null,
+            'service_period_start' => is_array($r->meta) ? ($r->meta['service_period_start'] ?? null) : null,
+            'service_period_end' => is_array($r->meta) ? ($r->meta['service_period_end'] ?? null) : null,
+            'catalogue_name' => is_array($r->meta) ? ($r->meta['catalogue_name'] ?? null) : null,
             'payer_name' => $r->payer_name,
             'cheque_number' => $r->cheque_number,
             'cheque_cleared_on' => $r->cheque_cleared_on?->toDateString(),

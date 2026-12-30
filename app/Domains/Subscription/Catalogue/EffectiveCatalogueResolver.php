@@ -31,7 +31,7 @@ final class EffectiveCatalogueResolver
      */
     public function resolveLive(?CarbonImmutable $asOf = null): ?SubscriptionCatalogueVersion
     {
-        $now = ($asOf ?? $this->clock->now())->timezone(config('subscription.timezone', 'UTC'));
+        $now = ($asOf ?? $this->clock->now())->timezone(config('subscription.timezone', 'Asia/Kolkata'));
 
         return SubscriptionCatalogueVersion::query()
             ->where('status', SubscriptionCatalogueVersion::STATUS_PUBLISHED)
@@ -61,7 +61,7 @@ final class EffectiveCatalogueResolver
      */
     public function resolveScheduled(?CarbonImmutable $asOf = null): Collection
     {
-        $now = ($asOf ?? $this->clock->now())->timezone(config('subscription.timezone', 'UTC'));
+        $now = ($asOf ?? $this->clock->now())->timezone(config('subscription.timezone', 'Asia/Kolkata'));
 
         return SubscriptionCatalogueVersion::query()
             ->where('status', SubscriptionCatalogueVersion::STATUS_PUBLISHED)
@@ -124,7 +124,7 @@ final class EffectiveCatalogueResolver
             return false;
         }
 
-        $now = ($asOf ?? $this->clock->now())->timezone(config('subscription.timezone', 'UTC'));
+        $now = ($asOf ?? $this->clock->now())->timezone(config('subscription.timezone', 'Asia/Kolkata'));
 
         return CarbonImmutable::instance($version->effective_from)->greaterThan($now);
     }

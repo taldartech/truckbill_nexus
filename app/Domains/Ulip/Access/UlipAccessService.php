@@ -30,6 +30,29 @@ final class UlipAccessService
         'internal_lead_identification',
     ];
 
+    /**
+     * APIs gated by one dedicated customer permission each.
+     *
+     * @var array<string, array{purpose: string, permissions: list<string>, production_gate: string}>
+     */
+    private const DEDICATED_APIS = [
+        'FASTAG_01' => [
+            'purpose' => 'business_fastag_crossings',
+            'permissions' => [PermissionCodes::TRIP_TOLL_FETCH, PermissionCodes::TRIP_VIEW],
+            'production_gate' => 'ulip.fastag_lookup_purpose_enabled',
+        ],
+        'FASTAG_02' => [
+            'purpose' => 'business_fastag_details',
+            'permissions' => [PermissionCodes::MASTERS_FASTAG_LOOKUP, PermissionCodes::PLATFORM_VIEW],
+            'production_gate' => 'ulip.fastag_lookup_purpose_enabled',
+        ],
+        'TOLL_01' => [
+            'purpose' => 'business_toll_rates',
+            'permissions' => [PermissionCodes::TRIP_TOLL_RATES, PermissionCodes::TRIP_VIEW, PermissionCodes::PLATFORM_VIEW_FREIGHT],
+            'production_gate' => 'ulip.toll_lookup_purpose_enabled',
+        ],
+    ];
+
     public function __construct(
         private readonly InternalAuthorization $internalAuthorization = new InternalAuthorization,
         private readonly CompanyAccessService $companyAccess = new CompanyAccessService,
@@ -100,6 +123,15 @@ final class UlipAccessService
         }
 
         if (
+            $api->category === 'E-Challan'
+            && $purpose === 'business_echallan_lookup'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.echallan_lookup_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
             in_array($api->category, ['SARATHI', 'TGSARATHI'], true)
             && $purpose === 'business_sarathi_verification'
             && $environment === UlipEnvironment::Production
@@ -109,10 +141,38 @@ final class UlipAccessService
         }
 
         if (
+            $api->category === 'VAHAN'
+            && $purpose === 'business_vahan_lookup'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.vahan_lookup_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
             $api->category === 'Udyam'
             && $purpose === 'business_udyam_verification'
             && $environment === UlipEnvironment::Production
             && ! (bool) config('ulip.udyam_verification_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        if (
+            $api->category === 'TGVAHAN'
+            && $purpose === 'business_tgvahan_lookup'
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config('ulip.tgvahan_lookup_purpose_enabled', false)
+        ) {
+            return false;
+        }
+
+        $dedicated = self::DEDICATED_APIS[$api->code] ?? null;
+        if (
+            $dedicated !== null
+            && $purpose === $dedicated['purpose']
+            && $environment === UlipEnvironment::Production
+            && ! (bool) config($dedicated['production_gate'], false)
         ) {
             return false;
         }
@@ -141,6 +201,11 @@ final class UlipAccessService
             return false;
         }
 
+        $dedicated = self::DEDICATED_APIS[$apiModel->code] ?? null;
+        if ($dedicated !== null) {
+            return $this->canUseDedicatedApi($user, $context, (string) $apiModel->code, $dedicated['purpose']);
+        }
+
         if ($apiModel->category === 'MCA') {
             return $user->isInternal()
                 && $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MCA_EXECUTE);
@@ -154,6 +219,10 @@ final class UlipAccessService
             return $this->canUseWorkspaceLookup($user, $context, 'business_ewaybill_lookup');
         }
 
+        if ($apiModel->category === 'E-Challan') {
+            return $this->canUseWorkspaceLookup($user, $context, 'business_echallan_lookup');
+        }
+
         if (in_array($apiModel->category, ['SARATHI', 'TGSARATHI'], true)) {
             return $this->canUseWorkspaceLookup($user, $context, 'business_sarathi_verification');
         }
@@ -162,12 +231,37 @@ final class UlipAccessService
             return $this->canUseWorkspaceLookup($user, $context, 'business_udyam_verification');
         }
 
+        if ($apiModel->category === 'VAHAN') {
+            return $this->canUseWorkspaceLookup(
+                $user,
+                $context,
+                'business_vahan_lookup',
+                [PermissionCodes::FLEET_DOCUMENT_MANAGE],
+            );
+        }
+
+        if ($apiModel->category === 'TGVAHAN') {
+            return $this->canUseWorkspaceLookup(
+                $user,
+                $context,
+                'business_tgvahan_lookup',
+                [PermissionCodes::FLEET_DOCUMENT_MANAGE],
+            );
+        }
+
         return $user->isInternal()
             && $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
     }
 
-    private function canUseWorkspaceLookup(User $user, ?UlipExecutionContext $context, string $purpose): bool
-    {
+    /**
+     * @param  list<string>  $extraPermissions
+     */
+    private function canUseWorkspaceLookup(
+        User $user,
+        ?UlipExecutionContext $context,
+        string $purpose,
+        array $extraPermissions = [],
+    ): bool {
         if ($user->isInternal()) {
             return $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
         }
@@ -203,8 +297,59 @@ final class UlipAccessService
             return false;
         }
 
-        return $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_CREATE, $company, $branch)
-            || $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_EDIT, $company, $branch);
+        if (
+            $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_CREATE, $company, $branch)
+            || $this->permissions->allowsCustomer($user, PermissionCodes::PLATFORM_EDIT, $company, $branch)
+        ) {
+            return true;
+        }
+
+        foreach ($extraPermissions as $permission) {
+            if ($this->permissions->allowsCustomer($user, $permission, $company, $branch)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a workspace user holds every permission required by a dedicated API.
+     */
+    public function allowsDedicatedApi(User $user, string $apiCode, Company $company, Branch $branch): bool
+    {
+        $dedicated = self::DEDICATED_APIS[$apiCode] ?? null;
+        if ($dedicated === null) {
+            return false;
+        }
+
+        foreach ($dedicated['permissions'] as $permission) {
+            if (! $this->permissions->allowsCustomer($user, $permission, $company, $branch)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function canUseDedicatedApi(User $user, ?UlipExecutionContext $context, string $apiCode, string $purpose): bool
+    {
+        if ($user->isInternal()) {
+            return $this->internalAuthorization->allows($user, PermissionCodes::INTERNAL_ULIP_MANAGE);
+        }
+
+        if ($context === null || $context->purpose !== $purpose || $context->companyId === null || $context->branchId === null) {
+            return false;
+        }
+
+        $company = Company::query()->whereKey($context->companyId)->whereNull('deleted_at')->first();
+        $branch = Branch::query()
+            ->whereKey($context->branchId)
+            ->where('company_id', $context->companyId)
+            ->whereNull('deleted_at')
+            ->first();
+
+        return $company !== null && $branch !== null && $this->allowsDedicatedApi($user, $apiCode, $company, $branch);
     }
 
     public function accessDeniedStatus(User $user): UlipResultStatus

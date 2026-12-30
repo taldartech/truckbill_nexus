@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Domains\CustomerInvoice\Ftl;
 
 use App\Domains\Numbering\DocumentNumberAllocator;
+use App\Domains\Numbering\DocumentNumberConfigurationService;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
 use App\Domains\Numbering\Exceptions\DocumentNumberConflictException;
 use App\Models\BrokerInvoice;
 use App\Models\Company;
-use App\Models\DocumentNumberSequence;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -28,19 +28,32 @@ final class FtlInvoiceNumbering
 
     public function __construct(
         private readonly DocumentNumberAllocator $allocator = new DocumentNumberAllocator,
+        private readonly DocumentNumberConfigurationService $configurations = new DocumentNumberConfigurationService,
     ) {}
 
-    /** Next Auto number; nothing is reserved until the invoice is created. */
-    public function suggestedNumber(Company $company): string
+    private function nextAutomaticSequenceValue(Company $company): int
     {
-        $next = DocumentNumberSequence::query()
-            ->where('company_id', $company->id)
-            ->where('document_type', self::DOCUMENT_TYPE->value)
-            ->where('scope_type', DocumentNumberScopeType::Company->value)
-            ->whereNull('branch_id')
-            ->value('next_value');
+        $format = $this->configurations->resolvedFormat($company->id, self::DOCUMENT_TYPE, null);
 
-        return (string) ($next ?? 1);
+        return $this->configurations->currentNextValue(
+            $company,
+            self::DOCUMENT_TYPE,
+            $format['numbering_scope'],
+            null,
+            $format['reset_frequency'],
+        );
+    }
+
+    /** Next Auto number; nothing is reserved until the invoice is created. */
+    public function suggestedNumber(Company $company, ?string $branchId = null, ?string $invoiceDate = null): string
+    {
+        return $this->allocator->peekNext(
+            companyId: $company->id,
+            documentType: self::DOCUMENT_TYPE,
+            scopeType: DocumentNumberScopeType::Company,
+            branchId: $branchId,
+            documentDate: $invoiceDate,
+        );
     }
 
     /**
@@ -49,12 +62,12 @@ final class FtlInvoiceNumbering
      * The unchanged suggestion takes the next Auto number; if another invoice took it meanwhile the
      * creation is rejected so the confirmed number is always the persisted number.
      */
-    public function reserve(Company $company, string $requested, string $suggested, string $invoiceId): string
+    public function reserve(Company $company, string $requested, string $suggested, string $invoiceId, ?string $branchId = null, ?string $invoiceDate = null): string
     {
         $requested = trim($requested);
 
         if ($requested === '' || $requested === trim($suggested)) {
-            return $this->reserveAuto($company, $requested === '' ? null : $requested, $invoiceId);
+            return $this->reserveAuto($company, $requested === '' ? null : $requested, $invoiceId, $branchId, $invoiceDate);
         }
 
         $this->assertManualNumberAvailable($company, $requested);
@@ -89,7 +102,7 @@ final class FtlInvoiceNumbering
             ]);
         }
 
-        $nextAuto = (int) $this->suggestedNumber($company);
+        $nextAuto = $this->nextAutomaticSequenceValue($company);
         if (ctype_digit($number) && (int) $number >= $nextAuto) {
             throw ValidationException::withMessages([
                 'invoice_number' => 'Numbers from '.$nextAuto.' onward are reserved for automatic numbering. Keep the suggested number or use a different format.',
@@ -114,18 +127,20 @@ final class FtlInvoiceNumbering
         ]);
     }
 
-    private function reserveAuto(Company $company, ?string $expected, string $invoiceId): string
+    private function reserveAuto(Company $company, ?string $expected, string $invoiceId, ?string $branchId, ?string $invoiceDate): string
     {
         try {
             $allocated = $this->allocator->allocateNext(
                 companyId: $company->id,
                 documentType: self::DOCUMENT_TYPE,
                 scopeType: DocumentNumberScopeType::Company,
+                branchId: $branchId,
                 allocatedToId: $invoiceId,
                 allocatedToType: BrokerInvoice::class,
+                documentDate: $invoiceDate,
             )['number'];
         } catch (DocumentNumberConflictException) {
-            throw $this->duplicateNumber($expected ?? $this->suggestedNumber($company));
+            throw $this->duplicateNumber($expected ?? $this->suggestedNumber($company, $branchId, $invoiceDate));
         }
 
         if ($expected !== null && $allocated !== $expected) {

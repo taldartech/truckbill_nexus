@@ -3,7 +3,7 @@ import { loginAndEnterBrokerBranch } from '../fixtures/broker-workflow';
 
 /** Demo truck registrations derive from the company id, so trucks are matched by label. */
 const MARKET_TRUCK = /Demo Broker No Declaration/;
-const OWN_TRUCK = /MH12DEMO2413/;
+const OWN_TRUCK = /Own vehicle/;
 
 async function pickTruck(page: Page, label: RegExp): Promise<void> {
     await page.locator('#vehicle_id-trigger').click();

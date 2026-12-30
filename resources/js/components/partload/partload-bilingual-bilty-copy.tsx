@@ -2,7 +2,7 @@ import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import { goodsDescriptionWithHsn } from '@/lib/bilty-goods';
 import {
     formatAmount,
-    formatWeightKg,
+    formatPrintWeightFromKg,
     formatQuantity,
 } from '@/lib/display-format';
 
@@ -428,7 +428,7 @@ export function PartloadBilingualBiltyCopy({
                                                     </td>
                                                     <td className="border-r border-[#1e3a8a] px-1 py-0.5 text-center">
                                                         {g?.charged_weight
-                                                            ? formatWeightKg(
+                                                            ? formatPrintWeightFromKg(
                                                                   g.charged_weight,
                                                               )
                                                             : ''}
@@ -485,7 +485,7 @@ export function PartloadBilingualBiltyCopy({
                                         </td>
                                         <td className="border-r border-[#1e3a8a] px-1 py-0.5 text-center">
                                             {totalWt > 0
-                                                ? formatWeightKg(
+                                                ? formatPrintWeightFromKg(
                                                       String(totalWt),
                                                   )
                                                 : ''}

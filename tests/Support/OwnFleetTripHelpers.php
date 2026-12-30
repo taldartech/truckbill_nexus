@@ -79,12 +79,22 @@ if (! function_exists('tripGrantMany')) {
             }
         }
 
-        $existingIds = RolePermission::query()
+        $existing = RolePermission::query()
             ->where('role_id', $role->id)
             ->whereIn('permission_id', array_values($permissionIds))
-            ->pluck('permission_id')
-            ->flip()
+            ->get(['id', 'permission_id', 'deactivated_at']);
+
+        $existingIds = $existing->pluck('permission_id')->flip()->all();
+        $deactivatedIds = $existing
+            ->filter(fn (RolePermission $grant): bool => $grant->deactivated_at !== null)
+            ->pluck('id')
             ->all();
+
+        if ($deactivatedIds !== []) {
+            RolePermission::query()
+                ->whereIn('id', $deactivatedIds)
+                ->update(['deactivated_at' => null]);
+        }
 
         $now = now();
         $inserts = [];
@@ -103,11 +113,43 @@ if (! function_exists('tripGrantMany')) {
             ];
         }
 
-        if ($inserts === []) {
+        if ($inserts !== []) {
+            DB::table('role_permissions')->insert($inserts);
+        }
+
+        if ($inserts !== [] || $deactivatedIds !== []) {
+            Cache::flush();
+        }
+    }
+}
+
+if (! function_exists('tripRevoke')) {
+    /**
+     * @param  string|list<string>  $permissionCodes
+     */
+    function tripRevoke(string $roleSlug, string|array $permissionCodes): void
+    {
+        $permissionCodes = is_array($permissionCodes) ? $permissionCodes : [$permissionCodes];
+        if ($permissionCodes === []) {
             return;
         }
 
-        DB::table('role_permissions')->insert($inserts);
+        $role = Role::query()
+            ->where('domain', PermissionDomain::Customer->value)
+            ->where('slug', $roleSlug)
+            ->firstOrFail();
+
+        $permissionIds = Permission::query()
+            ->whereIn('code', $permissionCodes)
+            ->pluck('id')
+            ->all();
+
+        RolePermission::query()
+            ->where('role_id', $role->id)
+            ->whereIn('permission_id', $permissionIds)
+            ->whereNull('deactivated_at')
+            ->update(['deactivated_at' => now()]);
+
         Cache::flush();
     }
 }

@@ -21,12 +21,17 @@ import { formatAmount } from '@/lib/display-format';
 type InvoiceRow = {
     id: string;
     document_type: string;
-    company_id: string;
+    company_id: string | null;
     company_name: string | null;
     purchase_details: string;
     purchase_type: string | null;
     payment_reference: string | null;
     payment_date: string | null;
+    payment_status: string;
+    email_status: string | null;
+    collection_mode: string;
+    received_amount: string;
+    outstanding_amount: string;
     invoice_number: string | null;
     billing_profile_id: string | null;
     billing_profile_name: string | null;
@@ -58,7 +63,7 @@ type Props = {
     billingProfileOptions: { id: string; name: string }[];
     canManage: boolean;
     invoices: InvoiceRow[];
-    links: { index: string; billing_profiles: string };
+    links: { index: string; billing_profiles: string; create: string | null };
 };
 
 export default function AdminSubscriptionInvoices({
@@ -167,6 +172,19 @@ export default function AdminSubscriptionInvoices({
                 cell: (row) => row.billing_profile_name || '—',
             },
             {
+                id: 'payment_status',
+                header: 'Payment',
+                priority: 1,
+                cell: (row) => (
+                    <div className="flex flex-col gap-1">
+                        <WorkspaceStatusBadge status={row.payment_status} />
+                        <span className="text-[11px] text-muted-foreground">
+                            Outstanding {formatAmount(row.outstanding_amount)}
+                        </span>
+                    </div>
+                ),
+            },
+            {
                 id: 'status',
                 header: 'Invoice Status',
                 priority: 1,
@@ -204,11 +222,18 @@ export default function AdminSubscriptionInvoices({
             <PageShell
                 title="Subscription invoices"
                 actions={
-                    <Button asChild variant="outline" size="sm">
-                        <Link href={links.billing_profiles}>
-                            Billing Profiles
-                        </Link>
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        {canManage && links.create ? (
+                            <Button asChild size="sm">
+                                <Link href={links.create}>Create Invoice</Link>
+                            </Button>
+                        ) : null}
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={links.billing_profiles}>
+                                Billing Profiles
+                            </Link>
+                        </Button>
+                    </div>
                 }
             >
                 <PortalFlashBanner message={flash?.success} />
@@ -315,7 +340,7 @@ export default function AdminSubscriptionInvoices({
                         rows={invoices}
                         rowKey={(row) => row.id}
                         emptyTitle="No subscription invoices found"
-                        emptyDescription="Invoices appear here after verified subscription payments."
+                        emptyDescription="Invoices appear here after payment-first collection or invoice-first issuance."
                         actions={(invoice) => (
                             <div className="flex flex-wrap items-center justify-end gap-1.5">
                                 {canManage && invoice.approve_url ? (
@@ -326,29 +351,18 @@ export default function AdminSubscriptionInvoices({
                                         </Link>
                                     </Button>
                                 ) : null}
-                                {invoice.is_approved ? (
-                                    <>
-                                        <AppIconAction
-                                            icon={Eye}
-                                            label="View invoice"
-                                            href={invoice.view_url}
-                                            variant="info"
-                                        />
-                                        {invoice.download_url ? (
-                                            <AppIconAction
-                                                icon={Download}
-                                                label="Download invoice"
-                                                href={invoice.download_url}
-                                                variant="outline"
-                                            />
-                                        ) : null}
-                                    </>
-                                ) : !canManage ? (
+                                <AppIconAction
+                                    icon={Eye}
+                                    label="View invoice"
+                                    href={invoice.view_url}
+                                    variant="info"
+                                />
+                                {invoice.download_url ? (
                                     <AppIconAction
-                                        icon={Eye}
-                                        label="View details"
-                                        href={invoice.view_url}
-                                        variant="info"
+                                        icon={Download}
+                                        label="Download invoice"
+                                        href={invoice.download_url}
+                                        variant="outline"
                                     />
                                 ) : null}
                             </div>

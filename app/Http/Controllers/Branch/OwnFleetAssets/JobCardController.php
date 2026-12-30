@@ -198,7 +198,7 @@ final class JobCardController extends Controller
                 'issued_qty' => (string) $item->issued_qty,
                 'returned_qty' => (string) $item->returned_qty,
                 'consumed_qty' => (string) $item->consumed_qty,
-                'unit_cost' => (string) $item->unit_cost,
+                'unit_cost' => $this->freightPresentation->presentAmount($item->unit_cost, $maySeeAmounts),
                 'total_cost' => $this->freightPresentation->presentAmount($item->total_cost, $maySeeAmounts),
             ];
         }
@@ -210,8 +210,8 @@ final class JobCardController extends Controller
                 'charge_type' => $charge->charge_type,
                 'description' => $charge->description,
                 'technician_or_vendor_name' => $charge->technician_or_vendor_name,
-                'estimated_amount' => (string) $charge->estimated_amount,
-                'actual_amount' => (string) $charge->actual_amount,
+                'estimated_amount' => $this->freightPresentation->presentAmount($charge->estimated_amount, $maySeeAmounts),
+                'actual_amount' => $this->freightPresentation->presentAmount($charge->actual_amount, $maySeeAmounts),
                 'is_estimated_only' => $charge->is_estimated_only,
             ];
         }

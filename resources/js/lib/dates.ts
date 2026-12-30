@@ -5,12 +5,25 @@
  */
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DAY_MONTH_YEAR = /^(\d{2})-(\d{2})-(\d{4})$/;
+const DAY_MONTH_YEAR_SLASH = /^(\d{2})\/(\d{2})\/(\d{4})$/;
+const DAY_MON_YEAR = /^(\d{2})-([A-Za-z]{3})-(\d{4})$/;
+const MONTH_ABBREVIATIONS = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+] as const;
 
 export type DateInput = string | Date | null | undefined;
-
-function pad(value: number): string {
-    return String(value).padStart(2, '0');
-}
 
 /**
  * Format a calendar date (YYYY-MM-DD or ISO date prefix) as DD-MM-YYYY
@@ -21,13 +34,9 @@ export function formatDisplayDate(value: DateInput): string {
         return '—';
     }
 
-    if (typeof value === 'string') {
-        const dateOnly = value.slice(0, 10);
-        const match = DATE_ONLY.exec(dateOnly);
-        if (match) {
-            const [, year, month, day] = match;
-            return `${day}-${month}-${year}`;
-        }
+    if (typeof value === 'string' && DATE_ONLY.test(value)) {
+        const [, year, month, day] = DATE_ONLY.exec(value) ?? [];
+        return `${day}-${month}-${year}`;
     }
 
     const date = value instanceof Date ? value : new Date(value);
@@ -35,13 +44,116 @@ export function formatDisplayDate(value: DateInput): string {
         return '—';
     }
 
-    return `${pad(date.getUTCDate())}-${pad(date.getUTCMonth() + 1)}-${date.getUTCFullYear()}`;
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+    }).formatToParts(date);
+    const get = (type: Intl.DateTimeFormatPartTypes): string =>
+        parts.find((part) => part.type === type)?.value ?? '';
+
+    return `${get('day')}-${get('month')}-${get('year')}`;
+}
+
+function formatDayMonYearParts(
+    year: string,
+    month: string,
+    day: string,
+): string {
+    const monthIndex = Number(month) - 1;
+    const monthLabel = MONTH_ABBREVIATIONS[monthIndex];
+    if (!monthLabel) {
+        return '';
+    }
+
+    return `${day}-${monthLabel}-${year}`;
 }
 
 /**
- * Today's calendar date in the given IANA timezone as YYYY-MM-DD.
- * Defaults to Asia/Kolkata.
+ * Print date as DD-MMM-YYYY (02-Dec-2026). Empty values stay blank.
+ * Date-only values are not shifted by timezone conversion.
  */
+export function formatDisplayDayMonYear(value: DateInput): string {
+    if (value == null || value === '') {
+        return '';
+    }
+
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (trimmed === '' || trimmed === '—') {
+            return '';
+        }
+
+        const alreadyFormatted = DAY_MON_YEAR.exec(trimmed);
+        if (alreadyFormatted) {
+            const [, day, month, year] = alreadyFormatted;
+            const normalizedMonth =
+                month.charAt(0).toUpperCase() + month.slice(1).toLowerCase();
+            if (
+                MONTH_ABBREVIATIONS.includes(
+                    normalizedMonth as (typeof MONTH_ABBREVIATIONS)[number],
+                )
+            ) {
+                return `${day}-${normalizedMonth}-${year}`;
+            }
+        }
+
+        const iso = DATE_ONLY.exec(trimmed);
+        if (iso) {
+            const [, year, month, day] = iso;
+            return formatDayMonYearParts(year, month, day);
+        }
+
+        const dashed = DAY_MONTH_YEAR.exec(trimmed);
+        if (dashed) {
+            const [, day, month, year] = dashed;
+            return formatDayMonYearParts(year, month, day);
+        }
+
+        const slashed = DAY_MONTH_YEAR_SLASH.exec(trimmed);
+        if (slashed) {
+            const [, day, month, year] = slashed;
+            return formatDayMonYearParts(year, month, day);
+        }
+    }
+
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        return '';
+    }
+
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+    }).formatToParts(date);
+    const get = (type: Intl.DateTimeFormatPartTypes): string =>
+        parts.find((part) => part.type === type)?.value ?? '';
+
+    return `${get('day')}-${get('month')}-${get('year')}`;
+}
+
+/**
+ * Current Asia/Kolkata date and time as YYYY-MM-DDTHH:mm for datetime-local inputs.
+ */
+export function nowKolkataDateTimeLocal(): string {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    }).formatToParts(new Date());
+    const get = (type: Intl.DateTimeFormatPartTypes): string =>
+        parts.find((part) => part.type === type)?.value ?? '';
+
+    return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+}
+
 export function todayIsoDate(timeZone = 'Asia/Kolkata'): string {
     return new Intl.DateTimeFormat('en-CA', {
         timeZone,
@@ -102,6 +214,20 @@ export function formatDisplayDateTime(
  * Prefer date-only formatting when the value has no meaningful time
  * (midnight UTC or date-only string); otherwise date-time.
  */
+/**
+ * Format a lifecycle date with the status-driven label from the server.
+ */
+export function formatLifecycleDisplayDate(
+    label: string | null | undefined,
+    date: DateInput,
+): string {
+    if (label == null || label === '' || date == null || date === '') {
+        return '—';
+    }
+
+    return `${label} ${formatDisplayDateSmart(date)}`;
+}
+
 export function formatDisplayDateSmart(
     value: DateInput,
     timeZone = 'Asia/Kolkata',

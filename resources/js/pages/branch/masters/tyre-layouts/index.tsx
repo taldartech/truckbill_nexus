@@ -86,6 +86,7 @@ export default function TyreLayoutsIndex({
             <AppIndexPage>
                 <AppIndexListCard
                     title="Tyre layouts"
+                    titleAs="h1"
                     toolbar={
                         canCreate ? (
                             <Button

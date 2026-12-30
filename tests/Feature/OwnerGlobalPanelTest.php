@@ -57,14 +57,13 @@ test('owner with one company sees global companies list after landing', function
     globalPanelLogin($owner);
 
     $this->get(route('workspace.landing'))
-        ->assertRedirect(route('owner.home'));
+        ->assertRedirect(route('dashboard'));
 
-    $this->get(route('owner.home'))
+    $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('owner/home')
-            ->where('totals.companies', 1)
-            ->where('companies.0.id', $company->id));
+            ->where('filterOptions.companies.0.id', $company->id));
 
     $this->get(route('owner.companies.index'))
         ->assertOk()
@@ -210,7 +209,7 @@ test('deactivated company retains informational owner access on global list', fu
             ->where('companies.data.0.status', 'Deactivated')
             ->where('companies.data.0.can_manage', false));
 
-    $this->get(route('owner.home'))->assertOk();
+    $this->get(route('dashboard'))->assertOk();
 });
 
 test('customer member cannot access owner global management', function () {

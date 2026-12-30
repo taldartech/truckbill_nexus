@@ -15,7 +15,14 @@ const DISABLED: UlipShare = {
         sarathi_dob_lookup: false,
         tgsarathi_lookup: false,
         udyam_lookup: false,
+        echallan_lookup: false,
         mca: false,
+        vahan_lookup: false,
+        vahan_chassis_lookup: false,
+        tgvahan_lookup: false,
+        fastag_crossings: false,
+        fastag_details: false,
+        toll_rates: false,
     },
 };
 
@@ -37,7 +44,14 @@ export function readUlipShare(props: unknown): UlipShare {
             sarathi_dob_lookup: Boolean(ulip.features?.sarathi_dob_lookup),
             tgsarathi_lookup: Boolean(ulip.features?.tgsarathi_lookup),
             udyam_lookup: Boolean(ulip.features?.udyam_lookup),
+            echallan_lookup: Boolean(ulip.features?.echallan_lookup),
             mca: Boolean(ulip.features?.mca),
+            vahan_lookup: Boolean(ulip.features?.vahan_lookup),
+            vahan_chassis_lookup: Boolean(ulip.features?.vahan_chassis_lookup),
+            tgvahan_lookup: Boolean(ulip.features?.tgvahan_lookup),
+            fastag_crossings: Boolean(ulip.features?.fastag_crossings),
+            fastag_details: Boolean(ulip.features?.fastag_details),
+            toll_rates: Boolean(ulip.features?.toll_rates),
         },
     };
 }

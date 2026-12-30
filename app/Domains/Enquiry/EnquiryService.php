@@ -3,6 +3,8 @@
 namespace App\Domains\Enquiry;
 
 use App\Domains\Communications\OperationalNotificationBridge;
+use App\Domains\Company\BranchOperationalDependencyInspector;
+use App\Domains\Company\Exceptions\CompanyDomainException;
 use App\Domains\Enquiry\Enums\EnquirySource;
 use App\Domains\Enquiry\Enums\EnquiryStatus;
 use App\Domains\Enquiry\Exceptions\EnquiryAuthorizationException;
@@ -48,6 +50,7 @@ final class EnquiryService
         private readonly OutboxWriter $outbox = new OutboxWriter,
         private readonly EnquiryIntakeSupport $intake = new EnquiryIntakeSupport,
         private readonly CompanyCapabilityResolver $capabilities = new CompanyCapabilityResolver,
+        private readonly BranchOperationalDependencyInspector $operationalDependencies = new BranchOperationalDependencyInspector,
     ) {}
 
     /**
@@ -566,11 +569,20 @@ final class EnquiryService
                 $fingerprint,
                 $correlationId,
             ): Enquiry {
+                if ($branch !== null) {
+                    try {
+                        $this->operationalDependencies->lockAndAssertAcceptsNewOperations($branch);
+                    } catch (CompanyDomainException $e) {
+                        throw new EnquiryDomainException($e->getMessage(), previous: $e);
+                    }
+                }
+
                 $allocation = $this->numbers->allocateNext(
                     companyId: $company->id,
                     documentType: DocumentNumberType::Enquiry,
                     scopeType: DocumentNumberScopeType::Company,
-                    branchId: null,
+                    branchId: $branch?->id,
+                    documentDate: isset($normalized['enquiry_date']) ? (string) $normalized['enquiry_date'] : null,
                 );
 
                 $enquiry = new Enquiry;
