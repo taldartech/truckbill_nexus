@@ -4,21 +4,25 @@ import { cn } from '@/lib/utils';
 
 type SectionAccent = 'booking' | 'parties' | 'goods' | 'charges' | 'shipment';
 
-const accentClass: Record<SectionAccent, string> = {
-    booking: 'border-l-[#2D8CFF]',
-    parties: 'border-l-[#2FB36F]',
-    goods: 'border-l-border',
-    charges: 'border-l-orange-500',
-    shipment: 'border-l-muted-foreground/60',
+const headClass: Record<SectionAccent, string> = {
+    booking: 'bg-[#2D8CFF]/8',
+    parties: 'bg-[#2FB36F]/8',
+    goods: 'bg-muted/40',
+    charges: 'bg-orange-500/8',
+    shipment: 'bg-muted/40',
 };
 
 const stepClass: Record<SectionAccent, string> = {
-    booking: 'bg-[#2D8CFF]/15 text-[#2D8CFF]',
-    parties: 'bg-[#2FB36F]/15 text-[#2FB36F]',
-    goods: 'bg-muted text-muted-foreground',
-    charges: 'bg-orange-500/15 text-orange-700 dark:text-orange-400',
-    shipment: 'bg-muted text-muted-foreground',
+    booking: 'bg-[#2D8CFF]',
+    parties: 'bg-[#2FB36F]',
+    goods: 'bg-slate-500',
+    charges: 'bg-orange-500',
+    shipment: 'bg-slate-500',
 };
+
+/** Gives plain labels the same height and gap as a searchable select's label row. */
+const FIELD_LABEL_CLASS =
+    '[&_.space-y-1>[data-slot=label]]:mb-2 [&_.space-y-1>[data-slot=label]]:block [&_.space-y-1>[data-slot=label]]:leading-5';
 
 export function PartloadBiltyFormPage({
     title,
@@ -36,8 +40,8 @@ export function PartloadBiltyFormPage({
     children: ReactNode;
 }) {
     return (
-        <div className="w-full min-w-0 space-y-4 pb-8">
-            <div className="app-page-header">
+        <div className="mx-auto w-full max-w-[1600px] min-w-0 space-y-3 px-3 pt-3 pb-6 sm:px-4">
+            <div className="app-page-header items-center!">
                 <div className="min-w-0 space-y-1">
                     <h1 className="text-lg font-semibold tracking-tight sm:text-xl">
                         {title}
@@ -85,16 +89,19 @@ export function PartloadBiltyFormSection({
         <section
             className={cn(
                 'overflow-hidden rounded-xl border border-border bg-card shadow-xs',
-                'border-l-4',
-                accentClass[accent],
                 className,
             )}
         >
-            <header className="flex flex-col gap-3 border-b border-border bg-muted/20 px-3 py-3 sm:flex-row sm:items-start sm:justify-between sm:px-4">
-                <div className="flex min-w-0 items-start gap-3">
+            <header
+                className={cn(
+                    'flex min-h-12 flex-col gap-3 border-b border-border px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-4',
+                    headClass[accent],
+                )}
+            >
+                <div className="flex min-w-0 items-center gap-3">
                     <span
                         className={cn(
-                            'flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums',
+                            'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white tabular-nums',
                             stepClass[accent],
                         )}
                         aria-hidden
@@ -112,11 +119,11 @@ export function PartloadBiltyFormSection({
                         ) : null}
                     </div>
                 </div>
-                {headRight ? (
-                    <div className="shrink-0 sm:pt-0.5">{headRight}</div>
-                ) : null}
+                {headRight ? <div className="shrink-0">{headRight}</div> : null}
             </header>
-            <div className="space-y-3 p-3 sm:p-4">{children}</div>
+            <div className={cn('space-y-3 p-3 sm:p-4', FIELD_LABEL_CLASS)}>
+                {children}
+            </div>
         </section>
     );
 }

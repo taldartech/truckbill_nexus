@@ -1,12 +1,14 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { Trash2 } from 'lucide-react';
+import { Head, router } from '@inertiajs/react';
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import {
-    AppIndexFilters,
-    AppIndexListCard,
-    AppIndexPage,
-} from '@/components/app-index-page';
+import { AppIconAction } from '@/components/app-icon-action';
+import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
+import {
+    IndexFilterBar,
+    IndexFilterField,
+} from '@/components/index-filter-bar';
+import { IndexHeaderAction } from '@/components/index-header-action';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import { ConfirmationErrorSummary } from '@/components/form-confirmation/confirmation-layout';
 import {
@@ -18,9 +20,8 @@ import {
     type VehicleSelectOption,
 } from '@/components/searchable-vehicle-select';
 import { TablePagination } from '@/components/table-pagination';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { formatDisplayDate } from '@/lib/dates';
 import { formatQuantity } from '@/lib/display-format';
 import { formatInr } from '@/lib/money';
 
@@ -110,57 +111,50 @@ export default function PartloadInwardsIndex({
                     title="Inward Register"
                     toolbar={
                         permissions.can_create ? (
-                            <Button
-                                asChild
-                                size="sm"
-                                className="bg-[#2FB36F] text-white hover:bg-[#279960]"
+                            <IndexHeaderAction
+                                href={urls.create}
+                                icon={Plus}
+                                primary
                             >
-                                <Link href={urls.create}>Create Inward</Link>
-                            </Button>
+                                Create Inward
+                            </IndexHeaderAction>
                         ) : null
                     }
                 >
-                    <AppIndexFilters
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            const form = event.currentTarget;
-                            const val = (name: string) =>
-                                (
-                                    form.elements.namedItem(name) as
-                                        | HTMLInputElement
-                                        | HTMLSelectElement
-                                        | null
-                                )?.value ?? '';
+                    <IndexFilterBar
+                        onApply={(read) =>
                             router.get(
                                 urls.index,
                                 {
-                                    search: val('search') || undefined,
-                                    from_date: val('from_date') || undefined,
-                                    to_date: val('to_date') || undefined,
+                                    search: read('search') || undefined,
+                                    from_date: read('from_date') || undefined,
+                                    to_date: read('to_date') || undefined,
                                     from_station_id: fromStationId || undefined,
                                     vehicle_id: vehicleId || undefined,
                                     all_dates: '1',
                                 },
                                 { preserveState: true },
-                            );
-                        }}
+                            )
+                        }
+                        onReset={() =>
+                            router.get(urls.index, {}, { replace: true })
+                        }
                     >
-                        <div className="space-y-1">
-                            <Label htmlFor="search">Search</Label>
+                        <IndexFilterField label="Search" htmlFor="search">
                             <Input
                                 id="search"
                                 name="search"
                                 defaultValue={filters.search ?? ''}
                                 placeholder="Inward, Challan, or driver"
-                                className="h-9 w-52"
+                                className="h-9"
                             />
-                        </div>
+                        </IndexFilterField>
                         <DateRangeFilterFields
                             fromDefaultValue={filters.from_date ?? ''}
                             toDefaultValue={filters.to_date ?? ''}
                         />
                         {filterOptions?.stations ? (
-                            <div className="min-w-[12rem] space-y-1">
+                            <IndexFilterField>
                                 <SearchableStationSelect
                                     id="from_station_id"
                                     name="from_station_id"
@@ -172,10 +166,10 @@ export default function PartloadInwardsIndex({
                                     placeholder="All from stations..."
                                     emptyMessage="No stations found."
                                 />
-                            </div>
+                            </IndexFilterField>
                         ) : null}
                         {filterOptions?.vehicles ? (
-                            <div className="min-w-[12rem] space-y-1">
+                            <IndexFilterField>
                                 <SearchableVehicleSelect
                                     id="vehicle_id"
                                     name="vehicle_id"
@@ -186,82 +180,65 @@ export default function PartloadInwardsIndex({
                                     onValueChange={setVehicleId}
                                     emptyMessage="No vehicles found."
                                 />
-                            </div>
+                            </IndexFilterField>
                         ) : null}
-                        <Button type="submit" variant="outline" className="h-9">
-                            Apply
-                        </Button>
-                    </AppIndexFilters>
+                    </IndexFilterBar>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[1100px] text-left text-sm">
-                            <thead className="border-b text-muted-foreground">
+                        <table className="app-index-table min-w-[1100px] text-left">
+                            <thead>
                                 <tr>
-                                    <th className="px-3 py-2 font-medium">
-                                        Reg No.
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Date
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        From → To
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Challan No.
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Truck No.
-                                    </th>
-                                    <th className="px-3 py-2 text-right font-medium">
-                                        Total Pkg.
-                                    </th>
-                                    <th className="px-3 py-2 text-right font-medium">
+                                    <th>Reg No.</th>
+                                    <th>Date</th>
+                                    <th>From → To</th>
+                                    <th>Challan No.</th>
+                                    <th>Truck No.</th>
+                                    <th className="text-right">Total Pkg.</th>
+                                    <th className="text-right">
                                         Delivery Freight
                                     </th>
-                                    <th className="px-3 py-2 text-right font-medium">
+                                    <th className="text-right">
                                         Crossing Freight
                                     </th>
-                                    <th className="px-3 py-2 text-right font-medium">
-                                        Actions
-                                    </th>
+                                    <th className="text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {inwards.data.length === 0 ? (
                                     <tr>
-                                        <td
-                                            colSpan={9}
-                                            className="px-3 py-8 text-center text-muted-foreground"
-                                        >
-                                            No Inward Registers found for this
-                                            period.
+                                        <td colSpan={9}>
+                                            <p className="app-index-empty">
+                                                No Inward Registers found for
+                                                this period.
+                                            </p>
                                         </td>
                                     </tr>
                                 ) : (
                                     inwards.data.map((row) => (
-                                        <tr
-                                            key={row.id}
-                                            className="border-b last:border-0"
-                                        >
-                                            <td className="px-3 py-2 font-medium">
+                                        <tr key={row.id}>
+                                            <td className="font-medium">
                                                 {row.inward_number}
                                             </td>
-                                            <td className="px-3 py-2">
-                                                {row.inward_date ?? '—'}
+                                            <td>
+                                                {formatDisplayDate(
+                                                    row.inward_date,
+                                                )}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 {row.from_station_name ?? '—'} →{' '}
                                                 {row.to_station_name ?? '—'}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 {row.challan_number ?? '—'}
                                                 {row.challan_date ? (
                                                     <div className="text-xs text-muted-foreground">
-                                                        {row.challan_date}
+                                                        {formatDisplayDate(
+                                                            row.challan_date,
+                                                        )}
                                                     </div>
                                                 ) : null}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 {row.vehicle_registration ??
                                                     '—'}
                                                 {row.driver_name ? (
@@ -270,61 +247,49 @@ export default function PartloadInwardsIndex({
                                                     </div>
                                                 ) : null}
                                             </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {formatQuantity(
                                                     row.total_packages ??
                                                         row.line_count,
                                                 )}
                                             </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {formatInr(
                                                     row.total_delivery_freight ??
                                                         0,
                                                 )}
                                             </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {formatInr(
                                                     row.total_crossing_freight ??
                                                         0,
                                                 )}
                                             </td>
-                                            <td className="px-3 py-2 text-right">
-                                                <div className="flex justify-end gap-2">
-                                                    <Button
-                                                        asChild
-                                                        variant="outline"
+                                            <td className="text-right">
+                                                <div className="flex justify-end gap-1">
+                                                    <AppIconAction
+                                                        href={row.urls.show}
+                                                        label="View Inward"
+                                                        icon={Eye}
+                                                        variant="info"
                                                         size="sm"
-                                                    >
-                                                        <Link
-                                                            href={row.urls.show}
-                                                        >
-                                                            View
-                                                        </Link>
-                                                    </Button>
+                                                    />
                                                     {permissions.can_create &&
                                                     row.urls.edit ? (
-                                                        <Button
-                                                            asChild
-                                                            variant="outline"
+                                                        <AppIconAction
+                                                            href={row.urls.edit}
+                                                            label="Edit Inward"
+                                                            icon={Pencil}
                                                             size="sm"
-                                                        >
-                                                            <Link
-                                                                href={
-                                                                    row.urls
-                                                                        .edit
-                                                                }
-                                                            >
-                                                                Edit
-                                                            </Link>
-                                                        </Button>
+                                                        />
                                                     ) : null}
                                                     {permissions.can_delete &&
                                                     row.urls.destroy ? (
-                                                        <Button
-                                                            type="button"
-                                                            variant="outline"
+                                                        <AppIconAction
+                                                            label="Delete Inward"
+                                                            icon={Trash2}
+                                                            variant="destructive"
                                                             size="sm"
-                                                            className="text-destructive"
                                                             onClick={() => {
                                                                 setDeleteErrors(
                                                                     [],
@@ -333,9 +298,7 @@ export default function PartloadInwardsIndex({
                                                                     row,
                                                                 );
                                                             }}
-                                                        >
-                                                            <Trash2 className="size-3.5" />
-                                                        </Button>
+                                                        />
                                                     ) : null}
                                                 </div>
                                             </td>

@@ -1236,7 +1236,7 @@ export default function PartloadChallanForm({
                                                                         id={`gr_${line.lineId}`}
                                                                         name={`gr_${line.lineId}`}
                                                                         label="GR / Bilty"
-                                                                        className="[&_label]:sr-only"
+                                                                        className="space-y-0 [&_[data-searchable-combobox-label-row]]:sr-only"
                                                                         options={optionsForLine(
                                                                             line.optionKey,
                                                                         )}

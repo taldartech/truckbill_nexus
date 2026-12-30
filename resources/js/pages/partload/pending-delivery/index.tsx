@@ -1,5 +1,8 @@
 import { Head, Link } from '@inertiajs/react';
+import { Plus, Truck } from 'lucide-react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import { IndexHeaderAction } from '@/components/index-header-action';
+import { IndexStats } from '@/components/index-stats';
 import { Button } from '@/components/ui/button';
 import { formatQuantity, formatWeightKg } from '@/lib/display-format';
 
@@ -37,104 +40,89 @@ export default function PartloadPendingDeliveryIndex({
 }: Props) {
     return (
         <>
-            <Head title="Pending delivery" />
+            <Head title="Pending Delivery" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="Pending delivery"
+                    title="Pending Delivery"
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
-                            <Button asChild variant="outline">
-                                <Link href={urls.in_transit}>In Transit</Link>
-                            </Button>
+                            <IndexHeaderAction
+                                href={urls.in_transit}
+                                icon={Truck}
+                            >
+                                In Transit
+                            </IndexHeaderAction>
                             {permissions.can_create_dr ? (
-                                <Button
-                                    asChild
-                                    className="bg-[#2FB36F] text-white hover:bg-[#279960]"
+                                <IndexHeaderAction
+                                    href={urls.create_dr}
+                                    icon={Plus}
+                                    primary
                                 >
-                                    <Link href={urls.create_dr}>
-                                        Create Delivery Receipt
-                                    </Link>
-                                </Button>
+                                    Create Delivery Receipt
+                                </IndexHeaderAction>
                             ) : null}
                         </div>
                     }
                 >
-                    <div className="mb-3 flex flex-wrap gap-4 px-1 text-sm text-muted-foreground">
-                        <span>
-                            Pending: <strong>{totals.count}</strong>
-                        </span>
-                        <span>
-                            Packages:{' '}
-                            <strong>{formatQuantity(totals.packages)}</strong>
-                        </span>
-                        <span>
-                            Weight:{' '}
-                            <strong>{formatWeightKg(totals.weight_kg)}</strong>
-                        </span>
-                    </div>
+                    <IndexStats
+                        items={[
+                            { label: 'Pending', value: totals.count },
+                            {
+                                label: 'Packages',
+                                value: formatQuantity(totals.packages),
+                            },
+                            {
+                                label: 'Weight',
+                                value: formatWeightKg(totals.weight_kg),
+                            },
+                        ]}
+                    />
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[960px] text-left text-sm">
-                            <thead className="border-b text-muted-foreground">
+                        <table className="app-index-table min-w-[960px] text-left">
+                            <thead>
                                 <tr>
-                                    <th className="px-3 py-2 font-medium">
-                                        Inward
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Bilty
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Customer
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        To Station
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Packages
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Weight
-                                    </th>
-                                    <th className="px-3 py-2 font-medium" />
+                                    <th>Inward</th>
+                                    <th>Bilty</th>
+                                    <th>Customer</th>
+                                    <th>To Station</th>
+                                    <th>Packages</th>
+                                    <th>Weight</th>
+                                    <th className="text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {rows.length === 0 ? (
                                     <tr>
-                                        <td
-                                            colSpan={7}
-                                            className="px-3 py-8 text-center text-muted-foreground"
-                                        >
-                                            No Delivery-disposition Inward lines
-                                            are awaiting a Delivery Receipt.
+                                        <td colSpan={7}>
+                                            <p className="app-index-empty">
+                                                No Delivery-disposition Inward
+                                                lines are awaiting a Delivery
+                                                Receipt.
+                                            </p>
                                         </td>
                                     </tr>
                                 ) : (
                                     rows.map((row) => (
-                                        <tr
-                                            key={row.id}
-                                            className="border-b last:border-0"
-                                        >
-                                            <td className="px-3 py-2 font-medium">
+                                        <tr key={row.id}>
+                                            <td className="font-medium">
                                                 {row.inward_number ?? '—'}
                                             </td>
-                                            <td className="px-3 py-2">
-                                                {row.lr_number ?? '—'}
-                                            </td>
-                                            <td className="px-3 py-2">
+                                            <td>{row.lr_number ?? '—'}</td>
+                                            <td>
                                                 {row.billing_customer_name ??
                                                     '—'}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 {row.to_station_name ?? '—'}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 {formatQuantity(row.packages)}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 {formatWeightKg(row.weight_kg)}
                                             </td>
-                                            <td className="px-3 py-2 text-right">
+                                            <td className="text-right">
                                                 {permissions.can_create_dr ? (
                                                     <Button
                                                         asChild
@@ -146,6 +134,10 @@ export default function PartloadPendingDeliveryIndex({
                                                                 row.create_dr_url
                                                             }
                                                         >
+                                                            <Plus
+                                                                className="size-3.5"
+                                                                aria-hidden
+                                                            />
                                                             Create DR
                                                         </Link>
                                                     </Button>
