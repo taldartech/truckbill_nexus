@@ -10,22 +10,27 @@ use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Print\Exceptions\DocumentPrintException;
+use App\Domains\WhatsApp\Enums\WhatsAppMessagePurpose;
+use App\Domains\WhatsApp\Exceptions\WhatsAppApiException;
+use App\Domains\WhatsApp\WhatsAppAccountResolver;
+use App\Domains\WhatsApp\WhatsAppDocumentService;
+use App\Domains\WhatsApp\WhatsAppPhoneNumber;
+use App\Domains\WhatsApp\WhatsAppService;
+use App\Domains\WhatsApp\WhatsAppTemplateService;
 use App\Models\CommunicationDeliveryRequest;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\Http;
 
 /**
- * Meta WhatsApp Cloud API adapter.
- * Fails closed when phone_number_id or access_token are missing.
+ * Sends a queued delivery as an approved Meta template through WhatsAppService.
  */
 final class MetaWhatsAppCommunicationProvider implements CommunicationProvider
 {
+    public const KEY = 'meta_whatsapp';
+
     public function __construct(
-        private readonly string $graphBaseUrl,
-        private readonly string $phoneNumberId,
-        private readonly string $accessToken,
-        private readonly int $timeoutSeconds = 10,
-        private readonly DocumentPrintAttachmentService $attachments = new DocumentPrintAttachmentService,
+        private readonly WhatsAppService $whatsApp,
+        private readonly WhatsAppTemplateService $templates,
+        private readonly WhatsAppAccountResolver $accounts,
+        private readonly DocumentPrintAttachmentService $attachments,
     ) {}
 
     public function channel(): CommunicationChannel
@@ -33,183 +38,78 @@ final class MetaWhatsAppCommunicationProvider implements CommunicationProvider
         return CommunicationChannel::WhatsApp;
     }
 
-    public function isConfigured(): bool
-    {
-        return trim($this->graphBaseUrl) !== ''
-            && trim($this->phoneNumberId) !== ''
-            && trim($this->accessToken) !== '';
-    }
-
     /**
      * @param  array<string, mixed>  $payload
      */
     public function dispatch(CommunicationDeliveryRequest $request, array $payload): CommunicationProviderResult
     {
-        if (! $this->isConfigured()) {
-            return new CommunicationProviderResult(
-                CommunicationDeliveryStatus::Failed,
-                response: 'Meta WhatsApp Cloud API credentials are not configured.',
-                providerKey: 'meta_whatsapp',
-                providerAccountRef: $this->phoneNumberId !== '' ? $this->phoneNumberId : null,
-                errorCode: 'channel_unavailable',
-                transientFailure: false,
-            );
-        }
+        $purpose = WhatsAppMessagePurpose::forEvent($request->event_code);
+        $template = $request->whatsAppTemplate;
+        $recipient = WhatsAppPhoneNumber::normalize($payload['to_whatsapp'] ?? null);
 
-        $phone = preg_replace('/\D+/', '', (string) ($payload['to_whatsapp'] ?? $payload['to_mobile'] ?? '')) ?? '';
-        if (strlen($phone) < 10) {
-            return new CommunicationProviderResult(
-                CommunicationDeliveryStatus::Failed,
-                response: 'Missing or invalid WhatsApp recipient phone.',
-                providerKey: 'meta_whatsapp',
-                providerAccountRef: $this->phoneNumberId,
-                errorCode: 'invalid_recipient',
-                transientFailure: false,
-            );
+        if ($purpose === null || $template === null) {
+            return $this->failed('template_unavailable', 'No approved WhatsApp template is attached to this message.');
+        }
+        if ($recipient === null) {
+            return $this->failed('invalid_recipient', 'Missing or invalid WhatsApp recipient.');
         }
 
         try {
             $pdf = $this->attachments->buildPdfForDelivery($request->company_id, $payload);
-        } catch (DocumentPrintException $e) {
-            return new CommunicationProviderResult(
-                CommunicationDeliveryStatus::Failed,
-                response: $e->getMessage(),
-                providerKey: 'meta_whatsapp',
-                providerAccountRef: $this->phoneNumberId,
-                errorCode: 'attachment_'.$e->reasonCode,
-                transientFailure: false,
-            );
+        } catch (DocumentPrintException $exception) {
+            return $this->failed('attachment_'.$exception->reasonCode, $exception->getMessage());
         }
 
-        $baseUrl = rtrim($this->graphBaseUrl, '/');
-        $idempotencyKey = (string) ($payload['_idempotency_key'] ?? $request->id);
+        if ($template->requiresDocument() !== ($pdf !== null)) {
+            return $this->failed('attachment_mismatch', 'The document attachment does not match the WhatsApp template.');
+        }
 
         try {
-            $mediaId = null;
+            $document = null;
             if ($pdf !== null) {
-                $mediaResp = Http::timeout($this->timeoutSeconds)
-                    ->withToken($this->accessToken)
-                    ->attach('file', $pdf['bytes'], $pdf['filename'], ['Content-Type' => 'application/pdf'])
-                    ->post($baseUrl.'/'.$this->phoneNumberId.'/media', [
-                        'messaging_product' => 'whatsapp',
-                        'type' => 'application/pdf',
-                    ]);
-
-                if (! $mediaResp->successful()) {
-                    $status = $mediaResp->status();
-
-                    return new CommunicationProviderResult(
-                        $status >= 500 ? CommunicationDeliveryStatus::ReconciliationRequired : CommunicationDeliveryStatus::Failed,
-                        response: 'WhatsApp media upload error HTTP '.$status,
-                        providerKey: 'meta_whatsapp',
-                        providerAccountRef: $this->phoneNumberId,
-                        errorCode: 'media_upload_'.$status,
-                        transientFailure: $status >= 500 || $status === 429,
-                        ambiguousOutcome: $status >= 500,
-                    );
-                }
-
-                /** @var array<string, mixed>|null $mediaJson */
-                $mediaJson = $mediaResp->json();
-                $mediaId = is_array($mediaJson) ? (string) ($mediaJson['id'] ?? '') : '';
+                $filename = filled($payload['subject'] ?? null)
+                    ? WhatsAppDocumentService::attachmentName((string) $payload['subject'])
+                    : $pdf['filename'];
+                $document = ['id' => $this->whatsApp->uploadMedia($pdf['bytes'], $filename, 'application/pdf'), 'filename' => $filename];
             }
-
-            $templateRef = trim((string) ($payload['provider_template_ref'] ?? ''));
-            $messageBody = [
-                'messaging_product' => 'whatsapp',
-                'recipient_type' => 'individual',
-                'to' => $phone,
-            ];
-
-            if ($mediaId !== null && $mediaId !== '') {
-                $messageBody['type'] = 'document';
-                $messageBody['document'] = [
-                    'id' => $mediaId,
-                    'filename' => $pdf['filename'],
-                    'caption' => mb_substr((string) ($payload['body'] ?? $payload['subject'] ?? 'Document'), 0, 1024),
-                ];
-            } elseif ($templateRef !== '') {
-                $messageBody['type'] = 'template';
-                $messageBody['template'] = [
-                    'name' => $templateRef,
-                    'language' => ['code' => (string) ($payload['language'] ?? 'en')],
-                ];
-            } else {
-                $messageBody['type'] = 'text';
-                $messageBody['text'] = [
-                    'preview_url' => false,
-                    'body' => mb_substr((string) ($payload['body'] ?? ''), 0, 4096),
-                ];
-            }
-
-            $response = Http::timeout($this->timeoutSeconds)
-                ->withToken($this->accessToken)
-                ->withHeaders([
-                    'Accept' => 'application/json',
-                    'X-Idempotency-Key' => $idempotencyKey,
-                ])
-                ->post($baseUrl.'/'.$this->phoneNumberId.'/messages', $messageBody);
-        } catch (ConnectionException $exception) {
-            return new CommunicationProviderResult(
-                CommunicationDeliveryStatus::ReconciliationRequired,
-                response: 'Meta WhatsApp network timeout: '.$exception->getMessage(),
-                providerKey: 'meta_whatsapp',
-                providerAccountRef: $this->phoneNumberId,
-                errorCode: 'network_timeout',
-                transientFailure: true,
-                ambiguousOutcome: true,
+            $messageId = $this->whatsApp->sendTemplate(
+                $recipient,
+                $template->name,
+                $template->language,
+                $this->templates->components($purpose, $template, (array) ($payload['template_variables'] ?? []), $document),
+                (string) $payload['_idempotency_key'],
             );
-        }
-
-        if ($response->successful()) {
-            /** @var array<string, mixed>|null $json */
-            $json = $response->json();
-            $wamid = null;
-            if (is_array($json) && is_array($json['messages'] ?? null) && is_array($json['messages'][0] ?? null)) {
-                $wamid = (string) ($json['messages'][0]['id'] ?? '');
-            }
-
+        } catch (WhatsAppApiException $exception) {
             return new CommunicationProviderResult(
-                CommunicationDeliveryStatus::Accepted,
-                providerReference: $wamid !== null && $wamid !== '' ? $wamid : 'meta-wa:'.$request->id,
-                response: $pdf !== null ? 'accepted|attachment:'.$pdf['filename'] : 'accepted',
-                providerKey: 'meta_whatsapp',
-                providerAccountRef: $this->phoneNumberId,
-            );
-        }
-
-        $status = $response->status();
-        if ($status === 429) {
-            return new CommunicationProviderResult(
-                CommunicationDeliveryStatus::Failed,
-                response: 'Meta WhatsApp rate limited HTTP 429',
-                providerKey: 'meta_whatsapp',
-                providerAccountRef: $this->phoneNumberId,
-                errorCode: 'http_429',
-                transientFailure: true,
-                ambiguousOutcome: false,
-            );
-        }
-
-        if ($status >= 500) {
-            return new CommunicationProviderResult(
-                CommunicationDeliveryStatus::ReconciliationRequired,
-                response: 'Meta WhatsApp transient HTTP '.$status,
-                providerKey: 'meta_whatsapp',
-                providerAccountRef: $this->phoneNumberId,
-                errorCode: 'http_'.$status,
-                transientFailure: true,
-                ambiguousOutcome: true,
+                $exception->outcomeUnknown
+                    ? CommunicationDeliveryStatus::ReconciliationRequired
+                    : CommunicationDeliveryStatus::Failed,
+                response: $exception->getMessage(),
+                providerKey: self::KEY,
+                providerAccountRef: $this->accounts->platform()?->phoneNumberId,
+                errorCode: $exception->errorCode,
+                transientFailure: $exception->retryable,
+                ambiguousOutcome: $exception->outcomeUnknown,
             );
         }
 
         return new CommunicationProviderResult(
+            CommunicationDeliveryStatus::Accepted,
+            providerReference: $messageId,
+            response: 'accepted',
+            providerKey: self::KEY,
+            providerAccountRef: $this->accounts->platform()?->phoneNumberId,
+        );
+    }
+
+    private function failed(string $code, string $message): CommunicationProviderResult
+    {
+        return new CommunicationProviderResult(
             CommunicationDeliveryStatus::Failed,
-            response: 'Meta WhatsApp rejected HTTP '.$status,
-            providerKey: 'meta_whatsapp',
-            providerAccountRef: $this->phoneNumberId,
-            errorCode: 'provider_rejected_'.$status,
-            transientFailure: false,
+            response: $message,
+            providerKey: self::KEY,
+            providerAccountRef: $this->accounts->platform()?->phoneNumberId,
+            errorCode: $code,
         );
     }
 }

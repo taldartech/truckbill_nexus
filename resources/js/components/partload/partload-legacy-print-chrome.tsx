@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Download } from 'lucide-react';
 import { AppBackButton } from '@/components/app-back-button';
 import { Button } from '@/components/ui/button';
+import { WhatsAppPdfSendButton } from '@/components/communications/whatsapp-send-button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { printPdfFromUrl } from '@/lib/print-pdf';
 import {
@@ -124,6 +125,7 @@ export function PartloadLegacyPrintShell({
                 <div className="pl-print-toolbar app-page-header print:hidden">
                     <div />
                     <div className="app-page-header__actions">
+                        <WhatsAppPdfSendButton pdfUrl={pdfDownloadUrl} />
                         {pdfDownloadUrl ? (
                             <Button asChild variant="outline">
                                 <a

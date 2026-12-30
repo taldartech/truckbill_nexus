@@ -1223,18 +1223,7 @@ final class DashboardAggregation
             ->whereIn('company_id', $companyIds)
             ->when($branchId !== null, fn (Builder $query) => $query->where('branch_id', $branchId))
             ->where('workflow_context', LrWorkflowContext::Broker->value)
-            ->where('status', LrStatus::Delivered->value)
-            ->where(function (Builder $outer): void {
-                $outer->whereDoesntHave('delivery', fn (Builder $delivery) => $delivery->whereNull('deleted_at'))
-                    ->orWhereHas('delivery', function (Builder $delivery): void {
-                        $delivery->whereNull('deleted_at')
-                            ->where(function (Builder $inner): void {
-                                $inner->whereNull('memo_number')
-                                    ->orWhere('memo_number', '')
-                                    ->orWhere('status', 'pending');
-                            });
-                    });
-            })
+            ->awaitingPod()
             ->count();
     }
 

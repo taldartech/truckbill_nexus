@@ -2,6 +2,7 @@
 
 namespace App\Domains\Subscription\Billing;
 
+use App\Domains\Communications\OperationalNotificationBridge;
 use App\Domains\Print\DocumentPrintAttachmentService;
 use App\Domains\Subscription\Exceptions\SubscriptionDomainException;
 use App\Mail\SubscriptionInvoiceMail;
@@ -158,6 +159,9 @@ final class SubscriptionInvoiceDocumentService
         $company = $invoice->company_id !== null
             ? Company::query()->whereKey($invoice->company_id)->first()
             : null;
+        if ($company !== null) {
+            app(OperationalNotificationBridge::class)->subscriptionInvoiceIssued($company, $invoice);
+        }
         $customer = is_array($invoice->customer_snapshot) ? $invoice->customer_snapshot : [];
         $owner = $recipient ?? ($company !== null ? User::query()->whereKey($company->owner_user_id)->first() : null);
         $recipientEmail = $owner?->email ?: (is_string($customer['email'] ?? null) ? $customer['email'] : null);

@@ -35,6 +35,7 @@ use App\Http\Controllers\Admin\TdsRuleController;
 use App\Http\Controllers\Admin\Ulip\UlipCatalogueController;
 use App\Http\Controllers\Admin\Ulip\UlipLogsController;
 use App\Http\Controllers\Admin\Ulip\UlipMcaSearchController;
+use App\Http\Controllers\Admin\WhatsAppController as AdminWhatsAppController;
 use App\Http\Controllers\Api\EnquiryV1ApiController;
 use App\Http\Controllers\Api\GeographyController;
 use App\Http\Controllers\Api\GeographyQuickCreateController;
@@ -119,6 +120,7 @@ use App\Http\Controllers\Branch\VehicleController;
 use App\Http\Controllers\Branch\VehicleDriverController;
 use App\Http\Controllers\Branch\VehicleFastagController;
 use App\Http\Controllers\Branch\VendorExpensePaymentController;
+use App\Http\Controllers\Branch\WhatsAppDocumentController;
 use App\Http\Controllers\CommunicationCallbackController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EchallanLookupController;
@@ -142,6 +144,7 @@ use App\Http\Controllers\Owner\OwnerStationeryLayoutsController;
 use App\Http\Controllers\Owner\OwnerSubscriptionController;
 use App\Http\Controllers\Owner\OwnerSubscriptionsController;
 use App\Http\Controllers\Owner\OwnerUsersController;
+use App\Http\Controllers\Owner\OwnerWhatsAppController;
 use App\Http\Controllers\Owner\SupportTicketAttachmentController as OwnerSupportTicketAttachmentController;
 use App\Http\Controllers\Owner\SupportTicketController as OwnerSupportTicketController;
 use App\Http\Controllers\SarathiLookupController;
@@ -151,6 +154,7 @@ use App\Http\Controllers\VahanChassisLookupController;
 use App\Http\Controllers\VahanLookupController;
 use App\Http\Controllers\Webhooks\EnquiryWebhookController;
 use App\Http\Controllers\Webhooks\RazorpayWebhookController;
+use App\Http\Controllers\Webhooks\WhatsAppWebhookController;
 use App\Http\Controllers\Workspace\EnterBranchController;
 use App\Http\Controllers\Workspace\EnterCompanyController;
 use App\Http\Controllers\Workspace\SelectBranchController;
@@ -175,6 +179,14 @@ Route::post('/webhooks/enquiries', EnquiryWebhookController::class)
 Route::post('/webhooks/communications/{provider}', [CommunicationCallbackController::class, 'handle'])
     ->withoutMiddleware([EnforceWebSessionPolicy::class])
     ->name('webhooks.communications');
+Route::middleware('whatsapp.enabled')
+    ->withoutMiddleware([EnforceWebSessionPolicy::class])
+    ->group(function (): void {
+        Route::get('/api/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])
+            ->name('webhooks.whatsapp.verify');
+        Route::post('/api/webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive'])
+            ->name('webhooks.whatsapp.receive');
+    });
 Route::post('/api/v1/enquiries', EnquiryV1ApiController::class)
     ->withoutMiddleware([EnforceWebSessionPolicy::class])
     ->name('api.v1.enquiries.store');
@@ -376,6 +388,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/companies/{company}/communication-settings/deliveries/{deliveryRequest}/retry', [OwnerCommunicationSettingsController::class, 'retryDelivery'])
             ->name('owner.communication-settings.deliveries.retry');
 
+        Route::middleware('whatsapp.enabled')->group(function (): void {
+            Route::get('/companies/{company}/whatsapp', [OwnerWhatsAppController::class, 'show'])
+                ->name('owner.whatsapp.show');
+            Route::put('/companies/{company}/whatsapp', [OwnerWhatsAppController::class, 'update'])
+                ->name('owner.whatsapp.update');
+        });
+
         Route::get('/companies/{company}/users/{membership}', [OwnerUsersController::class, 'show'])
             ->name('owner.companies.users.show');
         Route::post('/companies/{company}/users/{membership}/deactivate', [OwnerUsersController::class, 'deactivateMembership'])
@@ -504,6 +523,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/communications/share', [DocumentCommunicationController::class, 'share'])->name('branch.communications.share');
         Route::post('/communications/consent', [DocumentCommunicationController::class, 'recordConsent'])->name('branch.communications.consent');
         Route::post('/communications/{deliveryRequest}/retry', [DocumentCommunicationController::class, 'retry'])->name('branch.communications.retry');
+        Route::middleware('whatsapp.enabled')->prefix('whatsapp')->name('branch.whatsapp.')->group(function (): void {
+            Route::get('/documents/{subjectType}/{subjectId}', [WhatsAppDocumentController::class, 'prepare'])
+                ->whereUuid('subjectId')
+                ->name('documents.prepare');
+            Route::post('/documents/{subjectType}/{subjectId}', [WhatsAppDocumentController::class, 'send'])
+                ->whereUuid('subjectId')
+                ->middleware('throttle:20,1')
+                ->name('documents.send');
+            Route::post('/parties/{party}/consent', [WhatsAppDocumentController::class, 'recordConsent'])->name('consent.store');
+            Route::delete('/parties/{party}/consent', [WhatsAppDocumentController::class, 'withdrawConsent'])->name('consent.destroy');
+        });
 
         Route::middleware('company.capability:platform.support')->group(function () {
             Route::get('/support/tickets', [BranchSupportTicketController::class, 'index'])->name('branch.support.tickets.index');
@@ -1553,6 +1583,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.communication-deliveries.index');
     Route::post('/admin/communication-deliveries/{deliveryRequest}/reconcile', [CommunicationDeliveryController::class, 'reconcile'])
         ->name('admin.communication-deliveries.reconcile');
+    Route::middleware('whatsapp.enabled')->prefix('admin/whatsapp')->name('admin.whatsapp.')->group(function (): void {
+        Route::get('/settings', [AdminWhatsAppController::class, 'settings'])->name('settings');
+        Route::post('/settings/test', [AdminWhatsAppController::class, 'testConnection'])
+            ->middleware('throttle:10,1')
+            ->name('test-connection');
+        Route::get('/templates', [AdminWhatsAppController::class, 'templates'])->name('templates');
+        Route::post('/templates/sync', [AdminWhatsAppController::class, 'syncTemplates'])
+            ->middleware('throttle:10,1')
+            ->name('templates.sync');
+        Route::put('/template-mappings', [AdminWhatsAppController::class, 'saveMapping'])->name('mappings.save');
+        Route::delete('/template-mappings/{mapping}', [AdminWhatsAppController::class, 'removeMapping'])->name('mappings.remove');
+        Route::get('/history', [AdminWhatsAppController::class, 'history'])->name('history');
+        Route::get('/usage', [AdminWhatsAppController::class, 'usage'])->name('usage');
+    });
     Route::post('/admin/gst-rates', [GstRateController::class, 'store'])
         ->name('admin.gst-rates.store');
     Route::post('/admin/gst-rates/{rate}/deactivate', [GstRateController::class, 'deactivate'])

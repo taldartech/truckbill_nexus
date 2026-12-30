@@ -379,3 +379,15 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Added `WorkflowDemoOperationsSeeder` for Broker, Partload, and OwnFleet masters already expanded by the company seeder, plus operational transactions, fleet assets, and accounting postings through domain services.
 - General Expenses remain OwnFleet-only. Partload payment activity is Delivery Receipt and invoice receipt collection. No Razorpay, ULIP, mail, or WhatsApp calls.
 - Verification: `WorkflowDemoCompanySeederTest.php` and the DatabaseSeeder inventory assertion. No push.
+
+## 2026-12-30 — WhatsApp Cloud API integration, Phases 1 to 3
+
+- All Meta calls go through `App\Domains\WhatsApp\WhatsAppService`: template messages, media upload, template synchronization and phone numbers. Credentials come only from the environment. WhatsApp is off by default.
+- Signed webhook at `/api/webhooks/whatsapp` handles delivery updates, incoming messages, STOP requests and template changes. Duplicate and late events are safe.
+- Internal Portal: WhatsApp Settings, Templates, History and Usage. Owner Panel: alert number, automatic messages, available messages, authorized users, usage and history.
+- **Send via WhatsApp** for Bilty, Lorry Hire, Challan, Main Challan, Delivery Receipt, Memo/POD, Invoice, Payment Voucher and Payment Receipt, using the configured print PDF. Account Statement and Trip Summary are not available because they have no print template.
+- WhatsApp alerts for vehicle documents, maintenance, trial, subscription, payment and support events, plus daily reminders for driver licence, E-Way Bill, pending POD and outstanding payments.
+- Messages to companies' own contacts have a separate switch, `WHATSAPP_CUSTOMER_MESSAGES_ENABLED`. **Pending:** confirmation from Meta that a shared sender may be used this way.
+- **Pending:** reminder days before a paid subscription expires, Meta account setup, template approval and a live test. Credits (Phase 4) and customer-owned numbers (Phase 5) are not built.
+- Verification: focused Pest on PostgreSQL `:5433` with fake Meta responses, type and lint checks, and browser checks against a disposable database and a fake Meta server. No live WhatsApp message was sent. See `docs/WHATSAPP_INTEGRATION.md`.
+- Commits: `49e973dd`, `0bce5e12`, `b9553d93`, `5efe4c3a`, `58656d4b`, `4faf8fd6`, `991c6d90`, `c5bfa44a`. No push.

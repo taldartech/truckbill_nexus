@@ -15,6 +15,7 @@ use App\Domains\Communications\Providers\MetaWhatsAppCommunicationProvider;
 use App\Domains\Communications\Providers\SandboxSmsCommunicationProvider;
 use App\Domains\Communications\Providers\SandboxWhatsAppCommunicationProvider;
 use App\Domains\Communications\Providers\UnavailableCommunicationProvider;
+use App\Domains\WhatsApp\Enums\WhatsAppMessagePurpose;
 use App\Models\CommunicationConsent;
 use App\Models\CommunicationDeliveryRequest;
 use App\Models\CommunicationProviderConfig;
@@ -133,6 +134,7 @@ test('staging and non-opted-in local environments also block sandbox providers',
 });
 
 test('testing environment uses sandbox when live adapters are unconfigured and smtp works in production', function (): void {
+    configureWhatsApp(withCredentials: false);
     $registry = app(CommunicationProviderRegistry::class);
 
     expect($registry->sandboxAllowed())->toBeTrue();
@@ -171,20 +173,8 @@ test('live http sms and meta whatsapp adapters work via contract tests and never
         ],
     ]);
 
-    CommunicationProviderConfig::query()->create([
-        'channel' => 'whatsapp',
-        'provider_key' => 'meta_whatsapp',
-        'display_name' => 'Meta WA',
-        'is_enabled' => true,
-        'is_sandbox' => false,
-        'provider_account_ref' => 'pnid-555',
-        'credentials_encrypted' => [
-            'graph_base_url' => 'https://graph.facebook.test/v21.0',
-            'phone_number_id' => 'pnid-555',
-            'access_token' => 'super-secret-meta-token-abc',
-            'app_secret' => 'super-secret-meta-app-secret',
-        ],
-    ]);
+    configureWhatsApp();
+    $template = mapWhatsAppTemplate(WhatsAppMessagePurpose::QuotationRequest);
 
     $originalEnv = app()->environment();
     app()->detectEnvironment(static fn (): string => 'production');
@@ -199,7 +189,7 @@ test('live http sms and meta whatsapp adapters work via contract tests and never
 
         Http::fake([
             'sms.provider.test/*' => Http::response(['message_id' => 'sms-live-123'], 202),
-            'graph.facebook.test/*' => Http::response(['messages' => [['id' => 'wamid.LIVE123']]], 200),
+            'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.LIVE123']]], 200),
         ]);
 
         $smsReq = CommunicationDeliveryRequest::query()->create([
@@ -220,18 +210,19 @@ test('live http sms and meta whatsapp adapters work via contract tests and never
 
         $waReq = CommunicationDeliveryRequest::query()->create([
             'company_id' => $company->id,
-            'event_code' => 'document.manual_share',
+            'event_code' => 'enquiry.quotation_requested',
+            'whatsapp_template_id' => $template->id,
             'channel' => 'whatsapp',
             'status' => 'processing',
             'dedupe_key' => 'live-wa-1',
-            'payload' => ['to_mobile' => '919876543210', 'body' => 'WA Hello'],
+            'payload' => ['to_whatsapp' => '+919876543210'],
             'recipient_snapshot' => ['mobile' => '919876543210'],
         ]);
 
-        $waResult = $waProvider->dispatch($waReq, ['to_mobile' => '919876543210', 'body' => 'WA Hello']);
+        $waResult = $waProvider->dispatch($waReq, ['to_whatsapp' => '+919876543210', '_idempotency_key' => $waReq->id.':1']);
         expect($waResult->status)->toBe(CommunicationDeliveryStatus::Accepted);
         expect($waResult->providerKey)->toBe('meta_whatsapp');
-        expect($waResult->providerAccountRef)->toBe('pnid-555');
+        expect($waResult->providerAccountRef)->toBe('phone-test');
         expect($waResult->providerReference)->toBe('wamid.LIVE123');
 
         // Timeout / network exception marks outcome ambiguous (ReconciliationRequired) instead of silently failing/consuming

@@ -17,6 +17,7 @@ use App\Domains\Broker\Voucher\TransporterVoucherService;
 use App\Domains\Communications\CommunicationCreditService;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationCreditEntryType;
+use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Company\Enums\DataVisibility;
@@ -103,6 +104,7 @@ use App\Models\BranchRoleAssignment;
 use App\Models\BrokerInvoice;
 use App\Models\City;
 use App\Models\CommunicationConsent;
+use App\Models\CommunicationDeliveryRequest;
 use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\CompanySubscription;
@@ -151,6 +153,7 @@ use App\Models\VehicleDriverAssignment;
 use App\Models\VehicleEchallan;
 use App\Models\VehicleFastag;
 use App\Models\VehicleMaintenanceRecord;
+use App\Models\WhatsAppCompanySetting;
 use App\Models\Workshop;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditEntry;
@@ -5058,6 +5061,48 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     settlementKey: 'demo_seed:'.$company->id.':'.$channel->value,
                 );
             }
+        }
+
+        $this->ensureDemoWhatsAppHistory($company, $owner);
+    }
+
+    /**
+     * Finished messages for the history and usage screens. They are stored
+     * directly and never queued, and WhatsApp stays switched off for the company.
+     */
+    private function ensureDemoWhatsAppHistory(Company $company, User $owner): void
+    {
+        WhatsAppCompanySetting::query()->firstOrCreate(['company_id' => $company->id]);
+
+        /** @var list<array{string, string, string, CommunicationDeliveryStatus, string|null}> $messages */
+        $messages = [
+            ['fleet.document.expiring', 'MH12-DEMO insurance', $owner->name, CommunicationDeliveryStatus::Read, null],
+            ['broker.invoice.issued', 'Invoice DEMO-WA-1', 'Demo Customer', CommunicationDeliveryStatus::Delivered, null],
+            ['broker.invoice.issued', 'Invoice DEMO-WA-2', 'Demo Customer', CommunicationDeliveryStatus::Failed, 'The number is not registered on WhatsApp.'],
+        ];
+
+        foreach ($messages as $index => [$eventCode, $reference, $recipientName, $status, $error]) {
+            $sentAt = CarbonImmutable::now();
+            CommunicationDeliveryRequest::query()->firstOrCreate(
+                ['company_id' => $company->id, 'dedupe_key' => 'demo-whatsapp:'.$company->id.':'.$index],
+                [
+                    'event_code' => $eventCode,
+                    'channel' => CommunicationChannel::WhatsApp->value,
+                    'provider_key' => 'meta_whatsapp',
+                    'status' => $status->value,
+                    'initiated_by_user_id' => $eventCode === 'broker.invoice.issued' ? $owner->id : null,
+                    'message_category' => 'UTILITY',
+                    'credit_micros' => 0,
+                    'payload' => ['to_whatsapp' => '+919800000001', 'subject' => $reference],
+                    'recipient_snapshot' => ['recipient_name' => $recipientName],
+                    'last_error_message' => $error,
+                    'queued_at' => $sentAt,
+                    'completed_at' => $sentAt,
+                    'sent_at' => $error === null ? $sentAt : null,
+                    'delivered_at' => $error === null ? $sentAt : null,
+                    'read_at' => $status === CommunicationDeliveryStatus::Read ? $sentAt : null,
+                ],
+            );
         }
     }
 

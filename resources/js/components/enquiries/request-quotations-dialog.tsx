@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useExternalChannels } from '@/lib/whatsapp-availability';
+import type { ExternalChannel } from '@/lib/whatsapp-availability';
 import {
     type EnquiryWorkspaceData,
     type QuotationCommContext,
@@ -21,7 +23,7 @@ import {
     type TransporterSearchOption,
 } from './types';
 
-type ChannelKey = 'whatsapp' | 'sms' | 'email';
+type ChannelKey = ExternalChannel;
 
 type Props = {
     open: boolean;
@@ -52,6 +54,7 @@ export function RequestQuotationsDialog({
     const [totalPages, setTotalPages] = useState(1);
     const [totalCount, setTotalCount] = useState(0);
     const [loading, setLoading] = useState(false);
+    const channels = useExternalChannels();
 
     const [selectedTransporters, setSelectedTransporters] = useState<
         TransporterSearchOption[]
@@ -77,7 +80,7 @@ export function RequestQuotationsDialog({
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     const availableTemplates = useMemo(() => {
-        const primaryChannel = selectedChannels[0] ?? 'whatsapp';
+        const primaryChannel = selectedChannels[0] ?? 'email';
         const filtered = commContext.templates.filter(
             (t) => t.channel === primaryChannel,
         );
@@ -367,13 +370,7 @@ export function RequestQuotationsDialog({
                                                     </div>
                                                 </div>
                                                 <div className="flex flex-wrap items-center gap-1">
-                                                    {(
-                                                        [
-                                                            'whatsapp',
-                                                            'sms',
-                                                            'email',
-                                                        ] as ChannelKey[]
-                                                    ).map((ch) => {
+                                                    {channels.map((ch) => {
                                                         const el =
                                                             item.channels[ch];
                                                         return (
@@ -447,13 +444,7 @@ export function RequestQuotationsDialog({
                             <div className="space-y-2">
                                 <Label>Communication Channels</Label>
                                 <div className="space-y-1.5 rounded-md border p-3">
-                                    {(
-                                        [
-                                            'whatsapp',
-                                            'sms',
-                                            'email',
-                                        ] as ChannelKey[]
-                                    ).map((ch) => {
+                                    {channels.map((ch) => {
                                         const avail =
                                             commContext.channel_availability[
                                                 ch
@@ -531,6 +522,12 @@ export function RequestQuotationsDialog({
                                 onChange={(e) => setMessage(e.target.value)}
                                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                             />
+                            {selectedChannels.includes('whatsapp') && (
+                                <p className="text-xs text-muted-foreground">
+                                    WhatsApp uses its approved template. Edits
+                                    here apply to other channels only.
+                                </p>
+                            )}
                         </div>
                     </div>
                 ) : (

@@ -195,6 +195,8 @@ class RbacSeeder extends Seeder
             [PermissionCodes::SUPPORT_VIEW, 'support', 'tickets', 'View Support Tickets', 'View company/branch platform support tickets'],
             [PermissionCodes::SUPPORT_CREATE, 'support', 'tickets', 'Raise Support Tickets', 'Create platform support tickets'],
             [PermissionCodes::SUPPORT_REPLY, 'support', 'tickets', 'Reply to Support Tickets', 'Reply on platform support tickets'],
+            [PermissionCodes::WHATSAPP_SEND, 'communications', 'whatsapp', 'Send WhatsApp Messages', 'Send documents over WhatsApp when the company owner has authorized the user'],
+            [PermissionCodes::WHATSAPP_HISTORY, 'communications', 'whatsapp', 'View WhatsApp History', 'View WhatsApp messages sent for documents in the branch'],
         ]);
 
         $addGroup(PermissionDomain::Internal, [
@@ -242,6 +244,9 @@ class RbacSeeder extends Seeder
             [PermissionCodes::INTERNAL_ULIP_MCA_EXECUTE, 'ulip', 'mca', 'Execute MCA APIs', 'Dispatch MCA ULIP API calls'],
             [PermissionCodes::INTERNAL_ULIP_MANAGE, 'ulip', 'configuration', 'Manage ULIP', 'Manage ULIP API enablement, limits and permissions'],
             [PermissionCodes::INTERNAL_ULIP_LOGS, 'ulip', 'logs', 'View ULIP Logs', 'View ULIP transaction metadata and usage logs'],
+            [PermissionCodes::INTERNAL_WHATSAPP_MANAGE, 'communications', 'whatsapp', 'Manage WhatsApp', 'Test the WhatsApp connection, synchronize templates and map them to messages'],
+            [PermissionCodes::INTERNAL_WHATSAPP_HISTORY, 'communications', 'whatsapp', 'View WhatsApp History', 'View WhatsApp messages and delivery results across companies'],
+            [PermissionCodes::INTERNAL_WHATSAPP_USAGE, 'communications', 'whatsapp', 'View WhatsApp Usage', 'View WhatsApp usage by company and date'],
         ]);
 
         return $definitions;

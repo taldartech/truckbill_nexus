@@ -37,8 +37,8 @@ final class DefaultRolePermissionMatrix
      */
     public static function customerPreviousModuleMatrix(): array
     {
-        $operator = self::operatorCodes();
-        $viewer = self::viewerCodes();
+        $operator = self::except(self::operatorCodes(), self::whatsAppCodes());
+        $viewer = self::except(self::viewerCodes(), self::whatsAppCodes());
 
         return [
             'customer.admin' => self::previousAdminCodes(),
@@ -190,7 +190,12 @@ final class DefaultRolePermissionMatrix
         }
 
         if ($slug === 'customer.admin') {
-            $matrices[] = self::except(self::adminCodes(), self::fastagTollCodes());
+            $matrices[] = self::except(self::adminCodes(), self::whatsAppCodes());
+            $matrices[] = self::except(self::adminCodes(), [...self::fastagTollCodes(), ...self::whatsAppCodes()]);
+        }
+
+        if ($slug === 'internal.admin') {
+            $matrices[] = self::except(self::internalAdminCodes(), self::whatsAppCodes());
         }
 
         if (isset(self::customerLegacyBaseline()[$slug])) {
@@ -248,7 +253,23 @@ final class DefaultRolePermissionMatrix
             PermissionCodes::PARTLOAD_DR_DELETE,
             PermissionCodes::BRANCH_ACCOUNTING_VIEW_FINANCIAL,
             ...self::fastagTollCodes(),
+            ...self::whatsAppCodes(),
         ]);
+    }
+
+    /**
+     * WhatsApp permissions added after the FASTag and toll permissions.
+     *
+     * @return list<string>
+     */
+    private static function whatsAppCodes(): array
+    {
+        return [
+            PermissionCodes::WHATSAPP_SEND,
+            PermissionCodes::WHATSAPP_HISTORY,
+            PermissionCodes::INTERNAL_WHATSAPP_HISTORY,
+            PermissionCodes::INTERNAL_WHATSAPP_USAGE,
+        ];
     }
 
     /**
@@ -339,6 +360,8 @@ final class DefaultRolePermissionMatrix
             PermissionCodes::SUPPORT_VIEW,
             PermissionCodes::SUPPORT_CREATE,
             PermissionCodes::SUPPORT_REPLY,
+            PermissionCodes::WHATSAPP_SEND,
+            PermissionCodes::WHATSAPP_HISTORY,
         ];
     }
 
@@ -382,6 +405,7 @@ final class DefaultRolePermissionMatrix
             PermissionCodes::FLEET_EXPENSE_VIEW,
             PermissionCodes::FLEET_REPORT_VIEW,
             PermissionCodes::SUPPORT_VIEW,
+            PermissionCodes::WHATSAPP_HISTORY,
         ];
     }
 
@@ -426,6 +450,8 @@ final class DefaultRolePermissionMatrix
             PermissionCodes::INTERNAL_ULIP_MCA_SEARCH,
             PermissionCodes::INTERNAL_ULIP_MCA_EXECUTE,
             PermissionCodes::INTERNAL_ULIP_LOGS,
+            PermissionCodes::INTERNAL_WHATSAPP_HISTORY,
+            PermissionCodes::INTERNAL_WHATSAPP_USAGE,
         ];
     }
 

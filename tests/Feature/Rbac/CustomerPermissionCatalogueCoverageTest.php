@@ -48,6 +48,7 @@ function customerCatalogueCodes(): array
         PermissionCodes::customerAccountingCatalogue(),
         PermissionCodes::customerPhase10FleetCatalogue(),
         PermissionCodes::customerSupportCatalogue(),
+        PermissionCodes::customerWhatsAppCatalogue(),
     )));
 }
 
@@ -105,6 +106,7 @@ test('every PermissionCodes customer constant is registered in Permission Master
         PermissionCodes::customerAccountingCatalogue(),
         PermissionCodes::customerPhase10FleetCatalogue(),
         PermissionCodes::customerSupportCatalogue(),
+        PermissionCodes::customerWhatsAppCatalogue(),
     );
 
     expect($catalogueEntries)->toHaveCount(count($fromCatalogues))

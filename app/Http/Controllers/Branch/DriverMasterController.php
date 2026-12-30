@@ -15,6 +15,7 @@ use App\Domains\Master\Party\PartyService;
 use App\Domains\Master\Support\MasterAccess;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Domains\WhatsApp\WhatsAppDocumentService;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\PresentsDocumentDrawer;
 use App\Http\Controllers\Controller;
@@ -193,6 +194,7 @@ class DriverMasterController extends Controller
             ],
             'bookBalance' => null,
             'driverMasterContext' => true,
+            'whatsAppConsent' => app(WhatsAppDocumentService::class)->partyConsent($actor, $company, $branch, $party),
             'documentDrawer' => $this->documentDrawerPayload(
                 $actor,
                 $company,

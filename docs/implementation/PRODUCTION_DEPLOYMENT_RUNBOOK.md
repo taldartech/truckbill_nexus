@@ -81,12 +81,12 @@ Session security: secure cookies, HTTPS-only, SameSite as approved architecture.
 
 ## 7. External providers
 
-| Provider               | Production readiness note                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------- |
-| Razorpay               | Live charging blocked until PO approval; app must not silently use Fake gateway in production |
-| GST / e-Invoice        | External statutory dependency — do not fabricate IRN/QR                                       |
-| E-Way Bill / ULIP      | External — document credential and approval state                                             |
-| Email / SMS / WhatsApp | Configure providers; credits follow subscription ledgers                                      |
+| Provider               | Production readiness note                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| Razorpay               | Live charging blocked until PO approval; app must not silently use Fake gateway in production          |
+| GST / e-Invoice        | External statutory dependency — do not fabricate IRN/QR                                                |
+| E-Way Bill / ULIP      | External — document credential and approval state                                                      |
+| Email / SMS / WhatsApp | Configure providers; credits follow subscription ledgers. WhatsApp: see `docs/WHATSAPP_INTEGRATION.md` |
 
 ## 8. Incident recovery (summary)
 

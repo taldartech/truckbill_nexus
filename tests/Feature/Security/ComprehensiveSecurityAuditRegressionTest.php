@@ -511,14 +511,14 @@ test('SEC-004: cross-branch document attachments, unsubscribed modules, loading 
     $this->post(route('branch.communications.consent'), [
         'subject_type' => 'arbitrary_unknown_type',
         'subject_id' => $lr->id,
-        'channel' => 'whatsapp',
+        'channel' => 'sms',
     ])->assertForbidden();
 
     secBranchHttpAs($ctx['member'], $ctx['company'], $ctx['branch']);
     $this->post(route('branch.communications.consent'), [
         'subject_type' => 'accounting_voucher',
         'subject_id' => $lr->id,
-        'channel' => 'whatsapp',
+        'channel' => 'sms',
     ])->assertSessionHasErrors('subject_type');
 
     $otherParty = app(PartyService::class)->create(
@@ -534,7 +534,7 @@ test('SEC-004: cross-branch document attachments, unsubscribed modules, loading 
     $this->post(route('branch.communications.consent'), [
         'subject_type' => 'party',
         'subject_id' => $otherParty->id,
-        'channel' => 'whatsapp',
+        'channel' => 'sms',
     ])->assertRedirect();
 
     // Cross-company party consent returns 404
@@ -551,7 +551,7 @@ test('SEC-004: cross-branch document attachments, unsubscribed modules, loading 
     $this->post(route('branch.communications.consent'), [
         'subject_type' => 'party',
         'subject_id' => $foreignParty->id,
-        'channel' => 'whatsapp',
+        'channel' => 'sms',
     ])->assertNotFound();
 
     // Shared /documents route rejects parent types belonging to unsubscribed modules

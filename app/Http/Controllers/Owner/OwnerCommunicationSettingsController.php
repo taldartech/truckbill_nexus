@@ -105,7 +105,7 @@ final class OwnerCommunicationSettingsController extends Controller
 
         $policies = [];
         foreach ($events as $event) {
-            foreach (['in_app', 'email', 'sms', 'whatsapp'] as $channel) {
+            foreach (['in_app', 'email', 'sms'] as $channel) {
                 $key = $event->code.'|'.$channel;
                 $override = $branchPolicies[$key] ?? null;
                 $base = $companyPolicies[$key] ?? null;
@@ -139,6 +139,7 @@ final class OwnerCommunicationSettingsController extends Controller
 
         $deliveries = CommunicationDeliveryRequest::query()
             ->where('company_id', $company->id)
+            ->where('channel', '!=', CommunicationChannel::WhatsApp->value)
             ->with(['attempts' => fn ($q) => $q->orderByDesc('attempt_number')])
             ->orderByDesc('created_at')
             ->limit(30)
@@ -147,7 +148,6 @@ final class OwnerCommunicationSettingsController extends Controller
         $channelAvailability = [
             'email' => $this->providers->channelAvailability(CommunicationChannel::Email),
             'sms' => $this->providers->channelAvailability(CommunicationChannel::Sms),
-            'whatsapp' => $this->providers->channelAvailability(CommunicationChannel::WhatsApp),
         ];
 
         return Inertia::render('owner/communication-settings/index', [
@@ -184,7 +184,7 @@ final class OwnerCommunicationSettingsController extends Controller
             ])->values(),
             'policies' => $policies,
             'channel_availability' => $channelAvailability,
-            'credit_balances' => collect(['email', 'sms', 'whatsapp'])->map(fn (string $channel): array => [
+            'credit_balances' => collect(['email', 'sms'])->map(fn (string $channel): array => [
                 'channel' => $channel,
                 'available_micros' => (int) ($availableMicros->get($channel, 0)),
             ])->values(),
@@ -200,7 +200,7 @@ final class OwnerCommunicationSettingsController extends Controller
             'recent_deliveries' => $deliveries->map(function (CommunicationDeliveryRequest $row) use ($company): array {
                 $snapshot = is_array($row->recipient_snapshot) ? $row->recipient_snapshot : [];
                 $payload = is_array($row->payload) ? $row->payload : [];
-                $recipient = $payload['to_email'] ?? $payload['to_mobile'] ?? $payload['to_whatsapp'] ?? ($snapshot['recipient_contact'] ?? 'In-app / Party');
+                $recipient = $payload['to_email'] ?? $payload['to_mobile'] ?? ($snapshot['recipient_contact'] ?? 'In-app / Party');
                 $latestAttempt = $row->attempts->first();
                 $canRetry = in_array($row->status, [
                     CommunicationDeliveryStatus::Failed->value,
@@ -233,7 +233,7 @@ final class OwnerCommunicationSettingsController extends Controller
                     ]) : null,
                 ];
             })->values(),
-            'channels' => ['email', 'sms', 'whatsapp', 'in_app'],
+            'channels' => ['email', 'sms', 'in_app'],
             'recipient_role_options' => self::ALLOWED_RECIPIENT_ROLES,
             'urls' => [
                 'index' => route('owner.communication-settings.index', ['company' => $company->id]),
@@ -251,7 +251,7 @@ final class OwnerCommunicationSettingsController extends Controller
             'branch_scope' => ['nullable', 'uuid'],
             'preferences' => ['required', 'array'],
             'preferences.*.event_code' => ['required', 'string', 'max:96'],
-            'preferences.*.channel' => ['required', 'string', Rule::in(['email', 'sms', 'whatsapp', 'in_app'])],
+            'preferences.*.channel' => ['required', 'string', Rule::in(['email', 'sms', 'in_app'])],
             'preferences.*.enabled' => ['required', 'boolean'],
             'preferences.*.dispatch_mode' => ['nullable', 'string', Rule::in(['auto', 'manual'])],
             'preferences.*.recipient_roles' => ['nullable', 'array'],
@@ -317,7 +317,7 @@ final class OwnerCommunicationSettingsController extends Controller
     {
         $user = $this->authorizeOwnerPanel($request, $company, $this->access)['user'];
 
-        if ($deliveryRequest->company_id !== $company->id) {
+        if ($deliveryRequest->company_id !== $company->id || $deliveryRequest->channel === CommunicationChannel::WhatsApp->value) {
             abort(404);
         }
 

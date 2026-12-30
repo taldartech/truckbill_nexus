@@ -35,6 +35,9 @@ use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Entitlement\CoreModuleEntitlementResolver;
 use App\Domains\Subscription\Enums\SubscriptionModule;
+use App\Domains\WhatsApp\Enums\WhatsAppMessagePurpose;
+use App\Domains\WhatsApp\WhatsAppDeliveryGate;
+use App\Domains\WhatsApp\WhatsAppTemplateService;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\PresentsBiltyForm;
 use App\Http\Controllers\Controller;
@@ -630,7 +633,7 @@ class EnquiryController extends Controller
         $drivers = $partyOptions->forRoles($company, $branch, PartyRoleType::Driver, 100, selectedId: $bookingDriverId ?: null, driverType: DriverType::Temporary);
         $vehicles = $this->marketVehicleOptions($company, $branch, is_string($bookingVehicleId) && $bookingVehicleId !== '' ? $bookingVehicleId : null);
 
-        $quotationComm = $this->quotationCommContext($company, $branch, $enquiry);
+        $quotationComm = $this->quotationCommContext($company, $branch, $enquiry, $request->user());
 
         $masterUrls = $this->biltyMasterUrls($actor, $company, $branch, $this->access, $this->authorizer);
 
@@ -817,7 +820,7 @@ class EnquiryController extends Controller
             'company' => ['id' => $company->id, 'name' => $company->name],
             'branch' => ['id' => $branch->id, 'name' => $branch->name],
             'enquiry' => $this->enquiryRequestQuotationsSummary($enquiry),
-            'quotation_comm' => $this->quotationCommContext($company, $branch, $enquiry),
+            'quotation_comm' => $this->quotationCommContext($company, $branch, $enquiry, $request->user()),
             'capabilities' => [
                 'request_quotations' => true,
             ],
@@ -1304,10 +1307,15 @@ class EnquiryController extends Controller
      *         sms: array{available: bool, provider_key: string, is_sandbox: bool, reason: string|null},
      *         email: array{available: bool, provider_key: string, is_sandbox: bool, reason: string|null}
      *     },
+     *     pending_details_channel_availability: array{
+     *         whatsapp: array{available: bool, provider_key: string, is_sandbox: bool, reason: string|null},
+     *         sms: array{available: bool, provider_key: string, is_sandbox: bool, reason: string|null},
+     *         email: array{available: bool, provider_key: string, is_sandbox: bool, reason: string|null}
+     *     },
      *     available_credits: array{whatsapp: int, sms: int, email: int}
      * }
      */
-    private function quotationCommContext(Company $company, Branch $branch, Enquiry $enquiry): array
+    private function quotationCommContext(Company $company, Branch $branch, Enquiry $enquiry, ?User $actor): array
     {
         $providers = app(CommunicationProviderRegistry::class);
         $credits = app(CommunicationCreditService::class);
@@ -1316,6 +1324,8 @@ class EnquiryController extends Controller
             'sms' => $providers->channelAvailability(CommunicationChannel::Sms),
             'email' => $providers->channelAvailability(CommunicationChannel::Email),
         ];
+        [$quotationWhatsApp, $quotationWhatsAppTemplate] = $this->whatsAppEnquiryContext($company, $branch, WhatsAppMessagePurpose::QuotationRequest, $actor, $channelAvailability['whatsapp']);
+        [$detailsWhatsApp, $detailsWhatsAppTemplate] = $this->whatsAppEnquiryContext($company, $branch, WhatsAppMessagePurpose::BookingDetailsRequest, $actor, $channelAvailability['whatsapp']);
         $availableCredits = [
             'whatsapp' => $credits->availableMicros($company, CommunicationChannel::WhatsApp),
             'sms' => $credits->availableMicros($company, CommunicationChannel::Sms),
@@ -1326,7 +1336,7 @@ class EnquiryController extends Controller
             ->where('event_code', EnquiryQuotationService::EVENT_QUOTATION_REQUESTED)
             ->where('is_active', true)
             ->where('approval_status', 'approved')
-            ->whereIn('channel', ['whatsapp', 'sms', 'email'])
+            ->whereIn('channel', ['sms', 'email'])
             ->orderBy('channel')
             ->orderBy('name')
             ->get(['id', 'channel', 'name', 'subject', 'body'])
@@ -1342,7 +1352,7 @@ class EnquiryController extends Controller
             ->where('event_code', EnquiryBookingDetailsService::EVENT_PENDING_DETAILS_REQUESTED)
             ->where('is_active', true)
             ->where('approval_status', 'approved')
-            ->whereIn('channel', ['whatsapp', 'sms', 'email'])
+            ->whereIn('channel', ['sms', 'email'])
             ->orderBy('channel')
             ->orderBy('name')
             ->get(['id', 'channel', 'name', 'subject', 'body'])
@@ -1356,11 +1366,53 @@ class EnquiryController extends Controller
 
         return [
             'variables' => $this->quotations->sanitizedQuotationVariables($company, $branch, $enquiry),
-            'templates' => $quotationTemplates,
-            'pending_details_templates' => $pendingDetailsTemplates,
-            'channel_availability' => $channelAvailability,
+            'templates' => [...$quotationWhatsAppTemplate, ...$quotationTemplates],
+            'pending_details_templates' => [...$detailsWhatsAppTemplate, ...$pendingDetailsTemplates],
+            'channel_availability' => [...$channelAvailability, 'whatsapp' => $quotationWhatsApp],
+            'pending_details_channel_availability' => [...$channelAvailability, 'whatsapp' => $detailsWhatsApp],
             'available_credits' => $availableCredits,
         ];
+    }
+
+    /**
+     * WhatsApp availability for one enquiry message, with the approved template text to preview.
+     *
+     * @param  array{available: bool, provider_key: string, is_sandbox: bool, reason: string|null}  $availability
+     * @return array{
+     *     0: array{available: bool, provider_key: string, is_sandbox: bool, reason: string|null},
+     *     1: list<array{id: string, channel: string, name: string, subject: string|null, body: string}>
+     * }
+     */
+    private function whatsAppEnquiryContext(
+        Company $company,
+        Branch $branch,
+        WhatsAppMessagePurpose $purpose,
+        ?User $actor,
+        array $availability,
+    ): array {
+        if (! $availability['available'] || $actor === null) {
+            return [$availability, []];
+        }
+
+        $blocked = app(WhatsAppDeliveryGate::class)->sendingBlockReason($company, $branch, $purpose, $actor);
+        $templates = app(WhatsAppTemplateService::class);
+        $template = $blocked === null ? $templates->resolve($purpose) : null;
+        if ($template === null) {
+            return [[...$availability, 'available' => false, 'reason' => $blocked['message'] ?? null], []];
+        }
+
+        $placeholders = [];
+        foreach ($purpose->variables() as $variable) {
+            $placeholders[$variable] = '{{'.$variable.'}}';
+        }
+
+        return [$availability, [[
+            'id' => '',
+            'channel' => CommunicationChannel::WhatsApp->value,
+            'name' => $template->name,
+            'subject' => null,
+            'body' => $templates->preview($purpose, $template, $placeholders),
+        ]]];
     }
 
     /**

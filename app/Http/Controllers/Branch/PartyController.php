@@ -27,6 +27,7 @@ use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Tax\Enums\PanStatus;
 use App\Domains\Tax\Exceptions\TaxDomainException;
 use App\Domains\Tax\TransporterTdsCalculationService;
+use App\Domains\WhatsApp\WhatsAppDocumentService;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Branch\Concerns\PresentsDocumentDrawer;
 use App\Http\Controllers\Controller;
@@ -771,6 +772,7 @@ class PartyController extends Controller
                 ),
             ],
             'bookBalance' => $bookBalance,
+            'whatsAppConsent' => app(WhatsAppDocumentService::class)->partyConsent($actor, $company, $branch, $party),
             'documentDrawer' => $this->documentDrawerPayload(
                 $actor,
                 $company,

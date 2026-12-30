@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { Download, Printer } from 'lucide-react';
 import { AppBackButton } from '@/components/app-back-button';
+import { WhatsAppPdfSendButton } from '@/components/communications/whatsapp-send-button';
 import { Button } from '@/components/ui/button';
 import { printPdfFromUrl } from '@/lib/print-pdf';
 
@@ -35,6 +36,7 @@ export function PrintToolbar({
                 ) : null}
             </div>
             <div className="app-page-header__actions">
+                <WhatsAppPdfSendButton pdfUrl={pdfDownloadUrl} />
                 {pdfDownloadUrl ? (
                     <Button asChild variant="outline" size="sm">
                         <a
