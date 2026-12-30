@@ -49,6 +49,7 @@ final class CommunicationDispatchService
         int $creditMicros = 1,
         ?User $actor = null,
         ?Branch $branch = null,
+        ?\DateTimeInterface $sendAt = null,
     ): CommunicationDeliveryRequest {
         $normalizedDedupe = $dedupeKey ?? Str::uuid()->toString();
 
@@ -180,6 +181,7 @@ final class CommunicationDispatchService
                 $availability,
                 $maxAttempts,
                 $whatsApp,
+                $sendAt,
             ): CommunicationDeliveryRequest {
                 $lockedExisting = CommunicationDeliveryRequest::query()
                     ->where('company_id', $company->id)
@@ -234,7 +236,7 @@ final class CommunicationDispatchService
                     ...($whatsApp['attributes'] ?? []),
                 ]);
 
-                DB::afterCommit(fn () => ProcessCommunicationDeliveryJob::dispatch($request->id));
+                DB::afterCommit(fn () => ProcessCommunicationDeliveryJob::dispatch($request->id)->delay($sendAt));
 
                 return $request;
             });

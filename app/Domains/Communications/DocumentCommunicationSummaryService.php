@@ -53,6 +53,9 @@ final class DocumentCommunicationSummaryService
         $canRetry = (int) $actor->id === (int) $company->owner_user_id
             || $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_MANAGE_SETTINGS, $company, $branch);
 
+        $canViewWhatsApp = (int) $actor->id === (int) $company->owner_user_id
+            || $this->authorizer->allowsCustomer($actor, PermissionCodes::WHATSAPP_HISTORY, $company, $branch);
+
         $templates = $isConfidential
             ? collect()
             : CommunicationTemplate::query()
@@ -86,6 +89,7 @@ final class DocumentCommunicationSummaryService
                         ->where('recipient_snapshot->subject_id', $subjectId);
                 });
             })
+            ->when(! $canViewWhatsApp, fn ($query) => $query->where('channel', '!=', CommunicationChannel::WhatsApp->value))
             ->with(['template:id,name,language,version', 'attempts' => fn ($q) => $q->orderByDesc('attempt_number')])
             ->orderByDesc('created_at')
             ->limit(25)

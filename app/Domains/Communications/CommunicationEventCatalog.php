@@ -105,7 +105,7 @@ final class CommunicationEventCatalog
             ['code' => 'document.delivery_shared', 'name' => 'Memo/POD or Delivery Receipt shared', 'category' => 'communications', 'mandatory' => false, 'approved_variables' => ['company_name', 'recipient_name', 'document_label'], 'default_recipients' => ['customer']],
             ['code' => 'admin.whatsapp.welcome', 'name' => 'WhatsApp welcome message', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['recipient_name', 'company_name'], 'default_recipients' => ['owner']],
             ['code' => 'admin.subscription.invoice_issued', 'name' => 'Subscription invoice issued', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['company_name', 'invoice_number', 'amount'], 'default_recipients' => ['owner']],
-            ['code' => 'admin.subscription.payment_confirmed', 'name' => 'Subscription payment confirmed', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['company_name', 'invoice_number', 'amount'], 'default_recipients' => ['owner']],
+            ['code' => 'admin.subscription.payment_confirmed', 'name' => 'Subscription payment confirmed', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['company_name', 'payment_reference', 'amount'], 'default_recipients' => ['owner']],
             ['code' => 'support.ticket.updated', 'name' => 'Support ticket updated', 'category' => 'administration', 'mandatory' => true, 'approved_variables' => ['ticket_number', 'ticket_status', 'company_name'], 'default_recipients' => ['owner']],
 
             // Legacy / General sharing aliases
