@@ -372,19 +372,16 @@ export default function PartloadDeliveryReceiptsIndex({
                         </table>
                     </div>
 
-                    <div className="px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={deliveryReceipts.meta}
-                            query={{
-                                search: filters.search || undefined,
-                                from_date: filters.from_date || undefined,
-                                to_date: filters.to_date || undefined,
-                                consignee_party_id:
-                                    consigneePartyId || undefined,
-                            }}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={deliveryReceipts.meta}
+                        query={{
+                            search: filters.search || undefined,
+                            from_date: filters.from_date || undefined,
+                            to_date: filters.to_date || undefined,
+                            consignee_party_id: consigneePartyId || undefined,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
 

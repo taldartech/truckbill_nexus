@@ -254,7 +254,7 @@ test('[LEG-BRO-00242] voucher show page renders back and back to list navigation
             ->where('urls.index', route('branch.broker.vouchers.index', absolute: false)));
 
     $showComponent = file_get_contents(resource_path('js/pages/broker/vouchers/show.tsx'));
-    expect($showComponent)->toContain('label="Back to list"')
+    expect($showComponent)->toContain('backLabel="Back to list"')
         ->and($showComponent)->toContain('Back to list');
 });
 

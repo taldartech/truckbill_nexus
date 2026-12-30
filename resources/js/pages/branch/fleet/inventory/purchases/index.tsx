@@ -745,20 +745,18 @@ export default function InventoryPurchasesIndex() {
                                 </tbody>
                             </table>
                         </div>
-                        <div className="p-3">
-                            <TablePagination
-                                meta={purchases.meta}
-                                baseUrl="/fleet/purchases"
-                                query={{
-                                    search: filters.search || undefined,
-                                    store_id: filters.store_id || undefined,
-                                    supplier_party_id:
-                                        filters.supplier_party_id || undefined,
-                                    payment_status:
-                                        filters.payment_status || undefined,
-                                }}
-                            />
-                        </div>
+                        <TablePagination
+                            meta={purchases.meta}
+                            baseUrl="/fleet/purchases"
+                            query={{
+                                search: filters.search || undefined,
+                                store_id: filters.store_id || undefined,
+                                supplier_party_id:
+                                    filters.supplier_party_id || undefined,
+                                payment_status:
+                                    filters.payment_status || undefined,
+                            }}
+                        />
                     </>
                 )}
             </AppIndexListCard>

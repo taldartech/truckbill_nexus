@@ -63,8 +63,10 @@
 .lrf-page__toolbar-actions {
     display: inline-flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 0.45rem;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    margin-left: auto;
 }
 
 .lrf-page__toolbar-actions .btn {
@@ -2344,8 +2346,10 @@
         width: auto;
         display: inline-flex;
         align-items: center;
+        justify-content: flex-end;
         gap: 0.4rem;
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
+        margin-left: auto;
     }
 
     .lrf-page__toolbar-actions .btn {
@@ -2388,8 +2392,10 @@
         width: auto;
         display: inline-flex;
         align-items: center;
+        justify-content: flex-end;
         gap: 0.35rem;
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
+        margin-left: auto;
     }
 
     .lrf-page__toolbar-actions .btn {
@@ -2698,8 +2704,10 @@
         width: auto;
         display: inline-flex;
         align-items: center;
+        justify-content: flex-end;
         gap: 0.3rem;
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
+        margin-left: auto;
     }
 
     .lrf-page__toolbar-actions .btn {

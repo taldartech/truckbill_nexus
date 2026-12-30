@@ -1,13 +1,6 @@
 import { Form, Head, Link, router } from '@inertiajs/react';
-import {
-    ArrowLeft,
-    FileText,
-    Printer,
-    ReceiptText,
-    RotateCcw,
-} from 'lucide-react';
+import { FileText, Printer, ReceiptText, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { AppIconAction } from '@/components/app-icon-action';
 import {
     ArchivedRecordBanner,
     type ArchivedRecordInfo,
@@ -172,12 +165,16 @@ export default function BrokerInvoiceShow({
     return (
         <>
             <Head title={`Invoice ${invoice.invoice_number}`} />
-            <FbDetailPage title={`Invoice ${invoice.invoice_number}`}>
+            <FbDetailPage
+                title={`Invoice ${invoice.invoice_number}`}
+                backHref={urls.index}
+                backLabel={
+                    is_archived ? 'Back to Archived Invoices' : 'All invoices'
+                }
+            >
                 {is_archived ? (
                     <ArchivedRecordBanner
                         info={archived_info}
-                        backHref={urls.index}
-                        backLabel="Back to Archived Invoices"
                         recordLabel="invoice"
                         className="mb-3"
                     />
@@ -212,17 +209,6 @@ export default function BrokerInvoiceShow({
                                 }
                                 actions={
                                     <>
-                                        <AppIconAction
-                                            icon={ArrowLeft}
-                                            label={
-                                                is_archived
-                                                    ? 'Back to Archived Invoices'
-                                                    : 'All invoices'
-                                            }
-                                            href={urls.index}
-                                            variant="outline"
-                                            size="sm"
-                                        />
                                         {permissions.can_edit && urls.edit ? (
                                             <Button
                                                 asChild

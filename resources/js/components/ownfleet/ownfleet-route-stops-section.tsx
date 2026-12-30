@@ -689,6 +689,31 @@ export function OwnFleetRouteStopsSection({
                             />
                         </div>
 
+                        {/* Row 1 Col 4: Pickup Date */}
+                        <div className="trf-lf">
+                            <div className="trf-field-head">
+                                <label
+                                    htmlFor={`leg_${index}_pickup_date`}
+                                    className="trf-lf__lbl"
+                                >
+                                    Pickup Date
+                                    <span className="trf-pf__req">*</span>
+                                </label>
+                            </div>
+                            <input
+                                id={`leg_${index}_pickup_date`}
+                                name={`route_legs[${index}][pickup_date]`}
+                                type="date"
+                                value={leg.pickup_date}
+                                onChange={(e) =>
+                                    updateLeg(index, {
+                                        pickup_date: e.target.value,
+                                    })
+                                }
+                                className="trf-input"
+                            />
+                        </div>
+
                         {!leg.is_empty_leg &&
                         (tripType === 'round_trip' ||
                             legs.findIndex((item) => !item.is_empty_leg) ===
@@ -749,31 +774,6 @@ export function OwnFleetRouteStopsSection({
                                 />
                             </div>
                         ) : null}
-
-                        {/* Row 1 Col 4: Pickup Date */}
-                        <div className="trf-lf">
-                            <div className="trf-field-head">
-                                <label
-                                    htmlFor={`leg_${index}_pickup_date`}
-                                    className="trf-lf__lbl"
-                                >
-                                    Pickup Date
-                                    <span className="trf-pf__req">*</span>
-                                </label>
-                            </div>
-                            <input
-                                id={`leg_${index}_pickup_date`}
-                                name={`route_legs[${index}][pickup_date]`}
-                                type="date"
-                                value={leg.pickup_date}
-                                onChange={(e) =>
-                                    updateLeg(index, {
-                                        pickup_date: e.target.value,
-                                    })
-                                }
-                                className="trf-input"
-                            />
-                        </div>
 
                         {/* Row 2: Exact 6-column Cargo Strip */}
                         <div className="trf-leg__cargo-row">

@@ -368,13 +368,11 @@ export default function PartloadChallansIndex({
                             </tbody>
                         </table>
                     </div>
-                    <div className="px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={challans.meta}
-                            query={paginationQuery}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={challans.meta}
+                        query={paginationQuery}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
         </>

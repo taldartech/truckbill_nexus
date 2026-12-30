@@ -1,7 +1,6 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
-import { ArrowLeft, MapPin, Package, Save } from 'lucide-react';
+import { MapPin, Package, Save } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { AppIconAction } from '@/components/app-icon-action';
 import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
@@ -320,14 +319,8 @@ export default function BranchEnquiryCreate({
                 compact
                 title="Create enquiry"
                 description={`${company.name} · ${branch.name}`}
-                actions={
-                    <AppIconAction
-                        icon={ArrowLeft}
-                        label="Back to enquiries"
-                        href={urls.index}
-                        variant="outline"
-                    />
-                }
+                backHref={urls.index}
+                backLabel="Back to enquiries"
             >
                 <Form
                     id="enquiry-create-form"

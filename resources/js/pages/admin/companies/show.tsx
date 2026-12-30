@@ -1,18 +1,11 @@
 import { Form, Head, usePage } from '@inertiajs/react';
-import {
-    ArrowLeft,
-    Building2,
-    Copy,
-    KeyRound,
-    UserRoundCog,
-} from 'lucide-react';
+import { Building2, Copy, KeyRound, UserRoundCog } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
     DetailItem,
     PortalErrorList,
     PortalFlashBanner,
 } from '@/components/admin/portal-feedback';
-import { AppIconAction } from '@/components/app-icon-action';
 import { ConfirmationBadge } from '@/components/form-confirmation/confirmation-badges';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
@@ -175,22 +168,16 @@ export default function AdminCompanyShow({
                     />
                 }
                 actions={
-                    <div className="flex flex-wrap items-center gap-2">
-                        {can_record_direct_payment && urls.direct_payment ? (
-                            <Button asChild size="sm">
-                                <a href={urls.direct_payment}>
-                                    Record Payment & Activate Subscription
-                                </a>
-                            </Button>
-                        ) : null}
-                        <AppIconAction
-                            icon={ArrowLeft}
-                            label="Back to companies"
-                            href={urls.index}
-                            variant="outline"
-                        />
-                    </div>
+                    can_record_direct_payment && urls.direct_payment ? (
+                        <Button asChild size="sm">
+                            <a href={urls.direct_payment}>
+                                Record Payment & Activate Subscription
+                            </a>
+                        </Button>
+                    ) : null
                 }
+                backHref={urls.index}
+                backLabel="Back to companies"
             >
                 <PortalFlashBanner message={flash?.success} />
                 <PortalErrorList

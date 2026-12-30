@@ -252,16 +252,13 @@ export default function SubscriptionOverview({
                     { label: company.name },
                 ]}
                 badges={<WorkspaceStatusBadge status={company.status} />}
+                backHref="/subscriptions"
+                backLabel="Back to Subscriptions"
                 actions={
                     <>
                         <span className="rounded-md border border-border px-2 py-0.5 text-xs">
                             {lifecycle.status.replaceAll('_', ' ')}
                         </span>
-                        <Button asChild variant="outline" size="sm">
-                            <Link href="/subscriptions">
-                                Back to Subscriptions
-                            </Link>
-                        </Button>
                         <Button asChild variant="outline" size="sm">
                             <Link href={`/companies/${company.id}/settings`}>
                                 View Company

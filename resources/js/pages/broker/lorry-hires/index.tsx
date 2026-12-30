@@ -830,13 +830,11 @@ export default function LorryHiresIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={lorryHires.meta}
-                            query={filterQuery}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={lorryHires.meta}
+                        query={filterQuery}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
 

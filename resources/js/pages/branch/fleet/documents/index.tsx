@@ -1262,25 +1262,22 @@ export default function VehicleDocumentsIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={links.index}
-                            meta={documents.meta}
-                            query={{
-                                q: filters.q || undefined,
-                                vehicle_id: filters.vehicle_id || undefined,
-                                vehicle_document_type_id:
-                                    filters.vehicle_document_type_id ||
-                                    undefined,
-                                status: filters.status || undefined,
-                                expiry_from: filters.expiry_from || undefined,
-                                expiry_to: filters.expiry_to || undefined,
-                                include_superseded: filters.include_superseded
-                                    ? 1
-                                    : undefined,
-                            }}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={links.index}
+                        meta={documents.meta}
+                        query={{
+                            q: filters.q || undefined,
+                            vehicle_id: filters.vehicle_id || undefined,
+                            vehicle_document_type_id:
+                                filters.vehicle_document_type_id || undefined,
+                            status: filters.status || undefined,
+                            expiry_from: filters.expiry_from || undefined,
+                            expiry_to: filters.expiry_to || undefined,
+                            include_superseded: filters.include_superseded
+                                ? 1
+                                : undefined,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import { PageHeaderBackActions } from '@/components/app-back-button';
 import { cn } from '@/lib/utils';
 
 type SectionAccent = 'booking' | 'parties' | 'goods' | 'charges' | 'shipment';
@@ -37,32 +37,25 @@ export function PartloadBiltyFormPage({
 }) {
     return (
         <div className="w-full min-w-0 space-y-4 pb-8">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="app-page-header">
                 <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-lg font-semibold tracking-tight sm:text-xl">
-                            {title}
-                        </h1>
-                        {backHref ? (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-8"
-                                asChild
-                            >
-                                <a href={backHref}>← {backLabel}</a>
-                            </Button>
-                        ) : null}
-                    </div>
+                    <h1 className="text-lg font-semibold tracking-tight sm:text-xl">
+                        {title}
+                    </h1>
                     {subtitle ? (
                         <p className="text-sm text-muted-foreground">
                             {subtitle}
                         </p>
                     ) : null}
                 </div>
-                {actions ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                        {actions}
+                {actions || backHref ? (
+                    <div className="app-page-header__actions">
+                        <PageHeaderBackActions
+                            actions={actions}
+                            backHref={backHref}
+                            backLabel={backLabel}
+                            nativeBack
+                        />
                     </div>
                 ) : null}
             </div>

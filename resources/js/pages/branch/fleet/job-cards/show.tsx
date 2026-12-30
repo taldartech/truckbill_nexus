@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import {
     CheckCircle2,
     Download,
@@ -8,6 +8,7 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { AppBackButton } from '@/components/app-back-button';
 import { AppIndexPage } from '@/components/app-index-page';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
@@ -190,7 +191,7 @@ export default function JobCardShow({
     return (
         <AppIndexPage>
             <Head title={`Job Card ${job_card.job_card_number}`} />
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="app-page-header mb-3">
                 <div>
                     <h1 className="text-lg font-semibold">
                         Job Card {job_card.job_card_number}
@@ -199,10 +200,7 @@ export default function JobCardShow({
                         {job_card.vehicle_number} · {job_card.workshop_name}
                     </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button asChild variant="outline" size="sm">
-                        <Link href={links.index}>Back</Link>
-                    </Button>
+                <div className="app-page-header__actions">
                     <Button asChild variant="outline" size="sm">
                         <a href={links.print} data-testid="job-card-print">
                             <Printer className="mr-1 size-4" />
@@ -251,6 +249,7 @@ export default function JobCardShow({
                             Cancel
                         </Button>
                     ) : null}
+                    <AppBackButton href={links.index} />
                 </div>
             </div>
 

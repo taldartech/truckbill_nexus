@@ -211,16 +211,15 @@ export default function BillingProfileForm({ mode, profile, links }: Props) {
                         : 'Changes require confirmation and audit remark. Historical approved invoices remain immutable.'
                 }
                 actions={
-                    <div className="flex flex-wrap gap-2">
-                        {links.show ? (
-                            <Button asChild variant="outline" size="sm">
-                                <Link href={links.show}>Back to Profile</Link>
-                            </Button>
-                        ) : null}
+                    links.show ? (
                         <Button asChild variant="outline" size="sm">
                             <Link href={links.index}>All Billing Profiles</Link>
                         </Button>
-                    </div>
+                    ) : null
+                }
+                backHref={links.show ?? links.index}
+                backLabel={
+                    links.show ? 'Back to Profile' : 'All Billing Profiles'
                 }
             >
                 <PortalFlashBanner message={flash?.success} />

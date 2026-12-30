@@ -345,21 +345,19 @@ export default function PartloadInwardsIndex({
                             </tbody>
                         </table>
                     </div>
-                    <div className="px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={inwards.meta}
-                            query={{
-                                search: filters.search || undefined,
-                                from_date: filters.from_date || undefined,
-                                to_date: filters.to_date || undefined,
-                                from_station_id:
-                                    filters.from_station_id || undefined,
-                                vehicle_id: filters.vehicle_id || undefined,
-                                all_dates: '1',
-                            }}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={inwards.meta}
+                        query={{
+                            search: filters.search || undefined,
+                            from_date: filters.from_date || undefined,
+                            to_date: filters.to_date || undefined,
+                            from_station_id:
+                                filters.from_station_id || undefined,
+                            vehicle_id: filters.vehicle_id || undefined,
+                            all_dates: '1',
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
 

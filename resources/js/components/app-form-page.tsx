@@ -11,12 +11,16 @@ export function AppFormPage({
     title,
     description,
     actions,
+    backHref,
+    backLabel = 'Back',
     children,
     className,
 }: {
     title?: string;
     description?: string;
     actions?: ReactNode;
+    backHref?: string | null;
+    backLabel?: string;
     children: ReactNode;
     className?: string;
 }) {
@@ -31,7 +35,8 @@ export function AppFormPage({
     if (
         title === undefined &&
         description === undefined &&
-        actions === undefined
+        actions === undefined &&
+        backHref === undefined
     ) {
         return body;
     }
@@ -41,6 +46,8 @@ export function AppFormPage({
             title={title ?? ''}
             description={description}
             actions={actions}
+            backHref={backHref}
+            backLabel={backLabel}
         >
             {body}
         </OwnerPageHeader>

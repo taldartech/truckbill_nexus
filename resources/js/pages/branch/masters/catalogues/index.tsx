@@ -250,20 +250,18 @@ export default function CataloguesIndex({
                     </div>
 
                     {items.meta.current_page !== undefined ? (
-                        <div className="border-t border-[#e5e7eb] px-4 py-3">
-                            <TablePagination
-                                baseUrl={links.index}
-                                meta={{
-                                    current_page: items.meta.current_page ?? 1,
-                                    last_page: items.meta.last_page ?? 1,
-                                    total: items.meta.total,
-                                }}
-                                query={{
-                                    q: filters.q || undefined,
-                                    type: filters.type,
-                                }}
-                            />
-                        </div>
+                        <TablePagination
+                            baseUrl={links.index}
+                            meta={{
+                                current_page: items.meta.current_page ?? 1,
+                                last_page: items.meta.last_page ?? 1,
+                                total: items.meta.total,
+                            }}
+                            query={{
+                                q: filters.q || undefined,
+                                type: filters.type,
+                            }}
+                        />
                     ) : null}
                 </AppIndexListCard>
 

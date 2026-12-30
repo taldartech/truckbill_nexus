@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, IndianRupee, Pencil } from 'lucide-react';
+import { IndianRupee, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -153,7 +153,11 @@ export default function LinkedBiltyShow({
     return (
         <>
             <Head title={`Linked bilty ${group.group_number}`} />
-            <FbDetailPage title={`Linked bilty ${group.group_number}`}>
+            <FbDetailPage
+                title={`Linked bilty ${group.group_number}`}
+                backHref={urls.index}
+                backLabel="Linked Bilties"
+            >
                 <FbDetailLayout
                     main={
                         <>
@@ -166,13 +170,6 @@ export default function LinkedBiltyShow({
                                 }
                                 actions={
                                     <div className="flex flex-wrap gap-2">
-                                        <AppIconAction
-                                            icon={ArrowLeft}
-                                            label="Linked Bilties"
-                                            href={urls.index}
-                                            variant="outline"
-                                            size="sm"
-                                        />
                                         {urls.edit ? (
                                             <AppIconAction
                                                 icon={Pencil}

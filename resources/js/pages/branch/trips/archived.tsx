@@ -1,5 +1,5 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Eye, Filter, RotateCcw } from 'lucide-react';
+import { Head, router } from '@inertiajs/react';
+import { Eye, Filter, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -120,15 +120,8 @@ export default function TripsArchivedIndex({
             <AppIndexPage>
                 <AppIndexListCard
                     title="Archived Bilties"
-                    toolbar={
-                        <Link
-                            href={urls.bilty_register}
-                            className="app-index-header-btn gap-1.5"
-                        >
-                            <ArrowLeft className="size-3.5" aria-hidden />
-                            Back to Bilty Register
-                        </Link>
-                    }
+                    backHref={urls.bilty_register}
+                    backLabel="Back to Bilty Register"
                 >
                     <AppIndexFilters
                         onSubmit={applyFilters}
@@ -451,19 +444,17 @@ export default function TripsArchivedIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={trips.meta}
-                            query={{
-                                q: filters.q || undefined,
-                                workflow: filters.workflow || undefined,
-                                status: filters.status || undefined,
-                                from_date: filters.from_date || undefined,
-                                to_date: filters.to_date || undefined,
-                            }}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={trips.meta}
+                        query={{
+                            q: filters.q || undefined,
+                            workflow: filters.workflow || undefined,
+                            status: filters.status || undefined,
+                            from_date: filters.from_date || undefined,
+                            to_date: filters.to_date || undefined,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
         </>

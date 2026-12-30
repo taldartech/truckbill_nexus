@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, FileText, Pencil, Wallet } from 'lucide-react';
+import { FileText, Pencil, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import { AuditHistoryAction } from '@/components/audit-history-action';
@@ -106,7 +106,14 @@ export default function PartyShow({
     return (
         <>
             <Head title={party.name} />
-            <FbDetailPage className="space-y-4">
+            <FbDetailPage
+                className="space-y-4"
+                title={party.name}
+                backHref={links.index}
+                backLabel={
+                    driverMasterContext ? 'Back to drivers' : 'Back to parties'
+                }
+            >
                 {flash?.success ? (
                     <p
                         role="status"
@@ -122,16 +129,6 @@ export default function PartyShow({
                     meta={<PartyRoleBadges labels={party.roles} />}
                     actions={
                         <>
-                            <AppIconAction
-                                icon={ArrowLeft}
-                                label={
-                                    driverMasterContext
-                                        ? 'Back to drivers'
-                                        : 'Back to parties'
-                                }
-                                href={links.index}
-                                size="sm"
-                            />
                             {bookBalance?.can_manage &&
                             bookBalance.store_url ? (
                                 <AppIconAction

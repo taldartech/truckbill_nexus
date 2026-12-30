@@ -1,6 +1,4 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
-import { AppIconAction } from '@/components/app-icon-action';
 import { PageShell } from '@/components/page-shell';
 import ShellEmptyState from '@/components/shell-empty-state';
 import { Button } from '@/components/ui/button';
@@ -16,14 +14,8 @@ export default function LorryReceiptBlocked({ reason, urls }: Props) {
             <Head title="LR unavailable" />
             <PageShell
                 title="Cannot create lorry receipt"
-                actions={
-                    <AppIconAction
-                        icon={ArrowLeft}
-                        label="Back to lorry receipts"
-                        href={urls.index}
-                        variant="outline"
-                    />
-                }
+                backHref={urls.index}
+                backLabel="Back to lorry receipts"
             >
                 <ShellEmptyState
                     title="Workflow context unavailable"

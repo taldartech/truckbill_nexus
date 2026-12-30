@@ -1,10 +1,7 @@
-import { Link } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
 import {
     ResponsiveDataTable,
     type DataTableColumn,
 } from '@/components/data-table';
-import { Button } from '@/components/ui/button';
 import { formatDisplayDateSmart } from '@/lib/dates';
 import { useMemo } from 'react';
 
@@ -44,7 +41,6 @@ type DiffRow = AuditDetailEntry['diff']['rows'][number];
 
 type Props = {
     entry: AuditDetailEntry;
-    indexUrl: string;
     titlePrefix?: string;
 };
 
@@ -63,7 +59,6 @@ function displayValue(value: unknown): string {
 
 export function AuditDetailPanel({
     entry,
-    indexUrl,
     titlePrefix = 'Audit entry',
 }: Props) {
     const columns = useMemo<DataTableColumn<DiffRow>[]>(
@@ -100,22 +95,14 @@ export function AuditDetailPanel({
 
     return (
         <div className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h1 className="text-xl font-semibold tracking-tight">
-                        {titlePrefix}
-                    </h1>
-                    <p className="text-sm text-muted-foreground">
-                        {entry.summary ??
-                            `${entry.subject_label ?? entry.subject_type} · ${entry.action}`}
-                    </p>
-                </div>
-                <Button asChild variant="outline" className="gap-2">
-                    <Link href={indexUrl}>
-                        <ArrowLeft className="size-4" aria-hidden />
-                        Back to list
-                    </Link>
-                </Button>
+            <div>
+                <h1 className="text-xl font-semibold tracking-tight">
+                    {titlePrefix}
+                </h1>
+                <p className="text-sm text-muted-foreground">
+                    {entry.summary ??
+                        `${entry.subject_label ?? entry.subject_type} · ${entry.action}`}
+                </p>
             </div>
 
             <dl className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">

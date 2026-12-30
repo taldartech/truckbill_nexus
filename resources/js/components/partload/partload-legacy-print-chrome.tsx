@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Link } from '@inertiajs/react';
 import { Download } from 'lucide-react';
+import { AppBackButton } from '@/components/app-back-button';
 import { Button } from '@/components/ui/button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { printPdfFromUrl } from '@/lib/print-pdf';
@@ -121,11 +121,9 @@ export function PartloadLegacyPrintShell({
     return (
         <PrintDocumentShell printTemplate={printTemplate} className={className}>
             {showToolbar ? (
-                <div className="pl-print-toolbar flex items-center justify-between gap-3 print:hidden">
-                    <Button asChild variant="secondary">
-                        <Link href={backHref}>{backLabel}</Link>
-                    </Button>
-                    <div className="flex items-center gap-2">
+                <div className="pl-print-toolbar app-page-header print:hidden">
+                    <div />
+                    <div className="app-page-header__actions">
                         {pdfDownloadUrl ? (
                             <Button asChild variant="outline">
                                 <a
@@ -147,6 +145,7 @@ export function PartloadLegacyPrintShell({
                         >
                             {printLabel}
                         </Button>
+                        <AppBackButton href={backHref} label={backLabel} />
                     </div>
                 </div>
             ) : null}

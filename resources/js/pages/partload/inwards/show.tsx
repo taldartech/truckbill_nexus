@@ -76,13 +76,10 @@ export default function PartloadInwardShow({ inward, urls }: Props) {
             <AppIndexPage>
                 <AppIndexListCard
                     title={`Inward ${inward.inward_number}`}
+                    backHref={urls.index}
+                    backLabel="Register"
                     toolbar={
                         <div className="flex flex-wrap gap-2">
-                            {urls.index ? (
-                                <Button asChild variant="outline" size="sm">
-                                    <Link href={urls.index}>Register</Link>
-                                </Button>
-                            ) : null}
                             {inward.can_edit && urls.edit ? (
                                 <Button asChild variant="outline" size="sm">
                                     <Link href={urls.edit}>Edit</Link>

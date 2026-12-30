@@ -608,13 +608,8 @@ export default function PartloadLoadingReportCreate({
             <AppIndexPage>
                 <AppIndexListCard
                     title="Generate Loading Report"
-                    toolbar={
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={urls.pending_loading}>
-                                Pending Loading
-                            </Link>
-                        </Button>
-                    }
+                    backHref={urls.pending_loading}
+                    backLabel="Pending Loading"
                 >
                     <form
                         id={FORM_ID}

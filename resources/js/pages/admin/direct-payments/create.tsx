@@ -1,11 +1,9 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
     PortalErrorList,
     PortalFlashBanner,
 } from '@/components/admin/portal-feedback';
-import { AppIconAction } from '@/components/app-icon-action';
 import { FormSection } from '@/components/form-section';
 import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
@@ -384,14 +382,8 @@ export default function AdminDirectPaymentCreate({
             <Head title="Record payment & activate subscription" />
             <PageShell
                 title="Record payment"
-                actions={
-                    <AppIconAction
-                        icon={ArrowLeft}
-                        label="Back to register"
-                        href={urls.index}
-                        variant="outline"
-                    />
-                }
+                backHref={urls.index}
+                backLabel="Back to register"
             >
                 <PortalFlashBanner message={flash?.success} />
                 <PortalErrorList errors={errors} />

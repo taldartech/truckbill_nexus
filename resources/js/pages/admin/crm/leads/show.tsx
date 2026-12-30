@@ -1,6 +1,5 @@
 import { Form, Head, usePage } from '@inertiajs/react';
 import {
-    ArrowLeft,
     Check,
     Copy,
     Mail,
@@ -464,14 +463,10 @@ export default function CrmLeadShow({
                                 Delete
                             </Button>
                         ) : null}
-                        <AppIconAction
-                            icon={ArrowLeft}
-                            label="Back to leads"
-                            href={urls.index}
-                            variant="outline"
-                        />
                     </div>
                 }
+                backHref={urls.index}
+                backLabel="Back to leads"
             >
                 <PortalFlashBanner message={flash?.success} />
                 <PortalErrorList errors={errors} />

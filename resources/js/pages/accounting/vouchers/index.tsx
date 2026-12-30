@@ -1,7 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Eye, Plus } from 'lucide-react';
 import type { FormEvent } from 'react';
-import { AccountingBackAction } from '@/components/accounting/accounting-back-action';
 import {
     AccountingReportExportActions,
     type AccountingReportExportUrls,
@@ -114,6 +113,8 @@ export default function AccountingDayBook({
             <AppIndexPage>
                 <AppIndexListCard
                     title={`${pageTitle}${selectedYearLabel ? ` · FY ${selectedYearLabel}` : ''}`}
+                    backHref={urls.workspace}
+                    backLabel="Back to Accounting"
                     toolbar={
                         <>
                             {export_urls ? (
@@ -121,7 +122,6 @@ export default function AccountingDayBook({
                                     exportUrls={export_urls}
                                 />
                             ) : null}
-                            <AccountingBackAction href={urls.workspace} />
                             {permissions.can_create ? (
                                 <Link
                                     href={urls.create}
@@ -268,19 +268,17 @@ export default function AccountingDayBook({
                             </tbody>
                         </table>
                     </div>
-                    <div className="px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={vouchers.meta}
-                            query={{
-                                financial_year_id:
-                                    filters.financial_year_id || undefined,
-                                from_date: filters.from_date || undefined,
-                                to_date: filters.to_date || undefined,
-                                voucher_type: filters.voucher_type || undefined,
-                            }}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={vouchers.meta}
+                        query={{
+                            financial_year_id:
+                                filters.financial_year_id || undefined,
+                            from_date: filters.from_date || undefined,
+                            to_date: filters.to_date || undefined,
+                            voucher_type: filters.voucher_type || undefined,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
         </>

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { AppBackButton } from '@/components/app-back-button';
 import { AppCardHeader } from '@/components/app-card-header';
 import { financialToneClass } from '@/lib/financial-tone';
 import type { FinancialTone } from '@/lib/financial-tone';
@@ -6,19 +7,34 @@ import { cn } from '@/lib/utils';
 
 export function FbDetailPage({
     title,
+    backHref,
+    backLabel = 'Back',
     children,
     className,
 }: {
     title?: string;
+    backHref?: string | null;
+    backLabel?: string;
     children: ReactNode;
     className?: string;
 }) {
     return (
         <div className={cn('fb-detail-page app-index-page', className)}>
-            {title ? (
-                <h1 className="mb-3 text-lg font-semibold text-slate-900">
-                    {title}
-                </h1>
+            {title || backHref ? (
+                <div className="app-page-header mb-3">
+                    {title ? (
+                        <h1 className="text-lg font-semibold text-slate-900">
+                            {title}
+                        </h1>
+                    ) : (
+                        <span />
+                    )}
+                    {backHref ? (
+                        <div className="app-page-header__actions">
+                            <AppBackButton href={backHref} label={backLabel} />
+                        </div>
+                    ) : null}
+                </div>
             ) : null}
             {children}
         </div>

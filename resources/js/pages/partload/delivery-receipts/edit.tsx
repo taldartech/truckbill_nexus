@@ -343,11 +343,7 @@ export default function PartloadDeliveryReceiptEdit({
             <AppIndexPage>
                 <AppIndexListCard
                     title={`Edit Delivery Receipt ${deliveryReceipt.dr_number}`}
-                    toolbar={
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={urls.show}>Back</Link>
-                        </Button>
-                    }
+                    backHref={urls.show}
                 >
                     <div className="px-4 pt-3">
                         <PartloadDeliveryReceiptBiltyContextPanel

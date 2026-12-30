@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import {
     PortalErrorList,
@@ -237,20 +237,17 @@ export default function AdminRoleEdit({
                 title={`${role.name} · Permissions`}
                 description={`Domain: ${role.domain.toUpperCase()} · Slug: ${role.slug}`}
                 badges={
-                    <WorkspaceStatusBadge
-                        status={role.is_active ? 'Active' : 'Deactivated'}
-                    />
-                }
-                actions={
-                    <div className="flex flex-wrap items-center gap-2">
+                    <>
+                        <WorkspaceStatusBadge
+                            status={role.is_active ? 'Active' : 'Deactivated'}
+                        />
                         <Badge variant="outline" className="capitalize">
                             {role.domain} role
                         </Badge>
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={links.index}>Back to Roles</Link>
-                        </Button>
-                    </div>
+                    </>
                 }
+                backHref={links.index}
+                backLabel="Back to Roles"
             >
                 <PortalFlashBanner message={flash?.success} />
                 <PortalErrorList

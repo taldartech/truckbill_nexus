@@ -17,7 +17,7 @@ import {
     FbInfoItem,
 } from '@/components/fb-detail';
 import { toneWhenNonZero } from '@/lib/financial-tone';
-import { ArrowLeft, Eye, FileText, Pencil, Printer } from 'lucide-react';
+import { Eye, FileText, Pencil, Printer } from 'lucide-react';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
@@ -113,7 +113,11 @@ export default function VoucherShow({
     return (
         <>
             <Head title={`Voucher ${voucher.voucher_number}`} />
-            <FbDetailPage title={`Voucher ${voucher.voucher_number}`}>
+            <FbDetailPage
+                title={`Voucher ${voucher.voucher_number}`}
+                backHref={urls.index}
+                backLabel="Back to list"
+            >
                 <FbDetailLayout
                     main={
                         <>
@@ -126,13 +130,6 @@ export default function VoucherShow({
                                 }
                                 actions={
                                     <>
-                                        <AppIconAction
-                                            icon={ArrowLeft}
-                                            label="Back to list"
-                                            href={urls.index}
-                                            variant="outline"
-                                            size="sm"
-                                        />
                                         {permissions.can_status &&
                                         nextStatus ? (
                                             <Button

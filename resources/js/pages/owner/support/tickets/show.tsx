@@ -1,4 +1,4 @@
-import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { Form, Head, usePage } from '@inertiajs/react';
 import {
     SupportAttachmentField,
     SupportAttachmentList,
@@ -56,11 +56,8 @@ export default function OwnerSupportTicketShow({
             <PageShell
                 title={ticket.ticket_number}
                 description={ticket.subject}
-                actions={
-                    <Button variant="outline" asChild>
-                        <Link href={urls.index}>Back to tickets</Link>
-                    </Button>
-                }
+                backHref={urls.index}
+                backLabel="Back to tickets"
             >
                 <PortalFlashBanner message={flash?.success} />
                 <div className="mb-6 flex flex-wrap gap-3 text-sm text-muted-foreground">

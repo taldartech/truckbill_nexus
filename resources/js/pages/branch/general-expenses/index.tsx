@@ -280,13 +280,11 @@ export default function GeneralExpensesIndex({
                         </table>
                     </div>
 
-                    <div className="px-3 pb-3 sm:px-4 [&_nav]:items-center">
-                        <TablePagination
-                            baseUrl={links.index}
-                            meta={expenses.meta}
-                            query={filters}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={links.index}
+                        meta={expenses.meta}
+                        query={filters}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
 
