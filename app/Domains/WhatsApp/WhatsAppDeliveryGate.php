@@ -115,15 +115,37 @@ final class WhatsAppDeliveryGate
     }
 
     /**
+     * Documents this person may send for the company, used to show or hide the Send option.
+     *
+     * @return list<WhatsAppMessagePurpose>
+     */
+    public function sendableDocuments(Company $company, Branch $branch, User $sender): array
+    {
+        if (! $this->availability->moduleEnabled() || ! $this->availability->customerMessagesEnabled()) {
+            return [];
+        }
+
+        $settings = WhatsAppCompanySetting::forCompany($company);
+
+        return array_values(array_filter(
+            WhatsAppMessagePurpose::cases(),
+            fn (WhatsAppMessagePurpose $purpose): bool => $purpose->requiresDocument()
+                && $purpose->isForCompanyContacts()
+                && $this->companyBlockReason($company, $purpose, $settings) === null
+                && $this->senderBlockReason($company, $branch, $purpose, $sender, $settings) === null,
+        ));
+    }
+
+    /**
      * @return array{code: string, message: string}|null
      */
-    public function companyBlockReason(Company $company, WhatsAppMessagePurpose $purpose): ?array
+    public function companyBlockReason(Company $company, WhatsAppMessagePurpose $purpose, ?WhatsAppCompanySetting $settings = null): ?array
     {
         if (! $this->availability->moduleEnabled()) {
             return $this->reason('whatsapp_disabled', 'WhatsApp is switched off.');
         }
 
-        $settings = WhatsAppCompanySetting::forCompany($company);
+        $settings ??= WhatsAppCompanySetting::forCompany($company);
 
         if (! $purpose->isForCompanyContacts()) {
             return $settings->alerts_enabled
@@ -147,8 +169,13 @@ final class WhatsAppDeliveryGate
     /**
      * @return array{code: string, message: string}|null
      */
-    public function senderBlockReason(Company $company, ?Branch $branch, WhatsAppMessagePurpose $purpose, ?User $sender): ?array
-    {
+    public function senderBlockReason(
+        Company $company,
+        ?Branch $branch,
+        WhatsAppMessagePurpose $purpose,
+        ?User $sender,
+        ?WhatsAppCompanySetting $settings = null,
+    ): ?array {
         if ($sender === null || ! $purpose->isForCompanyContacts()) {
             return null;
         }
@@ -159,11 +186,7 @@ final class WhatsAppDeliveryGate
         if ((int) $sender->id === (int) $company->owner_user_id) {
             return null;
         }
-
-        $authorized = $branch !== null
-            && WhatsAppCompanySetting::forCompany($company)->authorizesUser($sender)
-            && $this->authorizer->allowsCustomer($sender, PermissionCodes::WHATSAPP_SEND, $company, $branch);
-        if (! $authorized) {
+        if (! $this->isAuthorizedSender($company, $branch, $sender, $settings)) {
             return $this->reason('sender_not_authorized', 'You are not authorized to send WhatsApp messages for this company.');
         }
 
@@ -172,6 +195,20 @@ final class WhatsAppDeliveryGate
         }
 
         return null;
+    }
+
+    /**
+     * Whether the owner has authorized this person to message the company's contacts.
+     */
+    public function isAuthorizedSender(Company $company, ?Branch $branch, User $sender, ?WhatsAppCompanySetting $settings = null): bool
+    {
+        if ((int) $sender->id === (int) $company->owner_user_id) {
+            return true;
+        }
+
+        return $branch !== null
+            && ($settings ?? WhatsAppCompanySetting::forCompany($company))->authorizesUser($sender)
+            && $this->authorizer->allowsCustomer($sender, PermissionCodes::WHATSAPP_SEND, $company, $branch);
     }
 
     /**

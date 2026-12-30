@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { ArrowLeft, Download, Printer } from 'lucide-react';
+import { WhatsAppPdfSendButton } from '@/components/communications/whatsapp-send-button';
 import { Button } from '@/components/ui/button';
 import { printPdfFromUrl } from '@/lib/print-pdf';
 
@@ -42,6 +43,7 @@ export function PrintToolbar({
                 ) : null}
             </div>
             <div className="flex items-center gap-2">
+                <WhatsAppPdfSendButton pdfUrl={pdfDownloadUrl} />
                 {pdfDownloadUrl ? (
                     <Button asChild variant="outline" size="sm">
                         <a

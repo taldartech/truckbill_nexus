@@ -8,6 +8,7 @@ use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\WhatsApp\WhatsAppPhoneNumber;
 use App\Models\Branch;
 use App\Models\CommunicationDeliveryRequest;
 use App\Models\CommunicationTemplate;
@@ -57,7 +58,7 @@ final class DocumentCommunicationSummaryService
             : CommunicationTemplate::query()
                 ->where('is_active', true)
                 ->where('approval_status', 'approved')
-                ->whereIn('channel', ['email', 'sms', 'whatsapp'])
+                ->whereIn('channel', ['email', 'sms'])
                 ->whereIn('event_code', array_values(array_unique([$eventCode, 'document.manual_share'])))
                 ->orderBy('language')
                 ->orderBy('name')
@@ -66,13 +67,11 @@ final class DocumentCommunicationSummaryService
         $channelAvailability = [
             'email' => $this->providers->channelAvailability(CommunicationChannel::Email),
             'sms' => $this->providers->channelAvailability(CommunicationChannel::Sms),
-            'whatsapp' => $this->providers->channelAvailability(CommunicationChannel::WhatsApp),
         ];
 
         $availableCredits = [
             'email' => $this->credits->availableMicros($company, CommunicationChannel::Email),
             'sms' => $this->credits->availableMicros($company, CommunicationChannel::Sms),
-            'whatsapp' => $this->credits->availableMicros($company, CommunicationChannel::WhatsApp),
         ];
 
         $deliveries = CommunicationDeliveryRequest::query()
@@ -106,12 +105,13 @@ final class DocumentCommunicationSummaryService
             $snapshot = is_array($row->recipient_snapshot) ? $row->recipient_snapshot : [];
             $sentById = isset($snapshot['sent_by']) ? (int) $snapshot['sent_by'] : null;
             $payload = is_array($row->payload) ? $row->payload : [];
-            $recipient = $payload['to_email'] ?? $payload['to_mobile'] ?? $payload['to_whatsapp'] ?? ($snapshot['recipient_contact'] ?? '—');
+            $recipient = $payload['to_email'] ?? $payload['to_mobile'] ?? (isset($payload['to_whatsapp']) ? WhatsAppPhoneNumber::mask($payload['to_whatsapp']) : null) ?? ($snapshot['recipient_contact'] ?? '—');
 
-            $retryEligible = $canRetry && in_array($row->status, [
-                CommunicationDeliveryStatus::Failed->value,
-                CommunicationDeliveryStatus::ReconciliationRequired->value,
-            ], true) && ! $row->attempts->contains(fn ($att): bool => in_array($att->status, [
+            // An uncertain WhatsApp message may already have arrived, so it is never offered for resending here.
+            $retryableStatuses = $row->channel === CommunicationChannel::WhatsApp->value
+                ? [CommunicationDeliveryStatus::Failed->value]
+                : [CommunicationDeliveryStatus::Failed->value, CommunicationDeliveryStatus::ReconciliationRequired->value];
+            $retryEligible = $canRetry && in_array($row->status, $retryableStatuses, true) && ! $row->attempts->contains(fn ($att): bool => in_array($att->status, [
                 CommunicationDeliveryStatus::Accepted->value,
                 CommunicationDeliveryStatus::Sent->value,
                 CommunicationDeliveryStatus::Delivered->value,

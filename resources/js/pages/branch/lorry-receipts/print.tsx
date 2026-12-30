@@ -5,6 +5,7 @@ import { GstPayableByTicks } from '@/components/bilty/gst-payable-by-ticks';
 import { Button } from '@/components/ui/button';
 import { LegacyPartloadBiltyCopy } from '@/components/partload/legacy-partload-bilty-copy';
 import { PartloadBilingualBiltyCopy } from '@/components/partload/partload-bilingual-bilty-copy';
+import { WhatsAppPdfSendButton } from '@/components/communications/whatsapp-send-button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import {
@@ -787,6 +788,7 @@ function SingleLorryReceiptPrint({
                                     </button>
                                 </div>
                             ) : null}
+                            <WhatsAppPdfSendButton pdfUrl={urls.pdf} />
                             {urls.pdf ? (
                                 <Button asChild variant="outline" size="sm">
                                     <a

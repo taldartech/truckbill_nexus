@@ -47,6 +47,13 @@ final class WhatsAppPhoneNumber
         return hash_hmac('sha256', $normalized, (string) config('app.key'));
     }
 
+    public static function display(string $normalized): string
+    {
+        return str_starts_with($normalized, '91') && strlen($normalized) === 12
+            ? '+91 '.substr($normalized, 2, 5).' '.substr($normalized, 7)
+            : '+'.$normalized;
+    }
+
     public static function mask(?string $value): string
     {
         $digits = preg_replace('/\D+/', '', (string) $value) ?? '';

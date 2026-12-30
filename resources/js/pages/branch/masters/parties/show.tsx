@@ -15,6 +15,10 @@ import {
     DocumentSectionList,
     type DocumentDrawerProps,
 } from '@/components/masters/document-drawer';
+import {
+    PartyWhatsAppConsent,
+    type WhatsAppConsent,
+} from '@/components/communications/party-whatsapp-consent';
 import { PartyRoleBadges } from '@/components/masters/party-master/party-role-badges';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -64,6 +68,7 @@ type Props = {
     } | null;
     driverMasterContext?: boolean;
     documentDrawer: Omit<DocumentDrawerProps, 'open' | 'onOpenChange'> | null;
+    whatsAppConsent?: WhatsAppConsent | null;
     links: {
         index: string;
         edit: string;
@@ -97,6 +102,7 @@ export default function PartyShow({
     bookBalance = null,
     driverMasterContext = false,
     documentDrawer,
+    whatsAppConsent = null,
     links,
 }: Props) {
     const { flash } = usePage<{ flash?: { success?: string | null } }>().props;
@@ -186,6 +192,13 @@ export default function PartyShow({
                         <ProfileItems items={section.items} />
                     </FbDetailCard>
                 ))}
+
+                {whatsAppConsent ? (
+                    <PartyWhatsAppConsent
+                        consent={whatsAppConsent}
+                        partyName={party.name}
+                    />
+                ) : null}
 
                 {documentDrawer ? (
                     <FbDetailCard

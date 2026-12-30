@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { WhatsAppPdfSendButton } from '@/components/communications/whatsapp-send-button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { printPdfFromUrl } from '@/lib/print-pdf';
 import {
@@ -126,6 +127,7 @@ export function PartloadLegacyPrintShell({
                         <Link href={backHref}>{backLabel}</Link>
                     </Button>
                     <div className="flex items-center gap-2">
+                        <WhatsAppPdfSendButton pdfUrl={pdfDownloadUrl} />
                         {pdfDownloadUrl ? (
                             <Button asChild variant="outline">
                                 <a

@@ -120,6 +120,7 @@ use App\Http\Controllers\Branch\VehicleController;
 use App\Http\Controllers\Branch\VehicleDriverController;
 use App\Http\Controllers\Branch\VehicleFastagController;
 use App\Http\Controllers\Branch\VendorExpensePaymentController;
+use App\Http\Controllers\Branch\WhatsAppDocumentController;
 use App\Http\Controllers\CommunicationCallbackController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EchallanLookupController;
@@ -514,6 +515,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/communications/share', [DocumentCommunicationController::class, 'share'])->name('branch.communications.share');
         Route::post('/communications/consent', [DocumentCommunicationController::class, 'recordConsent'])->name('branch.communications.consent');
         Route::post('/communications/{deliveryRequest}/retry', [DocumentCommunicationController::class, 'retry'])->name('branch.communications.retry');
+        Route::middleware('whatsapp.enabled')->prefix('whatsapp')->name('branch.whatsapp.')->group(function (): void {
+            Route::get('/documents/{subjectType}/{subjectId}', [WhatsAppDocumentController::class, 'prepare'])
+                ->whereUuid('subjectId')
+                ->name('documents.prepare');
+            Route::post('/documents/{subjectType}/{subjectId}', [WhatsAppDocumentController::class, 'send'])
+                ->whereUuid('subjectId')
+                ->middleware('throttle:20,1')
+                ->name('documents.send');
+            Route::post('/parties/{party}/consent', [WhatsAppDocumentController::class, 'recordConsent'])->name('consent.store');
+            Route::delete('/parties/{party}/consent', [WhatsAppDocumentController::class, 'withdrawConsent'])->name('consent.destroy');
+        });
 
         Route::middleware('company.capability:platform.support')->group(function () {
             Route::get('/support/tickets', [BranchSupportTicketController::class, 'index'])->name('branch.support.tickets.index');
