@@ -48,7 +48,7 @@ export function AppIndexListCard({
             )}
         >
             <AppCardHeader
-                className="app-index-list-card__header items-center bg-[linear-gradient(135deg,#2fb36f_0%,#23965c_100%)] px-3 py-2.5 text-white sm:px-4"
+                className="app-index-list-card__header bg-[linear-gradient(135deg,#2fb36f_0%,#23965c_100%)] px-3 py-2.5 text-white sm:min-h-[calc(32px+1.25rem)] sm:items-center sm:px-4"
                 title={title}
                 titleAs={titleAs}
                 titleClassName="text-[0.95rem] font-semibold tracking-normal text-white"

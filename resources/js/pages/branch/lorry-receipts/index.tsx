@@ -252,7 +252,7 @@ function CreateBiltyAction({ action }: { action: CreateAction }) {
             className="app-index-header-btn gap-1.5"
         >
             <Plus className="size-3.5" aria-hidden />
-            Add New Good Receipt (Bilty)
+            Add Bilty
         </Link>
     );
 }
