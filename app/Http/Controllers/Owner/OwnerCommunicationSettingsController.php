@@ -139,6 +139,7 @@ final class OwnerCommunicationSettingsController extends Controller
 
         $deliveries = CommunicationDeliveryRequest::query()
             ->where('company_id', $company->id)
+            ->where('channel', '!=', CommunicationChannel::WhatsApp->value)
             ->with(['attempts' => fn ($q) => $q->orderByDesc('attempt_number')])
             ->orderByDesc('created_at')
             ->limit(30)
@@ -199,7 +200,7 @@ final class OwnerCommunicationSettingsController extends Controller
             'recent_deliveries' => $deliveries->map(function (CommunicationDeliveryRequest $row) use ($company): array {
                 $snapshot = is_array($row->recipient_snapshot) ? $row->recipient_snapshot : [];
                 $payload = is_array($row->payload) ? $row->payload : [];
-                $recipient = $payload['to_email'] ?? $payload['to_mobile'] ?? $payload['to_whatsapp'] ?? ($snapshot['recipient_contact'] ?? 'In-app / Party');
+                $recipient = $payload['to_email'] ?? $payload['to_mobile'] ?? ($snapshot['recipient_contact'] ?? 'In-app / Party');
                 $latestAttempt = $row->attempts->first();
                 $canRetry = in_array($row->status, [
                     CommunicationDeliveryStatus::Failed->value,
@@ -316,7 +317,7 @@ final class OwnerCommunicationSettingsController extends Controller
     {
         $user = $this->authorizeOwnerPanel($request, $company, $this->access)['user'];
 
-        if ($deliveryRequest->company_id !== $company->id) {
+        if ($deliveryRequest->company_id !== $company->id || $deliveryRequest->channel === CommunicationChannel::WhatsApp->value) {
             abort(404);
         }
 

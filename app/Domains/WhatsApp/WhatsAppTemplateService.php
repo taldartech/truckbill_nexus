@@ -128,6 +128,25 @@ final class WhatsAppTemplateService
     }
 
     /**
+     * Messages that currently have a usable template in any language.
+     *
+     * @return list<WhatsAppMessagePurpose>
+     */
+    public function readyPurposes(): array
+    {
+        $ready = WhatsAppTemplateMapping::query()
+            ->with('template')
+            ->where('is_active', true)
+            ->get()
+            ->filter(fn (WhatsAppTemplateMapping $mapping): bool => $this->problemFor($mapping->purpose, $mapping->template) === null)
+            ->map(fn (WhatsAppTemplateMapping $mapping): WhatsAppMessagePurpose => $mapping->purpose)
+            ->unique()
+            ->all();
+
+        return array_values($ready);
+    }
+
+    /**
      * Why a template cannot carry this message, or null when it can.
      */
     public function problemFor(WhatsAppMessagePurpose $purpose, WhatsAppTemplate $template): ?string

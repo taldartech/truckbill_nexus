@@ -144,6 +144,7 @@ use App\Http\Controllers\Owner\OwnerStationeryLayoutsController;
 use App\Http\Controllers\Owner\OwnerSubscriptionController;
 use App\Http\Controllers\Owner\OwnerSubscriptionsController;
 use App\Http\Controllers\Owner\OwnerUsersController;
+use App\Http\Controllers\Owner\OwnerWhatsAppController;
 use App\Http\Controllers\Owner\SupportTicketAttachmentController as OwnerSupportTicketAttachmentController;
 use App\Http\Controllers\Owner\SupportTicketController as OwnerSupportTicketController;
 use App\Http\Controllers\SarathiLookupController;
@@ -386,6 +387,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('owner.communication-settings.preferences');
         Route::post('/companies/{company}/communication-settings/deliveries/{deliveryRequest}/retry', [OwnerCommunicationSettingsController::class, 'retryDelivery'])
             ->name('owner.communication-settings.deliveries.retry');
+
+        Route::middleware('whatsapp.enabled')->group(function (): void {
+            Route::get('/companies/{company}/whatsapp', [OwnerWhatsAppController::class, 'show'])
+                ->name('owner.whatsapp.show');
+            Route::put('/companies/{company}/whatsapp', [OwnerWhatsAppController::class, 'update'])
+                ->name('owner.whatsapp.update');
+        });
 
         Route::get('/companies/{company}/users/{membership}', [OwnerUsersController::class, 'show'])
             ->name('owner.companies.users.show');

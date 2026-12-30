@@ -130,6 +130,7 @@ export function useAppNavigation(): AppNavigation {
             categories = buildOwnerNavigation({
                 ownsAnyCompany,
                 scopedCompanyId: scopedOwnerCompanyId,
+                whatsAppEnabled,
             });
         } else {
             navWorkspace = 'owner';
