@@ -176,11 +176,9 @@ export default function PartloadDeliveryReceiptShow({
             <AppIndexPage>
                 <AppIndexListCard
                     title={`Delivery Receipt ${deliveryReceipt.dr_number}`}
+                    backHref={urls.index}
                     toolbar={
                         <div className="flex flex-wrap gap-2">
-                            <Button asChild variant="outline" size="sm">
-                                <Link href={urls.index}>Back</Link>
-                            </Button>
                             {permissions.can_edit ? (
                                 <Button asChild size="sm">
                                     <Link href={urls.edit}>Edit</Link>

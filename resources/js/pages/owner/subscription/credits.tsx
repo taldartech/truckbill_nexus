@@ -1,11 +1,10 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import {
     ResponsiveDataTable,
     type DataTableColumn,
 } from '@/components/data-table';
 import { CompanyOwnerPageShell } from '@/components/owner/owner-page-header';
-import { Button } from '@/components/ui/button';
 import { formatDisplayDateSmart } from '@/lib/dates';
 import { formatPercent, formatQuantity } from '@/lib/display-format';
 
@@ -91,13 +90,12 @@ export default function SubscriptionCredits({
                 company={company}
                 ownerPanelScope={ownerPanelScope}
                 section="Credits & quotas"
+                backHref={links.overview}
+                backLabel="Back to overview"
             >
                 <p className="text-sm text-muted-foreground">
                     {presentation_note}
                 </p>
-                <Button asChild variant="outline" className="self-start">
-                    <Link href={links.overview}>Back to overview</Link>
-                </Button>
                 <section className="space-y-3">
                     <h2 className="font-semibold">Broker / Partload quotas</h2>
                     {quotas.length === 0 ? (

@@ -21,8 +21,7 @@ test('internal super admin seeder creates exactly one verified internal super ad
     $this->seed(InternalSuperAdminSeeder::class);
 
     $admins = User::query()
-        ->where('identity_type', IdentityType::Internal->value)
-        ->where('is_super_admin', true)
+        ->superAdmins()
         ->whereNull('deactivated_at')
         ->get();
 
@@ -53,7 +52,7 @@ test('internal super admin seeder is idempotent and preserves passwords', functi
     $this->seed(InternalSuperAdminSeeder::class);
     $this->seed(InternalSuperAdminSeeder::class);
 
-    expect(User::query()->where('is_super_admin', true)->count())->toBe(1)
+    expect(User::query()->superAdmins()->count())->toBe(1)
         ->and($admin->fresh()?->password)->toBe($originalHash)
         ->and(Hash::check('testing-super-admin-secret', (string) $admin->fresh()?->password))->toBeTrue();
 });
@@ -93,5 +92,5 @@ test('default database seeder does not create demo companies or owners', functio
 
     expect(Company::query()->count())->toBe(0)
         ->and(User::query()->where('identity_type', IdentityType::Customer->value)->count())->toBe(0)
-        ->and(User::query()->where('is_super_admin', true)->count())->toBe(1);
+        ->and(User::query()->superAdmins()->count())->toBe(1);
 });

@@ -1,7 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
-    ArrowLeft,
     ChevronDown,
     ChevronUp,
     Edit3,
@@ -12,6 +11,7 @@ import {
     Truck,
 } from 'lucide-react';
 import { useState } from 'react';
+import { AppBackButton } from '@/components/app-back-button';
 import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
 import { BookingDetailsSection } from '@/components/enquiries/booking-details-section';
 import { FinalizeTransporterDialog } from '@/components/enquiries/finalize-transporter-dialog';
@@ -301,16 +301,12 @@ export default function BranchEnquiryShow({
             <PageShell>
                 <div className="space-y-4">
                     {/* Compact Page Header (§13) */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3 md:p-4">
+                    <div className="app-page-header rounded-lg border bg-card p-3 md:p-4">
                         <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                                <Link
-                                    href={urls.index ?? '/enquiries'}
-                                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                                >
-                                    <ArrowLeft className="size-3.5" />
+                                <span className="text-xs text-muted-foreground">
                                     Enquiries
-                                </Link>
+                                </span>
                                 <span className="text-muted-foreground">/</span>
                                 <h1 className="text-base font-semibold md:text-lg">
                                     Enquiry{' '}
@@ -350,7 +346,7 @@ export default function BranchEnquiryShow({
                             </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="app-page-header__actions">
                             {!isClosed && capabilities.edit ? (
                                 <Button
                                     type="button"
@@ -376,6 +372,10 @@ export default function BranchEnquiryShow({
                                 ) : null}
                                 {enquiry.primary_action.label}
                             </Button>
+                            <AppBackButton
+                                href={urls.index ?? '/enquiries'}
+                                label="Back to enquiries"
+                            />
                         </div>
                     </div>
 

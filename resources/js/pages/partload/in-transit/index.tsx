@@ -1,11 +1,14 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
+import { ClipboardList, Eye, Truck } from 'lucide-react';
+import { AppIconAction } from '@/components/app-icon-action';
+import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import {
-    AppIndexFilters,
-    AppIndexListCard,
-    AppIndexPage,
-} from '@/components/app-index-page';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
+    IndexFilterBar,
+    IndexFilterSelect,
+} from '@/components/index-filter-bar';
+import { IndexHeaderAction } from '@/components/index-header-action';
+import { IndexStats } from '@/components/index-stats';
+import { formatDisplayDate } from '@/lib/dates';
 import {
     formatAmount,
     formatQuantity,
@@ -51,6 +54,17 @@ type Props = {
     };
 };
 
+/** Server sends `YYYY-MM-DD HH:mm:ss` already in the application timezone. */
+function formatDispatchedAt(row: InTransitRow): string {
+    if (!row.dispatched_at) {
+        return formatDisplayDate(row.challan_date);
+    }
+
+    const [date, time = ''] = row.dispatched_at.split(' ');
+
+    return `${formatDisplayDate(date)} ${time.slice(0, 5)}`.trim();
+}
+
 export default function PartloadInTransitIndex({
     filters,
     rows,
@@ -58,199 +72,150 @@ export default function PartloadInTransitIndex({
     stationOptions,
     urls,
 }: Props) {
+    const stationFilterOptions = stationOptions.map((station) => ({
+        value: station.id,
+        label: station.name,
+    }));
+
     return (
         <>
-            <Head title="In transit" />
+            <Head title="In Transit" />
             <AppIndexPage>
                 <AppIndexListCard
-                    title="In transit"
+                    title="In Transit"
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
-                            <Button asChild variant="outline">
-                                <Link href={urls.pending_loading}>
-                                    Pending Loading
-                                </Link>
-                            </Button>
-                            <Button asChild variant="outline">
-                                <Link href={urls.challans}>Challans</Link>
-                            </Button>
+                            <IndexHeaderAction
+                                href={urls.pending_loading}
+                                icon={ClipboardList}
+                            >
+                                Pending Loading
+                            </IndexHeaderAction>
+                            <IndexHeaderAction
+                                href={urls.challans}
+                                icon={Truck}
+                            >
+                                Challans
+                            </IndexHeaderAction>
                         </div>
                     }
                 >
-                    <AppIndexFilters
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            const form = event.currentTarget;
-                            const fromStationId = (
-                                form.elements.namedItem(
-                                    'from_station_id',
-                                ) as HTMLSelectElement
-                            ).value;
-                            const toStationId = (
-                                form.elements.namedItem(
-                                    'to_station_id',
-                                ) as HTMLSelectElement
-                            ).value;
+                    <IndexFilterBar
+                        onApply={(read) =>
                             router.get(
                                 urls.index,
                                 {
-                                    from_station_id: fromStationId || undefined,
-                                    to_station_id: toStationId || undefined,
+                                    from_station_id:
+                                        read('from_station_id') || undefined,
+                                    to_station_id:
+                                        read('to_station_id') || undefined,
                                 },
                                 { preserveState: true },
-                            );
-                        }}
+                            )
+                        }
+                        onReset={() =>
+                            router.get(urls.index, {}, { replace: true })
+                        }
                     >
-                        <div className="space-y-1">
-                            <Label htmlFor="from_station_id">
-                                From Station
-                            </Label>
-                            <select
-                                id="from_station_id"
-                                name="from_station_id"
-                                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                                defaultValue={filters.from_station_id ?? ''}
-                            >
-                                <option value="">All</option>
-                                {stationOptions.map((station) => (
-                                    <option key={station.id} value={station.id}>
-                                        {station.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="to_station_id">To Station</Label>
-                            <select
-                                id="to_station_id"
-                                name="to_station_id"
-                                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                                defaultValue={filters.to_station_id ?? ''}
-                            >
-                                <option value="">All</option>
-                                {stationOptions.map((station) => (
-                                    <option key={station.id} value={station.id}>
-                                        {station.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <Button type="submit" variant="outline" className="h-9">
-                            Apply
-                        </Button>
-                    </AppIndexFilters>
+                        <IndexFilterSelect
+                            id="from_station_id"
+                            label="From Station"
+                            emptyLabel="All"
+                            options={stationFilterOptions}
+                            defaultValue={filters.from_station_id ?? ''}
+                            className="sm:w-48"
+                        />
+                        <IndexFilterSelect
+                            id="to_station_id"
+                            label="To Station"
+                            emptyLabel="All"
+                            options={stationFilterOptions}
+                            defaultValue={filters.to_station_id ?? ''}
+                            className="sm:w-48"
+                        />
+                    </IndexFilterBar>
 
-                    <div className="mb-3 flex flex-wrap gap-4 px-1 text-sm text-muted-foreground">
-                        <span>
-                            In transit: <strong>{totals.count}</strong>
-                        </span>
-                        <span>
-                            Packages:{' '}
-                            <strong>{formatQuantity(totals.packages)}</strong>
-                        </span>
-                        <span>
-                            Weight:{' '}
-                            <strong>{formatWeightKg(totals.weight_kg)}</strong>
-                        </span>
-                        <span>
-                            Amount:{' '}
-                            <strong>{formatAmount(totals.amount)}</strong>
-                        </span>
-                    </div>
+                    <IndexStats
+                        items={[
+                            { label: 'In Transit', value: totals.count },
+                            {
+                                label: 'Packages',
+                                value: formatQuantity(totals.packages),
+                            },
+                            {
+                                label: 'Weight',
+                                value: formatWeightKg(totals.weight_kg),
+                            },
+                            {
+                                label: 'Amount',
+                                value: formatAmount(totals.amount),
+                            },
+                        ]}
+                    />
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[1080px] text-left text-sm">
-                            <thead className="border-b text-muted-foreground">
+                        <table className="app-index-table min-w-[1080px] text-left">
+                            <thead>
                                 <tr>
-                                    <th className="px-3 py-2 font-medium">
-                                        Challan
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        In Progress
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Route
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Vehicle
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Lines
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Packages
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Weight
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Amount
-                                    </th>
-                                    <th className="px-3 py-2 font-medium" />
+                                    <th>Challan</th>
+                                    <th>In Progress</th>
+                                    <th>Route</th>
+                                    <th>Vehicle</th>
+                                    <th>Lines</th>
+                                    <th>Packages</th>
+                                    <th>Weight</th>
+                                    <th>Amount</th>
+                                    <th className="text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {rows.length === 0 ? (
                                     <tr>
-                                        <td
-                                            colSpan={9}
-                                            className="px-3 py-8 text-center text-muted-foreground"
-                                        >
-                                            No In Progress Challans are in
-                                            transit.
+                                        <td colSpan={9}>
+                                            <p className="app-index-empty">
+                                                No In Progress Challans are in
+                                                transit.
+                                            </p>
                                         </td>
                                     </tr>
                                 ) : (
                                     rows.map((row) => (
-                                        <tr
-                                            key={row.id}
-                                            className="border-b last:border-0"
-                                        >
-                                            <td className="px-3 py-2 font-medium">
+                                        <tr key={row.id}>
+                                            <td className="font-medium">
                                                 {row.challan_number}
                                             </td>
-                                            <td className="px-3 py-2">
-                                                {row.dispatched_at ??
-                                                    row.challan_date ??
-                                                    '—'}
-                                            </td>
-                                            <td className="px-3 py-2">
+                                            <td>{formatDispatchedAt(row)}</td>
+                                            <td>
                                                 {row.from_station_name ?? '—'} →{' '}
                                                 {row.to_station_name ?? '—'}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 {row.vehicle_registration ??
                                                     '—'}
                                             </td>
-                                            <td className="px-3 py-2">
-                                                {row.line_count}
-                                            </td>
-                                            <td className="px-3 py-2">
+                                            <td>{row.line_count}</td>
+                                            <td>
                                                 {formatQuantity(
                                                     row.total_packages,
                                                 )}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 {formatWeightKg(
                                                     row.total_weight_kg,
                                                 )}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 {formatAmount(row.total_amount)}
                                             </td>
-                                            <td className="px-3 py-2 text-right">
-                                                <div className="flex justify-end gap-1.5">
-                                                    <Button
-                                                        asChild
-                                                        variant="outline"
+                                            <td className="text-right">
+                                                <div className="flex justify-end gap-1">
+                                                    <AppIconAction
+                                                        href={row.show_url}
+                                                        label="View Challan"
+                                                        icon={Eye}
+                                                        variant="info"
                                                         size="sm"
-                                                    >
-                                                        <Link
-                                                            href={row.show_url}
-                                                        >
-                                                            Open
-                                                        </Link>
-                                                    </Button>
+                                                    />
                                                 </div>
                                             </td>
                                         </tr>

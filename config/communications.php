@@ -61,14 +61,5 @@ return [
             'dlt_entity_id' => env('COMMUNICATIONS_SMS_DLT_ENTITY_ID', ''),
             'webhook_secret' => env('COMMUNICATIONS_SMS_WEBHOOK_SECRET', ''),
         ],
-        'meta_whatsapp' => [
-            'enabled' => (bool) env('META_WHATSAPP_ENABLED', false),
-            'api_base' => env('META_WHATSAPP_API_BASE', 'https://graph.facebook.com/v21.0'),
-            'phone_number_id' => env('META_WHATSAPP_PHONE_NUMBER_ID', ''),
-            'business_account_id' => env('META_WHATSAPP_BUSINESS_ACCOUNT_ID', ''),
-            'access_token' => env('META_WHATSAPP_ACCESS_TOKEN', ''),
-            'app_secret' => env('META_WHATSAPP_APP_SECRET', ''),
-            'sender_identity' => env('META_WHATSAPP_SENDER_PHONE', ''),
-        ],
     ],
 ];

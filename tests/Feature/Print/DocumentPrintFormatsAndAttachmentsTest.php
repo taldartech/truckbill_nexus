@@ -32,6 +32,7 @@ use App\Domains\Print\Enums\PrintDocumentType;
 use App\Domains\Print\PrintTemplateConfigurationService;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Enums\SubscriptionModule;
+use App\Domains\WhatsApp\Enums\WhatsAppMessagePurpose;
 use App\Http\Middleware\EnforceWebSessionPolicy;
 use App\Jobs\ProcessCommunicationDeliveryJob;
 use App\Models\AccountingVoucher;
@@ -519,9 +520,13 @@ test('deterministic email and whatsapp PDF attachments use the resolved branch o
     expect($emailReq->fresh()->status)->toBe(CommunicationDeliveryStatus::Sent->value)
         ->and($emailReq->attempts()->latest('attempt_number')->firstOrFail()->provider_response)->toBe('accepted|attachment:'.$meta['filename']);
 
+    configureWhatsApp(withCredentials: false);
+    enableWhatsAppForCompany($ctx['company']);
+    mapWhatsAppTemplate(WhatsAppMessagePurpose::TransportInvoice);
+
     $waReq = app(CommunicationDispatchService::class)->queue(
         $ctx['company'],
-        'broker.invoice_issued',
+        'broker.invoice.issued',
         CommunicationChannel::WhatsApp,
         [
             'to_whatsapp' => '+919876543210',
@@ -535,6 +540,8 @@ test('deterministic email and whatsapp PDF attachments use the resolved branch o
         ['subject_type' => 'broker_invoice', 'subject_id' => $invoice->id],
         dedupeKey: 'wa-'.substr($invoice->id, 0, 32),
         creditMicros: 0,
+        actor: $ctx['owner'],
+        branch: $ctx['branch'],
     );
 
     (new ProcessCommunicationDeliveryJob($waReq->id))->handle(

@@ -5,6 +5,7 @@ import {
     BatteryCharging,
     Plus,
     RefreshCw,
+    RotateCcw,
     Settings2,
     ShieldAlert,
     Trash2,
@@ -440,9 +441,28 @@ export default function BatteriesIndex({
                         ))}
                     </select>
                 </div>
-                <Button type="submit" size="sm" variant="secondary">
-                    Apply
-                </Button>
+                <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                        type="submit"
+                        size="sm"
+                        variant="primary"
+                        className="h-9"
+                    >
+                        Apply
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-9"
+                        onClick={() =>
+                            router.get(links.index, {}, { replace: true })
+                        }
+                    >
+                        <RotateCcw className="size-3.5" />
+                        Reset
+                    </Button>
+                </div>
             </AppIndexFilters>
 
             <AppIndexListCard
@@ -932,7 +952,7 @@ export default function BatteriesIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Serial Number *</Label>
+                                <Label required>Serial Number</Label>
                                 <Input
                                     value={registerForm.data.serial_number}
                                     onChange={(e) =>
@@ -962,7 +982,7 @@ export default function BatteriesIndex({
                         </div>
                         <div className="grid grid-cols-3 gap-3">
                             <div className="space-y-1">
-                                <Label>Brand *</Label>
+                                <Label required>Brand</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={registerForm.data.brand}
@@ -981,7 +1001,7 @@ export default function BatteriesIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Voltage *</Label>
+                                <Label required>Voltage</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={registerForm.data.voltage}
@@ -1000,7 +1020,7 @@ export default function BatteriesIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Capacity (Ah) *</Label>
+                                <Label required>Capacity (Ah)</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={registerForm.data.capacity_ah}
@@ -1166,7 +1186,7 @@ export default function BatteriesIndex({
                         className="space-y-3"
                     >
                         <div className="space-y-1">
-                            <Label>Vehicle *</Label>
+                            <Label required>Vehicle</Label>
                             <select
                                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                 value={installForm.data.vehicle_id}
@@ -1194,7 +1214,7 @@ export default function BatteriesIndex({
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Battery Position *</Label>
+                                <Label required>Battery Position</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={installForm.data.position_key}
@@ -1225,7 +1245,7 @@ export default function BatteriesIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Odometer (km) *</Label>
+                                <Label required>Odometer (km)</Label>
                                 <NumericInput
                                     decimals={1}
                                     min={0}
@@ -1294,7 +1314,7 @@ export default function BatteriesIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Inspection Date *</Label>
+                                <Label required>Inspection Date</Label>
                                 <Input
                                     type="date"
                                     value={inspectForm.data.inspection_date}
@@ -1325,7 +1345,7 @@ export default function BatteriesIndex({
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Condition *</Label>
+                                <Label required>Condition</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={inspectForm.data.condition}
@@ -1428,7 +1448,7 @@ export default function BatteriesIndex({
                         className="space-y-3"
                     >
                         <div className="space-y-1">
-                            <Label>Replacement In-Stock Battery *</Label>
+                            <Label required>Replacement In-Stock Battery</Label>
                             <select
                                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                 value={replaceForm.data.new_battery_id}
@@ -1453,7 +1473,7 @@ export default function BatteriesIndex({
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Odometer (km) *</Label>
+                                <Label required>Odometer (km)</Label>
                                 <NumericInput
                                     decimals={1}
                                     min={0}
@@ -1468,7 +1488,7 @@ export default function BatteriesIndex({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label>Old Battery Destination *</Label>
+                                <Label required>Old Battery Destination</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={replaceForm.data.next_destination}
@@ -1595,7 +1615,7 @@ export default function BatteriesIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Odometer (km) *</Label>
+                                <Label required>Odometer (km)</Label>
                                 <NumericInput
                                     decimals={1}
                                     min={0}
@@ -1607,7 +1627,7 @@ export default function BatteriesIndex({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label>Destination *</Label>
+                                <Label required>Destination</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={removeForm.data.next_destination}
@@ -1633,7 +1653,7 @@ export default function BatteriesIndex({
                             </div>
                         </div>
                         <div className="space-y-1">
-                            <Label>Removal Reason *</Label>
+                            <Label required>Removal Reason</Label>
                             <Input
                                 value={removeForm.data.removal_reason}
                                 onChange={(e) =>
@@ -1698,7 +1718,7 @@ export default function BatteriesIndex({
                         className="space-y-3"
                     >
                         <div className="space-y-1">
-                            <Label>Target Vehicle *</Label>
+                            <Label required>Target Vehicle</Label>
                             <select
                                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                 value={transferForm.data.target_vehicle_id}
@@ -1732,7 +1752,7 @@ export default function BatteriesIndex({
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Source Vehicle Odometer *</Label>
+                                <Label required>Source Vehicle Odometer</Label>
                                 <NumericInput
                                     decimals={1}
                                     min={0}
@@ -1747,7 +1767,7 @@ export default function BatteriesIndex({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label>Target Vehicle Odometer *</Label>
+                                <Label required>Target Vehicle Odometer</Label>
                                 <NumericInput
                                     decimals={1}
                                     min={0}
@@ -1815,7 +1835,7 @@ export default function BatteriesIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Work Type *</Label>
+                                <Label required>Work Type</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={repairForm.data.repair_type}
@@ -1837,7 +1857,7 @@ export default function BatteriesIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Cost *</Label>
+                                <Label required>Cost</Label>
                                 <NumericInput
                                     decimals={2}
                                     min={0}
@@ -1850,7 +1870,7 @@ export default function BatteriesIndex({
                             </div>
                         </div>
                         <div className="space-y-1">
-                            <Label>Description *</Label>
+                            <Label required>Description</Label>
                             <Input
                                 value={repairForm.data.description}
                                 onChange={(e) =>
@@ -1929,7 +1949,7 @@ export default function BatteriesIndex({
                         className="space-y-3"
                     >
                         <div className="space-y-1">
-                            <Label>Claim Reason *</Label>
+                            <Label required>Claim Reason</Label>
                             <Input
                                 value={warrantySubmitForm.data.claim_reason}
                                 onChange={(e) =>
@@ -2011,7 +2031,7 @@ export default function BatteriesIndex({
                         className="space-y-3"
                     >
                         <div className="space-y-1">
-                            <Label>Resolution *</Label>
+                            <Label required>Resolution</Label>
                             <select
                                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                 value={warrantyResolveForm.data.status}
@@ -2051,8 +2071,8 @@ export default function BatteriesIndex({
                         {warrantyResolveForm.data.status ===
                         'replacement_issued' ? (
                             <div className="space-y-1">
-                                <Label>
-                                    Replacement Battery Serial Number *
+                                <Label required>
+                                    Replacement Battery Serial Number
                                 </Label>
                                 <Input
                                     value={
@@ -2123,7 +2143,7 @@ export default function BatteriesIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Disposal Type *</Label>
+                                <Label required>Disposal Type</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={disposeForm.data.disposal_type}
@@ -2157,7 +2177,7 @@ export default function BatteriesIndex({
                             </div>
                         </div>
                         <div className="space-y-1">
-                            <Label>Reason *</Label>
+                            <Label required>Reason</Label>
                             <Input
                                 value={disposeForm.data.disposal_reason}
                                 onChange={(e) =>
@@ -2170,7 +2190,7 @@ export default function BatteriesIndex({
                             />
                         </div>
                         <div className="space-y-1">
-                            <Label>Supporting Document (Optional)</Label>
+                            <Label>Supporting Document</Label>
                             <Input
                                 type="file"
                                 onChange={(e) =>
@@ -2223,7 +2243,9 @@ export default function BatteriesIndex({
                         className="flex flex-wrap items-end gap-2"
                     >
                         <div className="w-40 space-y-1">
-                            <Label className="text-xs">Catalogue *</Label>
+                            <Label className="text-xs" required>
+                                Catalogue
+                            </Label>
                             <select
                                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                 value={catalogueForm.data.catalogue_type}
@@ -2250,7 +2272,9 @@ export default function BatteriesIndex({
                             </select>
                         </div>
                         <div className="flex-1 space-y-1">
-                            <Label className="text-xs">Value *</Label>
+                            <Label className="text-xs" required>
+                                Value
+                            </Label>
                             <Input
                                 value={catalogueForm.data.name}
                                 onChange={(e) =>

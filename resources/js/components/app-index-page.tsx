@@ -1,4 +1,5 @@
 import type { FormEvent, ReactNode } from 'react';
+import { PageHeaderBackActions } from '@/components/app-back-button';
 import { AppCardHeader } from '@/components/app-card-header';
 import { cn } from '@/lib/utils';
 
@@ -25,6 +26,8 @@ export function AppIndexListCard({
     title,
     titleAs,
     toolbar,
+    backHref,
+    backLabel = 'Back',
     children,
     className,
 }: {
@@ -32,6 +35,8 @@ export function AppIndexListCard({
     /** Register pages use the card title as the page heading. */
     titleAs?: 'h1' | 'h2';
     toolbar?: ReactNode;
+    backHref?: string | null;
+    backLabel?: string;
     children: ReactNode;
     className?: string;
 }) {
@@ -43,11 +48,19 @@ export function AppIndexListCard({
             )}
         >
             <AppCardHeader
-                className="app-index-list-card__header items-center bg-[linear-gradient(135deg,#2fb36f_0%,#23965c_100%)] px-3 py-2.5 text-white sm:px-4"
+                className="app-index-list-card__header bg-[linear-gradient(135deg,#2fb36f_0%,#23965c_100%)] px-3 py-2.5 text-white sm:min-h-[calc(32px+1.25rem)] sm:items-center sm:px-4"
                 title={title}
                 titleAs={titleAs}
                 titleClassName="text-[0.95rem] font-semibold tracking-normal text-white"
-                actions={toolbar}
+                actions={
+                    toolbar || backHref ? (
+                        <PageHeaderBackActions
+                            actions={toolbar}
+                            backHref={backHref}
+                            backLabel={backLabel}
+                        />
+                    ) : null
+                }
                 actionsClassName="app-index-card-toolbar gap-2"
             />
             <div className="app-index-list-card__body min-w-0 overflow-x-auto p-0">

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Branch;
 
 use App\Domains\Communications\CommunicationConsentException;
+use App\Domains\Communications\CommunicationConsentService;
 use App\Domains\Communications\CommunicationCreditException;
 use App\Domains\Communications\CommunicationDispatchService;
 use App\Domains\Communications\CommunicationProviderUnavailableException;
@@ -22,7 +23,6 @@ use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Http\Controllers\Branch\Concerns\AuthorizesBranchPanel;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
-use App\Models\CommunicationConsent;
 use App\Models\CommunicationDeliveryRequest;
 use App\Models\CommunicationTemplate;
 use App\Models\Company;
@@ -58,7 +58,8 @@ final class DocumentCommunicationController extends Controller
 
         $validated = $request->validate([
             'event_code' => ['required', 'string', 'max:96'],
-            'channel' => ['required', Rule::enum(CommunicationChannel::class)],
+            // WhatsApp documents go through WhatsAppDocumentController, which enforces Meta's rules.
+            'channel' => ['required', Rule::enum(CommunicationChannel::class)->except([CommunicationChannel::WhatsApp])],
             'template_id' => ['nullable', 'uuid', 'exists:communication_templates,id'],
             'language' => ['nullable', 'string', Rule::in(['en', 'hi'])],
             'subject_type' => ['required', 'string', 'max:64'],
@@ -97,9 +98,8 @@ final class DocumentCommunicationController extends Controller
         if ($channel === CommunicationChannel::Email && ! filled($validated['to_email'] ?? null)) {
             throw ValidationException::withMessages(['to_email' => 'Recipient email address is required for email sharing.']);
         }
-        if (in_array($channel, [CommunicationChannel::Sms, CommunicationChannel::WhatsApp], true)
-            && ! filled($validated['to_mobile'] ?? null)) {
-            throw ValidationException::withMessages(['to_mobile' => 'Recipient mobile number is required for SMS or WhatsApp sharing.']);
+        if ($channel === CommunicationChannel::Sms && ! filled($validated['to_mobile'] ?? null)) {
+            throw ValidationException::withMessages(['to_mobile' => 'Recipient mobile number is required for SMS sharing.']);
         }
 
         $maySeeFreight = (int) $actor->id === (int) $company->owner_user_id
@@ -217,7 +217,7 @@ final class DocumentCommunicationController extends Controller
         $validated = $request->validate([
             'subject_type' => ['required', 'string', 'max:64'],
             'subject_id' => ['required', 'string', 'max:36'],
-            'channel' => ['required', 'string', Rule::in(['email', 'sms', 'whatsapp'])],
+            'channel' => ['required', 'string', Rule::in(['email', 'sms'])],
         ]);
 
         if (in_array($validated['subject_type'], self::CONFIDENTIAL_SUBJECTS, true)) {
@@ -229,18 +229,12 @@ final class DocumentCommunicationController extends Controller
         $this->assertSubjectAuthorized($actor, $company, $branch, $validated['subject_type'], forMutation: true, allowParty: true);
         $this->assertSubjectInTenantScope($company, $branch, $validated['subject_type'], $validated['subject_id']);
 
-        CommunicationConsent::query()->updateOrCreate(
-            [
-                'company_id' => $company->id,
-                'subject_type' => $validated['subject_type'],
-                'subject_id' => $validated['subject_id'],
-                'channel' => $validated['channel'],
-            ],
-            [
-                'status' => 'granted',
-                'consented_at' => now(),
-                'revoked_at' => null,
-            ],
+        app(CommunicationConsentService::class)->grant(
+            $company,
+            CommunicationChannel::from($validated['channel']),
+            $validated['subject_type'],
+            $validated['subject_id'],
+            'Recipient consent recorded',
         );
 
         return back()->with('success', 'Recipient communication consent recorded.');
@@ -265,6 +259,13 @@ final class DocumentCommunicationController extends Controller
             || $this->authorizer->allowsCustomer($actor, PermissionCodes::PLATFORM_MANAGE_SETTINGS, $company, $branch);
         if (! $isManager) {
             abort(403, 'You are not authorized to retry communication deliveries.');
+        }
+
+        if ($deliveryRequest->channel === CommunicationChannel::WhatsApp->value
+            && $deliveryRequest->status !== CommunicationDeliveryStatus::Failed->value) {
+            throw ValidationException::withMessages([
+                'delivery_request' => 'This WhatsApp message may already have been delivered. Check with the recipient before sending it again.',
+            ]);
         }
 
         try {

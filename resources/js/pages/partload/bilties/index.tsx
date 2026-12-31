@@ -1,13 +1,25 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Archive, Ban, Eye, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
+import {
+    Archive,
+    Ban,
+    ClipboardList,
+    Eye,
+    FileSearch,
+    Pencil,
+    Plus,
+    Printer,
+    Trash2,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
-import {
-    AppIndexFilters,
-    AppIndexListCard,
-    AppIndexPage,
-} from '@/components/app-index-page';
+import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
+import {
+    IndexFilterBar,
+    IndexFilterField,
+    IndexFilterSelect,
+} from '@/components/index-filter-bar';
+import { IndexHeaderAction } from '@/components/index-header-action';
 import {
     PartloadBiltyActionDialog,
     type PartloadBiltyAction,
@@ -15,11 +27,10 @@ import {
 } from '@/components/partload/partload-bilty-action-dialog';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
 import { TablePagination } from '@/components/table-pagination';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
+import { allDatesFlag } from '@/lib/index-filters';
 
 type BiltyRow = {
     id: string;
@@ -174,91 +185,86 @@ export default function PartloadBiltiesIndex({
                     title="Partload Bilties"
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
-                            <Button asChild variant="outline" size="sm">
-                                <Link href={urls.pending_loading}>
-                                    Pending Loading
-                                </Link>
-                            </Button>
-                            <Button asChild variant="outline" size="sm">
-                                <Link href={urls.reports}>Reports</Link>
-                            </Button>
+                            <IndexHeaderAction
+                                href={urls.pending_loading}
+                                icon={ClipboardList}
+                            >
+                                Pending Loading
+                            </IndexHeaderAction>
+                            <IndexHeaderAction
+                                href={urls.reports}
+                                icon={FileSearch}
+                            >
+                                Reports
+                            </IndexHeaderAction>
                             {urls.archived ? (
-                                <Button asChild variant="outline" size="sm">
-                                    <Link
-                                        href={urls.archived}
-                                        className="gap-1.5"
-                                    >
-                                        <Archive className="size-3.5" />
-                                        Archived Bilties
-                                    </Link>
-                                </Button>
+                                <IndexHeaderAction
+                                    href={urls.archived}
+                                    icon={Archive}
+                                >
+                                    Archived Bilties
+                                </IndexHeaderAction>
                             ) : null}
                             {permissions.can_create ? (
-                                <Button
-                                    asChild
-                                    size="sm"
-                                    className="gap-1.5 bg-[#2FB36F] text-white hover:bg-[#279960]"
+                                <IndexHeaderAction
+                                    href={urls.create}
+                                    icon={Plus}
+                                    primary
                                 >
-                                    <Link href={urls.create}>
-                                        <Plus className="size-3.5" />
-                                        Add Bilty
-                                    </Link>
-                                </Button>
+                                    Add Bilty
+                                </IndexHeaderAction>
                             ) : null}
                         </div>
                     }
                 >
-                    <AppIndexFilters
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            const form = event.currentTarget;
-                            const val = (name: string) =>
-                                (
-                                    form.elements.namedItem(name) as
-                                        | HTMLInputElement
-                                        | HTMLSelectElement
-                                        | null
-                                )?.value ?? '';
+                    <IndexFilterBar
+                        onApply={(read) =>
                             router.get(
                                 urls.index,
                                 {
-                                    q: val('q') || undefined,
-                                    status: val('status') || undefined,
-                                    from_date: val('from_date') || undefined,
-                                    to_date: val('to_date') || undefined,
+                                    q: read('q') || undefined,
+                                    status: read('status') || undefined,
+                                    from_date: read('from_date') || undefined,
+                                    to_date: read('to_date') || undefined,
                                     consignor_party_id:
                                         consignorPartyId || undefined,
                                     consignee_party_id:
                                         consigneePartyId || undefined,
                                     freight_payment_term:
-                                        val('freight_payment_term') ||
+                                        read('freight_payment_term') ||
                                         undefined,
-                                    all_dates:
-                                        !val('from_date') && !val('to_date')
-                                            ? '1'
-                                            : undefined,
+                                    all_dates: allDatesFlag(
+                                        read('from_date'),
+                                        read('to_date'),
+                                    ),
                                 },
                                 { preserveState: true },
+                            )
+                        }
+                        onReset={() => {
+                            setConsignorPartyId('');
+                            setConsigneePartyId('');
+                            router.get(
+                                urls.index,
+                                { all_dates: '1' },
+                                { replace: true },
                             );
                         }}
                     >
-                        <div className="w-52 space-y-1">
-                            <Label htmlFor="q">Search</Label>
+                        <IndexFilterField label="Search" htmlFor="q">
                             <Input
                                 id="q"
                                 name="q"
                                 defaultValue={filters.q}
                                 placeholder="Bilty#, party, station"
-                                className="h-9 w-52"
+                                className="h-9"
                             />
-                        </div>
+                        </IndexFilterField>
                         <DateRangeFilterFields
-                            fromLabel="From"
-                            toLabel="To"
                             fromDefaultValue={filters.from_date}
                             toDefaultValue={filters.to_date}
                         />
-                        <div className="min-w-[12rem] space-y-1">
+                        <IndexFilterField>
                             <SearchablePartySelect
                                 id="consignor_party_id"
                                 name="consignor_party_id"
@@ -270,8 +276,8 @@ export default function PartloadBiltiesIndex({
                                 onValueChange={setConsignorPartyId}
                                 emptyMessage="No consignors found."
                             />
-                        </div>
-                        <div className="min-w-[12rem] space-y-1">
+                        </IndexFilterField>
+                        <IndexFilterField>
                             <SearchablePartySelect
                                 id="consignee_party_id"
                                 name="consignee_party_id"
@@ -283,111 +289,54 @@ export default function PartloadBiltiesIndex({
                                 onValueChange={setConsigneePartyId}
                                 emptyMessage="No consignees found."
                             />
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="freight_payment_term">
-                                Payment
-                            </Label>
-                            <select
-                                id="freight_payment_term"
-                                name="freight_payment_term"
-                                defaultValue={filters.freight_payment_term}
-                                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                            >
-                                <option value="">All</option>
-                                {filterOptions.paymentTerms.map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                        {opt.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="status">Status</Label>
-                            <select
-                                id="status"
-                                name="status"
-                                defaultValue={filters.status}
-                                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                            >
-                                <option value="">Active</option>
-                                {statusOptions.map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                        {opt.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <Button type="submit" className="h-9">
-                            Apply
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className="h-9"
-                            onClick={() => {
-                                setConsignorPartyId('');
-                                setConsigneePartyId('');
-                                router.get(urls.index, { all_dates: '1' });
-                            }}
-                        >
-                            Reset
-                        </Button>
-                    </AppIndexFilters>
+                        </IndexFilterField>
+                        <IndexFilterSelect
+                            id="freight_payment_term"
+                            label="Payment"
+                            emptyLabel="All"
+                            options={filterOptions.paymentTerms}
+                            defaultValue={filters.freight_payment_term}
+                        />
+                        <IndexFilterSelect
+                            id="status"
+                            label="Status"
+                            emptyLabel="Active"
+                            options={statusOptions}
+                            defaultValue={filters.status}
+                        />
+                    </IndexFilterBar>
 
-                    <div className="overflow-x-auto border-t">
-                        <table className="w-full min-w-[960px] text-left text-sm">
-                            <thead className="border-b text-muted-foreground">
+                    <div className="overflow-x-auto">
+                        <table className="app-index-table min-w-[960px] text-left">
+                            <thead>
                                 <tr>
-                                    <th className="px-3 py-2 font-medium">
-                                        Bilty No.
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Date
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        From
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        To
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Consignor
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Consignee
-                                    </th>
+                                    <th>Bilty No.</th>
+                                    <th>Date</th>
+                                    <th>From</th>
+                                    <th>To</th>
+                                    <th>Consignor</th>
+                                    <th>Consignee</th>
                                     {permissions.can_view_freight ? (
-                                        <th className="px-3 py-2 text-right font-medium">
-                                            Amount
-                                        </th>
+                                        <th className="text-right">Amount</th>
                                     ) : null}
-                                    <th className="px-3 py-2 font-medium">
-                                        Status
-                                    </th>
-                                    <th className="px-3 py-2 text-right font-medium">
-                                        Actions
-                                    </th>
+                                    <th>Status</th>
+                                    <th className="text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {bilties.data.length === 0 ? (
                                     <tr>
-                                        <td
-                                            colSpan={columnCount}
-                                            className="px-4 py-10 text-center text-sm text-muted-foreground"
-                                        >
-                                            No bilties match the selected
-                                            filters.
+                                        <td colSpan={columnCount}>
+                                            <p className="app-index-empty">
+                                                No bilties match the selected
+                                                filters.
+                                            </p>
                                         </td>
                                     </tr>
                                 ) : (
                                     bilties.data.map((row) => (
-                                        <tr
-                                            key={row.id}
-                                            className="border-b last:border-0 hover:bg-muted/30"
-                                        >
-                                            <td className="px-3 py-2 font-medium whitespace-nowrap">
+                                        <tr key={row.id}>
+                                            <td className="font-medium whitespace-nowrap">
                                                 <Link
                                                     href={row.show_url}
                                                     className="text-primary hover:underline"
@@ -395,11 +344,11 @@ export default function PartloadBiltiesIndex({
                                                     {row.lr_number}
                                                 </Link>
                                             </td>
-                                            <td className="px-3 py-2 whitespace-nowrap">
+                                            <td className="whitespace-nowrap">
                                                 {formatDisplayDate(row.lr_date)}
                                             </td>
                                             <td
-                                                className="max-w-[10rem] truncate px-3 py-2"
+                                                className="max-w-[10rem] truncate"
                                                 title={cellText(
                                                     row.from_station_name,
                                                 )}
@@ -409,7 +358,7 @@ export default function PartloadBiltiesIndex({
                                                 )}
                                             </td>
                                             <td
-                                                className="max-w-[10rem] truncate px-3 py-2"
+                                                className="max-w-[10rem] truncate"
                                                 title={cellText(
                                                     row.to_station_name,
                                                 )}
@@ -417,7 +366,7 @@ export default function PartloadBiltiesIndex({
                                                 {cellText(row.to_station_name)}
                                             </td>
                                             <td
-                                                className="max-w-[12rem] truncate px-3 py-2"
+                                                className="max-w-[12rem] truncate"
                                                 title={cellText(
                                                     row.consignor_name,
                                                 )}
@@ -425,7 +374,7 @@ export default function PartloadBiltiesIndex({
                                                 {cellText(row.consignor_name)}
                                             </td>
                                             <td
-                                                className="max-w-[12rem] truncate px-3 py-2"
+                                                className="max-w-[12rem] truncate"
                                                 title={cellText(
                                                     row.consignee_name,
                                                 )}
@@ -433,7 +382,7 @@ export default function PartloadBiltiesIndex({
                                                 {cellText(row.consignee_name)}
                                             </td>
                                             {permissions.can_view_freight ? (
-                                                <td className="px-3 py-2 text-right font-medium whitespace-nowrap tabular-nums">
+                                                <td className="text-right font-medium whitespace-nowrap tabular-nums">
                                                     {row.net_amount
                                                         ? formatAmount(
                                                               row.net_amount,
@@ -441,34 +390,40 @@ export default function PartloadBiltiesIndex({
                                                         : '—'}
                                                 </td>
                                             ) : null}
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-medium">
                                                     {statusBadgeLabel(row)}
                                                 </span>
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 <div className="flex items-center justify-end gap-1">
                                                     <AppIconAction
                                                         href={row.show_url}
                                                         label="View Bilty"
                                                         icon={Eye}
+                                                        variant="info"
+                                                        size="sm"
                                                     />
                                                     {row.edit_url ? (
                                                         <AppIconAction
                                                             href={row.edit_url}
                                                             label="Edit Bilty"
                                                             icon={Pencil}
+                                                            size="sm"
                                                         />
                                                     ) : null}
                                                     <AppIconAction
                                                         href={row.print_url}
                                                         label="Print Bilty"
                                                         icon={Printer}
+                                                        size="sm"
                                                     />
                                                     {row.cancel_url ? (
                                                         <AppIconAction
                                                             label="Cancel Bilty"
                                                             icon={Ban}
+                                                            variant="warning"
+                                                            size="sm"
                                                             onClick={() =>
                                                                 openAction(
                                                                     'cancel',
@@ -482,6 +437,7 @@ export default function PartloadBiltiesIndex({
                                                             label="Delete Bilty"
                                                             icon={Trash2}
                                                             variant="destructive"
+                                                            size="sm"
                                                             onClick={() =>
                                                                 openAction(
                                                                     'delete',
@@ -513,6 +469,10 @@ export default function PartloadBiltiesIndex({
                                 filters.consignee_party_id || undefined,
                             freight_payment_term:
                                 filters.freight_payment_term || undefined,
+                            all_dates: allDatesFlag(
+                                filters.from_date,
+                                filters.to_date,
+                            ),
                         }}
                     />
                 </AppIndexListCard>

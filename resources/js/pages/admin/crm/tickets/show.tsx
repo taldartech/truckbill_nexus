@@ -1,5 +1,5 @@
 import { Form, Head, usePage } from '@inertiajs/react';
-import { ArrowLeft, Save, UserPlus } from 'lucide-react';
+import { Save, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import {
     TicketAssignConfirmationDialog,
@@ -94,16 +94,8 @@ export default function CrmTicketShow({
                 title={ticket.subject}
                 description={`${ticket.category} · ${ticket.priority} priority`}
                 badges={<WorkspaceStatusBadge status={ticket.status} />}
-                actions={
-                    <div className="flex flex-wrap items-center gap-2">
-                        <AppIconAction
-                            icon={ArrowLeft}
-                            label="Back to tickets"
-                            href={urls.index}
-                            variant="outline"
-                        />
-                    </div>
-                }
+                backHref={urls.index}
+                backLabel="Back to tickets"
             >
                 <PortalFlashBanner message={flash?.success} />
                 <PortalErrorList errors={errors} />

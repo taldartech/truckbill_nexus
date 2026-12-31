@@ -83,7 +83,7 @@ function internalRole(string $slug): Role
 
 test('rbac seeder is idempotent and seeds customer default matrix with admin delete', function () {
     expect(Role::query()->where('domain', PermissionDomain::Customer->value)->where('is_default', true)->count())->toBe(5)
-        ->and(Role::query()->where('domain', PermissionDomain::Internal->value)->where('is_default', true)->count())->toBe(5)
+        ->and(Role::query()->where('domain', PermissionDomain::Internal->value)->where('is_default', true)->count())->toBe(6)
         ->and(Permission::query()->where('code', PermissionCodes::PLATFORM_DELETE)->exists())->toBeTrue();
 
     (new RbacSeeder)->run();
@@ -117,12 +117,16 @@ test('rbac seeder is idempotent and seeds customer default matrix with admin del
         ->and($noFreightCodes)->toContain(PermissionCodes::PLATFORM_VIEW);
 });
 
-test('super admin is independent of permission master role rows', function () {
+test('super admin privilege is the protected system role and bypasses permission grants', function () {
     $sa = superAdminActor();
 
     expect($sa->isSuperAdmin())->toBeTrue()
-        ->and(InternalRoleAssignment::query()->where('user_id', $sa->id)->exists())->toBeFalse()
-        ->and(Role::query()->where('slug', 'like', '%super%')->exists())->toBeFalse()
+        ->and(InternalRoleAssignment::query()
+            ->where('user_id', $sa->id)
+            ->whereNull('deactivated_at')
+            ->whereHas('role', fn ($query) => $query->where('slug', 'internal.super_admin'))
+            ->exists())->toBeTrue()
+        ->and(Role::query()->where('slug', 'internal.super_admin')->where('is_system', true)->exists())->toBeTrue()
         ->and(rbacAuth()->allowsInternal($sa, PermissionCodes::PLATFORM_VIEW))->toBeTrue()
         ->and(Gate::forUser($sa)->check('administerInternal', $sa))->toBeTrue()
         ->and(Gate::forUser($sa)->allows('actAsCompanyOwner', $sa))->toBeFalse();
@@ -183,10 +187,8 @@ test('ordinary internal admin cannot grant super admin via role assignment', fun
         'is_super_admin' => true,
     ]))->toThrow(RbacAuthorizationException::class);
 
-    // Mass-assignment cannot set is_super_admin (not fillable).
-    $adminUser->fill(['is_super_admin' => true, 'name' => 'Still Admin']);
-    expect($adminUser->is_super_admin)->toBeFalse()
-        ->and($adminUser->isSuperAdmin())->toBeFalse();
+    $adminUser->fill(['name' => 'Still Admin']);
+    expect($adminUser->isSuperAdmin())->toBeFalse();
 });
 
 test('duplicate permission codes and active assignments are rejected', function () {

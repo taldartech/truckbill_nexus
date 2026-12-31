@@ -261,8 +261,11 @@ test.describe('Admin and owner confirmation sweep', () => {
         await page.locator('#email').fill('sweep.internal@demo.test');
         await page.locator('#password').fill('Sweep-Password-123');
         await page.locator('#password_confirmation').fill('Sweep-Password-123');
-        await page.locator('#role_id').selectOption({ index: 1 });
-        await page.locator('input[name="is_super_admin"]').check();
+        await page.locator('#role_id-trigger').click();
+        await page
+            .locator(PANEL)
+            .getByRole('option', { name: 'Super Admin' })
+            .click();
         await page.getByRole('button', { name: 'Create user' }).click();
         const user = await certifyConfirmation(
             page,

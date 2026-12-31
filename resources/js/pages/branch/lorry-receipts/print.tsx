@@ -1,10 +1,12 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { AppBackButton } from '@/components/app-back-button';
 import { GstPayableByTicks } from '@/components/bilty/gst-payable-by-ticks';
 import { Button } from '@/components/ui/button';
 import { LegacyPartloadBiltyCopy } from '@/components/partload/legacy-partload-bilty-copy';
 import { PartloadBilingualBiltyCopy } from '@/components/partload/partload-bilingual-bilty-copy';
+import { WhatsAppPdfSendButton } from '@/components/communications/whatsapp-send-button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
 import {
@@ -722,11 +724,9 @@ function SingleLorryReceiptPrint({
                 }
             >
                 {!hideToolbar ? (
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-                        <Button asChild variant="secondary">
-                            <Link href={urls.show}>Back</Link>
-                        </Button>
-                        <div className="flex items-center gap-2">
+                    <div className="app-page-header mb-4 print:hidden">
+                        <div />
+                        <div className="app-page-header__actions">
                             {canFitMultiPerPage ? (
                                 <div className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
                                     <button
@@ -787,6 +787,7 @@ function SingleLorryReceiptPrint({
                                     </button>
                                 </div>
                             ) : null}
+                            <WhatsAppPdfSendButton pdfUrl={urls.pdf} />
                             {urls.pdf ? (
                                 <Button asChild variant="outline" size="sm">
                                     <a
@@ -804,6 +805,7 @@ function SingleLorryReceiptPrint({
                             >
                                 Print
                             </Button>
+                            <AppBackButton href={urls.show} />
                         </div>
                     </div>
                 ) : null}

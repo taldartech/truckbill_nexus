@@ -7,6 +7,7 @@ namespace App\Domains\Ulip\Crm;
 use App\Domains\Crm\Enums\InterestedProduct;
 use App\Domains\Crm\Enums\LeadSource;
 use App\Domains\Crm\Exceptions\CrmDomainException;
+use App\Domains\Crm\LeadAccess;
 use App\Domains\Crm\LeadService;
 use App\Domains\Ulip\Admin\UlipAdminContextFactory;
 use App\Domains\Ulip\DTOs\UlipResult;
@@ -22,6 +23,7 @@ final class UlipLeadIntegrationService
         private readonly UlipService $ulip,
         private readonly UlipAdminContextFactory $contextFactory,
         private readonly LeadService $leads,
+        private readonly LeadAccess $leadAccess = new LeadAccess,
     ) {}
 
     public function findActiveLeadByCin(string $cin): ?Lead
@@ -55,6 +57,10 @@ final class UlipLeadIntegrationService
 
         $existing = $this->findActiveLeadByCin($cin);
         if ($existing !== null) {
+            if (! $this->leadAccess->canView($actor, $existing)) {
+                throw new CrmDomainException('A lead with this CIN already exists.');
+            }
+
             return [
                 'lead' => $existing,
                 'created' => false,

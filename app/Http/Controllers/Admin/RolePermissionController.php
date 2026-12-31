@@ -6,6 +6,7 @@ use App\Domains\Rbac\Enums\PermissionDomain;
 use App\Domains\Rbac\Exceptions\RbacAuthorizationException;
 use App\Domains\Rbac\Exceptions\RbacDomainException;
 use App\Domains\Rbac\InternalAuthorization;
+use App\Domains\Rbac\InternalSystemRoles;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Rbac\RolePermissionManagementService;
 use App\Http\Controllers\Controller;
@@ -90,7 +91,9 @@ class RolePermissionController extends Controller
             ],
             'matrix' => $matrix,
             'auditHistory' => $auditHistory,
-            'canManage' => $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_SETTINGS_MANAGE),
+            'canManage' => ! InternalSystemRoles::isSuperAdminSlug($role->slug)
+                && $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_SETTINGS_MANAGE),
+            'isProtected' => InternalSystemRoles::isSuperAdminSlug($role->slug),
             'links' => [
                 'index' => route('admin.roles.index'),
                 'update' => route('admin.roles.update', $role),

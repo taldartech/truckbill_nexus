@@ -220,6 +220,10 @@ export function buildBranchNavigation(
             item('General Expenses', '/general-expenses', Wallet, {
                 match: ['/general-expenses', '/general-expenses/create'],
             }),
+        nav.bulk_expense_upload &&
+            item('Bulk Expense Upload', '/expense-imports', Sheet, {
+                match: ['/expense-imports'],
+            }),
     ]);
 
     const fleet = filterItems([

@@ -402,7 +402,7 @@ export default function LorryHiresIndex({
                                 className="broker-filter-control"
                             />
                         </div>
-                        <div className="broker-filter-field">
+                        <div className="broker-filter-field broker-filter-field--status">
                             <Label htmlFor="status">Status</Label>
                             <select
                                 id="status"
@@ -472,20 +472,22 @@ export default function LorryHiresIndex({
                                 <option value="asc">Oldest / low first</option>
                             </select>
                         </div>
-                        <Button
-                            type="submit"
-                            className="h-8 bg-[#2FB36F] px-3 text-xs text-white hover:bg-[#279960]"
-                        >
-                            Filter
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className="h-8 px-3 text-xs"
-                            onClick={() => router.get(urls.index)}
-                        >
-                            Reset
-                        </Button>
+                        <div className="flex items-end gap-2">
+                            <Button
+                                type="submit"
+                                className="h-8 bg-[#2FB36F] px-3 text-xs text-white hover:bg-[#279960]"
+                            >
+                                Apply
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="h-8 px-3 text-xs"
+                                onClick={() => router.get(urls.index)}
+                            >
+                                Reset
+                            </Button>
+                        </div>
                     </AppIndexFilters>
 
                     {canSelect ? (
@@ -583,7 +585,7 @@ export default function LorryHiresIndex({
                     </BulkSelectionToolbar>
 
                     <div
-                        className="overflow-x-auto"
+                        className="min-w-0 overflow-x-auto"
                         data-testid="good-hires-register"
                     >
                         <table
@@ -830,13 +832,11 @@ export default function LorryHiresIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={lorryHires.meta}
-                            query={filterQuery}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={lorryHires.meta}
+                        query={filterQuery}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
 

@@ -259,6 +259,10 @@ final class PermissionCodes
 
     public const SUPPORT_REPLY = 'support.reply';
 
+    public const WHATSAPP_SEND = 'communications.whatsapp.send';
+
+    public const WHATSAPP_HISTORY = 'communications.whatsapp.history';
+
     // Internal Team Functional Permissions
     public const INTERNAL_SUPPORT_VIEW = 'internal.support.view';
 
@@ -279,6 +283,8 @@ final class PermissionCodes
     public const INTERNAL_CRM_EDIT = 'internal.crm.edit';
 
     public const INTERNAL_CRM_MANAGE = 'internal.crm.manage';
+
+    public const INTERNAL_CRM_CONFIGURE = 'internal.crm.configure';
 
     public const INTERNAL_USERS_VIEW = 'internal.users.view';
 
@@ -338,6 +344,12 @@ final class PermissionCodes
 
     public const INTERNAL_AUDIT_EXPORT = 'internal.audit.export';
 
+    public const INTERNAL_WHATSAPP_MANAGE = 'internal.whatsapp.manage';
+
+    public const INTERNAL_WHATSAPP_HISTORY = 'internal.whatsapp.history';
+
+    public const INTERNAL_WHATSAPP_USAGE = 'internal.whatsapp.usage';
+
     public const INTERNAL_ULIP_VIEW = 'internal.ulip.view';
 
     public const INTERNAL_ULIP_MCA_SEARCH = 'internal.ulip.mca.search';
@@ -365,6 +377,7 @@ final class PermissionCodes
             self::customerAccountingCatalogue(),
             self::customerPhase10FleetCatalogue(),
             self::customerSupportCatalogue(),
+            self::customerWhatsAppCatalogue(),
         )));
     }
 
@@ -572,6 +585,17 @@ final class PermissionCodes
     /**
      * @return list<string>
      */
+    public static function customerWhatsAppCatalogue(): array
+    {
+        return [
+            self::WHATSAPP_SEND,
+            self::WHATSAPP_HISTORY,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
     public static function internalTeamCatalogue(): array
     {
         return [
@@ -585,6 +609,7 @@ final class PermissionCodes
             self::INTERNAL_CRM_CREATE,
             self::INTERNAL_CRM_EDIT,
             self::INTERNAL_CRM_MANAGE,
+            self::INTERNAL_CRM_CONFIGURE,
             self::INTERNAL_USERS_VIEW,
             self::INTERNAL_USERS_CREATE,
             self::INTERNAL_USERS_EDIT,
@@ -619,6 +644,9 @@ final class PermissionCodes
             self::INTERNAL_ULIP_MCA_EXECUTE,
             self::INTERNAL_ULIP_MANAGE,
             self::INTERNAL_ULIP_LOGS,
+            self::INTERNAL_WHATSAPP_MANAGE,
+            self::INTERNAL_WHATSAPP_HISTORY,
+            self::INTERNAL_WHATSAPP_USAGE,
         ];
     }
 }

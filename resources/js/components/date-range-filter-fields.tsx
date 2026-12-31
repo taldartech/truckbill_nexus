@@ -26,8 +26,9 @@ export type DateRangeFilterFieldsProps = {
 };
 
 /**
- * From / To date pair for AppIndexFilters and report filter bars.
- * Wraps or stacks with the parent flex-wrap; never forces horizontal overflow.
+ * From / To date pair for register filter bars.
+ * Fields wrap on smaller screens so the date value and calendar icon stay visible
+ * without forcing horizontal overflow.
  */
 export function DateRangeFilterFields({
     fromId = 'from_date',
@@ -55,13 +56,15 @@ export function DateRangeFilterFields({
     return (
         <div
             className={cn(
-                'date-range-filter-fields flex max-w-full min-w-56 flex-[1_1_100%] flex-wrap items-end gap-x-3 gap-y-2 sm:flex-[0_1_auto]',
+                'date-range-filter-fields col-span-2 flex max-w-full min-w-0 flex-[1_1_100%] flex-wrap items-end gap-x-3 gap-y-2 sm:flex-[0_1_auto]',
                 className,
             )}
             data-slot="date-range-filter-fields"
         >
             <div className={fieldClass}>
-                <Label htmlFor={fromId}>{fromLabel}</Label>
+                <Label htmlFor={fromId} className="mb-1 block leading-5">
+                    {fromLabel}
+                </Label>
                 <DateInput
                     id={fromId}
                     name={fromName}
@@ -74,7 +77,9 @@ export function DateRangeFilterFields({
                 />
             </div>
             <div className={fieldClass}>
-                <Label htmlFor={toId}>{toLabel}</Label>
+                <Label htmlFor={toId} className="mb-1 block leading-5">
+                    {toLabel}
+                </Label>
                 <DateInput
                     id={toId}
                     name={toName}

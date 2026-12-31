@@ -1,11 +1,14 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { Eye, Pencil, Plus, Printer, Truck } from 'lucide-react';
 import { useState } from 'react';
-import {
-    AppIndexFilters,
-    AppIndexListCard,
-    AppIndexPage,
-} from '@/components/app-index-page';
+import { AppIconAction } from '@/components/app-icon-action';
+import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
+import {
+    IndexFilterBar,
+    IndexFilterField,
+} from '@/components/index-filter-bar';
+import { IndexHeaderAction } from '@/components/index-header-action';
 import {
     SearchableStationSelect,
     type StationSelectOption,
@@ -18,8 +21,9 @@ import { SearchableCombobox } from '@/components/searchable-combobox';
 import { TablePagination } from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount } from '@/lib/display-format';
+import { allDatesFlag } from '@/lib/index-filters';
 
 type ChallanRow = {
     id: string;
@@ -114,6 +118,7 @@ export default function PartloadChallansIndex({
         to_date: filters.to_date || undefined,
         vehicle_id: filters.vehicle_id || undefined,
         from_station_id: filters.from_station_id || undefined,
+        all_dates: allDatesFlag(filters.from_date ?? '', filters.to_date ?? ''),
     };
 
     return (
@@ -124,58 +129,54 @@ export default function PartloadChallansIndex({
                     title="Challan Register"
                     toolbar={
                         permissions.can_create ? (
-                            <Button
-                                asChild
-                                className="bg-[#2FB36F] text-white hover:bg-[#279960]"
+                            <IndexHeaderAction
+                                href={urls.create}
+                                icon={Plus}
+                                primary
                             >
-                                <Link href={urls.create}>Create Challan</Link>
-                            </Button>
+                                Create Challan
+                            </IndexHeaderAction>
                         ) : null
                     }
                 >
-                    <AppIndexFilters
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            const form = event.currentTarget;
-                            const val = (name: string) =>
-                                (
-                                    form.elements.namedItem(name) as
-                                        | HTMLInputElement
-                                        | HTMLSelectElement
-                                        | null
-                                )?.value ?? '';
+                    <IndexFilterBar
+                        onApply={(read) =>
                             router.get(
                                 urls.index,
                                 {
                                     status: status || undefined,
-                                    search: val('search') || undefined,
-                                    from_date: val('from_date') || undefined,
-                                    to_date: val('to_date') || undefined,
+                                    search: read('search') || undefined,
+                                    from_date: read('from_date') || undefined,
+                                    to_date: read('to_date') || undefined,
                                     vehicle_id: vehicleId || undefined,
                                     from_station_id: fromStationId || undefined,
+                                    all_dates: allDatesFlag(
+                                        read('from_date'),
+                                        read('to_date'),
+                                    ),
                                 },
                                 { preserveState: true },
-                            );
-                        }}
+                            )
+                        }
+                        onReset={() =>
+                            router.get(urls.index, {}, { replace: true })
+                        }
                     >
-                        <div className="space-y-1">
-                            <Label htmlFor="search">Search</Label>
+                        <IndexFilterField label="Search" htmlFor="search">
                             <Input
                                 id="search"
                                 name="search"
                                 defaultValue={filters.search ?? ''}
                                 placeholder="Challan#, Vehicle, Driver"
-                                className="h-9 w-52"
+                                className="h-9"
                             />
-                        </div>
+                        </IndexFilterField>
                         <DateRangeFilterFields
-                            fromLabel="From"
-                            toLabel="To"
                             fromDefaultValue={filters.from_date ?? ''}
                             toDefaultValue={filters.to_date ?? ''}
                         />
                         {filterOptions?.vehicles ? (
-                            <div className="min-w-[12rem] space-y-1">
+                            <IndexFilterField>
                                 <SearchableVehicleSelect
                                     id="vehicle_id"
                                     name="vehicle_id"
@@ -186,10 +187,10 @@ export default function PartloadChallansIndex({
                                     onValueChange={setVehicleId}
                                     emptyMessage="No vehicles found."
                                 />
-                            </div>
+                            </IndexFilterField>
                         ) : null}
                         {filterOptions?.stations ? (
-                            <div className="min-w-[12rem] space-y-1">
+                            <IndexFilterField>
                                 <SearchableStationSelect
                                     id="from_station_id"
                                     name="from_station_id"
@@ -200,9 +201,9 @@ export default function PartloadChallansIndex({
                                     placeholder="All from stations..."
                                     emptyMessage="No stations found."
                                 />
-                            </div>
+                            </IndexFilterField>
                         ) : null}
-                        <div className="min-w-[10rem] space-y-1">
+                        <IndexFilterField>
                             <SearchableCombobox
                                 id="status"
                                 name="status"
@@ -213,37 +214,22 @@ export default function PartloadChallansIndex({
                                 placeholder="All statuses"
                                 emptyMessage="No statuses."
                             />
-                        </div>
-                        <Button type="submit" variant="outline" className="h-9">
-                            Apply
-                        </Button>
-                    </AppIndexFilters>
+                        </IndexFilterField>
+                    </IndexFilterBar>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[960px] text-left text-sm">
-                            <thead className="border-b text-muted-foreground">
+                        <table className="app-index-table min-w-[960px] text-left">
+                            <thead>
                                 <tr>
-                                    <th className="px-3 py-2 font-medium">
-                                        Number
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Date
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Route
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Vehicle & Driver
-                                    </th>
+                                    <th>Number</th>
+                                    <th>Date</th>
+                                    <th>Route</th>
+                                    <th>Vehicle & Driver</th>
                                     {permissions.can_view_freight !== false ? (
-                                        <th className="px-3 py-2 font-medium">
-                                            TOTAL
-                                        </th>
+                                        <th>Total</th>
                                     ) : null}
-                                    <th className="px-3 py-2 font-medium">
-                                        Status
-                                    </th>
-                                    <th className="px-3 py-2 font-medium" />
+                                    <th>Status</th>
+                                    <th className="text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -256,20 +242,18 @@ export default function PartloadChallansIndex({
                                                     ? 7
                                                     : 6
                                             }
-                                            className="px-3 py-8 text-center text-muted-foreground"
                                         >
-                                            No Challans yet. Consolidate
-                                            eligible Partload Bilties to create
-                                            one.
+                                            <p className="app-index-empty">
+                                                No Challans yet. Consolidate
+                                                eligible Partload Bilties to
+                                                create one.
+                                            </p>
                                         </td>
                                     </tr>
                                 ) : (
                                     challans.data.map((row) => (
-                                        <tr
-                                            key={row.id}
-                                            className="border-b last:border-0"
-                                        >
-                                            <td className="px-3 py-2 font-medium">
+                                        <tr key={row.id}>
+                                            <td className="font-medium">
                                                 <Link
                                                     href={row.urls.show}
                                                     className="text-[#2D8CFF] hover:underline"
@@ -277,14 +261,16 @@ export default function PartloadChallansIndex({
                                                     {row.challan_number}
                                                 </Link>
                                             </td>
-                                            <td className="px-3 py-2">
-                                                {row.challan_date}
+                                            <td>
+                                                {formatDisplayDate(
+                                                    row.challan_date,
+                                                )}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 {row.from_station_name} →{' '}
                                                 {row.to_station_name}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 {row.vehicle_registration}
                                                 {row.driver_name ? (
                                                     <div className="text-xs text-muted-foreground">
@@ -294,22 +280,20 @@ export default function PartloadChallansIndex({
                                             </td>
                                             {permissions.can_view_freight !==
                                             false ? (
-                                                <td className="px-3 py-2">
+                                                <td>
                                                     {formatAmount(
                                                         row.total_amount,
                                                     )}
                                                 </td>
                                             ) : null}
-                                            <td className="px-3 py-2">
-                                                {row.status_label}
-                                            </td>
-                                            <td className="px-3 py-2 text-right">
-                                                <div className="flex justify-end gap-1.5">
+                                            <td>{row.status_label}</td>
+                                            <td className="text-right">
+                                                <div className="flex items-center justify-end gap-1">
                                                     {row.primary_operation ? (
                                                         <Button
                                                             asChild
                                                             size="sm"
-                                                            className="bg-[#2FB36F] text-white hover:bg-[#279960]"
+                                                            className="gap-1.5"
                                                         >
                                                             <Link
                                                                 href={
@@ -318,6 +302,10 @@ export default function PartloadChallansIndex({
                                                                         .url
                                                                 }
                                                             >
+                                                                <Truck
+                                                                    className="size-3.5"
+                                                                    aria-hidden
+                                                                />
                                                                 {
                                                                     row
                                                                         .primary_operation
@@ -326,39 +314,32 @@ export default function PartloadChallansIndex({
                                                             </Link>
                                                         </Button>
                                                     ) : null}
+                                                    <AppIconAction
+                                                        href={row.urls.show}
+                                                        label="View Challan"
+                                                        icon={Eye}
+                                                        variant="info"
+                                                        size="sm"
+                                                    />
                                                     {row.urls.print ? (
-                                                        <Button
-                                                            asChild
-                                                            variant="outline"
+                                                        <AppIconAction
+                                                            href={
+                                                                row.urls.print
+                                                            }
+                                                            label="Print Challan"
+                                                            icon={Printer}
                                                             size="sm"
-                                                        >
-                                                            <Link
-                                                                href={
-                                                                    row.urls
-                                                                        .print
-                                                                }
-                                                            >
-                                                                Print
-                                                            </Link>
-                                                        </Button>
+                                                        />
                                                     ) : null}
                                                     {row.urls.edit &&
                                                     permissions.can_edit !==
                                                         false ? (
-                                                        <Button
-                                                            asChild
-                                                            variant="outline"
+                                                        <AppIconAction
+                                                            href={row.urls.edit}
+                                                            label="Edit Challan"
+                                                            icon={Pencil}
                                                             size="sm"
-                                                        >
-                                                            <Link
-                                                                href={
-                                                                    row.urls
-                                                                        .edit
-                                                                }
-                                                            >
-                                                                Edit
-                                                            </Link>
-                                                        </Button>
+                                                        />
                                                     ) : null}
                                                 </div>
                                             </td>
@@ -368,13 +349,11 @@ export default function PartloadChallansIndex({
                             </tbody>
                         </table>
                     </div>
-                    <div className="px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={challans.meta}
-                            query={paginationQuery}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={challans.meta}
+                        query={paginationQuery}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
         </>

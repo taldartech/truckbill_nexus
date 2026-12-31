@@ -1,5 +1,6 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { Download } from 'lucide-react';
+import { AppBackButton } from '@/components/app-back-button';
 import { Button } from '@/components/ui/button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { TruckBillPrintBrand } from '@/components/print/truckbill-print-brand';
@@ -36,11 +37,9 @@ export default function JobCardPrint({
         <>
             <Head title={page?.header_banner ?? 'Job Card Print'} />
             <PrintDocumentShell className="mx-auto max-w-4xl space-y-4 p-6 text-sm print:p-0">
-                <div className="flex items-center justify-between gap-3 print:hidden">
-                    <Button asChild variant="secondary" size="sm">
-                        <Link href={show_url}>Back to Job Card</Link>
-                    </Button>
-                    <div className="flex gap-2">
+                <div className="app-page-header print:hidden">
+                    <div />
+                    <div className="app-page-header__actions">
                         <Button asChild variant="outline" size="sm">
                             <a
                                 href={pdf_url}
@@ -53,6 +52,10 @@ export default function JobCardPrint({
                         <Button size="sm" onClick={() => window.print()}>
                             Print
                         </Button>
+                        <AppBackButton
+                            href={show_url}
+                            label="Back to Job Card"
+                        />
                     </div>
                 </div>
 

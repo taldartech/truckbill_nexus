@@ -13,7 +13,6 @@ use App\Domains\Communications\CommunicationProviderRegistry;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Communications\Mail\OperationalCommunicationMail;
-use App\Domains\Communications\Providers\MetaWhatsAppCommunicationProvider;
 use App\Domains\Consignment\Enums\FreightRateType;
 use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
@@ -35,6 +34,7 @@ use App\Domains\Subscription\Billing\SubscriptionInvoiceDocumentService;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceService;
 use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Domains\Subscription\Payments\PaymentIntentService;
+use App\Domains\WhatsApp\Enums\WhatsAppMessagePurpose;
 use App\Http\Middleware\EnforceWebSessionPolicy;
 use App\Jobs\ProcessCommunicationDeliveryJob;
 use App\Mail\SubscriptionInvoiceMail;
@@ -345,14 +345,17 @@ test('unified PDF rendering produces identical template, layout, Unicode, INR, l
     expect($capturedEmailBytes)->toBe((string) $downloadResp->getContent());
 
     // 4. WhatsApp Attachment check via MetaWhatsAppCommunicationProvider HTTP contract (no live send)
+    configureWhatsApp();
+    enableWhatsAppForCompany($ctx['company']);
+    mapWhatsAppTemplate(WhatsAppMessagePurpose::TransportInvoice);
     Http::fake([
-        'https://graph.facebook.com/v20.0/123456789/media' => Http::response(['id' => 'media_pdf_999'], 200),
-        'https://graph.facebook.com/v20.0/123456789/messages' => Http::response(['messages' => [['id' => 'wamid.unified.999']]], 200),
+        'https://graph.facebook.com/v27.0/phone-test/media' => Http::response(['id' => 'media_pdf_999'], 200),
+        'https://graph.facebook.com/v27.0/phone-test/messages' => Http::response(['messages' => [['id' => 'wamid.unified.999']]], 200),
     ]);
 
     $waReq = app(CommunicationDispatchService::class)->queue(
         $ctx['company'],
-        'broker.invoice_issued',
+        'broker.invoice.issued',
         CommunicationChannel::WhatsApp,
         [
             'to_whatsapp' => '+919876543210',
@@ -366,12 +369,13 @@ test('unified PDF rendering produces identical template, layout, Unicode, INR, l
         ['subject_type' => 'broker_invoice', 'subject_id' => $invoice->id],
         dedupeKey: 'unified-wa-'.substr($invoice->id, 0, 20),
         creditMicros: 0,
+        actor: $ctx['owner'],
+        branch: $ctx['branch'],
     );
 
-    $metaProvider = new MetaWhatsAppCommunicationProvider('https://graph.facebook.com/v20.0', '123456789', 'token_test_123');
-    $waResult = $metaProvider->dispatch($waReq, $waReq->payload ?? []);
+    app()->call([new ProcessCommunicationDeliveryJob($waReq->id), 'handle']);
 
-    expect($waResult->status)->toBe(CommunicationDeliveryStatus::Accepted);
+    expect($waReq->fresh()->status)->toBe(CommunicationDeliveryStatus::Accepted->value);
     Http::assertSent(function ($request) use ($downloadResp): bool {
         return str_contains($request->url(), '/media')
             && str_contains($request->body(), (string) $downloadResp->getContent());

@@ -10,6 +10,7 @@ use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\WhatsApp\WhatsAppFeatureAvailability;
 use App\Http\Controllers\Controller;
 use App\Models\CommunicationDeliveryRequest;
 use Illuminate\Http\RedirectResponse;
@@ -66,7 +67,8 @@ final class CommunicationDeliveryController extends Controller
 
         $channelStatus = [];
         foreach (CommunicationChannel::cases() as $channel) {
-            if ($channel === CommunicationChannel::InApp) {
+            if ($channel === CommunicationChannel::InApp
+                || ($channel === CommunicationChannel::WhatsApp && ! app(WhatsAppFeatureAvailability::class)->moduleEnabled())) {
                 continue;
             }
             $availability = $this->registry->channelAvailability($channel);

@@ -84,7 +84,6 @@ final class LeadConversionService
                         'email' => $email,
                         'password' => $newPassword,
                         'identity_type' => IdentityType::Customer,
-                        'is_super_admin' => false,
                     ]);
                     $createdIdentity = true;
                 }

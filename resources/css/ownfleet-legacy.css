@@ -841,11 +841,13 @@
     margin-left: 2px;
 }
 
+.lrf-page .trf-leg__fields input.trf-input,
+.lrf-page .trf-leg__fields select.trf-input,
 .trf-leg__fields .trf-input,
 .trf-leg__fields select.trf-input {
-    height: var(--leg-control-h);
-    min-height: var(--leg-control-h);
-    max-height: var(--leg-control-h);
+    height: var(--leg-control-h) !important;
+    min-height: var(--leg-control-h) !important;
+    max-height: var(--leg-control-h) !important;
     font-size: 0.74rem;
     padding: 4px 8px;
 }
@@ -862,8 +864,9 @@
     position: relative;
 }
 
-.trf-num-field--prefix .trf-input {
-    padding-left: 22px;
+.trf-num-field--prefix .trf-input,
+.lrf-page .trf-leg__fields .trf-num-field--prefix input.trf-input {
+    padding-left: 24px;
 }
 
 .trf-num-field__prefix {
@@ -1306,6 +1309,12 @@
     gap: 3px;
 }
 
+.ownfleet-legacy-root
+    [class*='space-y-']:has(> [data-searchable-combobox-label-row])
+    > * {
+    margin-block: 0;
+}
+
 .ownfleet-legacy-root [data-searchable-combobox-label-row] {
     min-height: 18px;
     gap: 4px;
@@ -1330,6 +1339,29 @@
 .ownfleet-legacy-root button[aria-label^='Clear '] {
     width: 30px;
     height: 30px;
+}
+
+[data-testid='ownfleet-advanced-section'] [data-searchable-combobox-label-row] {
+    min-height: 0;
+}
+
+[data-testid='ownfleet-advanced-section']
+    [data-searchable-combobox-label-row]
+    label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #64748b;
+}
+
+[data-testid='ownfleet-advanced-section'] button[role='combobox'] {
+    height: 36px !important;
+    min-height: 36px !important;
+}
+
+[data-testid='ownfleet-advanced-section'] button[aria-label^='Clear '] {
+    width: 36px;
+    height: 36px;
 }
 
 /* ── Multi-Point Pickups & Drops (Legacy TripMultiPointRouteBuilder) ── */
@@ -1468,16 +1500,20 @@
         ) minmax(7.5rem, 0.7fr) minmax(8rem, 0.85fr);
 }
 
+.lrf-page .tmp-builder input.trf-input,
+.lrf-page .tmp-builder select.trf-input,
 .tmp-builder .trf-input,
 .tmp-builder select.trf-input {
-    height: 30px;
-    min-height: 30px;
+    height: 30px !important;
+    min-height: 30px !important;
+    max-height: 30px !important;
     font-size: 0.74rem;
     padding: 3px 8px;
 }
 
-.tmp-builder .trf-num-field--prefix .trf-input {
-    padding-left: 22px;
+.tmp-builder .trf-num-field--prefix .trf-input,
+.lrf-page .tmp-builder .trf-num-field--prefix input.trf-input {
+    padding-left: 24px;
 }
 
 .tmp-builder button[role='combobox'] {

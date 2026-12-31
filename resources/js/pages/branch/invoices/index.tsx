@@ -262,6 +262,7 @@ export default function CustomerInvoicesIndex({
                                 value={customerId}
                                 onValueChange={setCustomerId}
                                 emptyMessage="No eligible Customers in this branch."
+                                className="flex flex-col gap-0.5 space-y-0"
                             />
                         </div>
                         <div className="w-full space-y-1 sm:w-40">

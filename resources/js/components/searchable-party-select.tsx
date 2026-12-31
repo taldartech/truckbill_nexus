@@ -47,6 +47,8 @@ type Props = {
     /** Optional purpose flag for specialized option sets (e.g. ftl_invoice). */
     purpose?: string;
     required?: boolean;
+    /** Shows the required star without native validation (form checks it itself). */
+    requiredMark?: boolean;
     defaultValue?: string;
     value?: string;
     onValueChange?: (value: string) => void;
@@ -104,6 +106,7 @@ export function SearchablePartySelect({
     roles,
     purpose,
     required = false,
+    requiredMark = false,
     defaultValue = '',
     value,
     onValueChange,
@@ -266,6 +269,7 @@ export function SearchablePartySelect({
                 }
                 mapResponse={remoteEnabled ? mapResponse : undefined}
                 required={required}
+                requiredMark={requiredMark}
                 disabled={disabled}
                 clearable={!required}
                 emptyMessage={emptyMessage}

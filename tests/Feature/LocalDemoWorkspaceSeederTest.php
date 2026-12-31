@@ -6,6 +6,7 @@ use App\Models\AccountingPostingLink;
 use App\Models\AccountingVoucher;
 use App\Models\BankCashAccount;
 use App\Models\BrokerInvoice;
+use App\Models\CommunicationDeliveryRequest;
 use App\Models\Company;
 use App\Models\Enquiry;
 use App\Models\EnquiryExternalReference;
@@ -26,6 +27,7 @@ use App\Models\TripTollTransaction;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleFastag;
+use App\Models\WhatsAppCompanySetting;
 use App\Support\Database\SoftDeleteUniqueIndex;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\LocalDemoWorkspaceSeeder;
@@ -241,7 +243,9 @@ test('local demo seeder creates isolated companies roles masters and enquiries i
         ->and(BankCashAccount::query()->where('name', 'like', 'Demo Operating Account demo-bank:%')->exists())->toBeFalse()
         ->and(BankCashAccount::query()->where('name', 'like', 'demo-bank:%')->exists())->toBeFalse()
         ->and(TripTollTransaction::query()->where('company_id', $companyA->id)->count())->toBe(2)
-        ->and(VehicleFastag::query()->where('company_id', $companyA->id)->count())->toBe(1);
+        ->and(VehicleFastag::query()->where('company_id', $companyA->id)->count())->toBe(1)
+        ->and(CommunicationDeliveryRequest::query()->where('company_id', $companyA->id)->where('channel', 'whatsapp')->count())->toBe(3)
+        ->and(WhatsAppCompanySetting::query()->where('company_id', $companyA->id)->sole()->alerts_enabled)->toBeFalse();
 
     Http::assertNothingSent();
     Mail::assertNothingSent();

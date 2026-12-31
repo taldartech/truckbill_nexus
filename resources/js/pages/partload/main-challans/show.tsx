@@ -153,11 +153,9 @@ export default function PartloadMainChallanShow({
             <AppIndexPage>
                 <AppIndexListCard
                     title={`Main Challan ${mainChallan.main_challan_number}`}
+                    backHref={urls.index}
                     toolbar={
                         <div className="flex flex-wrap gap-2">
-                            <Button asChild variant="outline" size="sm">
-                                <Link href={urls.index}>Back</Link>
-                            </Button>
                             {urls.edit ? (
                                 <Button asChild variant="outline" size="sm">
                                     <Link href={urls.edit}>Edit</Link>

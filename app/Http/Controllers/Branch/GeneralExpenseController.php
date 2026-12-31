@@ -68,6 +68,7 @@ final class GeneralExpenseController extends Controller
                 'meta' => [
                     'current_page' => $page->currentPage(),
                     'last_page' => $page->lastPage(),
+                    'per_page' => $page->perPage(),
                     'total' => $page->total(),
                 ],
                 'page_count' => $rows->count(),
@@ -87,6 +88,7 @@ final class GeneralExpenseController extends Controller
                 'meta' => [
                     'current_page' => $page->currentPage(),
                     'last_page' => $page->lastPage(),
+                    'per_page' => $page->perPage(),
                     'total' => $page->total(),
                 ],
             ],
@@ -125,6 +127,7 @@ final class GeneralExpenseController extends Controller
                 'meta' => [
                     'current_page' => $page->currentPage(),
                     'last_page' => $page->lastPage(),
+                    'per_page' => $page->perPage(),
                     'total' => $page->total(),
                 ],
                 'summary' => $summary,
@@ -141,6 +144,7 @@ final class GeneralExpenseController extends Controller
                 'meta' => [
                     'current_page' => $page->currentPage(),
                     'last_page' => $page->lastPage(),
+                    'per_page' => $page->perPage(),
                     'total' => $page->total(),
                 ],
             ],

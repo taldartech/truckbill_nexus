@@ -254,17 +254,20 @@ test('ownfleet bilty status lifecycle flows pending to in progress to delivered 
             ->where('trip.can_create_invoice', true)
             ->where('urls.invoice_create', $expectedInvoiceCreate));
 
+    $expectedExpenses = route('branch.trips.expenses', [$trip], false);
     tripExpenseHttpAs($ctx['member'], $ctx);
     $this->get(route('branch.lorry-receipts.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('lorryReceipts.data.0.primary_operation.invoice_create_url', $expectedInvoiceCreate));
+            ->where('lorryReceipts.data.0.primary_operation.invoice_create_url', $expectedInvoiceCreate)
+            ->where('lorryReceipts.data.0.primary_operation.expenses_url', $expectedExpenses));
 
     tripExpenseHttpAs($ctx['member'], $ctx);
     $this->get(route('branch.lorry-receipts.show', [$lr]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('primaryOperation.invoice_create_url', $expectedInvoiceCreate));
+            ->where('primaryOperation.invoice_create_url', $expectedInvoiceCreate)
+            ->where('primaryOperation.expenses_url', $expectedExpenses));
 
     // Creating unified FTL customer invoice transitions LR to Invoiced and surfaces View Invoice.
     $lr->forceFill([
@@ -295,7 +298,14 @@ test('ownfleet bilty status lifecycle flows pending to in progress to delivered 
     $this->get(route('branch.lorry-receipts.show', [$lr]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('primaryOperation.invoice_show_url', $expectedInvoiceShow));
+            ->where('primaryOperation.invoice_show_url', $expectedInvoiceShow)
+            ->where('primaryOperation.expenses_url', $expectedExpenses));
+
+    tripExpenseHttpAs($ctx['member'], $ctx);
+    $this->get(route('branch.lorry-receipts.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('lorryReceipts.data.0.primary_operation.expenses_url', $expectedExpenses));
 });
 
 test('unified ftl invoice create preselects customer and lists eligible ownfleet receipts', function () {

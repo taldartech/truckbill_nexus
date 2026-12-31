@@ -1,5 +1,5 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
-import { ArrowLeft, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { useState } from 'react';
 import { StateCityFields } from '@/components/geography/state-city-fields';
 import { PortalErrorList } from '@/components/admin/portal-feedback';
@@ -48,14 +48,8 @@ export default function CrmLeadCreate({
             <Head title="Create lead" />
             <PageShell
                 title="Create lead"
-                actions={
-                    <AppIconAction
-                        icon={ArrowLeft}
-                        label="Back to leads"
-                        href={index_url}
-                        variant="outline"
-                    />
-                }
+                backHref={index_url}
+                backLabel="Back to leads"
             >
                 <PortalErrorList errors={errors} keys={['email', 'mobile']} />
 

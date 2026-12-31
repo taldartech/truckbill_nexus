@@ -147,11 +147,8 @@ export default function OwnerUsersCreate({
             <Head title="Owner · Add user" />
             <AppFormPage
                 title="Add user"
-                actions={
-                    <Button asChild variant="outline">
-                        <Link href={links.index}>Back to users</Link>
-                    </Button>
-                }
+                backHref={links.index}
+                backLabel="Back to users"
             >
                 <form onSubmit={openConfirmation} className="space-y-6">
                     <AppFormCard>

@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, FileText, Pencil, Wallet } from 'lucide-react';
+import { FileText, Pencil, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import { AuditHistoryAction } from '@/components/audit-history-action';
@@ -15,6 +15,10 @@ import {
     DocumentSectionList,
     type DocumentDrawerProps,
 } from '@/components/masters/document-drawer';
+import {
+    PartyWhatsAppConsent,
+    type WhatsAppConsent,
+} from '@/components/communications/party-whatsapp-consent';
 import { PartyRoleBadges } from '@/components/masters/party-master/party-role-badges';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -64,6 +68,7 @@ type Props = {
     } | null;
     driverMasterContext?: boolean;
     documentDrawer: Omit<DocumentDrawerProps, 'open' | 'onOpenChange'> | null;
+    whatsAppConsent?: WhatsAppConsent | null;
     links: {
         index: string;
         edit: string;
@@ -97,6 +102,7 @@ export default function PartyShow({
     bookBalance = null,
     driverMasterContext = false,
     documentDrawer,
+    whatsAppConsent = null,
     links,
 }: Props) {
     const { flash } = usePage<{ flash?: { success?: string | null } }>().props;
@@ -106,7 +112,14 @@ export default function PartyShow({
     return (
         <>
             <Head title={party.name} />
-            <FbDetailPage className="space-y-4">
+            <FbDetailPage
+                className="space-y-4"
+                title={party.name}
+                backHref={links.index}
+                backLabel={
+                    driverMasterContext ? 'Back to drivers' : 'Back to parties'
+                }
+            >
                 {flash?.success ? (
                     <p
                         role="status"
@@ -122,16 +135,6 @@ export default function PartyShow({
                     meta={<PartyRoleBadges labels={party.roles} />}
                     actions={
                         <>
-                            <AppIconAction
-                                icon={ArrowLeft}
-                                label={
-                                    driverMasterContext
-                                        ? 'Back to drivers'
-                                        : 'Back to parties'
-                                }
-                                href={links.index}
-                                size="sm"
-                            />
                             {bookBalance?.can_manage &&
                             bookBalance.store_url ? (
                                 <AppIconAction
@@ -186,6 +189,13 @@ export default function PartyShow({
                         <ProfileItems items={section.items} />
                     </FbDetailCard>
                 ))}
+
+                {whatsAppConsent ? (
+                    <PartyWhatsAppConsent
+                        consent={whatsAppConsent}
+                        partyName={party.name}
+                    />
+                ) : null}
 
                 {documentDrawer ? (
                     <FbDetailCard

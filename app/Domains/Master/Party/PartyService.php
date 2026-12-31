@@ -386,7 +386,7 @@ final class PartyService
         }
 
         if ($licenseExpiringWithinDays !== null && $role === PartyRoleType::Driver->value) {
-            $matchingIds = $this->driverIdsWithLicenceExpiringWithin($company, max(0, $licenseExpiringWithinDays));
+            $matchingIds = array_keys($this->driverLicencesExpiringWithin($company, max(0, $licenseExpiringWithinDays)));
             $builder->whereIn('id', $matchingIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $matchingIds);
         }
 
@@ -409,13 +409,13 @@ final class PartyService
 
     public function countDriversWithLicenceExpiringWithin(Company $company, int $days = 30): int
     {
-        return count($this->driverIdsWithLicenceExpiringWithin($company, $days));
+        return count($this->driverLicencesExpiringWithin($company, $days));
     }
 
     /**
-     * @return list<string>
+     * @return array<string, CarbonImmutable> Licence expiry keyed by driver party id
      */
-    private function driverIdsWithLicenceExpiringWithin(Company $company, int $days): array
+    public function driverLicencesExpiringWithin(Company $company, int $days): array
     {
         $timezone = $company->timezone ?: 'Asia/Kolkata';
         $today = CarbonImmutable::now($timezone)->startOfDay();
@@ -468,11 +468,11 @@ final class PartyService
             }
 
             if ($expiryDate !== null && $expiryDate->betweenIncluded($today, $cutoff)) {
-                $matching[] = (string) $role->party_id;
+                $matching[(string) $role->party_id] ??= $expiryDate;
             }
         }
 
-        return array_values(array_unique($matching));
+        return $matching;
     }
 
     /**

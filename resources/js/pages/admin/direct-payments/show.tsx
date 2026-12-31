@@ -1,5 +1,5 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useState } from 'react';
 import {
     DetailItem,
@@ -113,23 +113,17 @@ export default function AdminDirectPaymentShow({
                     </div>
                 }
                 actions={
-                    <div className="flex flex-wrap gap-2">
-                        {urls.proof ? (
-                            <AppIconAction
-                                icon={Download}
-                                label="Payment proof"
-                                href={urls.proof}
-                                variant="outline"
-                            />
-                        ) : null}
+                    urls.proof ? (
                         <AppIconAction
-                            icon={ArrowLeft}
-                            label="Back to register"
-                            href={urls.index}
+                            icon={Download}
+                            label="Payment proof"
+                            href={urls.proof}
                             variant="outline"
                         />
-                    </div>
+                    ) : null
                 }
+                backHref={urls.index}
+                backLabel="Back to register"
             >
                 <PortalFlashBanner message={flash?.success} />
                 <PortalErrorList errors={errors} />

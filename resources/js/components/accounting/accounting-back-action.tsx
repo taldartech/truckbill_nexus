@@ -1,5 +1,4 @@
-import { ArrowLeft } from 'lucide-react';
-import { AppIconAction } from '@/components/app-icon-action';
+import { AppBackButton } from '@/components/app-back-button';
 import { workspace } from '@/routes/branch/accounting';
 
 type Props = {
@@ -16,7 +15,5 @@ export function AccountingBackAction({
     href = workspace.url(),
     label = 'Back to Accounting',
 }: Props) {
-    return (
-        <AppIconAction icon={ArrowLeft} label={label} href={href} size="sm" />
-    );
+    return <AppBackButton href={href} label={label} />;
 }

@@ -48,6 +48,13 @@
         <env name="SESSION_DRIVER" value="array" force="true"/>
         <env name="SESSION_DOMAIN" value="" force="true"/>
         <env name="AUTH_CUSTOMER_SESSION_TEST_CLAIM" value="true" force="true"/>
+        <env name="WHATSAPP_ENABLED" value="false" force="true"/>
+        <env name="WHATSAPP_CUSTOMER_MESSAGES_ENABLED" value="false" force="true"/>
+        <env name="WHATSAPP_ACCESS_TOKEN" value="" force="true"/>
+        <env name="WHATSAPP_BUSINESS_ACCOUNT_ID" value="" force="true"/>
+        <env name="WHATSAPP_PHONE_NUMBER_ID" value="" force="true"/>
+        <env name="WHATSAPP_WEBHOOK_VERIFY_TOKEN" value="" force="true"/>
+        <env name="WHATSAPP_APP_SECRET" value="" force="true"/>
         <env name="PULSE_ENABLED" value="false" force="true"/>
         <env name="TELESCOPE_ENABLED" value="false" force="true"/>
         <env name="NIGHTWATCH_ENABLED" value="false" force="true"/>

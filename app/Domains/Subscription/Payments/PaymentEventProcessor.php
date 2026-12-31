@@ -383,6 +383,12 @@ final class PaymentEventProcessor
             $intent->forceFill(['meta' => $intentMeta])->save();
         }
 
+        app(OperationalNotificationBridge::class)->subscriptionPaymentConfirmed(
+            $company,
+            $intent,
+            (string) ($intentMeta['transaction_reference'] ?? $intent->gateway_payment_id ?? $intent->gateway_order_id ?? ''),
+        );
+
         $existingInvoiceId = trim((string) ($intentMeta['subscription_invoice_id'] ?? ''));
         if ($existingInvoiceId !== '') {
             return;

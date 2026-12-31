@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domains\Crm\LeadAccess;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Billing\SubscriptionInvoiceCollectionService;
@@ -22,6 +23,7 @@ use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Support\Files\Exceptions\FileNotAvailableException;
 use App\Support\Files\Exceptions\FileValidationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -59,6 +61,10 @@ class SubscriptionPreInvoiceController extends Controller
         $leadId = trim((string) $request->query('crm_lead', ''));
         $company = $companyId !== '' ? Company::query()->with('owner:id,name,email')->find($companyId) : null;
         $lead = $leadId !== '' ? Lead::query()->find($leadId) : null;
+        $actor = $request->user();
+        if ($lead instanceof Lead && $actor instanceof User && ! app(LeadAccess::class)->canView($actor, $lead)) {
+            $lead = null;
+        }
         if ($company === null && $lead?->converted_company_id) {
             $company = Company::query()->with('owner:id,name,email')->find($lead->converted_company_id);
         }
@@ -141,6 +147,10 @@ class SubscriptionPreInvoiceController extends Controller
             ? Company::query()->with('owner:id,name,email')->find($invoice->company_id)
             : null;
         $lead = $invoice->lead_id ? Lead::query()->find($invoice->lead_id) : null;
+        $actor = $request->user();
+        if ($lead instanceof Lead && $actor instanceof User && ! app(LeadAccess::class)->canView($actor, $lead)) {
+            $lead = null;
+        }
         $payload = $this->formPayload($request, $company, $lead);
 
         return Inertia::render('admin/subscription-invoice-create', [
@@ -506,7 +516,7 @@ class SubscriptionPreInvoiceController extends Controller
                 ->get(['id', 'name'])
                 ->map(fn (Company $c): array => ['id' => $c->id, 'name' => $c->name])
                 ->all(),
-            'leads' => Lead::query()
+            'leads' => $this->visibleLeadsQuery($request)
                 ->orderByDesc('created_at')
                 ->limit(100)
                 ->get(['id', 'company_name', 'contact_name', 'email'])
@@ -628,5 +638,19 @@ class SubscriptionPreInvoiceController extends Controller
             PermissionCodes::INTERNAL_SUBSCRIPTION_DIRECT_PAYMENT_VERIFY,
             PermissionCodes::INTERNAL_SUBSCRIPTION_BILLING_MANAGE,
         ]);
+    }
+
+    /**
+     * @return Builder<Lead>
+     */
+    private function visibleLeadsQuery(Request $request)
+    {
+        $query = Lead::query();
+        $actor = $request->user();
+        if ($actor instanceof User) {
+            app(LeadAccess::class)->scopeVisible($query, $actor);
+        }
+
+        return $query;
     }
 }

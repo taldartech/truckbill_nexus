@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { Filter } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { FormSection } from '@/components/form-section';
@@ -110,6 +110,8 @@ export default function OwnerAudit({
                 company={company}
                 ownerPanelScope={ownerPanelScope}
                 section="Company audit"
+                backHref={links.dashboard}
+                backLabel="Back to Owner Panel"
             >
                 <FormSection title="Filters" columns={2}>
                     <form onSubmit={applyFilters} className="contents">
@@ -175,12 +177,6 @@ export default function OwnerAudit({
                     Page {entries.meta.current_page} of {entries.meta.last_page}{' '}
                     · {entries.meta.total} total
                 </p>
-
-                <div>
-                    <Button asChild variant="secondary">
-                        <Link href={links.dashboard}>Back to Owner Panel</Link>
-                    </Button>
-                </div>
             </CompanyOwnerPageShell>
         </>
     );

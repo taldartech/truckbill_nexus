@@ -50,13 +50,17 @@ final class TripExpenseService
 
     /**
      * @param  array<string, mixed>  $payload
+     * @param  bool  $keepStatementAmount  Bulk imports keep the billed statement amount for diesel rows.
      */
-    public function add(Trip $trip, User $actor, array $payload): TripExpense
+    public function add(Trip $trip, User $actor, array $payload, bool $keepStatementAmount = false): TripExpense
     {
         $this->assertCanEdit($trip, $actor);
         $company = Company::query()->findOrFail($trip->company_id);
         $branch = Branch::query()->findOrFail($trip->branch_id);
         $normalized = $this->normalizePayload($company, $branch, $payload);
+        if ($keepStatementAmount && $normalized['is_diesel']) {
+            $normalized['amount'] = $this->requirePositive($payload['amount'] ?? null, 'amount', 2);
+        }
 
         return $this->auditedTransaction->run(function () use ($trip, $actor, $company, $branch, $normalized): TripExpense {
             return $this->withTenant($company, $branch, function () use ($trip, $actor, $company, $normalized): TripExpense {
@@ -120,6 +124,10 @@ final class TripExpenseService
 
                 $this->assertExpenseDateInTripWindow($locked, $company, $normalized['expense_date']);
                 $this->assertDieselOdometerInTripRange($locked, $normalized);
+
+                if ($this->keepsDieselQuantityAndRate($row, $normalized)) {
+                    $normalized['amount'] = $this->storedDecimal($row->amount);
+                }
 
                 $before = $row->toArray();
                 $this->accounting->postTripExpenseDeleted($row, $actor);
@@ -513,6 +521,21 @@ final class TripExpenseService
             'planned_diesel_amount' => null,
             'planned_efficiency' => null,
         ];
+    }
+
+    /**
+     * Unchanged diesel inputs keep the stored amount, such as a billed statement amount.
+     *
+     * @param  array<string, mixed>  $normalized
+     */
+    private function keepsDieselQuantityAndRate(TripExpense $row, array $normalized): bool
+    {
+        return (bool) $row->is_diesel
+            && $normalized['is_diesel'] === true
+            && $row->diesel_litres !== null
+            && $row->diesel_rate_per_litre !== null
+            && bccomp($this->storedDecimal($row->diesel_litres, 3), $this->storedDecimal($normalized['diesel_litres'], 3), 3) === 0
+            && bccomp($this->storedDecimal($row->diesel_rate_per_litre, 4), $this->storedDecimal($normalized['diesel_rate_per_litre'], 4), 4) === 0;
     }
 
     private function assertVendorParty(Company $company, string $partyId): void

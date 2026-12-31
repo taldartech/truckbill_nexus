@@ -22,6 +22,41 @@ final class XlsxSheetReader
      */
     public function read(string $path): ?array
     {
+        $grid = $this->grid($path);
+        if ($grid === null || $grid === []) {
+            return null;
+        }
+
+        $headers = $this->trimTrailingEmpty($grid[0]);
+        if ($headers === []) {
+            return null;
+        }
+
+        $columnCount = count($headers);
+        $rows = [];
+        $lastRow = count($grid);
+        for ($rowNumber = 1; $rowNumber < $lastRow; $rowNumber++) {
+            $row = $grid[$rowNumber] ?? [];
+            $normalized = [];
+            for ($col = 0; $col < $columnCount; $col++) {
+                $normalized[] = $row[$col] ?? '';
+            }
+            $rows[] = $normalized;
+        }
+
+        return [
+            'headers' => $headers,
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * Full worksheet grid, including title rows above the header.
+     *
+     * @return list<list<string>>|null
+     */
+    public function grid(string $path, ?int $maxRows = self::MAX_ROWS): ?array
+    {
         $zip = new ZipArchive;
         if ($zip->open($path) !== true) {
             return null;
@@ -40,36 +75,25 @@ final class XlsxSheetReader
 
             $sharedStrings = $this->sharedStrings($zip);
             $dateStyleIndexes = $this->dateStyleIndexes($zip);
-            $grid = $this->sheetGrid($sheetXml, $sharedStrings, $dateStyleIndexes);
+            $grid = $this->sheetGrid($sheetXml, $sharedStrings, $dateStyleIndexes, $maxRows);
         } finally {
             $zip->close();
         }
 
-        if ($grid === [] || ! isset($grid[1])) {
+        if ($grid === []) {
             return null;
         }
 
-        $headers = $this->trimTrailingEmpty($grid[1]);
-        if ($headers === []) {
-            return null;
+        $lastRow = max(array_keys($grid));
+        if ($maxRows !== null) {
+            $lastRow = min($lastRow, $maxRows);
         }
-
-        $columnCount = count($headers);
         $rows = [];
-        $lastRow = min(max(array_keys($grid)), self::MAX_ROWS);
-        for ($rowNumber = 2; $rowNumber <= $lastRow; $rowNumber++) {
-            $row = $grid[$rowNumber] ?? [];
-            $normalized = [];
-            for ($col = 0; $col < $columnCount; $col++) {
-                $normalized[] = $row[$col] ?? '';
-            }
-            $rows[] = $normalized;
+        for ($rowNumber = 1; $rowNumber <= $lastRow; $rowNumber++) {
+            $rows[] = $grid[$rowNumber] ?? [];
         }
 
-        return [
-            'headers' => $headers,
-            'rows' => $rows,
-        ];
+        return $rows;
     }
 
     private function dataSheetPath(ZipArchive $zip): ?string
@@ -174,7 +198,7 @@ final class XlsxSheetReader
      * @param  array<int, true>  $dateStyleIndexes
      * @return array<int, list<string>>
      */
-    private function sheetGrid(SimpleXMLElement $sheetXml, array $sharedStrings, array $dateStyleIndexes): array
+    private function sheetGrid(SimpleXMLElement $sheetXml, array $sharedStrings, array $dateStyleIndexes, ?int $maxRows): array
     {
         $grid = [];
         if (! isset($sheetXml->sheetData->row)) {
@@ -183,7 +207,7 @@ final class XlsxSheetReader
 
         foreach ($sheetXml->sheetData->row as $row) {
             $rowNumber = (int) ($row['r'] ?? 0);
-            if ($rowNumber < 1 || $rowNumber > self::MAX_ROWS) {
+            if ($rowNumber < 1 || ($maxRows !== null && $rowNumber > $maxRows)) {
                 continue;
             }
 
@@ -284,6 +308,12 @@ final class XlsxSheetReader
     {
         $days = (int) floor($serial);
         $unix = ($days - 25569) * 86400;
+        $fraction = $serial - $days;
+        if ($fraction > 0.0000001) {
+            $seconds = (int) round($fraction * 86400);
+
+            return gmdate('Y-m-d H:i:s', $unix + $seconds);
+        }
 
         return gmdate('Y-m-d', $unix);
     }
@@ -330,6 +360,11 @@ final class XlsxSheetReader
 
     private function zipXml(ZipArchive $zip, string $name): ?SimpleXMLElement
     {
+        $stat = $zip->statName($name);
+        if (is_array($stat) && $stat['size'] > 15_000_000) {
+            return null;
+        }
+
         $contents = $zip->getFromName($name);
         if (! is_string($contents) || $contents === '') {
             return null;

@@ -297,8 +297,8 @@ test('cross-provider and cross-company provider references are strictly isolated
 });
 
 test('valid callbacks are idempotent, out-of-order safe, authenticate meta whatsapp, and reconcile credits', function (): void {
-    config()->set('communications.providers.meta_whatsapp.app_secret', 'meta-app-secret-abc');
-    config()->set('communications.providers.meta_whatsapp.phone_number_id', 'pnid-1001');
+    configureWhatsApp();
+    config(['whatsapp.app_secret' => 'meta-app-secret-abc', 'whatsapp.phone_number_id' => 'pnid-1001']);
 
     $company = Company::factory()->create();
     $otherCompany = Company::factory()->create();
@@ -328,6 +328,7 @@ test('valid callbacks are idempotent, out-of-order safe, authenticate meta whats
     $deliveredPayload = json_encode([
         'entry' => [[
             'changes' => [[
+                'field' => 'messages',
                 'value' => [
                     'metadata' => ['phone_number_id' => 'pnid-1001'],
                     'statuses' => [[
@@ -345,7 +346,7 @@ test('valid callbacks are idempotent, out-of-order safe, authenticate meta whats
     // First delivered callback transitions Accepted -> Delivered
     $this->call(
         'POST',
-        '/webhooks/communications/meta_whatsapp',
+        '/api/webhooks/whatsapp',
         [],
         [],
         [],
@@ -354,7 +355,7 @@ test('valid callbacks are idempotent, out-of-order safe, authenticate meta whats
             'HTTP_X_HUB_SIGNATURE_256' => $metaSig,
         ],
         $deliveredPayload,
-    )->assertOk()->assertJsonPath('matched', true);
+    )->assertOk();
 
     expect($delivery->fresh()?->status)->toBe(CommunicationDeliveryStatus::Delivered->value);
     expect($otherDelivery->fresh()?->status)->toBe(CommunicationDeliveryStatus::Accepted->value);
@@ -362,7 +363,7 @@ test('valid callbacks are idempotent, out-of-order safe, authenticate meta whats
     // Replay of identical delivered callback is idempotent
     $this->call(
         'POST',
-        '/webhooks/communications/meta_whatsapp',
+        '/api/webhooks/whatsapp',
         [],
         [],
         [],
@@ -371,12 +372,13 @@ test('valid callbacks are idempotent, out-of-order safe, authenticate meta whats
             'HTTP_X_HUB_SIGNATURE_256' => $metaSig,
         ],
         $deliveredPayload,
-    )->assertOk()->assertJsonPath('duplicate', true);
+    )->assertOk();
 
     // Out-of-order earlier 'sent' event must NOT regress Delivered -> Sent
     $sentPayload = json_encode([
         'entry' => [[
             'changes' => [[
+                'field' => 'messages',
                 'value' => [
                     'metadata' => ['phone_number_id' => 'pnid-1001'],
                     'statuses' => [[
@@ -391,7 +393,7 @@ test('valid callbacks are idempotent, out-of-order safe, authenticate meta whats
 
     $this->call(
         'POST',
-        '/webhooks/communications/meta_whatsapp',
+        '/api/webhooks/whatsapp',
         [],
         [],
         [],
@@ -400,14 +402,15 @@ test('valid callbacks are idempotent, out-of-order safe, authenticate meta whats
             'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $sentPayload, 'meta-app-secret-abc'),
         ],
         $sentPayload,
-    )->assertOk()->assertJsonPath('ignored', true);
+    )->assertOk();
 
     expect($delivery->fresh()?->status)->toBe(CommunicationDeliveryStatus::Delivered->value);
 
-    // Failed callback after Delivered is an invalid state transition (422) and does NOT release credits
+    // Failed callback after Delivered is ignored, is not redelivered by Meta, and does NOT release credits
     $failedPayload = json_encode([
         'entry' => [[
             'changes' => [[
+                'field' => 'messages',
                 'value' => [
                     'metadata' => ['phone_number_id' => 'pnid-1001'],
                     'statuses' => [[
@@ -422,7 +425,7 @@ test('valid callbacks are idempotent, out-of-order safe, authenticate meta whats
 
     $this->call(
         'POST',
-        '/webhooks/communications/meta_whatsapp',
+        '/api/webhooks/whatsapp',
         [],
         [],
         [],
@@ -431,7 +434,7 @@ test('valid callbacks are idempotent, out-of-order safe, authenticate meta whats
             'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $failedPayload, 'meta-app-secret-abc'),
         ],
         $failedPayload,
-    )->assertStatus(422);
+    )->assertOk();
 
     expect($delivery->fresh()?->status)->toBe(CommunicationDeliveryStatus::Delivered->value);
     expect($credits->availableMicros($company, CommunicationChannel::WhatsApp))->toBe(4_000_000);

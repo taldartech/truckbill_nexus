@@ -7,6 +7,8 @@ use App\Domains\Identity\Exceptions\IdentityRestoreProhibitedException;
 use App\Domains\Identity\Exceptions\IdentityTypeBoundaryException;
 use App\Domains\Identity\Exceptions\LastSuperAdminProtectedException;
 use App\Domains\Identity\IdentityLifecycleService;
+use App\Domains\Rbac\Exceptions\RbacDomainException;
+use App\Domains\Rbac\InternalSystemRoles;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditEntry;
@@ -37,7 +39,6 @@ test('customer identity persists without super admin privilege', function () {
     $user = User::factory()->customer()->create();
 
     expect($user->identity_type)->toBe(IdentityType::Customer)
-        ->and($user->is_super_admin)->toBeFalse()
         ->and($user->isCustomer())->toBeTrue()
         ->and($user->isInternal())->toBeFalse()
         ->and($user->isSuperAdmin())->toBeFalse()
@@ -48,21 +49,20 @@ test('ordinary internal identity persists without fixed enum role or super admin
     $user = User::factory()->internal()->create();
 
     expect($user->identity_type)->toBe(IdentityType::Internal)
-        ->and($user->is_super_admin)->toBeFalse()
         ->and($user->isInternal())->toBeTrue()
         ->and($user->isSuperAdmin())->toBeFalse()
         ->and(Schema::hasColumn('users', 'internal_role'))->toBeFalse()
         ->and(class_exists(InternalRole::class))->toBeFalse();
 });
 
-test('super admin privilege is independent of permission master role records', function () {
+test('super admin privilege is the protected internal super admin role', function () {
     $user = User::factory()->superAdmin()->create();
 
     $fresh = User::query()->findOrFail($user->id);
 
     expect($fresh->identity_type)->toBe(IdentityType::Internal)
-        ->and($fresh->is_super_admin)->toBeTrue()
         ->and($fresh->isSuperAdmin())->toBeTrue()
+        ->and(Schema::hasColumn('users', 'is_super_admin'))->toBeFalse()
         ->and($fresh->getAttributes())->not->toHaveKey('internal_role');
 });
 
@@ -74,11 +74,11 @@ test('null identity type cannot be persisted', function () {
 })->throws(IdentityTypeBoundaryException::class);
 
 test('customer cannot hold super admin privilege', function () {
-    $user = User::factory()->customer()->make();
-    $user->is_super_admin = true;
+    $user = User::factory()->customer()->create();
 
-    $user->save();
-})->throws(IdentityTypeBoundaryException::class);
+    expect(fn () => InternalSystemRoles::assignSuperAdmin($user))
+        ->toThrow(RbacDomainException::class);
+});
 
 test('database rejects invalid identity type values', function () {
     expect(fn () => DB::table('users')->insert([
@@ -86,22 +86,16 @@ test('database rejects invalid identity type values', function () {
         'email' => 'invalid-type-'.uniqid('', true).'@example.com',
         'password' => Hash::make('password'),
         'identity_type' => 'both',
-        'is_super_admin' => false,
         'created_at' => now(),
         'updated_at' => now(),
     ]))->toThrow(QueryException::class);
 });
 
-test('database rejects customer super admin rows', function () {
-    expect(fn () => DB::table('users')->insert([
-        'name' => 'Invalid Customer SA',
-        'email' => 'invalid-customer-sa-'.uniqid('', true).'@example.com',
-        'password' => Hash::make('password'),
-        'identity_type' => 'customer',
-        'is_super_admin' => true,
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]))->toThrow(QueryException::class);
+test('customer identities cannot receive the super admin role', function () {
+    $user = User::factory()->customer()->create();
+
+    expect(fn () => InternalSystemRoles::assignSuperAdmin($user))
+        ->toThrow(RbacDomainException::class);
 });
 
 test('scopes do not mix identity domains', function () {

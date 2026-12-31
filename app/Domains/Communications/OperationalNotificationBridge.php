@@ -6,6 +6,7 @@ namespace App\Domains\Communications;
 
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\WhatsApp\WhatsAppNotificationService;
 use App\Models\Branch;
 use App\Models\BrokerDelivery;
 use App\Models\BrokerInvoice;
@@ -20,11 +21,14 @@ use App\Models\PartloadChallan;
 use App\Models\PartloadDeliveryReceipt;
 use App\Models\PartloadInwardRegister;
 use App\Models\PartloadMainChallan;
+use App\Models\Party;
 use App\Models\PaymentIntent;
+use App\Models\SubscriptionInvoice;
 use App\Models\Support\SupportTicket;
 use App\Models\TransporterVoucher;
 use App\Models\Trip;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -357,6 +361,7 @@ final class OperationalNotificationBridge
             sourceType: 'broker_delivery',
             sourceId: $delivery->id,
         );
+        $this->confirmDelivery($company, $branch, 'broker.delivery.completed', $lr->billingCustomer ?? $lr->consignor, (string) $lr->lr_number, 'broker_delivery', $delivery->id);
     }
 
     public function brokerInvoiceIssued(Company $company, Branch $branch, BrokerInvoice $invoice, ?User $actor = null): void
@@ -500,6 +505,10 @@ final class OperationalNotificationBridge
             sourceType: 'trip',
             sourceId: $trip->id,
         );
+        $lr = $trip->lorryReceipt()->with(['billingCustomer', 'consignor'])->first();
+        if ($lr !== null) {
+            $this->confirmDelivery($company, $branch, 'ownfleet.delivery.completed', $lr->billingCustomer ?? $lr->consignor, (string) $lr->lr_number, 'trip', $trip->id);
+        }
     }
 
     public function ownFleetDriverSettlement(Company $company, Branch $branch, ?Trip $trip, string $entryId, string $entryLabel, string $amount, ?User $actor = null): void
@@ -555,6 +564,11 @@ final class OperationalNotificationBridge
             dedupeKey: ($expired ? 'fleet.document.expired:' : 'fleet.document.expiring:').$documentId.':'.$leadDays.':'.$expiryDate,
             sourceType: 'vehicle_document',
             sourceId: $documentId,
+            whatsAppVariables: [
+                'vehicle_number' => $vehicleNumber,
+                'document_type' => $documentType,
+                'expiry_date' => $this->displayDate($expiryDate),
+            ],
         );
     }
 
@@ -595,6 +609,11 @@ final class OperationalNotificationBridge
             dedupeKey: 'fleet.service.'.$severity.':'.$scheduleId.':'.($nextDueDate ?? '').':'.($nextDueOdometer ?? ''),
             sourceType: 'vehicle_service_schedule',
             sourceId: $scheduleId,
+            whatsAppVariables: [
+                'vehicle_number' => $vehicleNumber,
+                'schedule_title' => $scheduleTitle,
+                'due_on' => $nextDueDate !== null ? $this->displayDate($nextDueDate) : $nextDueOdometer.' km',
+            ],
         );
     }
 
@@ -754,6 +773,16 @@ final class OperationalNotificationBridge
             sourceType: 'partload_delivery_receipt',
             sourceId: $dr->id,
         );
+        $bilty = $dr->lorryReceipt;
+        $this->confirmDelivery(
+            $company,
+            $branch,
+            'partload.delivery.completed',
+            $bilty !== null ? $bilty->billingCustomer ?? $bilty->consignor : $dr->inwardLine?->consignor,
+            (string) ($bilty !== null ? $bilty->lr_number : $dr->inwardLine?->gr_number),
+            'partload_delivery_receipt',
+            $dr->id,
+        );
     }
 
     public function partloadCancelled(Company $company, Branch $branch, string $documentLabel, string $subjectType, string $subjectId, string $remark, ?User $actor = null): void
@@ -848,6 +877,50 @@ final class OperationalNotificationBridge
             dedupeKey: $eventCode.':'.$subscription->id.':'.(string) ($paidThrough?->getTimestamp() ?? 0),
             sourceType: 'company_subscription',
             sourceId: $subscription->id,
+            whatsAppVariables: ['ends_on' => $this->displayDate($paidThrough?->toDateString())],
+        );
+    }
+
+    public function subscriptionPaymentConfirmed(Company $company, PaymentIntent $intent, string $reference): void
+    {
+        app(WhatsAppNotificationService::class)->alertCompany(
+            $company,
+            null,
+            'admin.subscription.payment_confirmed',
+            'Subscription payment',
+            ['payment_reference' => $reference, 'amount' => $this->money($intent->currency, (string) $intent->amount)],
+            'admin.subscription.payment_confirmed:'.$intent->id,
+            'payment_intent',
+            $intent->id,
+        );
+    }
+
+    public function subscriptionInvoiceIssued(Company $company, SubscriptionInvoice $invoice): void
+    {
+        $number = (string) ($invoice->invoice_number ?? $invoice->approved_number ?? '');
+        app(WhatsAppNotificationService::class)->alertCompany(
+            $company,
+            null,
+            'admin.subscription.invoice_issued',
+            'Subscription invoice '.$number,
+            ['invoice_number' => $number, 'amount' => $this->money($invoice->currency, (string) $invoice->amount)],
+            'admin.subscription.invoice_issued:'.$invoice->id,
+            'subscription_invoice',
+            $invoice->id,
+        );
+    }
+
+    public function supportTicketUpdated(Company $company, SupportTicket $ticket, string $status, string $dedupeKey): void
+    {
+        app(WhatsAppNotificationService::class)->alertCompany(
+            $company,
+            null,
+            'support.ticket.updated',
+            'Support ticket '.$ticket->ticket_number,
+            ['ticket_number' => $ticket->ticket_number, 'ticket_status' => $status],
+            'support.ticket.updated:'.$dedupeKey,
+            SupportTicket::class,
+            $ticket->id,
         );
     }
 
@@ -898,6 +971,10 @@ final class OperationalNotificationBridge
             dedupeKey: 'admin.subscription.grace_started:'.$subscription->id.':'.$paidThrough,
             sourceType: 'company_subscription',
             sourceId: $subscription->id,
+            whatsAppVariables: [
+                'subscription_status' => 'in a view-only grace period',
+                'effective_on' => $this->displayDate($subscription->grace_ends_on?->toDateString()),
+            ],
         );
     }
 
@@ -925,6 +1002,10 @@ final class OperationalNotificationBridge
             dedupeKey: 'admin.subscription.restricted:'.$sourceId.':'.$effective,
             sourceType: $subscription instanceof CompanySubscription ? 'company_subscription' : 'company',
             sourceId: $sourceId,
+            whatsAppVariables: [
+                'subscription_status' => 'restricted',
+                'effective_on' => $this->displayDate($effective !== 'none' ? $effective : null),
+            ],
         );
     }
 
@@ -944,6 +1025,10 @@ final class OperationalNotificationBridge
             dedupeKey: 'admin.subscription.expired:'.$subscription->id,
             sourceType: 'company_subscription',
             sourceId: $subscription->id,
+            whatsAppVariables: [
+                'subscription_status' => 'ended',
+                'effective_on' => $this->displayDate($subscription->paid_through_date?->toDateString()),
+            ],
         );
     }
 
@@ -966,6 +1051,10 @@ final class OperationalNotificationBridge
             dedupeKey: $eventCode.':'.$company->id.':'.$daysLeft,
             sourceType: 'company',
             sourceId: $company->id,
+            whatsAppVariables: [
+                'days_left' => max(0, $daysLeft),
+                'ends_on' => $this->displayDate(substr($endsAtIso, 0, 10)),
+            ],
         );
     }
 
@@ -1046,6 +1135,7 @@ final class OperationalNotificationBridge
      * @param  list<User>  $extraUsers
      * @param  list<array{role: string, email: ?string, mobile: ?string, name: string}>  $externalCandidateContacts
      * @param  array<string, scalar>  $externalVariables
+     * @param  array<string, scalar|null>  $whatsAppVariables  Set for events that can also alert the company on WhatsApp
      */
     private function emitOperational(
         Company $company,
@@ -1064,6 +1154,7 @@ final class OperationalNotificationBridge
         array $extraUsers = [],
         array $externalCandidateContacts = [],
         array $externalVariables = [],
+        array $whatsAppVariables = [],
     ): void {
         try {
             $inAppPolicy = $this->recipients->resolvePolicy($company, $branch, $eventCode, CommunicationChannel::InApp);
@@ -1142,6 +1233,19 @@ final class OperationalNotificationBridge
                     variables: $externalVariables,
                 );
             }
+
+            if ($whatsAppVariables !== []) {
+                app(WhatsAppNotificationService::class)->alertCompany(
+                    $company,
+                    $branch,
+                    $eventCode,
+                    $title,
+                    $whatsAppVariables,
+                    $dedupeKey,
+                    $sourceType,
+                    $sourceId,
+                );
+            }
         } catch (Throwable $e) {
             Log::warning('communications.operational_bridge_failed', [
                 'event_code' => $eventCode,
@@ -1168,7 +1272,8 @@ final class OperationalNotificationBridge
         array $contacts,
         array $variables,
     ): void {
-        foreach ([CommunicationChannel::Email, CommunicationChannel::Sms, CommunicationChannel::WhatsApp] as $channel) {
+        // WhatsApp has its own approved templates and consent, handled by WhatsAppNotificationService.
+        foreach ([CommunicationChannel::Email, CommunicationChannel::Sms] as $channel) {
             $policy = $this->recipients->resolvePolicy($company, $branch, $eventCode, $channel);
             if (! $policy['enabled'] || $policy['dispatch_mode'] !== 'auto') {
                 continue;
@@ -1235,6 +1340,38 @@ final class OperationalNotificationBridge
                 });
             }
         }
+    }
+
+    private function confirmDelivery(
+        Company $company,
+        Branch $branch,
+        string $eventCode,
+        ?Party $customer,
+        string $lrNumber,
+        string $subjectType,
+        string $subjectId,
+    ): void {
+        app(WhatsAppNotificationService::class)->notifyParty(
+            $company,
+            $branch,
+            $eventCode,
+            $customer,
+            'Delivery of Bilty '.$lrNumber,
+            ['lr_number' => $lrNumber],
+            $eventCode.':'.$subjectId,
+            $subjectType,
+            $subjectId,
+        );
+    }
+
+    private function money(?string $currency, string $amount): string
+    {
+        return trim(($currency ?? 'INR').' '.number_format((float) $amount, 2));
+    }
+
+    private function displayDate(?string $date): string
+    {
+        return filled($date) ? CarbonImmutable::parse($date)->format('d M Y') : '';
     }
 
     private function tripLabel(Trip $trip): string

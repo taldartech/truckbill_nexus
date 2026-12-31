@@ -17,8 +17,10 @@ export default function OwnerAuditShow({ entry, links }: Props) {
             <OwnerPageHeader
                 title="Audit detail"
                 description="Structured previous / revised field changes for this audited action."
+                backHref={links.index}
+                backLabel="Back to list"
             >
-                <AuditDetailPanel entry={entry} indexUrl={links.index} />
+                <AuditDetailPanel entry={entry} />
             </OwnerPageHeader>
         </>
     );

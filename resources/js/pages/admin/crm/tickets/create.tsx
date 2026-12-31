@@ -1,5 +1,5 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
-import { ArrowLeft, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { AppIconAction } from '@/components/app-icon-action';
 import { FormSection } from '@/components/form-section';
 import { PageShell } from '@/components/page-shell';
@@ -27,13 +27,8 @@ export default function CrmTicketCreate({
             <Head title="Create support ticket" />
             <PageShell
                 title="Create support ticket"
-                actions={
-                    <AppIconAction
-                        icon={ArrowLeft}
-                        label="Back to tickets"
-                        href={index_url}
-                    />
-                }
+                backHref={index_url}
+                backLabel="Back to tickets"
             >
                 {errors?.subject ? (
                     <p className="text-sm text-destructive" role="alert">

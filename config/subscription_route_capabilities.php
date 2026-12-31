@@ -47,6 +47,7 @@ return [
         'branch.trips.driver-settlement.print' => 'ownfleet.trips',
         'branch.vehicle-drivers.index' => 'ownfleet.vehicle_drivers',
         'branch.trips.expenses' => 'ownfleet.trip_expenses',
+        'branch.expense-imports.index' => 'ownfleet.trip_expenses',
         'branch.general-expenses.index' => 'ownfleet.general_expenses',
         'branch.general-expenses.report' => 'ownfleet.general_expenses',
         'branch.general-expenses.report.export' => 'ownfleet.general_expenses',

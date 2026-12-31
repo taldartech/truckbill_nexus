@@ -8,6 +8,7 @@ use App\Domains\Communications\Contracts\CommunicationProviderResult;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
+use App\Domains\WhatsApp\WhatsAppDeliveryGate;
 use App\Jobs\ProcessCommunicationDeliveryJob;
 use App\Models\CommunicationDeliveryAttempt;
 use App\Models\CommunicationDeliveryRequest;
@@ -197,8 +198,8 @@ final class CommunicationDeliveryExecutor
 
         if ($channel->isChargeable()) {
             $snapshot = is_array($request->recipient_snapshot) ? $request->recipient_snapshot : [];
-            $subjectType = (string) ($snapshot['subject_type'] ?? 'unknown');
-            $subjectId = (string) ($snapshot['subject_id'] ?? '');
+            $subjectType = (string) ($snapshot['consent_subject_type'] ?? $snapshot['subject_type'] ?? 'unknown');
+            $subjectId = (string) ($snapshot['consent_subject_id'] ?? $snapshot['subject_id'] ?? '');
 
             if (! $consent->allowsExternalDelivery($company, $channel, $subjectType, $subjectId, $request->event_code)) {
                 return [
@@ -206,6 +207,13 @@ final class CommunicationDeliveryExecutor
                     'code' => 'consent_withdrawn',
                     'message' => 'Recipient consent was missing or withdrawn before dispatch.',
                 ];
+            }
+        }
+
+        if ($channel === CommunicationChannel::WhatsApp) {
+            $blocked = app(WhatsAppDeliveryGate::class)->dispatchBlockReason($request);
+            if ($blocked !== null) {
+                return ['status' => CommunicationDeliveryStatus::Cancelled, ...$blocked];
             }
         }
 

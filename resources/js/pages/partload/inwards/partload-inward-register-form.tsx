@@ -843,6 +843,7 @@ export function PartloadInwardRegisterForm({
                             id="driver_party_id"
                             name="driver_party_id"
                             label="Driver"
+                            requiredMark
                             options={driverOptions}
                             searchUrl={urls.parties_options}
                             role="driver"
@@ -906,6 +907,7 @@ export function PartloadInwardRegisterForm({
                             id="entry_from_station_id"
                             name="entry_from_station_id"
                             label="From Station"
+                            requiredMark
                             options={stationOptions}
                             searchUrl={urls.stations_options}
                             value={entryDraft.from_station_id}
@@ -921,6 +923,7 @@ export function PartloadInwardRegisterForm({
                                 id="entry_to_station_id"
                                 name="entry_to_station_id"
                                 label="To Station"
+                                requiredMark
                                 options={stationOptions}
                                 searchUrl={urls.stations_options}
                                 value={entryDraft.to_station_id}
@@ -939,6 +942,7 @@ export function PartloadInwardRegisterForm({
                             id="entry_consignor_party_id"
                             name="entry_consignor_party_id"
                             label="Consignor"
+                            requiredMark
                             options={partyOptions}
                             searchUrl={urls.parties_options}
                             role="customer"
@@ -951,6 +955,7 @@ export function PartloadInwardRegisterForm({
                             id="entry_consignee_party_id"
                             name="entry_consignee_party_id"
                             label="Consignee"
+                            requiredMark
                             options={partyOptions}
                             searchUrl={urls.parties_options}
                             role="customer"
@@ -963,6 +968,7 @@ export function PartloadInwardRegisterForm({
                             id="entry_goods_type_id"
                             name="entry_goods_type_id"
                             label="Goods Name"
+                            requiredMark
                             options={goodsComboboxOptions}
                             value={entryDraft.goods_type_id}
                             onValueChange={(value) =>
@@ -1004,6 +1010,7 @@ export function PartloadInwardRegisterForm({
                             id="entry_basis_of_booking"
                             name="entry_basis_of_booking"
                             label="Basis of Booking"
+                            requiredMark
                             options={BASIS_OPTIONS}
                             value={entryDraft.basis_of_booking}
                             onValueChange={(value) =>
@@ -1063,6 +1070,7 @@ export function PartloadInwardRegisterForm({
                             id="entry_agent_party_id"
                             name="entry_agent_party_id"
                             label="Agent"
+                            requiredMark
                             options={agentOptions}
                             searchUrl={urls.parties_options}
                             role="transporter"

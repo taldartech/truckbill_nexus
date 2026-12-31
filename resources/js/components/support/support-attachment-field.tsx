@@ -1,7 +1,9 @@
 import { useId, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { fileInputHighlightClassName } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 
 export type SupportAttachmentLimits = {
     max_files: number;
@@ -100,7 +102,10 @@ export function SupportAttachmentField({
                 id={inputId}
                 type="file"
                 multiple
-                className="block w-full text-sm"
+                className={cn(
+                    'block w-full text-sm',
+                    fileInputHighlightClassName,
+                )}
                 accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*,application/pdf"
                 onChange={(event) => {
                     onSelect(event.target.files);

@@ -1,4 +1,4 @@
-import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { Form, Head, usePage } from '@inertiajs/react';
 import { CompanyOwnerPageShell } from '@/components/owner/owner-page-header';
 import {
     SubscriptionInvoiceDocument,
@@ -45,6 +45,8 @@ export default function InvoicePreview({
                 ownerPanelScope={ownerPanelScope}
                 section={document.document_title}
                 width="wide"
+                backHref={links.invoices}
+                backLabel="Back to invoices"
             >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -56,9 +58,6 @@ export default function InvoicePreview({
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={links.invoices}>Back to invoices</Link>
-                        </Button>
                         <Button asChild variant="outline" size="sm">
                             <a
                                 href={`${links.download}${links.download.includes('?') ? '&' : '?'}print=1`}

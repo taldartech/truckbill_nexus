@@ -1,6 +1,6 @@
 import { Head, usePage } from '@inertiajs/react';
 import { AppIconAction } from '@/components/app-icon-action';
-import { ArrowLeft, Eye, UserRound } from 'lucide-react';
+import { Eye, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import {
     PortalErrorList,
@@ -82,16 +82,8 @@ export default function AdminIdentityShow({
                         status={identity.is_active ? 'active' : 'deactivated'}
                     />
                 }
-                actions={
-                    <div className="flex flex-wrap items-center gap-2">
-                        <AppIconAction
-                            icon={ArrowLeft}
-                            label="Back to identities"
-                            href={urls.index}
-                            variant="outline"
-                        />
-                    </div>
-                }
+                backHref={urls.index}
+                backLabel="Back to identities"
             >
                 <PortalFlashBanner message={flash?.success} />
                 <PortalErrorList errors={errors} keys={['remark']} />

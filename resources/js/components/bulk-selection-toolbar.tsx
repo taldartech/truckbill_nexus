@@ -26,7 +26,7 @@ export function BulkSelectionToolbar({
         <div
             role="region"
             aria-label="Selected rows"
-            className="mx-2 mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#bae6fd] bg-[#f0f9ff] px-3 py-2 text-sm sm:mx-4 sm:gap-3 sm:px-4"
+            className="mx-2 mt-3 mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#bae6fd] bg-[#f0f9ff] px-3 py-2 text-sm sm:mx-4 sm:gap-3 sm:px-4"
         >
             <span className="font-semibold text-slate-800">
                 {count} {noun}

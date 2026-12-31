@@ -12,10 +12,13 @@ use App\Domains\Rbac\PermissionResolver;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Ulip\Access\UlipFeatureAvailability;
+use App\Domains\WhatsApp\WhatsAppDocumentService;
+use App\Domains\WhatsApp\WhatsAppFeatureAvailability;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\InAppNotification;
 use App\Models\User;
+use App\Support\Presentation\AppFooterPresenter;
 use App\Support\Workspace\WorkspaceSession;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -90,6 +93,8 @@ class HandleInertiaRequests extends Middleware
             'notificationBell' => $user === null ? null : $this->notificationShare($user),
             'workspace' => $this->workspaceShare($request, $user),
             'ulip' => app(UlipFeatureAvailability::class)->share(),
+            'whatsapp' => ['enabled' => app(WhatsAppFeatureAvailability::class)->moduleEnabled()],
+            'appFooter' => app(AppFooterPresenter::class)->share($request),
         ];
     }
 
@@ -130,6 +135,7 @@ class HandleInertiaRequests extends Middleware
 
         $capabilityPayload = null;
         $branchNavigation = null;
+        $whatsAppDocuments = [];
 
         if ($activeCompany !== null) {
             $capabilityResolver = app(CompanyCapabilityResolver::class);
@@ -163,6 +169,9 @@ class HandleInertiaRequests extends Middleware
                     app(PermissionAuthorizer::class),
                     app(CompanyAccessService::class),
                 );
+                $whatsAppDocuments = app(WhatsAppFeatureAvailability::class)->customerMessagesEnabled()
+                    ? app(WhatsAppDocumentService::class)->sendableSubjectTypes($user, $activeCompany, $activeBranch)
+                    : [];
             }
         }
 
@@ -186,6 +195,7 @@ class HandleInertiaRequests extends Middleware
             'create_company_url' => route('owner.companies.create'),
             'capabilities' => $capabilityPayload,
             'navigation' => $branchNavigation,
+            'whatsapp_documents' => $whatsAppDocuments,
         ];
     }
 
