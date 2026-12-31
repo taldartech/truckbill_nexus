@@ -76,4 +76,16 @@ class ExpenseImportBatch extends Model
     {
         return $this->hasMany(ExpenseImportRow::class);
     }
+
+    public function resolveRouteBinding($value, $field = null): ?self
+    {
+        $kind = self::query()->where($field ?? $this->getRouteKeyName(), $value)->toBase()->value('kind');
+        if (! is_string($kind) || ExpenseImportKind::tryFrom($kind) === null) {
+            return null;
+        }
+
+        $batch = parent::resolveRouteBinding($value, $field);
+
+        return $batch instanceof self ? $batch : null;
+    }
 }

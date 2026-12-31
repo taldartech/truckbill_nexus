@@ -56,6 +56,7 @@ final class ExpenseImportController extends Controller
         $batches = ExpenseImportBatch::query()
             ->where('company_id', $company->id)
             ->where('branch_id', $branch->id)
+            ->whereIn('kind', array_column(ExpenseImportKind::cases(), 'value'))
             ->latest()
             ->limit(20)
             ->get();
@@ -70,7 +71,9 @@ final class ExpenseImportController extends Controller
                 'imported_records' => (int) $batch->imported_records,
                 'imported_amount' => $maySeeFreight ? (string) $batch->imported_amount : null,
                 'current_amount' => $maySeeFreight ? ($currentTotals[$batch->id] ?? (string) $batch->imported_amount) : null,
-                'created_at' => $batch->created_at?->toDateTimeString(),
+                'created_at' => $batch->created_at !== null
+                    ? CompanyBusinessClock::dateString($company, $batch->created_at)
+                    : null,
             ])
             ->all();
 

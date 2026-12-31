@@ -8,7 +8,6 @@ use App\Domains\Accounting\Exceptions\AccountingDomainException;
 use App\Domains\OwnFleet\ExpenseImport\Enums\ExpenseImportBatchStatus;
 use App\Domains\OwnFleet\ExpenseImport\Enums\ExpenseImportKind;
 use App\Domains\OwnFleet\ExpenseImport\Enums\ExpenseImportRowStatus;
-use App\Domains\OwnFleet\ExpenseImport\Exceptions\ExpenseImportAuthorizationException;
 use App\Domains\OwnFleet\ExpenseImport\Exceptions\ExpenseImportDomainException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripAuthorizationException;
 use App\Domains\OwnFleet\Trip\Exceptions\TripDomainException;
@@ -27,9 +26,11 @@ use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditWriter;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 final class ExpenseImportCommitService
 {
@@ -110,7 +111,7 @@ final class ExpenseImportCommitService
 
         try {
             $this->process($locked, $actor, $confirmed);
-        } catch (ExpenseImportAuthorizationException|ExpenseImportDomainException $e) {
+        } catch (Throwable $e) {
             $locked->forceFill(['status' => ExpenseImportBatchStatus::Failed])->save();
             throw $e;
         }
@@ -123,6 +124,28 @@ final class ExpenseImportCommitService
      */
     public function process(ExpenseImportBatch $batch, User $actor, array $confirmedDuplicateIds): void
     {
+        $lock = Cache::lock('expense-import:'.$batch->id, 360);
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $this->processLocked($batch, $actor, $confirmedDuplicateIds);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * @param  list<string>  $confirmedDuplicateIds
+     */
+    private function processLocked(ExpenseImportBatch $batch, User $actor, array $confirmedDuplicateIds): void
+    {
+        $batch->refresh();
+        if ($batch->status !== ExpenseImportBatchStatus::Processing) {
+            return;
+        }
+
         $company = Company::query()->findOrFail($batch->company_id);
         $branch = Branch::query()->findOrFail($batch->branch_id);
         $this->access->assertCanImport($actor, $company, $branch);

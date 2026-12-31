@@ -11,13 +11,20 @@ use App\Models\ExpenseImportBatch;
 use App\Models\User;
 use App\Support\Tenant\TenantContext;
 use App\Support\Tenant\TenantContextHolder;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
-final class ProcessExpenseImportBatchJob implements ShouldQueue
+final class ProcessExpenseImportBatchJob implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
+
+    public int $tries = 1;
+
+    public int $timeout = 300;
+
+    public int $uniqueFor = 360;
 
     /**
      * @param  list<string>  $confirmedDuplicateIds
@@ -27,6 +34,11 @@ final class ProcessExpenseImportBatchJob implements ShouldQueue
         private readonly int $actorId,
         private readonly array $confirmedDuplicateIds,
     ) {}
+
+    public function uniqueId(): string
+    {
+        return $this->batchId;
+    }
 
     public function handle(ExpenseImportCommitService $commit): void
     {
@@ -51,5 +63,13 @@ final class ProcessExpenseImportBatchJob implements ShouldQueue
         } finally {
             TenantContextHolder::clear();
         }
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        ExpenseImportBatch::query()
+            ->whereKey($this->batchId)
+            ->where('status', ExpenseImportBatchStatus::Processing)
+            ->update(['status' => ExpenseImportBatchStatus::Failed]);
     }
 }
