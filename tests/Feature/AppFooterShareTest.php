@@ -1,12 +1,16 @@
 <?php
 
+require_once __DIR__.'/../Support/RbacPersonaHelpers.php';
+
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Rbac\Enums\PermissionDomain;
+use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Rbac\RoleAssignmentService;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Presentation\AppFooterPresenter;
 use Database\Seeders\RbacSeeder;
+use Database\Seeders\SubscriptionCatalogueSeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
 
@@ -69,6 +73,8 @@ test('owner panel footer help opens owner tickets', function () {
 });
 
 test('branch panel footer help opens branch tickets', function () {
+    (new RbacSeeder)->run();
+    (new SubscriptionCatalogueSeeder)->run();
     $owner = User::factory()->customer()->create();
     $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Footer Branch Co');
     $branch = $company->branches()->firstOrFail();
@@ -79,6 +85,27 @@ test('branch panel footer help opens branch tickets', function () {
     $this->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('appFooter.help.tickets_url', '/support/tickets'));
+});
+
+test('branch panel footer help is hidden without support view permission', function () {
+    (new RbacSeeder)->run();
+    (new SubscriptionCatalogueSeeder)->run();
+    $owner = User::factory()->customer()->create();
+    $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Footer Help Denied Co');
+    $branch = $company->branches()->firstOrFail();
+    $member = rbacCustomBranchPersona(
+        ['owner' => $owner, 'company' => $company, 'branch' => $branch],
+        'customer.footer.no_support',
+        'Footer No Support',
+        [PermissionCodes::PLATFORM_VIEW],
+    );
+
+    $this->actingAs($member);
+    seedBranchSession($company, $branch);
+
+    $this->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('appFooter.help.tickets_url', null));
 });
 
 test('footer help is hidden for a customer who does not own a company', function () {
