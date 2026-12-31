@@ -1346,7 +1346,7 @@ export default function FleetTyresIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Removal Date</Label>
+                                <Label required>Removal Date</Label>
                                 <Input
                                     type="date"
                                     value={removeForm.data.removed_at}
@@ -1356,6 +1356,7 @@ export default function FleetTyresIndex({
                                             e.target.value,
                                         )
                                     }
+                                    required
                                 />
                             </div>
                             <div className="space-y-1">
@@ -1657,7 +1658,7 @@ export default function FleetTyresIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Dispatch Date</Label>
+                                <Label required>Dispatch Date</Label>
                                 <Input
                                     type="date"
                                     value={sendRetreadForm.data.dispatch_date}
@@ -1667,6 +1668,7 @@ export default function FleetTyresIndex({
                                             e.target.value,
                                         )
                                     }
+                                    required
                                 />
                             </div>
                         </div>

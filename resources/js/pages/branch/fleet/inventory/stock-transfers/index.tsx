@@ -629,7 +629,9 @@ export default function StockTransfersIndex() {
                         </DialogHeader>
                         <div className="grid gap-3 py-4">
                             <div>
-                                <Label htmlFor="rc-date">Receipt Date</Label>
+                                <Label htmlFor="rc-date" required>
+                                    Receipt Date
+                                </Label>
                                 <Input
                                     id="rc-date"
                                     type="date"
@@ -640,6 +642,7 @@ export default function StockTransfersIndex() {
                                             e.target.value,
                                         )
                                     }
+                                    required
                                 />
                             </div>
                             <div>

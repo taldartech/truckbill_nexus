@@ -873,7 +873,7 @@ export default function MaintenanceIndex({
 
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                             <div className="space-y-1">
-                                <Label>Date</Label>
+                                <Label required>Date</Label>
                                 <Input
                                     type="date"
                                     value={entryForm.data.maintenance_date}
@@ -883,6 +883,7 @@ export default function MaintenanceIndex({
                                             e.target.value,
                                         )
                                     }
+                                    required
                                 />
                             </div>
                             <div className="space-y-1">
@@ -1636,7 +1637,7 @@ export default function MaintenanceIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Completion Date</Label>
+                                <Label required>Completion Date</Label>
                                 <Input
                                     type="date"
                                     value={completeForm.data.completed_date}
@@ -1646,6 +1647,7 @@ export default function MaintenanceIndex({
                                             e.target.value,
                                         )
                                     }
+                                    required
                                 />
                             </div>
                             <div className="space-y-1">

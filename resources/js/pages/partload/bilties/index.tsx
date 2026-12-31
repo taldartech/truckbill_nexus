@@ -241,9 +241,15 @@ export default function PartloadBiltiesIndex({
                                 { preserveState: true },
                             )
                         }
-                        onReset={() =>
-                            router.get(urls.index, {}, { replace: true })
-                        }
+                        onReset={() => {
+                            setConsignorPartyId('');
+                            setConsigneePartyId('');
+                            router.get(
+                                urls.index,
+                                { all_dates: '1' },
+                                { replace: true },
+                            );
+                        }}
                     >
                         <IndexFilterField label="Search" htmlFor="q">
                             <Input

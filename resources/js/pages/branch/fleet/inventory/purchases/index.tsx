@@ -881,7 +881,7 @@ export default function InventoryPurchasesIndex() {
                                 />
                             </div>
                             <div>
-                                <Label>Store Receipt Date</Label>
+                                <Label required>Store Receipt Date</Label>
                                 <Input
                                     type="date"
                                     value={createForm.data.receipt_date}
@@ -891,6 +891,7 @@ export default function InventoryPurchasesIndex() {
                                             e.target.value,
                                         )
                                     }
+                                    required
                                 />
                             </div>
                             <div>
@@ -1282,7 +1283,7 @@ export default function InventoryPurchasesIndex() {
                     </DialogHeader>
                     <form onSubmit={submitPay} className="space-y-3">
                         <div>
-                            <Label>Payment Date</Label>
+                            <Label required>Payment Date</Label>
                             <Input
                                 type="date"
                                 value={payForm.data.payment_date}
@@ -1292,6 +1293,7 @@ export default function InventoryPurchasesIndex() {
                                         e.target.value,
                                     )
                                 }
+                                required
                             />
                         </div>
                         <div>
@@ -1368,7 +1370,7 @@ export default function InventoryPurchasesIndex() {
                     <form onSubmit={submitReturn} className="space-y-3">
                         <div className="grid grid-cols-2 gap-3">
                             <div>
-                                <Label>Return Date</Label>
+                                <Label required>Return Date</Label>
                                 <Input
                                     type="date"
                                     value={returnForm.data.return_date}
@@ -1378,6 +1380,7 @@ export default function InventoryPurchasesIndex() {
                                             e.target.value,
                                         )
                                     }
+                                    required
                                 />
                             </div>
                             <div>

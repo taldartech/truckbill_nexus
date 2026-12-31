@@ -1314,7 +1314,7 @@ export default function BatteriesIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Inspection Date</Label>
+                                <Label required>Inspection Date</Label>
                                 <Input
                                     type="date"
                                     value={inspectForm.data.inspection_date}
@@ -1324,6 +1324,7 @@ export default function BatteriesIndex({
                                             e.target.value,
                                         )
                                     }
+                                    required
                                 />
                             </div>
                             <div className="space-y-1">
