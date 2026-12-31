@@ -9,6 +9,7 @@ use App\Domains\Crm\Enums\LeadStatus;
 use App\Domains\Crm\Exceptions\CrmDomainException;
 use App\Domains\Crm\InterestedProductModules;
 use App\Domains\Crm\LeadAccess;
+use App\Domains\Crm\LeadIndexFilter;
 use App\Domains\Crm\LeadService;
 use App\Domains\Crm\Onboarding\LeadOnboardingService;
 use App\Domains\Rbac\InternalAuthorization;
@@ -29,7 +30,6 @@ use App\Models\Crm\LeadFollowUp;
 use App\Models\State;
 use App\Models\User;
 use App\Rules\IndianMobileNumber;
-use App\Support\Database\CaseInsensitiveLike;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -48,132 +48,18 @@ class LeadController extends Controller
         private readonly SupportCrmSummaryService $supportSummary = new SupportCrmSummaryService,
         private readonly LeadTrialEntitlementSyncService $trialSync = new LeadTrialEntitlementSyncService,
         private readonly LeadAccess $leadAccess = new LeadAccess,
+        private readonly LeadIndexFilter $leadIndexFilter = new LeadIndexFilter,
     ) {}
 
     public function index(Request $request): Response
     {
         $actor = $this->authorizeAnyCrm($request);
-
-        $search = trim((string) ($request->query('q') ?? $request->query('search', '')));
-        $rawStatus = $request->query('status', 'all');
-        $product = trim((string) $request->query('product', ''));
-        $assignedTo = trim((string) $request->query('assigned_to', ''));
-        $followUp = trim((string) $request->query('follow_up', ''));
-        $subscriptionStatus = trim((string) $request->query('subscription_status', 'all'));
-        $requestedSort = trim((string) $request->query('sort', 'created_at'));
-        $requestedDirection = strtolower(trim((string) $request->query('direction', 'desc')));
-
-        $allowedSorts = ['name', 'contact_name', 'created_at', 'last_action_at', 'next_follow_up_at'];
-        $sort = in_array($requestedSort, $allowedSorts, true) ? $requestedSort : 'created_at';
-        $direction = $requestedDirection === 'asc' ? 'asc' : 'desc';
-
-        $query = Lead::query()
-            ->with([
-                'assignee:id,name,email',
-                'convertedCompany:id,name,gstin',
-            ])
-            ->withMax('activities as last_action_at', 'created_at')
-            ->withMin(['followUps as next_open_follow_up_at' => fn ($q) => $q->whereNull('completed_at')], 'due_at');
-
-        $this->leadAccess->scopeVisible($query, $actor);
-
-        if ($search !== '') {
-            $query->where(function ($builder) use ($search): void {
-                CaseInsensitiveLike::whereAnyContains($builder, ['contact_name', 'email', 'company_name', 'city', 'state'], $search);
-                $builder->orWhereHas('convertedCompany', function ($companyQuery) use ($search): void {
-                    CaseInsensitiveLike::whereAnyContains($companyQuery, ['name', 'gstin'], $search);
-                });
-            });
-        }
-
-        if ($subscriptionStatus === 'none') {
-            $query->whereNull('converted_company_id');
-        } elseif ($subscriptionStatus !== '' && $subscriptionStatus !== 'all') {
-            $matchingCompanyIds = $this->workspace->companyIdsMatchingSubscriptionFilter($subscriptionStatus);
-            $query->whereIn('converted_company_id', $matchingCompanyIds);
-        }
-
-        $normalizedStatusFilter = 'all';
-        if (is_array($rawStatus)) {
-            $validStatuses = array_values(array_filter(
-                array_map(static fn (mixed $v): ?string => LeadStatus::tryFrom(trim((string) $v))?->value, $rawStatus),
-            ));
-            if ($validStatuses !== []) {
-                $query->whereIn('status', $validStatuses);
-                $normalizedStatusFilter = implode(',', $validStatuses);
-            }
-        } else {
-            $status = trim((string) $rawStatus);
-            if ($status === 'active') {
-                $query->whereIn('status', [
-                    LeadStatus::New->value,
-                    LeadStatus::Contacted->value,
-                    LeadStatus::Qualified->value,
-                    LeadStatus::OnboardingInviteSent->value,
-                    LeadStatus::Onboarded->value,
-                    LeadStatus::Trial->value,
-                ]);
-                $normalizedStatusFilter = 'active';
-            } elseif ($status !== '' && $status !== 'all') {
-                $statusEnum = LeadStatus::tryFrom($status);
-                if ($statusEnum !== null) {
-                    $query->where('status', $statusEnum->value);
-                    $normalizedStatusFilter = $statusEnum->value;
-                }
-            }
-        }
-
-        if ($product !== '' && $product !== 'all') {
-            $productEnum = InterestedProduct::tryFrom($product);
-            if ($productEnum !== null) {
-                if (in_array($productEnum->value, InterestedProductModules::SELECTABLE, true)) {
-                    $query->where(function ($builder) use ($productEnum): void {
-                        $builder->where('interested_product', $productEnum->value)
-                            ->orWhereJsonContains('interested_products', $productEnum->value);
-                    });
-                } else {
-                    $query->where('interested_product', $productEnum->value);
-                }
-            }
-        }
-
-        if ($this->leadAccess->canViewAll($actor) && $assignedTo !== '' && $assignedTo !== 'all') {
-            if ($assignedTo === 'unassigned') {
-                $query->whereNull('assigned_to_user_id');
-            } elseif (ctype_digit($assignedTo)) {
-                $query->where('assigned_to_user_id', (int) $assignedTo);
-            }
-        }
+        $filters = $this->leadIndexFilter->resolve($request, $actor);
+        $query = $this->leadIndexFilter->query($actor, $filters);
 
         $now = Carbon::now();
         $todayStart = $now->copy()->startOfDay();
         $todayEnd = $now->copy()->endOfDay();
-
-        if (in_array($followUp, ['overdue', 'due_today', 'upcoming'], true)) {
-            $query->whereHas('followUps', function ($q) use ($followUp, $todayStart, $todayEnd): void {
-                $q->whereNull('completed_at');
-                if ($followUp === 'overdue') {
-                    $q->where('due_at', '<', $todayStart);
-                } elseif ($followUp === 'due_today') {
-                    $q->whereBetween('due_at', [$todayStart, $todayEnd]);
-                } else {
-                    $q->where('due_at', '>', $todayEnd);
-                }
-            });
-        }
-
-        match ($sort) {
-            'name', 'contact_name' => $query->orderBy('contact_name', $direction),
-            'last_action_at' => $query->orderBy(
-                LeadActivity::query()->selectRaw('max(created_at)')->whereColumn('lead_id', 'crm_leads.id'),
-                $direction,
-            ),
-            'next_follow_up_at' => $query->orderBy(
-                LeadFollowUp::query()->selectRaw('min(due_at)')->whereColumn('lead_id', 'crm_leads.id')->whereNull('completed_at'),
-                $direction,
-            ),
-            default => $query->orderBy('created_at', $direction),
-        };
 
         $leads = $query->paginate(25)->withQueryString();
 
@@ -185,16 +71,15 @@ class LeadController extends Controller
         $subscriptionSummaries = $this->workspace->indexSubscriptionSummariesByCompanyId($convertedCompanies);
 
         return Inertia::render('admin/crm/leads/index', [
-            'filters' => [
-                'q' => $search,
-                'status' => $normalizedStatusFilter,
-                'product' => $product,
-                'assigned_to' => $assignedTo,
-                'follow_up' => $followUp,
-                'subscription_status' => $subscriptionStatus === '' ? 'all' : $subscriptionStatus,
-                'sort' => $sort,
-                'direction' => $direction,
-            ],
+            'filters' => $filters,
+            'can_filter_assignee' => $this->leadAccess->canViewAll($actor),
+            'assignees' => $this->leadAccess->canViewAll($actor)
+                ? $this->leads->assignableInternalUsers()->map(fn (User $user): array => [
+                    'id' => (string) $user->id,
+                    'label' => $user->name !== '' ? $user->name : $user->email,
+                ])->values()->all()
+                : [],
+            'products' => $this->filterProductsPayload(),
             'statuses' => array_map(fn (LeadStatus $s): string => $s->value, LeadStatus::cases()),
             'subscription_statuses' => array_map(
                 fn (SubscriptionLifecycleStatus $status): string => $status->value,
@@ -245,6 +130,7 @@ class LeadController extends Controller
                         'display_date_label' => $subscription['display_date_label'] ?? null,
                         'display_date' => $subscription['display_date'] ?? null,
                         'last_action_ago' => $lastActionAt !== null ? Carbon::parse((string) $lastActionAt)->diffForHumans() : null,
+                        'next_follow_up_at' => $nextFollowUpAt !== null ? Carbon::parse((string) $nextFollowUpAt)->toDateString() : null,
                         'follow_up_status' => $followUpStatus,
                         'show_url' => route('admin.crm.leads.show', $lead),
                     ];
@@ -842,6 +728,26 @@ class LeadController extends Controller
                 'label' => InterestedProductModules::labels([$code])[0] ?? $code,
             ],
             InterestedProductModules::SELECTABLE,
+        );
+    }
+
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    private function filterProductsPayload(): array
+    {
+        return array_map(
+            static fn (InterestedProduct $product): array => [
+                'value' => $product->value,
+                'label' => match ($product) {
+                    InterestedProduct::Broker => 'Broker',
+                    InterestedProduct::OwnFleet => 'OwnFleet',
+                    InterestedProduct::Partload => 'Partload',
+                    InterestedProduct::Combined => 'Combined',
+                    InterestedProduct::Undecided => 'Undecided',
+                },
+            ],
+            InterestedProduct::cases(),
         );
     }
 

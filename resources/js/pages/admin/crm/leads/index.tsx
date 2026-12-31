@@ -1,19 +1,21 @@
-import { Form, Head, Link, usePage } from '@inertiajs/react';
-import { Eye, Plus } from 'lucide-react';
-import { useMemo } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Eye, Plus, RotateCcw } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { PortalFlashBanner } from '@/components/admin/portal-feedback';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
     ResponsiveDataTable,
     type DataTableColumn,
 } from '@/components/data-table';
-import { FormSection, PageShell } from '@/components/page-shell';
+import { PageShell } from '@/components/page-shell';
+import { SearchableCombobox } from '@/components/searchable-combobox';
+import { TablePagination } from '@/components/table-pagination';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatLifecycleDisplayDate } from '@/lib/dates';
-import { TablePagination } from '@/components/table-pagination';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
+import { formatDisplayDate, formatLifecycleDisplayDate } from '@/lib/dates';
+import { cn } from '@/lib/utils';
 
 type LeadRow = {
     id: string;
@@ -34,41 +36,103 @@ type LeadRow = {
     renewal_date: string | null;
     display_date_label: string | null;
     display_date: string | null;
+    next_follow_up_at: string | null;
+    follow_up_status: string | null;
+    last_action_ago: string | null;
     show_url: string;
 };
 
+type Filters = {
+    q: string;
+    status: string[];
+    status_scope: string;
+    product: string;
+    assigned_to: string;
+    follow_up: string;
+    subscription_status: string;
+    sort: string;
+    direction: string;
+};
+
 type Props = {
-    filters: {
-        q: string;
-        status: string;
-        subscription_status: string;
-    };
+    filters: Filters;
+    can_filter_assignee: boolean;
+    assignees: Array<{ id: string; label: string }>;
+    products: Array<{ value: string; label: string }>;
     statuses: string[];
     subscription_statuses: string[];
     urls: { index: string; create: string };
     leads: {
         data: LeadRow[];
-        meta: { current_page: number; last_page: number; total: number };
+        meta: {
+            current_page: number;
+            last_page: number;
+            total: number;
+            per_page?: number;
+            from?: number | null;
+            to?: number | null;
+        };
     };
 };
 
 const selectClass =
-    'flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
+    'flex h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
 function displayCompanyName(lead: LeadRow): string {
     return lead.associated_company_name ?? lead.company_name ?? '—';
 }
 
-function formatSubscriptionStatus(status: string | null): string {
-    if (!status) {
-        return '—';
+function formatLabel(value: string): string {
+    return value.replaceAll('_', ' ');
+}
+
+function followUpClass(status: string | null): string {
+    if (status === 'overdue') {
+        return 'font-medium text-destructive';
+    }
+    if (status === 'due_today') {
+        return 'font-medium text-amber-700';
     }
 
-    return status.replaceAll('_', ' ');
+    return 'text-muted-foreground';
+}
+
+function listingQuery(
+    filters: Filters,
+    overrides: Partial<Filters> = {},
+): Record<string, string | number | undefined> {
+    const next = { ...filters, ...overrides };
+
+    return {
+        q: next.q || undefined,
+        status:
+            next.status_scope === 'all'
+                ? 'all'
+                : next.status_scope === 'active'
+                  ? 'active'
+                  : next.status_scope === 'default'
+                    ? undefined
+                    : next.status.join(','),
+        product: next.product || undefined,
+        assigned_to: next.assigned_to || undefined,
+        follow_up: next.follow_up || undefined,
+        subscription_status:
+            next.subscription_status === 'all'
+                ? undefined
+                : next.subscription_status,
+        sort: next.sort === 'created_at' ? undefined : next.sort,
+        direction:
+            next.sort === 'created_at' && next.direction === 'desc'
+                ? undefined
+                : next.direction,
+    };
 }
 
 export default function CrmLeadsIndex({
     filters,
+    can_filter_assignee,
+    assignees,
+    products,
     statuses,
     subscription_statuses,
     urls,
@@ -78,11 +142,85 @@ export default function CrmLeadsIndex({
         flash?: { success?: string | null };
     }>().props;
 
+    const [search, setSearch] = useState(filters.q);
+    const [status, setStatus] = useState<string[]>(filters.status);
+    const [statusScope, setStatusScope] = useState(filters.status_scope);
+    const [product, setProduct] = useState(filters.product);
+    const [assignedTo, setAssignedTo] = useState(filters.assigned_to);
+    const [followUp, setFollowUp] = useState(filters.follow_up);
+    const [subscriptionStatus, setSubscriptionStatus] = useState(
+        filters.subscription_status,
+    );
+
+    const visit = (nextFilters: Filters) => {
+        router.get(urls.index, listingQuery(nextFilters), {
+            preserveState: true,
+            replace: true,
+        });
+    };
+
+    const applyFilters = (overrides: Partial<Filters> = {}) => {
+        visit({
+            ...filters,
+            q: search,
+            status,
+            status_scope: statusScope,
+            product,
+            assigned_to: assignedTo,
+            follow_up: followUp,
+            subscription_status: subscriptionStatus,
+            ...overrides,
+        });
+    };
+
+    const resetFilters = () => {
+        router.get(urls.index, {}, { replace: true });
+    };
+
+    const toggleStatus = (value: string) => {
+        const nextStatus = status.includes(value)
+            ? status.filter((item) => item !== value)
+            : [...status, value];
+        const nextScope = nextStatus.length === 0 ? 'all' : 'custom';
+        setStatus(nextStatus);
+        setStatusScope(nextScope);
+        applyFilters({ status: nextStatus, status_scope: nextScope });
+    };
+
+    const clearStatuses = () => {
+        setStatus([]);
+        setStatusScope('all');
+        applyFilters({ status: [], status_scope: 'all' });
+    };
+
+    const toggleSort = (column: string) => {
+        const direction =
+            filters.sort === column && filters.direction === 'asc'
+                ? 'desc'
+                : 'asc';
+        applyFilters({ sort: column, direction });
+    };
+
+    const sortHeader = (label: string, column: string) => (
+        <button
+            type="button"
+            className="inline-flex items-center gap-1 font-medium hover:underline"
+            onClick={() => toggleSort(column)}
+        >
+            {label}
+            {filters.sort === column
+                ? filters.direction === 'asc'
+                    ? ' ↑'
+                    : ' ↓'
+                : ''}
+        </button>
+    );
+
     const columns = useMemo<DataTableColumn<LeadRow>[]>(
         () => [
             {
                 id: 'customer',
-                header: 'Lead / customer',
+                header: sortHeader('Lead / customer', 'name'),
                 priority: 0,
                 cell: (lead) => (
                     <div>
@@ -95,7 +233,7 @@ export default function CrmLeadsIndex({
             },
             {
                 id: 'company',
-                header: 'Company',
+                header: sortHeader('Company', 'company_name'),
                 priority: 0,
                 cell: (lead) => displayCompanyName(lead),
             },
@@ -130,9 +268,24 @@ export default function CrmLeadsIndex({
             },
             {
                 id: 'crm_status',
-                header: 'CRM status',
+                header: sortHeader('CRM status', 'status'),
                 priority: 1,
                 cell: (lead) => <WorkspaceStatusBadge status={lead.status} />,
+            },
+            {
+                id: 'next_follow_up',
+                header: sortHeader('Next follow-up', 'next_follow_up_at'),
+                priority: 2,
+                cell: (lead) => (
+                    <div className={followUpClass(lead.follow_up_status)}>
+                        <div>{formatDisplayDate(lead.next_follow_up_at)}</div>
+                        {lead.follow_up_status ? (
+                            <div className="text-xs capitalize">
+                                {formatLabel(lead.follow_up_status)}
+                            </div>
+                        ) : null}
+                    </div>
+                ),
             },
             {
                 id: 'subscription_plan',
@@ -163,7 +316,7 @@ export default function CrmLeadsIndex({
                     ),
             },
         ],
-        [],
+        [filters.direction, filters.sort],
     );
 
     return (
@@ -182,60 +335,165 @@ export default function CrmLeadsIndex({
             >
                 <PortalFlashBanner message={flash?.success} />
 
-                <FormSection title="Search & filters" columns={3}>
-                    <Form action={urls.index} method="get" className="contents">
-                        <div className="space-y-2 md:col-span-1">
-                            <Label htmlFor="q">Search</Label>
+                <form
+                    className="flex max-w-full min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-xs"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        applyFilters();
+                    }}
+                >
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
+                        <div className="col-span-2 min-w-0 sm:w-64">
+                            <Label htmlFor="q" className="mb-1 block">
+                                Search
+                            </Label>
                             <Input
                                 id="q"
                                 name="q"
-                                className="h-9 w-52"
-                                defaultValue={filters.q}
-                                placeholder="Name, email, company, GSTIN"
+                                value={search}
+                                onChange={(event) =>
+                                    setSearch(event.target.value)
+                                }
+                                placeholder="Name, email, mobile, company"
+                                className="h-9"
                             />
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="status">CRM status</Label>
+                        <div className="min-w-0 sm:w-40">
+                            <Label htmlFor="product" className="mb-1 block">
+                                Product
+                            </Label>
                             <select
-                                id="status"
-                                name="status"
-                                defaultValue={filters.status}
+                                id="product"
+                                name="product"
+                                value={product}
+                                onChange={(event) =>
+                                    setProduct(event.target.value)
+                                }
                                 className={selectClass}
                             >
-                                <option value="all">All</option>
-                                {statuses.map((status) => (
-                                    <option key={status} value={status}>
-                                        {status}
+                                <option value="">All</option>
+                                {products.map((item) => (
+                                    <option key={item.value} value={item.value}>
+                                        {item.label}
                                     </option>
                                 ))}
                             </select>
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="subscription_status">
-                                Subscription status
+                        <div className="min-w-0 sm:w-40">
+                            <Label htmlFor="follow_up" className="mb-1 block">
+                                Follow-up
+                            </Label>
+                            <select
+                                id="follow_up"
+                                name="follow_up"
+                                value={followUp}
+                                onChange={(event) =>
+                                    setFollowUp(event.target.value)
+                                }
+                                className={selectClass}
+                            >
+                                <option value="">All</option>
+                                <option value="overdue">Overdue</option>
+                                <option value="due_today">Due today</option>
+                                <option value="upcoming">Upcoming</option>
+                            </select>
+                        </div>
+                        {can_filter_assignee ? (
+                            <div className="col-span-2 min-w-0 sm:w-52">
+                                <SearchableCombobox
+                                    id="assigned_to"
+                                    name="assigned_to"
+                                    label="Assign to"
+                                    options={[
+                                        {
+                                            id: 'unassigned',
+                                            label: 'Unassigned',
+                                        },
+                                        ...assignees,
+                                    ]}
+                                    value={assignedTo}
+                                    onValueChange={(id) => setAssignedTo(id)}
+                                    placeholder="All executives"
+                                    emptyMessage="No executives found."
+                                    clearable
+                                />
+                            </div>
+                        ) : null}
+                        <div className="min-w-0 sm:w-44">
+                            <Label
+                                htmlFor="subscription_status"
+                                className="mb-1 block"
+                            >
+                                Subscription
                             </Label>
                             <select
                                 id="subscription_status"
                                 name="subscription_status"
-                                defaultValue={filters.subscription_status}
+                                value={subscriptionStatus}
+                                onChange={(event) =>
+                                    setSubscriptionStatus(event.target.value)
+                                }
                                 className={selectClass}
                             >
                                 <option value="all">All</option>
                                 <option value="none">No company yet</option>
-                                {subscription_statuses.map((status) => (
-                                    <option key={status} value={status}>
-                                        {formatSubscriptionStatus(status)}
+                                {subscription_statuses.map((item) => (
+                                    <option key={item} value={item}>
+                                        {formatLabel(item)}
                                     </option>
                                 ))}
                             </select>
                         </div>
-                        <div className="flex items-end md:col-span-3">
-                            <Button type="submit" variant="info">
-                                Apply filters
+                        <div className="col-span-2 flex items-center gap-2">
+                            <Button type="submit" size="sm" className="h-9">
+                                Apply Filters
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-9"
+                                onClick={resetFilters}
+                            >
+                                <RotateCcw className="size-3.5" aria-hidden />
+                                Reset Filters
                             </Button>
                         </div>
-                    </Form>
-                </FormSection>
+                    </div>
+
+                    <div>
+                        <Label className="mb-1 block">Status</Label>
+                        <div className="flex flex-wrap gap-1.5">
+                            <button
+                                type="button"
+                                className={cn(
+                                    'rounded-md border px-2.5 py-1 text-sm capitalize',
+                                    status.length === 0
+                                        ? 'border-primary bg-primary/10 text-primary'
+                                        : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground',
+                                )}
+                                onClick={clearStatuses}
+                            >
+                                All
+                            </button>
+                            {statuses.map((item) => (
+                                <button
+                                    key={item}
+                                    type="button"
+                                    className={cn(
+                                        'rounded-md border px-2.5 py-1 text-sm capitalize',
+                                        status.includes(item)
+                                            ? 'border-primary bg-primary/10 text-primary'
+                                            : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground',
+                                    )}
+                                    onClick={() => toggleStatus(item)}
+                                >
+                                    {formatLabel(item)}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </form>
 
                 <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
                     <ResponsiveDataTable
@@ -257,17 +515,7 @@ export default function CrmLeadsIndex({
                     <TablePagination
                         baseUrl={urls.index}
                         meta={leads.meta}
-                        query={{
-                            q: filters.q || undefined,
-                            status:
-                                filters.status === 'all'
-                                    ? undefined
-                                    : filters.status,
-                            subscription_status:
-                                filters.subscription_status === 'all'
-                                    ? undefined
-                                    : filters.subscription_status,
-                        }}
+                        query={listingQuery(filters)}
                     />
                 </div>
             </PageShell>
