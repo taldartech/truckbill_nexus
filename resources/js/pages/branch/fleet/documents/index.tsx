@@ -18,6 +18,7 @@ import {
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
+import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
 import InputError from '@/components/input-error';
 import {
     defaultSelectedFields,
@@ -1009,24 +1010,16 @@ export default function VehicleDocumentsIndex({
                                 ))}
                             </select>
                         </div>
-                        <div className="w-full max-w-full min-w-56 flex-[1_1_14rem] space-y-1 sm:max-w-[14rem]">
-                            <Label htmlFor="expiry_from">Expiry From</Label>
-                            <Input
-                                id="expiry_from"
-                                name="expiry_from"
-                                type="date"
-                                defaultValue={filters.expiry_from}
-                            />
-                        </div>
-                        <div className="w-full max-w-full min-w-56 flex-[1_1_14rem] space-y-1 sm:max-w-[14rem]">
-                            <Label htmlFor="expiry_to">Expiry To</Label>
-                            <Input
-                                id="expiry_to"
-                                name="expiry_to"
-                                type="date"
-                                defaultValue={filters.expiry_to}
-                            />
-                        </div>
+                        <DateRangeFilterFields
+                            fromId="expiry_from"
+                            toId="expiry_to"
+                            fromName="expiry_from"
+                            toName="expiry_to"
+                            fromLabel="Expiry From"
+                            toLabel="Expiry To"
+                            fromDefaultValue={filters.expiry_from}
+                            toDefaultValue={filters.expiry_to}
+                        />
                         <label className="flex items-center gap-1.5 pb-1.5 text-xs text-muted-foreground">
                             <input
                                 type="checkbox"

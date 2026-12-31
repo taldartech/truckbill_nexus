@@ -40,16 +40,17 @@ function Input({
         type === "date" &&
           // Native date controls need block layout + visible overflow.
           // Base `flex` / `min-w-0` clips the calendar-picker indicator.
-          "block min-w-56 shrink-0 box-border overflow-visible pe-3 [color-scheme:light] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100",
+          "block min-w-[min(14rem,100%)] shrink-0 box-border overflow-visible pe-3 [color-scheme:light] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100",
         type === "datetime-local" &&
-          "block min-w-72 shrink-0 box-border overflow-visible pe-3 [color-scheme:light] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100",
+          "block min-w-[min(18rem,100%)] shrink-0 box-border overflow-visible pe-3 [color-scheme:light] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100",
         className,
         // Keep last so every file field shows the same highlighted Choose File button.
         type === "file" && fileInputHighlightClassName,
         // Keep last so callers cannot clip date fields with narrow widths.
-        type === "date" && "block min-w-56 max-w-full overflow-visible",
+        type === "date" &&
+          "block min-w-[min(14rem,100%)] max-w-full overflow-visible",
         type === "datetime-local" &&
-          "block min-w-72 max-w-full overflow-visible",
+          "block min-w-[min(18rem,100%)] max-w-full overflow-visible",
       )}
       {...props}
     />

@@ -24,6 +24,7 @@ import {
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
+import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
 import { formatAmount, formatKgAsMt, formatRate } from '@/lib/display-format';
 import { formatDisplayDate } from '@/lib/dates';
 import { workflowContextLabel } from '@/lib/workflow-context-label';
@@ -610,36 +611,22 @@ export default function LorryReceiptsIndex({
                             />
                             Awaiting hire
                         </label>
-                        <div className="flex max-w-full min-w-56 flex-[1_1_14rem] flex-col gap-1 sm:max-w-[14rem] sm:flex-none">
-                            <Label
-                                htmlFor="lr-from-date"
-                                className="text-[11px] font-semibold text-slate-600"
-                            >
-                                From
-                            </Label>
-                            <Input
-                                id="lr-from-date"
-                                type="date"
-                                value={fromDate}
-                                onChange={(e) => setFromDate(e.target.value)}
-                                className="h-8 w-full text-xs"
-                            />
-                        </div>
-                        <div className="flex max-w-full min-w-56 flex-[1_1_14rem] flex-col gap-1 sm:max-w-[14rem] sm:flex-none">
-                            <Label
-                                htmlFor="lr-to-date"
-                                className="text-[11px] font-semibold text-slate-600"
-                            >
-                                To
-                            </Label>
-                            <Input
-                                id="lr-to-date"
-                                type="date"
-                                value={toDate}
-                                onChange={(e) => setToDate(e.target.value)}
-                                className="h-8 w-full text-xs"
-                            />
-                        </div>
+                        <DateRangeFilterFields
+                            fromId="lr-from-date"
+                            toId="lr-to-date"
+                            fromLabel="From"
+                            toLabel="To"
+                            fromValue={fromDate}
+                            toValue={toDate}
+                            onFromChange={(event) =>
+                                setFromDate(event.target.value)
+                            }
+                            onToChange={(event) =>
+                                setToDate(event.target.value)
+                            }
+                            fromClassName="h-8 text-xs"
+                            toClassName="h-8 text-xs"
+                        />
                         <div className="flex flex-wrap items-center gap-1.5">
                             <Button
                                 type="submit"
