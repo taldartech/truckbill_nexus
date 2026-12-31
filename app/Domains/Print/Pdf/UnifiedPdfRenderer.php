@@ -1170,7 +1170,7 @@ final class UnifiedPdfRenderer
         foreach ($lines as $index => $line) {
             $this->ensureSpace($lineHeight + 4.0);
             $this->setFillColor(0.06, 0.09, 0.16);
-            $this->drawText($line, 7.0, $text !== '' && $index === 0, $left, $this->cursorY);
+            $this->drawText($line, 7.0, $index === 0, $left, $this->cursorY);
             $this->cursorY -= $lineHeight;
         }
         $this->cursorY -= 4.0;

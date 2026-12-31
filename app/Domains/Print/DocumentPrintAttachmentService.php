@@ -328,8 +328,6 @@ final class DocumentPrintAttachmentService
             ? (string) ($document['header_email'] ?? '')
             : '';
 
-        $standardInvoiceData = null;
-
         $partloadChallanData = null;
         if ($type === PrintDocumentType::Challan->value && $templateKey === 'partload_challan' && $subjectType === 'partload_challan' && $subjectId !== '') {
             $partloadChallanData = $this->buildPartloadChallanData($companyId, $subjectId, $includeFreight);
@@ -357,7 +355,7 @@ final class DocumentPrintAttachmentService
 
         return view($viewName, [
             'document' => $document,
-            'standardInvoice' => $standardInvoiceData,
+            'standardInvoice' => null,
             'challanData' => $partloadChallanData,
             'mainChallanData' => $partloadMainChallanData,
             'drData' => $partloadDeliveryReceiptData,
@@ -372,9 +370,7 @@ final class DocumentPrintAttachmentService
             'show_company_logo' => (bool) ($document['options']['show_company_logo'] ?? true),
             'show_logo_watermark' => (bool) ($document['options']['show_logo_watermark'] ?? true),
             'with_freight' => $includeFreight,
-            'invoiceTerms' => is_array($standardInvoiceData)
-                ? ($standardInvoiceData['invoice_terms'] ?? null)
-                : ($document['invoice_terms'] ?? null),
+            'invoiceTerms' => $document['invoice_terms'] ?? null,
             'company' => [
                 'name' => (string) ($company['name'] ?? ''),
                 'gstin' => (string) ($company['gstin'] ?? ''),
