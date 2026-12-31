@@ -189,6 +189,41 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Customer invoice print templates and PDFs omit Status. Invoice registers, filters, reports, and payment tracking still show status.
 - Verification: `DocumentNumberConfigurationTest` 11/11; `InvoicePrintStatusRemovedTest` 1/1; `BiltyNumberSoftDeleteReuseTest` 5/5; `Phase4BatchAFoundationTest` 16/16; `FtlInvoiceTest` 18/18; `FinancialIntegrityAuditRegressionTest` 3/3. Browser QA of the configuration screen, Bilty suggested number, invoice print, and invoice PDF. Commits: `69902317`, `2bf0ad98`, `ebc6b0f0`. No push.
 
+## 2026-12-28 — Bulk Expense Upload date filter and skip rules
+
+- Match columns now requires a Fuel date, or a FASTag date range of at most 7 days. Preview keeps only those dates and counts rows on other dates separately.
+- Zero and negative amounts are skipped with the existing non-expense rows. Fuel and FASTag templates no longer include an Instructions sheet.
+- **Back** is on the right of the green header. Expense statements are read in full, and preview rejects more than 2,000 remaining expense rows.
+- See `docs/implementation/BULK_EXPENSE_UPLOAD.md`. No push.
+
+## 2026-12-28 — Fuel vendor due and expense edit consistency
+
+- Fuel uploads have an optional default fuel pump for blank Fuel Station rows and a Vendor Due column that records credit payable expenses.
+- Every upload now passes through the Match columns step before preview. The preview bar and table were simplified.
+- Manage Expenses remains available after an OwnFleet bilty is delivered or invoiced. Cancelled trips stay locked.
+- Diesel expense edits keep the stored amount while litres and rate are unchanged. Upload history labels edited and deleted expenses and shows the current total.
+- Transactions already imported by an earlier upload are shown as Imported in the preview and cannot be edited.
+- Deleted imported rows can be imported again from the same upload and return to Imported.
+- See `docs/implementation/BULK_EXPENSE_UPLOAD.md`. No push.
+
+## 2026-12-28 — Bulk Expense Upload simplified to Fuel and FASTag
+
+- Bulk upload now covers only Fuel and FASTag, each with its own upload option and Excel template. Trip, Vehicle and General bulk imports were removed; manual expense creation is unchanged.
+- Provider statements are recognised and previewed on upload. Trips are matched by vehicle and transaction time, and ambiguous trips are assigned in the preview.
+- See `docs/implementation/BULK_EXPENSE_UPLOAD.md`. No push.
+
+## 2026-12-28 — Bulk Expense Upload rebased onto development
+
+- Rebased Bulk Expense Upload onto current `development` without changing session-panel, timezone, or RBAC logic.
+- Trip matching and preview now use `CompanyBusinessClock`. Trip-linked amounts follow `FreightAmountPresentation` for No-Freight roles. Column suggestions reserve each uploaded header once.
+- See `docs/implementation/BULK_EXPENSE_UPLOAD.md`. No push.
+
+## 2026-12-23 — Bulk Expense Upload
+
+- Branch Bulk Expense Upload imports Fuel, FASTag, Trip, Vehicle and General expenses from CSV/XLS/XLSX with mapping, preview and commit.
+- Preview never writes expenses or vouchers. Commit reuses `TripExpenseService` and `GeneralExpenseService`, including existing accounting posts.
+- See `docs/implementation/BULK_EXPENSE_UPLOAD.md`. Local work is uncommitted. No push.
+
 ## 2026-12-23 — Custom document numbering patterns
 
 - Document Number Configuration now uses one Numbering Pattern field with clickable placeholders instead of Prefix, Suffix, Include Financial Year, and Include Branch Code.
