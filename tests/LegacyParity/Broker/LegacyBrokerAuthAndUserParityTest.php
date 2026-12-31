@@ -475,12 +475,12 @@ test('LEG-BRO-00251 super admin can create another super admin internal user', f
         'email' => 'new.super.parity@example.com',
         'password' => 'SuperSecret123!',
         'password_confirmation' => 'SuperSecret123!',
-        'is_super_admin' => true,
+        'role_id' => Role::query()->where('slug', 'internal.super_admin')->value('id'),
     ]);
 
     $response->assertRedirect(route('admin.internal-users.index'));
     $created = User::query()->where('email', 'new.super.parity@example.com')->firstOrFail();
-    expect($created->is_super_admin)->toBeTrue()
+    expect($created->isSuperAdmin())->toBeTrue()
         ->and($created->isInternal())->toBeTrue()
         ->and(Hash::check('SuperSecret123!', (string) $created->password))->toBeTrue();
 });

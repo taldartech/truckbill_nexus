@@ -60,6 +60,7 @@ type Props = {
     };
     auditHistory: AuditEntry[];
     canManage: boolean;
+    isProtected?: boolean;
     links: {
         index: string;
         update: string;
@@ -73,6 +74,7 @@ export default function AdminRoleEdit({
     matrix,
     auditHistory,
     canManage,
+    isProtected = false,
     links,
 }: Props) {
     const { flash, errors } = usePage<{
@@ -254,6 +256,13 @@ export default function AdminRoleEdit({
                     errors={errors}
                     keys={['permissions', 'role', 'remark']}
                 />
+
+                {isProtected ? (
+                    <p className="rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
+                        Super Admin is a protected system role. It cannot be
+                        modified, deactivated, or deleted.
+                    </p>
+                ) : null}
 
                 {!role.is_system && canManage ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3">

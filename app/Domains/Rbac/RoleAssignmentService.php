@@ -57,12 +57,14 @@ final class RoleAssignmentService
             }
         }
 
-        if (($attributes['is_super_admin'] ?? false) === true && $ordinaryRole !== null) {
-            throw new RbacDomainException('Super Admin privilege is not an ordinary Internal role assignment.');
+        if ($isSuperAdminTarget) {
+            $ordinaryRole = InternalSystemRoles::superAdminRole();
         }
 
         if ($ordinaryRole !== null) {
-            $this->assertAssignableInternalRole($ordinaryRole);
+            $this->assertAssignableInternalRole($ordinaryRole, $actor);
+        } else {
+            throw new RbacDomainException('An Internal Team role is required.');
         }
 
         return $this->auditedTransaction->run(function () use ($attributes, $ordinaryRole): User {
@@ -72,30 +74,27 @@ final class RoleAssignmentService
                     'email' => $attributes['email'],
                     'password' => $attributes['password'],
                     'identity_type' => IdentityType::Internal,
-                    'is_super_admin' => (bool) ($attributes['is_super_admin'] ?? false),
                 ]);
 
-                if ($ordinaryRole !== null && ! $user->isSuperAdmin()) {
-                    $this->assignInternalRoleWithinContext($user, $ordinaryRole, 'Initial Internal role assignment');
-                }
+                $this->assignInternalRoleWithinContext($user, $ordinaryRole, 'Initial Internal role assignment');
 
-                return $user;
+                return $user->refresh();
             });
         });
     }
 
     public function assignInternalRole(User $actor, User $user, Role $role, string $remark): InternalRoleAssignment
     {
-        $this->assertSuperAdmin($actor);
+        $this->assertCanAssignInternalRole($actor, $role);
         $this->requireRemark($remark, 'Internal role assignment');
-        $this->assertAssignableInternalRole($role);
+        $this->assertAssignableInternalRole($role, $actor);
 
         if (! $user->isInternal() || ! $user->isActive()) {
-            throw new RbacDomainException('Only active Internal identities may receive ordinary Internal roles.');
+            throw new RbacDomainException('Only active Internal identities may receive Internal roles.');
         }
 
-        if ($user->isSuperAdmin()) {
-            throw new RbacDomainException('Super Admin privilege is independent of Permission Master roles.');
+        if ($user->isSuperAdmin() && $user->isLastActiveSuperAdmin() && ! InternalSystemRoles::isSuperAdminSlug($role->slug)) {
+            throw new RbacDomainException('The last active Super Admin cannot be demoted.');
         }
 
         return $this->auditedTransaction->run(function () use ($user, $role, $remark): InternalRoleAssignment {
@@ -112,6 +111,14 @@ final class RoleAssignmentService
 
         if (! $assignment->isActive()) {
             throw new RbacDomainException('Internal role assignment is already inactive.');
+        }
+
+        $assignment->loadMissing('user', 'role');
+        if (
+            $assignment->user?->isLastActiveSuperAdmin()
+            && InternalSystemRoles::isSuperAdminSlug((string) $assignment->role?->slug)
+        ) {
+            throw new RbacDomainException('The last active Super Admin cannot be demoted.');
         }
 
         return $this->auditedTransaction->run(function () use ($assignment, $remark): InternalRoleAssignment {
@@ -304,11 +311,38 @@ final class RoleAssignmentService
         return $assignment->refresh();
     }
 
-    private function assertAssignableInternalRole(Role $role): void
+    private function assertAssignableInternalRole(Role $role, User $actor): void
     {
         if ($role->domain !== PermissionDomain::Internal || ! $role->isActive()) {
             throw new RbacDomainException('Only active Internal-domain roles may be assigned to Internal identities.');
         }
+
+        if (InternalSystemRoles::isSuperAdminSlug($role->slug) && ! $actor->isSuperAdmin()) {
+            throw new RbacAuthorizationException('Only an authorized Super Admin may assign the Super Admin role.');
+        }
+    }
+
+    private function assertCanAssignInternalRole(User $actor, Role $role): void
+    {
+        if ($actor->isSuperAdmin() && $actor->isActive()) {
+            return;
+        }
+
+        $internalAuth = new InternalAuthorization;
+        if (
+            $internalAuth->allows($actor, PermissionCodes::INTERNAL_USERS_EDIT)
+            || $internalAuth->allows($actor, PermissionCodes::INTERNAL_USERS_MANAGE)
+        ) {
+            if (InternalSystemRoles::isSuperAdminSlug($role->slug)) {
+                throw new RbacAuthorizationException('Only an authorized Super Admin may assign the Super Admin role.');
+            }
+
+            return;
+        }
+
+        throw new RbacAuthorizationException(
+            'Only an active Super Admin or permitted Internal User editor may assign Internal roles.'
+        );
     }
 
     private function assertSuperAdmin(User $actor): void

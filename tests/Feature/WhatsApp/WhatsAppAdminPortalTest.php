@@ -19,8 +19,9 @@ beforeEach(function (): void {
 
 function whatsAppPortalAdmin(bool $superAdmin = true): User
 {
-    return User::factory()->internal()->create([
-        'is_super_admin' => $superAdmin,
+    $factory = $superAdmin ? User::factory()->superAdmin() : User::factory()->internal();
+
+    return $factory->create([
         'email_verified_at' => now(),
     ]);
 }

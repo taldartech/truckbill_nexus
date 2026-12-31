@@ -11,6 +11,7 @@ use App\Domains\Crm\Enums\LeadStatus;
 use App\Domains\Crm\LeadService;
 use App\Domains\Identity\Enums\IdentityType;
 use App\Domains\Rbac\Enums\PermissionDomain;
+use App\Domains\Rbac\InternalSystemRoles;
 use App\Domains\Rbac\RoleAssignmentService;
 use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
@@ -440,10 +441,11 @@ class E2eEnsureAuthSmokeCommand extends Command
                 'name' => 'E2E Super Admin',
                 'email' => self::SUPER_ADMIN_EMAIL,
                 'identity_type' => IdentityType::Internal,
-                'is_super_admin' => true,
                 'password' => Hash::make($password),
                 'email_verified_at' => now(),
             ])->save();
+
+            InternalSystemRoles::assignSuperAdmin($user);
 
             return $user->refresh();
         }
@@ -451,11 +453,12 @@ class E2eEnsureAuthSmokeCommand extends Command
         $user->forceFill([
             'name' => 'E2E Super Admin',
             'identity_type' => IdentityType::Internal,
-            'is_super_admin' => true,
             'password' => Hash::make($password),
             'email_verified_at' => $user->email_verified_at ?? now(),
             'deactivated_at' => null,
         ])->save();
+
+        InternalSystemRoles::assignSuperAdmin($user);
 
         return $user->refresh();
     }
@@ -477,7 +480,6 @@ class E2eEnsureAuthSmokeCommand extends Command
         $user->forceFill([
             'name' => $name,
             'identity_type' => IdentityType::Customer,
-            'is_super_admin' => false,
             'password' => Hash::make($password),
             'email_verified_at' => $user->email_verified_at ?? now(),
             'deactivated_at' => null,

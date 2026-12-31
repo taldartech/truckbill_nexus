@@ -91,6 +91,7 @@ test('default database seeder seeds rbac with valid uuids and expected customer 
         ->and($defaultInternalSlugs)->toEqual([
             'internal.admin',
             'internal.sales_executive',
+            'internal.super_admin',
             'internal.support_admin',
             'internal.support_executive',
             'internal.support_manager',
@@ -128,7 +129,7 @@ test('default database seeder seeds geography tax subscription and super admin w
         ->and(TdsRule::query()->where('is_active', true)->count())->toBeGreaterThanOrEqual(4)
         ->and(SubscriptionPlan::query()->count())->toBeGreaterThanOrEqual(11)
         ->and(SubscriptionAddon::query()->count())->toBeGreaterThanOrEqual(12)
-        ->and(User::query()->where('is_super_admin', true)->count())->toBe(1)
+        ->and(User::query()->superAdmins()->count())->toBe(1)
         ->and(Company::query()->count())->toBe(0)
         ->and(User::query()->where('email', LocalDemoWorkspaceSeeder::OWNER_A_EMAIL)->exists())->toBeFalse();
 });
@@ -146,8 +147,8 @@ test('default database seeder is idempotent and does not create unsafe demo logi
     $tdsRuleCount = TdsRule::query()->count();
     $planCount = SubscriptionPlan::query()->count();
     $addonCount = SubscriptionAddon::query()->count();
-    $superAdminCount = User::query()->where('is_super_admin', true)->count();
-    $superAdminHash = User::query()->where('is_super_admin', true)->value('password');
+    $superAdminCount = User::query()->superAdmins()->count();
+    $superAdminHash = User::query()->superAdmins()->value('password');
 
     $this->seed(DatabaseSeeder::class);
     (new RbacSeeder)->run();
@@ -162,8 +163,8 @@ test('default database seeder is idempotent and does not create unsafe demo logi
         ->and(TdsRule::query()->count())->toBe($tdsRuleCount)
         ->and(SubscriptionPlan::query()->count())->toBe($planCount)
         ->and(SubscriptionAddon::query()->count())->toBe($addonCount)
-        ->and(User::query()->where('is_super_admin', true)->count())->toBe($superAdminCount)
-        ->and(User::query()->where('is_super_admin', true)->value('password'))->toBe($superAdminHash)
+        ->and(User::query()->superAdmins()->count())->toBe($superAdminCount)
+        ->and(User::query()->superAdmins()->value('password'))->toBe($superAdminHash)
         ->and(User::query()->where('email', 'test@example.com')->exists())->toBeFalse()
         ->and(User::query()->where('email', LocalDemoWorkspaceSeeder::OWNER_A_EMAIL)->exists())->toBeFalse()
         ->and(User::query()->where('email', 'demo.local@example.com')->exists())->toBeFalse()

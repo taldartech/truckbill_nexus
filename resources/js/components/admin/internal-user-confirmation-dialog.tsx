@@ -86,7 +86,7 @@ export function InternalUserConfirmationDialog({
                     tone="danger"
                     title="Super Admin access"
                     items={[
-                        "Super Admin is a protected system privilege granted in addition to, and independent of, the selected role's permissions.",
+                        'Super Admin is a protected system role with complete Internal administrative access.',
                     ]}
                 />
             ) : null}

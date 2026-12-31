@@ -6,6 +6,8 @@ use App\Domains\Auth\WebSessionService;
 use App\Domains\Identity\Enums\IdentityType;
 use App\Domains\Identity\Exceptions\IdentityTypeBoundaryException;
 use App\Domains\Identity\Exceptions\LastSuperAdminProtectedException;
+use App\Domains\Rbac\InternalSystemRoles;
+use App\Models\InternalRoleAssignment;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
@@ -17,8 +19,8 @@ use InvalidArgumentException;
 /**
  * Controlled identity create / deactivate / soft-delete helpers for P2-WS-1.
  *
- * Super Admin is a protected system privilege. Ordinary Internal/Customer role
- * definitions and assignments belong to P2-WS-3 (Permission Master).
+ * Super Admin is the protected Internal system role. Ordinary Internal/Customer
+ * role definitions and assignments belong to Permission Master.
  * Session revocation on deactivate/soft-delete uses P2-WS-4 WebSessionService.
  */
 final class IdentityLifecycleService
@@ -47,10 +49,13 @@ final class IdentityLifecycleService
                     'email' => $attributes['email'],
                     'password' => $attributes['password'],
                     'identity_type' => $type,
-                    'is_super_admin' => $isSuperAdmin,
                     'deactivated_at' => null,
                 ]);
                 $user->save();
+
+                if ($isSuperAdmin) {
+                    InternalSystemRoles::assignSuperAdmin($user);
+                }
 
                 $this->auditWriter->write(
                     AuditAction::Created,
@@ -58,7 +63,7 @@ final class IdentityLifecycleService
                     $user->id,
                     remark: null,
                     before: null,
-                    after: $this->auditableSnapshot($user),
+                    after: $this->auditableSnapshot($user->refresh()),
                 );
 
                 return $user->refresh();
@@ -118,6 +123,48 @@ final class IdentityLifecycleService
                 'Password updated by administrator; all web sessions revoked',
             );
         }
+
+        return $updated;
+    }
+
+    public function updateEmail(User $user, string $email, string $remark): User
+    {
+        if (trim($remark) === '') {
+            throw new InvalidArgumentException('A remark is required.');
+        }
+
+        $normalized = strtolower(trim($email));
+        if ($normalized === '') {
+            throw new InvalidArgumentException('Email is required.');
+        }
+
+        if ($normalized === strtolower((string) $user->email)) {
+            return $user;
+        }
+
+        $updated = $this->withPlatformTenant(function () use ($user, $normalized, $remark): User {
+            return $this->auditedTransaction->run(function () use ($user, $normalized, $remark): User {
+                $before = $this->auditableSnapshot($user);
+                $user->forceFill(['email' => $normalized])->save();
+                $fresh = $user->refresh();
+
+                $this->auditWriter->write(
+                    AuditAction::Updated,
+                    User::class,
+                    $fresh->id,
+                    remark: $remark,
+                    before: $before,
+                    after: $this->auditableSnapshot($fresh),
+                );
+
+                return $fresh;
+            });
+        });
+
+        $this->webSessions->revokeAllSessionsForSecurityEvent(
+            $updated,
+            'Email updated by administrator; all web sessions revoked',
+        );
 
         return $updated;
     }
@@ -265,9 +312,15 @@ final class IdentityLifecycleService
         return $this->auditedTransaction->run(function () use ($user, $remark): User {
             $before = $this->auditableSnapshot($user);
 
-            $user->forceFill([
-                'is_super_admin' => false,
-            ])->save();
+            $assignment = InternalRoleAssignment::query()
+                ->where('user_id', $user->id)
+                ->whereNull('deactivated_at')
+                ->whereHas('role', fn ($query) => $query->where('slug', InternalSystemRoles::SUPER_ADMIN))
+                ->first();
+
+            if ($assignment !== null) {
+                $assignment->forceFill(['deactivated_at' => now()])->save();
+            }
 
             $this->auditWriter->write(
                 AuditAction::Updated,
@@ -298,9 +351,7 @@ final class IdentityLifecycleService
         return $this->auditedTransaction->run(function () use ($user, $remark): User {
             $before = $this->auditableSnapshot($user);
 
-            $user->forceFill([
-                'is_super_admin' => true,
-            ])->save();
+            InternalSystemRoles::assignSuperAdmin($user);
 
             $this->auditWriter->write(
                 AuditAction::Updated,
@@ -394,7 +445,7 @@ final class IdentityLifecycleService
             'name' => $user->name,
             'email' => $user->email,
             'identity_type' => $user->identity_type instanceof IdentityType ? $user->identity_type->value : null,
-            'is_super_admin' => $user->is_super_admin,
+            'is_super_admin' => $user->isSuperAdmin(),
             'deactivated_at' => $user->deactivated_at?->toISOString(),
             'deleted_at' => $user->deleted_at?->toISOString(),
         ];

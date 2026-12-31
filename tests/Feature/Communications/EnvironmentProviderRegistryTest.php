@@ -56,8 +56,7 @@ function makeInternalSettingsAdmin(): User
 {
     app(RbacSeeder::class)->run();
 
-    return User::factory()->internal()->create([
-        'is_super_admin' => true,
+    return User::factory()->superAdmin()->create([
         'password' => Hash::make('secret'),
         'email_verified_at' => now(),
     ]);

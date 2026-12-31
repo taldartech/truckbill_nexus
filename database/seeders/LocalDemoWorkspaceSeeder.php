@@ -86,6 +86,7 @@ use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Print\InvoicePrintTerms;
 use App\Domains\Rbac\Enums\PermissionDomain;
+use App\Domains\Rbac\InternalSystemRoles;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Rbac\RoleAssignmentService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
@@ -1416,10 +1417,11 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $user->forceFill([
             'name' => $name,
             'password' => Hash::make($password),
-            'is_super_admin' => true,
             'email_verified_at' => $user->email_verified_at ?? now(),
             'deactivated_at' => null,
         ])->save();
+
+        InternalSystemRoles::assignSuperAdmin($user);
 
         return $user->refresh();
     }

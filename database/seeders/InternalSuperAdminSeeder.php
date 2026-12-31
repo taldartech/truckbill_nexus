@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Domains\Identity\Enums\IdentityType;
+use App\Domains\Rbac\InternalSystemRoles;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Validator;
@@ -13,9 +14,8 @@ use RuntimeException;
 /**
  * Bootstraps the first Internal Team Super Admin for a fresh installation.
  *
- * Super Admin privilege is the protected `users.is_super_admin` flag (PRD §6),
- * not an ordinary Permission Master role. This seeder never creates a Customer
- * Owner, Company, or Branch.
+ * Super Admin privilege is the protected `internal.super_admin` role.
+ * This seeder never creates a Customer Owner, Company, or Branch.
  *
  * Idempotent:
  * - If any active Internal Super Admin already exists, does nothing (no password reset).
@@ -64,13 +64,13 @@ class InternalSuperAdminSeeder extends Seeder
                 ]);
             }
 
-            // Promote existing Internal identity without resetting the password.
             $existing->forceFill([
                 'name' => $validated['name'],
-                'is_super_admin' => true,
                 'email_verified_at' => $existing->email_verified_at ?? now(),
                 'deactivated_at' => null,
             ])->save();
+
+            InternalSystemRoles::assignSuperAdmin($existing);
 
             $this->command?->info('Existing Internal user promoted to Super Admin (password unchanged).');
 
@@ -83,11 +83,11 @@ class InternalSuperAdminSeeder extends Seeder
             'email' => $validated['email'],
             'password' => $validated['password'],
             'identity_type' => IdentityType::Internal,
-            'is_super_admin' => true,
             'email_verified_at' => now(),
             'deactivated_at' => null,
         ]);
         $user->save();
+        InternalSystemRoles::assignSuperAdmin($user);
 
         $this->command?->info('Initial Internal Super Admin created.');
     }
@@ -95,8 +95,7 @@ class InternalSuperAdminSeeder extends Seeder
     private function activeSuperAdminExists(): bool
     {
         return User::query()
-            ->where('identity_type', IdentityType::Internal->value)
-            ->where('is_super_admin', true)
+            ->superAdmins()
             ->whereNull('deactivated_at')
             ->whereNull('deleted_at')
             ->exists();
