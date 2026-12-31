@@ -219,7 +219,7 @@ export default function TransporterBalancesIndex({
                             submitFilters();
                         }}
                     >
-                        <div className="min-w-0 flex-1 space-y-1 sm:max-w-sm">
+                        <div className="min-w-[14rem] flex-1 sm:max-w-sm">
                             <SearchablePartySelect
                                 id="transporter_party_id"
                                 name="transporter_party_id"
@@ -230,6 +230,7 @@ export default function TransporterBalancesIndex({
                                 value={transporterPartyId}
                                 onValueChange={setTransporterPartyId}
                                 emptyMessage="No eligible transporters in this branch."
+                                className="flex flex-col gap-0.5 space-y-0"
                             />
                         </div>
                         {transporterPartyId ? (

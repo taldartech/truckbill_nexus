@@ -1015,8 +1015,8 @@ final class DocumentPrintDataProvider
             $classicLines = [];
             foreach ($invoice->lines->values() as $idx => $line) {
                 $lr = $line->lorryReceipt;
-                $from = $this->shortPlaceLabel((string) ($lr?->fromStation?->name ?? $lr?->from_text ?? '—'));
-                $to = $this->shortPlaceLabel((string) ($lr?->toStation?->name ?? $lr?->to_text ?? '—'));
+                $from = $this->shortPlaceLabel((string) ($lr->fromStation->name ?? $lr->from_text ?? '—'));
+                $to = $this->shortPlaceLabel((string) ($lr->toStation->name ?? $lr->to_text ?? '—'));
                 $firstGoods = $lr?->goodsRows->first();
                 if (filled($line->description)) {
                     $goods = (string) $line->description;
@@ -1035,7 +1035,7 @@ final class DocumentPrintDataProvider
                 $classicRows[] = [
                     (string) ($idx + 1),
                     $this->invoiceLineCaption(
-                        (string) ($lr?->lr_number ?? $line->description ?? '—'),
+                        (string) ($lr->lr_number ?? $line->description ?? '—'),
                         $line->client_reference_number,
                         $line->memo_number,
                     ),
@@ -1051,7 +1051,7 @@ final class DocumentPrintDataProvider
                 ];
                 $classicLines[] = [
                     'sr' => $idx + 1,
-                    'lr_number' => (string) ($lr?->lr_number ?? $line->description ?? '—'),
+                    'lr_number' => (string) ($lr->lr_number ?? $line->description ?? '—'),
                     'client_reference_number' => filled($line->client_reference_number) ? (string) $line->client_reference_number : '',
                     'memo_number' => filled($line->memo_number) ? (string) $line->memo_number : '',
                     'date' => $lr?->lr_date?->format('d-m-Y') ?: '—',
@@ -1197,7 +1197,7 @@ final class DocumentPrintDataProvider
                 $wtPkgs = '—';
             }
 
-            $vehicleNo = $lr->vehicle !== null ? $lr->vehicle->registration_number : null;
+            $vehicleNo = $lr?->vehicle?->registration_number;
             $detailRows[] = [
                 (string) ($idx + 1),
                 $this->invoiceLineCaption(
@@ -1205,7 +1205,7 @@ final class DocumentPrintDataProvider
                     $line->client_reference_number,
                     $line->memo_number,
                 ),
-                $lr->lr_date?->format('d-m-Y') ?: '—',
+                $lr?->lr_date?->format('d-m-Y') ?: '—',
                 (string) ($vehicleNo ?? '—'),
                 $this->shortPlaceLabel((string) ($lr->toStation->name ?? $lr->to_text ?? '—')),
                 (string) ($lr->client_invoice_number ?? '—'),
@@ -1224,8 +1224,8 @@ final class DocumentPrintDataProvider
                 'lc_date' => $line->lc_date?->format('d-m-Y') ?: '',
                 'date' => $lr?->lr_date?->format('d-m-Y') ?: '—',
                 'truck_no' => (string) ($vehicleNo ?? '—'),
-                'destination' => (string) ($lr?->toStation?->name ?? $lr?->to_text ?? '—'),
-                'party_inv' => (string) ($lr?->client_invoice_number ?? '—'),
+                'destination' => (string) ($lr->toStation->name ?? $lr->to_text ?? '—'),
+                'party_inv' => (string) ($lr->client_invoice_number ?? '—'),
                 'wt_pkgs' => $maySeeFreight ? $wtPkgs : '—',
                 'freight' => $maySeeFreight ? $this->inr($line->freight_amount ?? $line->line_total) : '—',
                 'charges' => $maySeeFreight ? $this->inr($line->charges_amount ?? 0) : '—',

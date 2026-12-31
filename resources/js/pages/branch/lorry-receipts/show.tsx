@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import { DocumentCommunicationPanel } from '@/components/communications/document-communication-panel';
 import type { DocumentCommunicationSummary } from '@/components/communications/types';
 import {
-    ArrowLeft,
     ArrowRightLeft,
     FileText,
     FolderOpen,
@@ -279,6 +278,18 @@ export default function LorryReceiptShow({
     const [statusModalOpen, setStatusModalOpen] = useState(false);
     const isArchived = Boolean(is_archived);
     const isPending = lorryReceipt.status === 'pending';
+    const canCancelBilty =
+        permissions.can_cancel &&
+        lorryReceipt.status !== 'cancelled' &&
+        lorryReceipt.status !== 'delivered' &&
+        lorryReceipt.status !== 'invoiced';
+    const canDeleteBilty = permissions.can_delete && isPending;
+    const removalCardTitle =
+        canCancelBilty && canDeleteBilty
+            ? 'Cancel or delete bilty'
+            : canDeleteBilty
+              ? 'Delete bilty'
+              : 'Cancel bilty';
     const mayViewFreight = permissions.can_view_freight !== false;
 
     const fromLabel =
@@ -315,12 +326,14 @@ export default function LorryReceiptShow({
     return (
         <>
             <Head title={`Bilty ${lorryReceipt.lr_number}`} />
-            <FbDetailPage title={`Bilty ${lorryReceipt.lr_number}`}>
+            <FbDetailPage
+                title={`Bilty ${lorryReceipt.lr_number}`}
+                backHref={urls.index}
+                backLabel="Back to list"
+            >
                 {isArchived ? (
                     <ArchivedRecordBanner
                         info={archived_info}
-                        backHref={urls.index}
-                        backLabel="Back to Archived Bilties"
                         recordLabel="bilty"
                         className="mb-3"
                     />
@@ -355,13 +368,6 @@ export default function LorryReceiptShow({
                                 title={`Bilty Information (${lorryReceipt.lr_number})`}
                                 actions={
                                     <>
-                                        <AppIconAction
-                                            icon={ArrowLeft}
-                                            label="Back to list"
-                                            href={urls.index}
-                                            variant="outline"
-                                            size="sm"
-                                        />
                                         {!isArchived && urls.print ? (
                                             <AppIconAction
                                                 icon={Printer}
@@ -673,48 +679,21 @@ export default function LorryReceiptShow({
                                 <FbDetailCard
                                     title="OwnFleet Trip Planning & Operations"
                                     actions={
-                                        <div className="flex flex-wrap gap-2">
-                                            {primaryOperation?.kind ===
-                                                'manage_expenses' &&
-                                            primaryOperation.change_status_url &&
-                                            primaryOperation.next_status ? (
-                                                <Button
-                                                    type="button"
-                                                    variant="primary"
-                                                    size="sm"
-                                                    onClick={() =>
-                                                        setStatusModalOpen(true)
+                                        linkedTrip.multi_point_url ? (
+                                            <Button
+                                                asChild
+                                                variant="outline"
+                                                size="sm"
+                                            >
+                                                <Link
+                                                    href={
+                                                        linkedTrip.multi_point_url
                                                     }
                                                 >
-                                                    {primaryOperation.next_status ===
-                                                    'in_progress'
-                                                        ? 'Mark In Progress'
-                                                        : 'Mark Delivered (POD)'}
-                                                </Button>
-                                            ) : null}
-                                            {linkedTrip.multi_point_url ? (
-                                                <Button
-                                                    asChild
-                                                    variant="outline"
-                                                    size="sm"
-                                                >
-                                                    <Link
-                                                        href={
-                                                            linkedTrip.multi_point_url
-                                                        }
-                                                    >
-                                                        Multi-Point
-                                                    </Link>
-                                                </Button>
-                                            ) : null}
-                                            {tripManageUrl ? (
-                                                <Button asChild size="sm">
-                                                    <Link href={tripManageUrl}>
-                                                        Manage Expenses
-                                                    </Link>
-                                                </Button>
-                                            ) : null}
-                                        </div>
+                                                    Multi-Point
+                                                </Link>
+                                            </Button>
+                                        ) : undefined
                                     }
                                 >
                                     <FbInfoGrid>
@@ -1157,50 +1136,48 @@ export default function LorryReceiptShow({
                                             attachments={
                                                 documentDrawer.attachments
                                             }
+                                            layout="columns"
                                         />
                                     </div>
                                 </FbDetailCard>
                             ) : null}
 
-                            {permissions.can_cancel &&
-                            lorryReceipt.status !== 'cancelled' &&
-                            lorryReceipt.status !== 'delivered' &&
-                            lorryReceipt.status !== 'invoiced' ? (
-                                <FbDetailCard title="Cancel bilty">
-                                    <div className="space-y-3 px-4 py-3">
+                            {canCancelBilty || canDeleteBilty ? (
+                                <FbDetailCard title={removalCardTitle}>
+                                    <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-end sm:justify-between">
                                         <p className="text-sm text-muted-foreground">
-                                            Cancellation requires a remark and
-                                            cannot be undone.
+                                            {canCancelBilty && canDeleteBilty
+                                                ? 'These actions require a remark and cannot be undone.'
+                                                : 'This action requires a remark and cannot be undone.'}
                                         </p>
-                                        <Button
-                                            type="button"
-                                            variant="destructive"
-                                            onClick={() =>
-                                                setRemovalAction('cancel')
-                                            }
-                                        >
-                                            Cancel Bilty
-                                        </Button>
-                                    </div>
-                                </FbDetailCard>
-                            ) : null}
-
-                            {permissions.can_delete && isPending ? (
-                                <FbDetailCard title="Delete bilty">
-                                    <div className="space-y-3 px-4 py-3">
-                                        <p className="text-sm text-muted-foreground">
-                                            Pending Bilties can be deleted with
-                                            a remark. This cannot be undone.
-                                        </p>
-                                        <Button
-                                            type="button"
-                                            variant="destructive"
-                                            onClick={() =>
-                                                setRemovalAction('delete')
-                                            }
-                                        >
-                                            Delete Pending Bilty
-                                        </Button>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            {canCancelBilty ? (
+                                                <Button
+                                                    type="button"
+                                                    variant="destructive"
+                                                    onClick={() =>
+                                                        setRemovalAction(
+                                                            'cancel',
+                                                        )
+                                                    }
+                                                >
+                                                    Cancel Bilty
+                                                </Button>
+                                            ) : null}
+                                            {canDeleteBilty ? (
+                                                <Button
+                                                    type="button"
+                                                    variant="destructive"
+                                                    onClick={() =>
+                                                        setRemovalAction(
+                                                            'delete',
+                                                        )
+                                                    }
+                                                >
+                                                    Delete Pending Bilty
+                                                </Button>
+                                            ) : null}
+                                        </div>
                                     </div>
                                 </FbDetailCard>
                             ) : null}

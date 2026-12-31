@@ -83,7 +83,8 @@ final class SignatureImageTrimmer
 
         for ($y = 0; $y < $height; $y++) {
             for ($x = 0; $x < $width; $x++) {
-                if (self::isBlank(imagecolorat($image, $x, $y))) {
+                $rgba = imagecolorat($image, $x, $y);
+                if ($rgba === false || self::isBlank($rgba)) {
                     continue;
                 }
 

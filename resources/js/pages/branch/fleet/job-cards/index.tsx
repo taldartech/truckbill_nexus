@@ -1,5 +1,5 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Plus, RotateCcw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
     AppIndexFilters,
@@ -122,63 +122,7 @@ export default function JobCardsIndex({
             <AppIndexListCard
                 title="Job Cards"
                 toolbar={
-                    <AppIndexFilters onSubmit={applyFilter}>
-                        <Input
-                            className="h-9 w-52"
-                            placeholder="Search JC / vehicle / issue"
-                            value={filterForm.data.search}
-                            onChange={(e) =>
-                                filterForm.setData('search', e.target.value)
-                            }
-                        />
-                        <select
-                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                            value={filterForm.data.status}
-                            onChange={(e) =>
-                                filterForm.setData('status', e.target.value)
-                            }
-                        >
-                            <option value="">All statuses</option>
-                            {options.statuses.map((s) => (
-                                <option key={s.value} value={s.value}>
-                                    {s.label}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            className="h-9 w-44 rounded-md border border-input bg-background px-3 text-sm"
-                            value={filterForm.data.vehicle_id}
-                            onChange={(e) =>
-                                filterForm.setData('vehicle_id', e.target.value)
-                            }
-                        >
-                            <option value="">All vehicles</option>
-                            {options.vehicles.map((v) => (
-                                <option key={v.id} value={v.id}>
-                                    {v.registration_number ?? v.name}
-                                </option>
-                            ))}
-                        </select>
-                        <select
-                            className="h-9 w-44 rounded-md border border-input bg-background px-3 text-sm"
-                            value={filterForm.data.workshop_id}
-                            onChange={(e) =>
-                                filterForm.setData(
-                                    'workshop_id',
-                                    e.target.value,
-                                )
-                            }
-                        >
-                            <option value="">All workshops</option>
-                            {options.workshops.map((w) => (
-                                <option key={w.id} value={w.id}>
-                                    {w.name}
-                                </option>
-                            ))}
-                        </select>
-                        <Button type="submit" size="sm" variant="secondary">
-                            Filter
-                        </Button>
+                    <div className="flex flex-wrap gap-2">
                         <Button asChild variant="outline" size="sm">
                             <Link href={links.workshops}>Workshops</Link>
                         </Button>
@@ -192,9 +136,87 @@ export default function JobCardsIndex({
                                 Create Job Card
                             </Button>
                         ) : null}
-                    </AppIndexFilters>
+                    </div>
                 }
             >
+                <AppIndexFilters onSubmit={applyFilter}>
+                    <Input
+                        aria-label="Search job cards"
+                        className="h-9 w-full sm:w-52"
+                        placeholder="Search JC / vehicle / issue"
+                        value={filterForm.data.search}
+                        onChange={(e) =>
+                            filterForm.setData('search', e.target.value)
+                        }
+                    />
+                    <select
+                        aria-label="Filter by status"
+                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm sm:w-44"
+                        value={filterForm.data.status}
+                        onChange={(e) =>
+                            filterForm.setData('status', e.target.value)
+                        }
+                    >
+                        <option value="">All statuses</option>
+                        {options.statuses.map((s) => (
+                            <option key={s.value} value={s.value}>
+                                {s.label}
+                            </option>
+                        ))}
+                    </select>
+                    <select
+                        aria-label="Filter by vehicle"
+                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm sm:w-44"
+                        value={filterForm.data.vehicle_id}
+                        onChange={(e) =>
+                            filterForm.setData('vehicle_id', e.target.value)
+                        }
+                    >
+                        <option value="">All vehicles</option>
+                        {options.vehicles.map((v) => (
+                            <option key={v.id} value={v.id}>
+                                {v.registration_number ?? v.name}
+                            </option>
+                        ))}
+                    </select>
+                    <select
+                        aria-label="Filter by workshop"
+                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm sm:w-44"
+                        value={filterForm.data.workshop_id}
+                        onChange={(e) =>
+                            filterForm.setData('workshop_id', e.target.value)
+                        }
+                    >
+                        <option value="">All workshops</option>
+                        {options.workshops.map((w) => (
+                            <option key={w.id} value={w.id}>
+                                {w.name}
+                            </option>
+                        ))}
+                    </select>
+                    <div className="flex shrink-0 items-center gap-2">
+                        <Button
+                            type="submit"
+                            size="sm"
+                            variant="primary"
+                            className="h-9"
+                        >
+                            Apply
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-9"
+                            onClick={() =>
+                                router.get(links.index, {}, { replace: true })
+                            }
+                        >
+                            <RotateCcw className="size-3.5" />
+                            Reset
+                        </Button>
+                    </div>
+                </AppIndexFilters>
                 {job_cards.data.length === 0 ? (
                     <p className="px-4 py-8 text-center text-sm text-muted-foreground">
                         No job cards yet.
@@ -276,7 +298,7 @@ export default function JobCardsIndex({
                     <form className="space-y-3" onSubmit={submitCreate}>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div>
-                                <Label>Vehicle *</Label>
+                                <Label required>Vehicle</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                     value={createForm.data.vehicle_id}
@@ -301,7 +323,7 @@ export default function JobCardsIndex({
                                 />
                             </div>
                             <div>
-                                <Label>Workshop *</Label>
+                                <Label required>Workshop</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                     value={createForm.data.workshop_id}
@@ -327,7 +349,7 @@ export default function JobCardsIndex({
                             </div>
                         </div>
                         <div>
-                            <Label>Reported Issues *</Label>
+                            <Label required>Reported Issues</Label>
                             <textarea
                                 className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                                 value={createForm.data.reported_issues}
@@ -346,7 +368,7 @@ export default function JobCardsIndex({
                         </div>
                         <div className="grid gap-3 sm:grid-cols-3">
                             <div>
-                                <Label>Opening Odo *</Label>
+                                <Label required>Opening Odo</Label>
                                 <NumericInput
                                     decimals={1}
                                     value={createForm.data.opening_odometer_km}

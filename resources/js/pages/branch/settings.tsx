@@ -1,6 +1,4 @@
 import { Head } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
-import { AppIconAction } from '@/components/app-icon-action';
 import { PageShell } from '@/components/page-shell';
 import ShellEmptyState from '@/components/shell-empty-state';
 import { FormSection } from '@/components/form-section';
@@ -28,14 +26,8 @@ export default function BranchSettings({
             <PageShell
                 title="Branch settings"
                 description="Branch-level preferences and status."
-                actions={
-                    <AppIconAction
-                        icon={ArrowLeft}
-                        label="Back to dashboard"
-                        href={links.dashboard}
-                        variant="outline"
-                    />
-                }
+                backHref={links.dashboard}
+                backLabel="Back to dashboard"
             >
                 <FormSection title="Workspace status" columns={2}>
                     <div className="space-y-1">

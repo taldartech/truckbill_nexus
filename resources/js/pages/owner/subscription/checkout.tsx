@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { CompanyOwnerPageShell } from '@/components/owner/owner-page-header';
 import { Button } from '@/components/ui/button';
@@ -262,6 +262,8 @@ export default function SubscriptionCheckout({
                 company={company}
                 ownerPanelScope={ownerPanelScope}
                 section="Review & Pay"
+                backHref={links.overview}
+                backLabel="Back to Purchase"
             >
                 {pendingVerify ? (
                     <p
@@ -425,9 +427,6 @@ export default function SubscriptionCheckout({
                             {checkoutUnavailableMessage}
                         </p>
                     )}
-                    <Button asChild variant="outline">
-                        <Link href={links.overview}>Back to Purchase</Link>
-                    </Button>
                 </div>
             </CompanyOwnerPageShell>
         </>

@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { StateCityFields } from '@/components/geography/state-city-fields';
@@ -183,14 +183,8 @@ export default function CrmLeadEdit({
             <Head title={`Edit ${lead.contact_name}`} />
             <PageShell
                 title="Edit lead"
-                actions={
-                    <AppIconAction
-                        icon={ArrowLeft}
-                        label="Back to lead"
-                        href={show_url}
-                        variant="outline"
-                    />
-                }
+                backHref={show_url}
+                backLabel="Back to lead"
             >
                 <PortalErrorList
                     errors={errors}

@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, Download, Printer } from 'lucide-react';
+import { Download, Printer } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -367,14 +367,10 @@ export default function AdminSubscriptionInvoiceShow({
                         }
                     />
                 }
+                backHref={links.index}
+                backLabel="Back to Register"
                 actions={
                     <>
-                        <AppIconAction
-                            icon={ArrowLeft}
-                            label="Back to Register"
-                            href={links.index}
-                            size="sm"
-                        />
                         <AppIconAction
                             icon={Printer}
                             label="Print"

@@ -70,7 +70,6 @@ test('customer and ordinary internal cannot access company lifecycle ui', functi
     $company = app(CompanyWorkspaceService::class)->createCompany($owner, 'Forbidden Co');
     $internal = User::factory()->internal()->create([
         'password' => Hash::make('internal-secret'),
-        'is_super_admin' => false,
     ]);
 
     lifecycleLogin($owner, 'owner-secret');

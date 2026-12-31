@@ -146,7 +146,6 @@ $ensureUser = function (string $email, string $name): User {
         'email' => $email,
         'password' => Hash::make('${E2E_PASSWORD}'),
         'identity_type' => 'customer',
-        'is_super_admin' => false,
         'email_verified_at' => now(),
     ])->save();
     return $u;

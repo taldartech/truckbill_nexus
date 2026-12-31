@@ -6,6 +6,10 @@ function blurOnWheel(event: React.WheelEvent<HTMLInputElement>): void {
   event.currentTarget.blur()
 }
 
+/** Light green Choose File button used by every type="file" Input. */
+export const fileInputHighlightClassName =
+  "file:mr-2 file:cursor-pointer file:appearance-none file:rounded-md file:border-0 file:bg-emerald-100 file:px-2.5 file:font-semibold file:text-emerald-800 hover:file:bg-emerald-200"
+
 function Input({
   className,
   type,
@@ -35,11 +39,18 @@ function Input({
         // Prefer DateInput for filter bars; this keeps stray type="date" usable.
         type === "date" &&
           // Native date controls need block layout + visible overflow.
-          // Base `flex` / `overflow: clip` clips the calendar-picker indicator.
-          "block shrink-0 box-border overflow-visible pe-3 [color-scheme:light] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100",
+          // Base `flex` / `min-w-0` clips the calendar-picker indicator.
+          "block min-w-[min(14rem,100%)] shrink-0 box-border overflow-visible pe-3 [color-scheme:light] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100",
+        type === "datetime-local" &&
+          "block min-w-[min(18rem,100%)] shrink-0 box-border overflow-visible pe-3 [color-scheme:light] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100",
         className,
-        // Keep last so callers cannot clip date fields; width is fluid.
-        type === "date" && "block min-w-0 max-w-full overflow-visible",
+        // Keep last so every file field shows the same highlighted Choose File button.
+        type === "file" && fileInputHighlightClassName,
+        // Keep last so callers cannot clip date fields with narrow widths.
+        type === "date" &&
+          "block min-w-[min(14rem,100%)] max-w-full overflow-visible",
+        type === "datetime-local" &&
+          "block min-w-[min(18rem,100%)] max-w-full overflow-visible",
       )}
       {...props}
     />

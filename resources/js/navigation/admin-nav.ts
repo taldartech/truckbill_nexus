@@ -8,6 +8,7 @@ import {
     LayoutDashboard,
     LifeBuoy,
     MapPin,
+    MessageCircle,
     MessageSquare,
     Package,
     Percent,
@@ -25,6 +26,7 @@ import admin, {
     subscriptionInvoices,
     tdsRules,
 } from '@/routes/admin';
+import whatsapp from '@/routes/admin/whatsapp';
 import type { NavCategory, NavLink } from '@/navigation/types';
 
 function item(
@@ -51,6 +53,7 @@ export function buildAdminNavigation(options: {
     internalPermissions: string[];
     ulipEnabled?: boolean;
     ulipMcaAvailable?: boolean;
+    whatsAppEnabled?: boolean;
 }): NavCategory[] {
     const has = (...codes: string[]): boolean =>
         options.isSuperAdmin ||
@@ -72,6 +75,10 @@ export function buildAdminNavigation(options: {
             item('CRM Overview', '/admin/crm', LayoutDashboard, ['/admin/crm']),
         has('internal.crm.view', 'internal.crm.manage') &&
             item('Leads', '/admin/crm/leads', LifeBuoy, ['/admin/crm/leads']),
+        has('internal.crm.configure', 'internal.crm.manage') &&
+            item('Settings', '/admin/crm/settings', Settings, [
+                '/admin/crm/settings',
+            ]),
         // CRM ticket UI remains at /admin/crm/tickets (crm_compat) for bookmarks;
         // navigation consolidates into the platform Support workspace below.
     ]);
@@ -281,6 +288,29 @@ export function buildAdminNavigation(options: {
                 MessageSquare,
                 ['/admin/communication-deliveries'],
             ),
+        options.whatsAppEnabled &&
+            has('internal.whatsapp.manage') &&
+            item('WhatsApp Settings', whatsapp.settings.url(), MessageCircle, [
+                whatsapp.settings.url(),
+            ]),
+        options.whatsAppEnabled &&
+            has('internal.whatsapp.manage') &&
+            item(
+                'WhatsApp Templates',
+                whatsapp.templates.url(),
+                MessageCircle,
+                [whatsapp.templates.url()],
+            ),
+        options.whatsAppEnabled &&
+            has('internal.whatsapp.history', 'internal.whatsapp.manage') &&
+            item('WhatsApp History', whatsapp.history.url(), MessageCircle, [
+                whatsapp.history.url(),
+            ]),
+        options.whatsAppEnabled &&
+            has('internal.whatsapp.usage', 'internal.whatsapp.manage') &&
+            item('WhatsApp Usage', whatsapp.usage.url(), MessageCircle, [
+                whatsapp.usage.url(),
+            ]),
     ]);
 
     if (communications.length > 0) {

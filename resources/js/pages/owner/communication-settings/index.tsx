@@ -100,7 +100,7 @@ export default function OwnerCommunicationSettingsIndex({
             <Head title={`Communication · ${company.name}`} />
             <OwnerPageHeader title="Communication settings">
                 <section className="grid gap-4 md:grid-cols-3">
-                    {(['email', 'sms', 'whatsapp'] as const).map((channel) => {
+                    {(['email', 'sms'] as const).map((channel) => {
                         const avail = channel_availability[channel];
                         const credit = credit_balances.find(
                             (c) => c.channel === channel,

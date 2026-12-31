@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useWhatsAppEnabled } from '@/lib/whatsapp-availability';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 
 type ChannelSummaryRow = {
@@ -59,6 +60,7 @@ export default function AdminCommunicationDeliveriesIndex({
     channelSummary,
     deliveries,
 }: Props) {
+    const whatsAppEnabled = useWhatsAppEnabled();
     const [reconcileTarget, setReconcileTarget] = useState<DeliveryRow | null>(
         null,
     );
@@ -168,7 +170,9 @@ export default function AdminCommunicationDeliveriesIndex({
                         <option value="in_app">In-app</option>
                         <option value="email">Email</option>
                         <option value="sms">SMS</option>
-                        <option value="whatsapp">WhatsApp</option>
+                        {whatsAppEnabled && (
+                            <option value="whatsapp">WhatsApp</option>
+                        )}
                     </select>
                 </div>
             </div>

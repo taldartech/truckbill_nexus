@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Domains\Identity\Enums\IdentityType;
+use App\Domains\Rbac\InternalSystemRoles;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -27,7 +28,6 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
             'identity_type' => IdentityType::Customer,
-            'is_super_admin' => false,
             'deactivated_at' => null,
         ];
     }
@@ -43,19 +43,16 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'identity_type' => IdentityType::Customer,
-            'is_super_admin' => false,
         ]);
     }
 
     /**
      * Ordinary Internal identity without Super Admin privilege.
-     * Configurable Internal roles are assigned in P2-WS-3.
      */
     public function internal(): static
     {
         return $this->state(fn (array $attributes) => [
             'identity_type' => IdentityType::Internal,
-            'is_super_admin' => false,
         ]);
     }
 
@@ -63,8 +60,9 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'identity_type' => IdentityType::Internal,
-            'is_super_admin' => true,
-        ]);
+        ])->afterCreating(function (User $user): void {
+            InternalSystemRoles::assignSuperAdmin($user);
+        });
     }
 
     public function deactivated(): static

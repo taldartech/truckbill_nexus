@@ -12,6 +12,8 @@ type OwnerPageShellProps = {
     breadcrumbs?: Crumb[];
     badges?: ReactNode;
     actions?: ReactNode;
+    backHref?: string | null;
+    backLabel?: string;
     children: ReactNode;
     width?: 'full' | 'wide' | 'form';
     className?: string;
@@ -57,6 +59,8 @@ export function OwnerPageHeader({
     breadcrumbs,
     badges,
     actions,
+    backHref,
+    backLabel = 'Back',
     children,
     width = 'full',
     className,
@@ -69,6 +73,8 @@ export function OwnerPageHeader({
             description={shellDescription}
             badges={badges}
             actions={actions}
+            backHref={backHref}
+            backLabel={backLabel}
             width={width}
             className={className}
         >
@@ -90,6 +96,8 @@ export function CompanyOwnerPageShell({
     ownerPanelScope: _ownerPanelScope,
     section,
     actions,
+    backHref,
+    backLabel = 'Back',
     children,
     width = 'full',
     breadcrumbs,
@@ -98,6 +106,8 @@ export function CompanyOwnerPageShell({
     ownerPanelScope: string;
     section: string;
     actions?: ReactNode;
+    backHref?: string | null;
+    backLabel?: string;
     children: ReactNode;
     width?: 'full' | 'wide' | 'form';
     breadcrumbs?: Crumb[];
@@ -110,6 +120,8 @@ export function CompanyOwnerPageShell({
             width={width}
             badges={<WorkspaceStatusBadge status={company.status} />}
             actions={actions}
+            backHref={backHref}
+            backLabel={backLabel}
         >
             {children}
         </OwnerPageHeader>

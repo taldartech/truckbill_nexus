@@ -375,6 +375,8 @@ export default function OwnerBranchesShow({
             <OwnerPageHeader
                 title={branch.name}
                 badges={<WorkspaceStatusBadge status={branch.status} />}
+                backHref={links.index}
+                backLabel="Back to branches"
             >
                 {flash?.success ? (
                     <p
@@ -386,9 +388,6 @@ export default function OwnerBranchesShow({
                 ) : null}
 
                 <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" asChild>
-                        <Link href={links.index}>Back to branches</Link>
-                    </Button>
                     <Button variant="outline" asChild>
                         <Link href={links.users}>Manage users</Link>
                     </Button>

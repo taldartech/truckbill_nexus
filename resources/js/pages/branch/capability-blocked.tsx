@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, CreditCard, ShieldAlert } from 'lucide-react';
+import { CreditCard, ShieldAlert } from 'lucide-react';
 import { PageShell } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 
@@ -40,6 +40,8 @@ export default function CapabilityBlocked({
                         : 'Module Not Included'
                 }
                 description={contextLabel}
+                backHref={dashboardUrl}
+                backLabel="Back to Operations"
             >
                 <div className="mx-auto max-w-xl rounded-xl border border-amber-200 bg-amber-50/70 p-6 shadow-xs dark:border-amber-900/60 dark:bg-amber-950/30">
                     <div className="flex items-start gap-4">
@@ -80,12 +82,6 @@ export default function CapabilityBlocked({
                                         </Link>
                                     </Button>
                                 ) : null}
-                                <Button asChild variant="outline" size="sm">
-                                    <Link href={dashboardUrl}>
-                                        <ArrowLeft className="size-4" />
-                                        Back to Operations
-                                    </Link>
-                                </Button>
                             </div>
                         </div>
                     </div>

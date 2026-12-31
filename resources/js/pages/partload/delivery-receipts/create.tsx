@@ -547,13 +547,8 @@ export default function PartloadDeliveryReceiptCreate({
                             ? `Delivery Receipt · ${lorryReceipt.lr_number}`
                             : 'Create Delivery Receipt'
                     }
-                    toolbar={
-                        urls.index ? (
-                            <Button asChild variant="outline" size="sm">
-                                <Link href={urls.index}>Register</Link>
-                            </Button>
-                        ) : null
-                    }
+                    backHref={urls.index}
+                    backLabel="Register"
                 >
                     <div className="px-4 pt-3">
                         <PartloadDeliveryReceiptBiltyContextPanel

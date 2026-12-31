@@ -160,6 +160,8 @@ export default function OwnerSettings({
                 ownerPanelScope={ownerPanelScope}
                 section="Company settings"
                 width="full"
+                backHref={links.dashboard}
+                backLabel="Back to Owner Panel"
             >
                 {flash?.success ? (
                     <p
@@ -752,12 +754,6 @@ export default function OwnerSettings({
                         </Button>
                     </div>
                 ) : null}
-
-                <div>
-                    <Button asChild variant="secondary">
-                        <Link href={links.dashboard}>Back to Owner Panel</Link>
-                    </Button>
-                </div>
             </CompanyOwnerPageShell>
         </>
     );

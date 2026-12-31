@@ -1,4 +1,5 @@
-export type CommunicationChannel = 'email' | 'sms' | 'whatsapp';
+/** WhatsApp has its own dialog because Meta only allows approved templates. */
+export type CommunicationChannel = 'email' | 'sms';
 
 export type ChannelAvailabilityEntry = {
     available: boolean;

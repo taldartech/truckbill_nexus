@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin\Crm;
 
 use App\Domains\Crm\Exceptions\CrmDomainException;
+use App\Domains\Crm\LeadAccess;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Ulip\Admin\UlipResultPresenter;
@@ -28,6 +29,7 @@ final class LeadUlipVerificationController extends Controller
         private readonly UlipLeadIntegrationService $integration,
         private readonly UlipResultPresenter $presenter,
         private readonly UlipCrmGate $crmGate,
+        private readonly LeadAccess $leadAccess = new LeadAccess,
     ) {}
 
     public function verify(Request $request, Lead $lead): RedirectResponse
@@ -112,6 +114,10 @@ final class LeadUlipVerificationController extends Controller
 
         if ($this->crmGate->productionCrmBlocked()) {
             abort(403, 'MCA CRM verification is disabled in production until ULIP MCA CRM purpose is enabled.');
+        }
+
+        if (! $this->leadAccess->canMutate($actor, $lead)) {
+            abort(403, 'You may only update leads assigned to you.');
         }
 
         return $actor;

@@ -1,7 +1,6 @@
-import { Link } from '@inertiajs/react';
-import { Archive, ArrowLeft } from 'lucide-react';
+import { Archive } from 'lucide-react';
+import { AppBackButton } from '@/components/app-back-button';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 
 export type ArchivedRecordInfo = {
     deleted_at?: string | null;
@@ -54,17 +53,7 @@ export function ArchivedRecordBanner({
                 </div>
             </div>
             {backHref ? (
-                <Button
-                    asChild
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5 bg-white"
-                >
-                    <Link href={backHref}>
-                        <ArrowLeft className="size-3.5" aria-hidden />
-                        {backLabel}
-                    </Link>
-                </Button>
+                <AppBackButton href={backHref} label={backLabel} />
             ) : null}
         </div>
     );

@@ -73,6 +73,7 @@ final class SupportNotificationDispatcher
                 'ticket_number' => $ticket->ticket_number,
                 'author_user_id' => $actor->id,
             ]);
+            $this->notifyCompany($ticket, 'answered by TruckBill support');
         });
     }
 
@@ -84,6 +85,7 @@ final class SupportNotificationDispatcher
                 'ticket_number' => $ticket->ticket_number,
                 'resolved_by_user_id' => $actor->id,
             ]);
+            $this->notifyCompany($ticket, 'resolved');
         });
     }
 
@@ -106,6 +108,9 @@ final class SupportNotificationDispatcher
                 'ticket_number' => $ticket->ticket_number,
                 'closed_by_user_id' => $actor->id,
             ]);
+            if ($actor->isInternal()) {
+                $this->notifyCompany($ticket, 'closed');
+            }
         });
     }
 
@@ -158,6 +163,19 @@ final class SupportNotificationDispatcher
                 'assigned_to_user_id' => $ticket->assigned_to_user_id,
             ]);
         });
+    }
+
+    private function notifyCompany(SupportTicket $ticket, string $status): void
+    {
+        $ticket->loadMissing('company');
+        if ($ticket->company !== null) {
+            $this->notifications->supportTicketUpdated(
+                $ticket->company,
+                $ticket,
+                $status,
+                $ticket->id.':'.$status.':'.now()->getTimestamp(),
+            );
+        }
     }
 
     private function withCompanyTenant(SupportTicket $ticket, callable $callback): void

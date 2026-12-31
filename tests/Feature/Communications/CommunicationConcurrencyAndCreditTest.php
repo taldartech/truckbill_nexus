@@ -252,7 +252,7 @@ test('provider timeout moves delivery to reconciliation_required without releasi
     expect($request->attempts()->count())->toBe(1);
 
     // Authorized manual reconciliation marks failed and releases credits once
-    $operator = User::factory()->internal()->create(['is_super_admin' => true]);
+    $operator = User::factory()->superAdmin()->create();
     app(CommunicationRecoveryService::class)->manualReconcile(
         $fresh,
         CommunicationDeliveryStatus::Failed,

@@ -67,6 +67,7 @@ export type WorkspaceNavigation = {
     masters_document_types: boolean;
     masters_expense_categories: boolean;
     general_expenses?: boolean;
+    bulk_expense_upload?: boolean;
     masters_package_types: boolean;
     fleet_documents?: boolean;
     fleet_tyres?: boolean;
@@ -101,6 +102,8 @@ export type WorkspaceShare = {
     active_branch_name?: string | null;
     active_branch_status?: string | null;
     panel?: 'owner' | 'branch' | 'workspace';
+    /** Print document types this user may send over WhatsApp. */
+    whatsapp_documents?: string[];
     context_version?: number;
     can_create_company?: boolean;
     create_company_url?: string | null;

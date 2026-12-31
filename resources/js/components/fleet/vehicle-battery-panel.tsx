@@ -1009,7 +1009,7 @@ export function VehicleBatteryPanel({
                         <div className="space-y-1">
                             <Label>Battery Slot Count *</Label>
                             <NumericInput
-                                decimals={2}
+                                integer
                                 min={1}
                                 max={6}
                                 value={configForm.data.slot_count}

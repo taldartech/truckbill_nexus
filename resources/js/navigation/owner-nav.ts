@@ -6,6 +6,7 @@ import {
     GitBranch,
     LayoutDashboard,
     LifeBuoy,
+    MessageCircle,
     MessageSquare,
     Package,
     Receipt,
@@ -36,6 +37,7 @@ function filterItems(
 export function buildOwnerNavigation(options: {
     ownsAnyCompany: boolean;
     scopedCompanyId?: string | null;
+    whatsAppEnabled?: boolean;
 }): NavCategory[] {
     if (!options.ownsAnyCompany) {
         return [
@@ -138,6 +140,11 @@ export function buildOwnerNavigation(options: {
                   MessageSquare,
                   [`${companyPrefix}/communication-settings`],
               )
+            : null,
+        companyPrefix !== null && options.whatsAppEnabled
+            ? item('WhatsApp', `${companyPrefix}/whatsapp`, MessageCircle, [
+                  `${companyPrefix}/whatsapp`,
+              ])
             : null,
     ]);
 

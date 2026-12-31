@@ -36,7 +36,7 @@ class IdentityLifecycleController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'identity_type' => $user->identity_type?->value,
-                'is_super_admin' => $user->is_super_admin,
+                'is_super_admin' => $user->isSuperAdmin(),
                 'is_active' => $user->isActive(),
                 'deactivated_at' => $user->deactivated_at?->toIso8601String(),
                 'is_self' => (int) $actor->id === (int) $user->id,

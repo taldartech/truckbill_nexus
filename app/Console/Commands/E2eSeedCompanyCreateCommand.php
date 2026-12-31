@@ -372,7 +372,6 @@ class E2eSeedCompanyCreateCommand extends Command
                 'email_verified_at' => now(),
                 'password' => Hash::make($password),
                 'identity_type' => $type,
-                'is_super_admin' => false,
                 'deactivated_at' => null,
             ]);
             $user->save();
@@ -385,7 +384,6 @@ class E2eSeedCompanyCreateCommand extends Command
             'email_verified_at' => $user->email_verified_at ?? now(),
             'password' => Hash::make($password),
             'identity_type' => $type,
-            'is_super_admin' => false,
             'deactivated_at' => null,
         ])->save();
 

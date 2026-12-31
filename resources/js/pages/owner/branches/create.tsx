@@ -284,11 +284,8 @@ export default function OwnerBranchesCreate({
             <Head title={title} />
             <AppFormPage
                 title="Create branch"
-                actions={
-                    <Button asChild variant="outline">
-                        <Link href={links.index}>Back to branches</Link>
-                    </Button>
-                }
+                backHref={links.index}
+                backLabel="Back to branches"
             >
                 {mode === 'global' ? (
                     <AppFormCard className="mb-6">

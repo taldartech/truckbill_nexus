@@ -244,7 +244,7 @@ export function OwnFleetStep1MetricsBar({
                     </div>
                 </div>
 
-                {/* 2. Start Meter Reading (optional) */}
+                {/* 2. Start Meter Reading */}
                 <div
                     className={cn(
                         'trf-vehicle-info__item trf-vehicle-info__item--editable',
@@ -268,10 +268,7 @@ export function OwnFleetStep1MetricsBar({
                             htmlFor="planned_starting_odometer"
                             className="trf-vehicle-info__name"
                         >
-                            Start Meter Reading{' '}
-                            <span className="trf-vehicle-info__optional">
-                                (optional)
-                            </span>
+                            Start Meter Reading
                         </label>
                     </div>
                     <div className="trf-vehicle-info__value">

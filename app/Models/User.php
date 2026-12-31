@@ -6,6 +6,7 @@ use App\Domains\Identity\Enums\IdentityType;
 use App\Domains\Identity\Exceptions\IdentityHardDeleteProhibitedException;
 use App\Domains\Identity\Exceptions\IdentityRestoreProhibitedException;
 use App\Domains\Identity\Exceptions\IdentityTypeBoundaryException;
+use App\Domains\Rbac\InternalSystemRoles;
 use App\Support\Time\PersistsUtcTimestamps;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -21,14 +22,13 @@ use Illuminate\Support\Carbon;
 /**
  * Global login identity (ADR-005). Mutually exclusive Internal / Customer type.
  *
- * Super Admin is a protected system privilege (`is_super_admin`), independent of
- * Permission Master. Ordinary Internal/Customer roles are database-managed in P2-WS-3.
+ * Super Admin is the protected Internal system role `internal.super_admin`.
+ * Ordinary Internal/Customer roles are database-managed in Permission Master.
  *
  * @property int $id
  * @property string $name
  * @property string $email
  * @property IdentityType|null $identity_type
- * @property bool $is_super_admin
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string|null $remember_token
@@ -50,7 +50,6 @@ class User extends Authenticatable
      * @var array<string, mixed>
      */
     protected $attributes = [
-        'is_super_admin' => false,
         'web_session_version' => 0,
     ];
 
@@ -63,7 +62,6 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'identity_type' => IdentityType::class,
-            'is_super_admin' => 'boolean',
             'web_session_version' => 'integer',
             'deactivated_at' => 'datetime',
             'deleted_at' => 'datetime',
@@ -98,11 +96,22 @@ class User extends Authenticatable
     }
 
     /**
-     * Protected system privilege — not a Permission Master / configurable role record.
+     * Super Admin privilege is the active protected Internal system role.
      */
     public function isSuperAdmin(): bool
     {
-        return $this->isInternal() && $this->is_super_admin === true;
+        if (! $this->isInternal() || ! $this->exists) {
+            return false;
+        }
+
+        return InternalRoleAssignment::query()
+            ->where('user_id', $this->id)
+            ->whereNull('deactivated_at')
+            ->whereHas('role', function ($query): void {
+                $query->where('slug', InternalSystemRoles::SUPER_ADMIN)
+                    ->whereNull('deactivated_at');
+            })
+            ->exists();
     }
 
     /**
@@ -181,7 +190,12 @@ class User extends Authenticatable
     {
         return $query
             ->where('identity_type', IdentityType::Internal->value)
-            ->where('is_super_admin', true);
+            ->whereIn('id', InternalRoleAssignment::query()
+                ->select('user_id')
+                ->whereNull('deactivated_at')
+                ->whereHas('role', fn ($role) => $role
+                    ->where('slug', InternalSystemRoles::SUPER_ADMIN)
+                    ->whereNull('deactivated_at')));
     }
 
     public function restore(): bool
@@ -204,7 +218,7 @@ class User extends Authenticatable
             throw new IdentityTypeBoundaryException('Identity type is required.');
         }
 
-        if ($this->identity_type === IdentityType::Customer && $this->is_super_admin === true) {
+        if ($this->identity_type === IdentityType::Customer && $this->exists && $this->isSuperAdmin()) {
             throw new IdentityTypeBoundaryException(
                 'Customer identities cannot hold Super Admin privilege.'
             );

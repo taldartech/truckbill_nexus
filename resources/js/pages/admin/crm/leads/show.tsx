@@ -1,6 +1,5 @@
 import { Form, Head, usePage } from '@inertiajs/react';
 import {
-    ArrowLeft,
     Check,
     Copy,
     Mail,
@@ -464,14 +463,10 @@ export default function CrmLeadShow({
                                 Delete
                             </Button>
                         ) : null}
-                        <AppIconAction
-                            icon={ArrowLeft}
-                            label="Back to leads"
-                            href={urls.index}
-                            variant="outline"
-                        />
                     </div>
                 }
+                backHref={urls.index}
+                backLabel="Back to leads"
             >
                 <PortalFlashBanner message={flash?.success} />
                 <PortalErrorList errors={errors} />
@@ -1212,7 +1207,7 @@ export default function CrmLeadShow({
                             <FormSection
                                 title="Schedule follow-up"
                                 description="Schedule the next touchpoint."
-                                columns={2}
+                                columns={1}
                                 compact
                             >
                                 <div className="space-y-1">
@@ -1257,7 +1252,7 @@ export default function CrmLeadShow({
                                         </select>
                                     </div>
                                 ) : null}
-                                <div className="space-y-1 sm:col-span-2">
+                                <div className="space-y-1">
                                     <Label
                                         htmlFor="followup-notes"
                                         className="text-xs"
@@ -1271,7 +1266,7 @@ export default function CrmLeadShow({
                                         className={textareaClass}
                                     />
                                 </div>
-                                <div className="sm:col-span-2">
+                                <div>
                                     <Button
                                         type="submit"
                                         variant="default"

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domains\Crm\LeadAccess;
 use App\Domains\Rbac\InternalAuthorization;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Catalogue\EffectiveCatalogueResolver;
@@ -104,6 +105,10 @@ class DirectSubscriptionPaymentController extends Controller
         $leadId = trim((string) $request->query('crm_lead', ''));
         $company = $companyId !== '' ? Company::query()->with('owner:id,name,email')->find($companyId) : null;
         $lead = $leadId !== '' ? Lead::query()->find($leadId) : null;
+        $actor = $request->user();
+        if ($lead instanceof Lead && $actor instanceof User && ! app(LeadAccess::class)->canView($actor, $lead)) {
+            $lead = null;
+        }
 
         if ($company === null && $lead?->converted_company_id) {
             $company = Company::query()->with('owner:id,name,email')->find($lead->converted_company_id);

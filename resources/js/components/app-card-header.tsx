@@ -74,7 +74,7 @@ export function AppCardHeader({
             {actions ? (
                 <div
                     className={cn(
-                        'app-card-header__actions flex max-w-full min-w-0 flex-wrap items-center justify-start gap-1.5 sm:ml-auto sm:justify-end',
+                        'app-card-header__actions flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1.5 sm:ml-auto',
                         actionsClassName,
                     )}
                 >

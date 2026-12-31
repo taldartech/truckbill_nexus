@@ -1,5 +1,7 @@
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, Download, Printer } from 'lucide-react';
+import { Download, Printer } from 'lucide-react';
+import { AppBackButton } from '@/components/app-back-button';
+import { WhatsAppPdfSendButton } from '@/components/communications/whatsapp-send-button';
 import { Button } from '@/components/ui/button';
 import { printPdfFromUrl } from '@/lib/print-pdf';
 
@@ -23,25 +25,18 @@ export function PrintToolbar({
 }: Props) {
     return (
         <div
-            className="mx-auto mb-4 flex max-w-4xl flex-wrap items-center justify-between gap-2 border-b border-border pb-3 print:hidden"
+            className="app-page-header mx-auto mb-4 max-w-4xl border-b border-border pb-3 print:hidden"
             data-testid="print-toolbar"
         >
             <div className="flex flex-wrap items-center gap-2">
-                {backHref ? (
-                    <Button asChild variant="outline" size="sm">
-                        <Link href={backHref}>
-                            <ArrowLeft className="mr-1.5 size-4" />
-                            {backLabel}
-                        </Link>
-                    </Button>
-                ) : null}
                 {secondaryHref && secondaryLabel ? (
                     <Button asChild variant="ghost" size="sm">
                         <Link href={secondaryHref}>{secondaryLabel}</Link>
                     </Button>
                 ) : null}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="app-page-header__actions">
+                <WhatsAppPdfSendButton pdfUrl={pdfDownloadUrl} />
                 {pdfDownloadUrl ? (
                     <Button asChild variant="outline" size="sm">
                         <a
@@ -67,6 +62,9 @@ export function PrintToolbar({
                     <Printer className="mr-1.5 size-4" />
                     {printLabel}
                 </Button>
+                {backHref ? (
+                    <AppBackButton href={backHref} label={backLabel} />
+                ) : null}
             </div>
         </div>
     );

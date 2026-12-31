@@ -7,6 +7,7 @@ import {
 import { diffScalarFields } from '@/components/form-confirmation/diff';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { DateInput } from '@/components/ui/date-input';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -174,16 +175,14 @@ export default function BrokerInvoiceEdit({ invoice, urls }: Props) {
                                         <Label htmlFor="invoice_date" required>
                                             Invoice date
                                         </Label>
-                                        <input
+                                        <DateInput
                                             id="invoice_date"
-                                            type="date"
                                             name="invoice_date"
                                             required
                                             value={invoiceDate}
                                             onChange={(e) =>
                                                 setInvoiceDate(e.target.value)
                                             }
-                                            className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                         />
                                         <InputError
                                             message={errors.invoice_date}
@@ -193,15 +192,13 @@ export default function BrokerInvoiceEdit({ invoice, urls }: Props) {
                                         <Label htmlFor="due_date">
                                             Due date
                                         </Label>
-                                        <input
+                                        <DateInput
                                             id="due_date"
-                                            type="date"
                                             name="due_date"
                                             value={dueDate}
                                             onChange={(e) =>
                                                 setDueDate(e.target.value)
                                             }
-                                            className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                         />
                                         <InputError message={errors.due_date} />
                                     </div>

@@ -1,6 +1,5 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
-import { Button } from '@/components/ui/button';
 import type { PartyOption } from '@/components/searchable-party-select';
 import type { StationSelectOption } from '@/components/searchable-station-select';
 import type { VehicleSelectOption } from '@/components/searchable-vehicle-select';
@@ -40,11 +39,8 @@ export default function PartloadInwardsCreate({
             <AppIndexPage>
                 <AppIndexListCard
                     title="Create Inward Register"
-                    toolbar={
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={urls.index}>Inward Register</Link>
-                        </Button>
-                    }
+                    backHref={urls.index}
+                    backLabel="Inward Register"
                 >
                     <PartloadInwardRegisterForm
                         mode="create"

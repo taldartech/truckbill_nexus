@@ -1,5 +1,6 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { Download } from 'lucide-react';
+import { AppBackButton } from '@/components/app-back-button';
 import { Button } from '@/components/ui/button';
 import { PrintDocumentShell } from '@/components/print/print-document-shell';
 import { PrintOuterFrame } from '@/components/print/print-outer-frame';
@@ -73,22 +74,9 @@ export default function DriverSettlementPrint({
                 printTemplate={printTemplate}
                 className="mx-auto max-w-3xl space-y-6 p-6 text-sm print:p-0"
             >
-                <div className="flex items-center justify-between gap-3 print:hidden">
-                    <div className="flex items-center gap-2">
-                        {urls.expenses ? (
-                            <Button asChild variant="secondary" size="sm">
-                                <Link href={urls.expenses}>
-                                    Back to Manage Expenses
-                                </Link>
-                            </Button>
-                        ) : null}
-                        {urls.lr_show ? (
-                            <Button asChild variant="outline" size="sm">
-                                <Link href={urls.lr_show}>Back to Bilty</Link>
-                            </Button>
-                        ) : null}
-                    </div>
-                    <div className="flex items-center gap-2">
+                <div className="app-page-header print:hidden">
+                    <div />
+                    <div className="app-page-header__actions">
                         {urls.pdf ? (
                             <Button asChild variant="outline" size="sm">
                                 <a
@@ -107,6 +95,18 @@ export default function DriverSettlementPrint({
                         >
                             Print Settlement
                         </Button>
+                        {urls.expenses ? (
+                            <AppBackButton
+                                href={urls.expenses}
+                                label="Back to Manage Expenses"
+                            />
+                        ) : null}
+                        {urls.lr_show ? (
+                            <AppBackButton
+                                href={urls.lr_show}
+                                label="Back to Bilty"
+                            />
+                        ) : null}
                     </div>
                 </div>
 

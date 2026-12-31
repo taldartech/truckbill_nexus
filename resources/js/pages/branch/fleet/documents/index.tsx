@@ -8,6 +8,7 @@ import {
     History,
     Pencil,
     RefreshCw,
+    RotateCcw,
     Settings2,
     Trash2,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import {
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
+import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
 import InputError from '@/components/input-error';
 import {
     defaultSelectedFields,
@@ -198,6 +200,23 @@ function expiryCountdownLabel(row: VehicleDocumentRow): string {
         return 'Expires today';
     }
     return `${row.days_until_expiry}d left`;
+}
+
+const ATTACHMENT_HINT = 'PDF / image files. Max file size: 2 MB.';
+
+/**
+ * Payment fields the server requires, depending on payment status and amount.
+ */
+function requiredPaymentFields(data: {
+    payment_status: string;
+    document_amount: string;
+}): { amount: boolean; vendor: boolean } {
+    return {
+        amount: data.payment_status === 'paid',
+        vendor:
+            data.payment_status === 'unpaid' &&
+            Number(data.document_amount) > 0,
+    };
 }
 
 export default function VehicleDocumentsIndex({
@@ -794,6 +813,12 @@ export default function VehicleDocumentsIndex({
         [documentTypes, editTarget],
     );
 
+    const registerPaymentRequired = requiredPaymentFields(registerForm.data);
+    const renewPaymentRequired = requiredPaymentFields(renewForm.data);
+    const isEditFileRequired =
+        editDocType?.is_attachment_required === true &&
+        editTarget?.attachment === null;
+
     return (
         <>
             <Head title={`Vehicle Documents · ${branch.name}`} />
@@ -985,24 +1010,16 @@ export default function VehicleDocumentsIndex({
                                 ))}
                             </select>
                         </div>
-                        <div className="w-full max-w-full min-w-0 flex-[1_1_12rem] space-y-1 sm:max-w-[14rem]">
-                            <Label htmlFor="expiry_from">Expiry From</Label>
-                            <Input
-                                id="expiry_from"
-                                name="expiry_from"
-                                type="date"
-                                defaultValue={filters.expiry_from}
-                            />
-                        </div>
-                        <div className="w-full max-w-full min-w-0 flex-[1_1_12rem] space-y-1 sm:max-w-[14rem]">
-                            <Label htmlFor="expiry_to">Expiry To</Label>
-                            <Input
-                                id="expiry_to"
-                                name="expiry_to"
-                                type="date"
-                                defaultValue={filters.expiry_to}
-                            />
-                        </div>
+                        <DateRangeFilterFields
+                            fromId="expiry_from"
+                            toId="expiry_to"
+                            fromName="expiry_from"
+                            toName="expiry_to"
+                            fromLabel="Expiry From"
+                            toLabel="Expiry To"
+                            fromDefaultValue={filters.expiry_from}
+                            toDefaultValue={filters.expiry_to}
+                        />
                         <label className="flex items-center gap-1.5 pb-1.5 text-xs text-muted-foreground">
                             <input
                                 type="checkbox"
@@ -1011,9 +1028,32 @@ export default function VehicleDocumentsIndex({
                             />
                             Include superseded
                         </label>
-                        <Button type="submit" size="sm" variant="secondary">
-                            Apply
-                        </Button>
+                        <div className="flex shrink-0 items-center gap-2">
+                            <Button
+                                type="submit"
+                                size="sm"
+                                variant="primary"
+                                className="h-9"
+                            >
+                                Apply
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-9"
+                                onClick={() =>
+                                    router.get(
+                                        links.index,
+                                        {},
+                                        { replace: true },
+                                    )
+                                }
+                            >
+                                <RotateCcw className="size-3.5" />
+                                Reset
+                            </Button>
+                        </div>
                     </AppIndexFilters>
 
                     <div className="overflow-x-auto">
@@ -1262,25 +1302,22 @@ export default function VehicleDocumentsIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={links.index}
-                            meta={documents.meta}
-                            query={{
-                                q: filters.q || undefined,
-                                vehicle_id: filters.vehicle_id || undefined,
-                                vehicle_document_type_id:
-                                    filters.vehicle_document_type_id ||
-                                    undefined,
-                                status: filters.status || undefined,
-                                expiry_from: filters.expiry_from || undefined,
-                                expiry_to: filters.expiry_to || undefined,
-                                include_superseded: filters.include_superseded
-                                    ? 1
-                                    : undefined,
-                            }}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={links.index}
+                        meta={documents.meta}
+                        query={{
+                            q: filters.q || undefined,
+                            vehicle_id: filters.vehicle_id || undefined,
+                            vehicle_document_type_id:
+                                filters.vehicle_document_type_id || undefined,
+                            status: filters.status || undefined,
+                            expiry_from: filters.expiry_from || undefined,
+                            expiry_to: filters.expiry_to || undefined,
+                            include_superseded: filters.include_superseded
+                                ? 1
+                                : undefined,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
 
@@ -1305,7 +1342,7 @@ export default function VehicleDocumentsIndex({
                     <form onSubmit={submitRegister} className="space-y-3">
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-1">
-                                <Label htmlFor="reg-vehicle">Vehicle *</Label>
+                                <Label htmlFor="reg-vehicle">Vehicle</Label>
                                 <select
                                     id="reg-vehicle"
                                     required
@@ -1330,9 +1367,7 @@ export default function VehicleDocumentsIndex({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label htmlFor="reg-type">
-                                    Document Type *
-                                </Label>
+                                <Label htmlFor="reg-type">Document Type</Label>
                                 <select
                                     id="reg-type"
                                     required
@@ -1419,9 +1454,6 @@ export default function VehicleDocumentsIndex({
                             <div className="space-y-1">
                                 <Label htmlFor="reg-doc-no">
                                     Document Number
-                                    {selectedRegType?.is_number_required
-                                        ? ' *'
-                                        : ''}
                                 </Label>
                                 <Input
                                     id="reg-doc-no"
@@ -1506,9 +1538,6 @@ export default function VehicleDocumentsIndex({
                                 <div className="space-y-1">
                                     <Label htmlFor="reg-expiry">
                                         Expiry Date
-                                        {selectedRegType?.is_expiry_required
-                                            ? ' *'
-                                            : ''}
                                     </Label>
                                     <Input
                                         id="reg-expiry"
@@ -1548,6 +1577,9 @@ export default function VehicleDocumentsIndex({
                                         decimals={2}
                                         min={0}
                                         id="reg-amount"
+                                        required={
+                                            registerPaymentRequired.amount
+                                        }
                                         value={
                                             registerForm.data.document_amount
                                         }
@@ -1570,6 +1602,9 @@ export default function VehicleDocumentsIndex({
                                     </Label>
                                     <select
                                         id="reg-vendor"
+                                        required={
+                                            registerPaymentRequired.vendor
+                                        }
                                         value={
                                             registerForm.data.vendor_party_id
                                         }
@@ -1624,7 +1659,7 @@ export default function VehicleDocumentsIndex({
                             <div className="grid gap-3 sm:grid-cols-2">
                                 <div className="space-y-1">
                                     <Label htmlFor="reg-bank">
-                                        Bank / Cash Account *
+                                        Bank / Cash Account
                                     </Label>
                                     <select
                                         id="reg-bank"
@@ -1686,14 +1721,11 @@ export default function VehicleDocumentsIndex({
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-1">
                                 <Label htmlFor="reg-file">
-                                    Supporting Attachment (PDF / Image, max 2
-                                    MB)
-                                    {selectedRegType?.is_attachment_required
-                                        ? ' *'
-                                        : ''}
+                                    Supporting Attachment
                                 </Label>
                                 <Input
                                     id="reg-file"
+                                    aria-describedby="reg-file-hint"
                                     type="file"
                                     accept=".pdf,.jpg,.jpeg,.png,.webp"
                                     required={
@@ -1706,13 +1738,19 @@ export default function VehicleDocumentsIndex({
                                         )
                                     }
                                 />
+                                <p
+                                    id="reg-file-hint"
+                                    className="text-xs text-muted-foreground"
+                                >
+                                    {ATTACHMENT_HINT}
+                                </p>
                                 <InputError
                                     message={registerForm.errors.file}
                                 />
                             </div>
                             <div className="space-y-1">
                                 <Label htmlFor="reg-reminders">
-                                    Reminder Days Override (optional)
+                                    Reminder Days Override
                                 </Label>
                                 <Input
                                     id="reg-reminders"
@@ -1793,9 +1831,6 @@ export default function VehicleDocumentsIndex({
                             <div className="space-y-1">
                                 <Label htmlFor="renew-no">
                                     New Document Number
-                                    {renewDocType?.is_number_required
-                                        ? ' *'
-                                        : ''}
                                 </Label>
                                 <Input
                                     id="renew-no"
@@ -1867,9 +1902,6 @@ export default function VehicleDocumentsIndex({
                                 <div className="space-y-1">
                                     <Label htmlFor="renew-exp">
                                         New Expiry Date
-                                        {renewDocType?.is_expiry_required
-                                            ? ' *'
-                                            : ''}
                                     </Label>
                                     <Input
                                         id="renew-exp"
@@ -1902,6 +1934,7 @@ export default function VehicleDocumentsIndex({
                                         decimals={2}
                                         min={0}
                                         id="renew-amount"
+                                        required={renewPaymentRequired.amount}
                                         value={renewForm.data.document_amount}
                                         onChange={(value) =>
                                             renewForm.setData(
@@ -1922,6 +1955,7 @@ export default function VehicleDocumentsIndex({
                                     </Label>
                                     <select
                                         id="renew-vendor"
+                                        required={renewPaymentRequired.vendor}
                                         value={renewForm.data.vendor_party_id}
                                         onChange={(e) =>
                                             renewForm.setData(
@@ -1974,7 +2008,7 @@ export default function VehicleDocumentsIndex({
                             <div className="grid gap-3 sm:grid-cols-2">
                                 <div className="space-y-1">
                                     <Label htmlFor="renew-bank">
-                                        Bank / Cash Account *
+                                        Bank / Cash Account
                                     </Label>
                                     <select
                                         id="renew-bank"
@@ -2036,12 +2070,10 @@ export default function VehicleDocumentsIndex({
                             <div className="space-y-1">
                                 <Label htmlFor="renew-file">
                                     Renewed Document File
-                                    {renewDocType?.is_attachment_required
-                                        ? ' *'
-                                        : ''}
                                 </Label>
                                 <Input
                                     id="renew-file"
+                                    aria-describedby="renew-file-hint"
                                     type="file"
                                     accept=".pdf,.jpg,.jpeg,.png,.webp"
                                     required={
@@ -2054,6 +2086,12 @@ export default function VehicleDocumentsIndex({
                                         )
                                     }
                                 />
+                                <p
+                                    id="renew-file-hint"
+                                    className="text-xs text-muted-foreground"
+                                >
+                                    {ATTACHMENT_HINT}
+                                </p>
                                 <InputError message={renewForm.errors.file} />
                             </div>
                             <div className="space-y-1">
@@ -2115,6 +2153,7 @@ export default function VehicleDocumentsIndex({
                                 <Label htmlFor="edit-no">Document Number</Label>
                                 <Input
                                     id="edit-no"
+                                    required={editDocType?.is_number_required}
                                     value={editForm.data.document_number}
                                     onChange={(e) =>
                                         editForm.setData(
@@ -2176,6 +2215,9 @@ export default function VehicleDocumentsIndex({
                                     </Label>
                                     <Input
                                         id="edit-exp"
+                                        required={
+                                            editDocType?.is_expiry_required
+                                        }
                                         type="date"
                                         value={editForm.data.expiry_date}
                                         onChange={(e) =>
@@ -2193,10 +2235,14 @@ export default function VehicleDocumentsIndex({
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="edit-file">
-                                Replace Attachment (optional)
+                                {isEditFileRequired
+                                    ? 'Supporting Attachment'
+                                    : 'Replace Attachment (optional)'}
                             </Label>
                             <Input
                                 id="edit-file"
+                                required={isEditFileRequired}
+                                aria-describedby="edit-file-hint"
                                 type="file"
                                 accept=".pdf,.jpg,.jpeg,.png,.webp"
                                 onChange={(e) =>
@@ -2206,9 +2252,15 @@ export default function VehicleDocumentsIndex({
                                     )
                                 }
                             />
+                            <p
+                                id="edit-file-hint"
+                                className="text-xs text-muted-foreground"
+                            >
+                                {ATTACHMENT_HINT}
+                            </p>
                         </div>
                         <div className="space-y-1">
-                            <Label htmlFor="edit-remark">Audit Remark *</Label>
+                            <Label htmlFor="edit-remark">Audit Remark</Label>
                             <Input
                                 id="edit-remark"
                                 required
@@ -2490,7 +2542,7 @@ export default function VehicleDocumentsIndex({
                             </h4>
                             <div className="grid gap-3 sm:grid-cols-3">
                                 <div className="space-y-1">
-                                    <Label htmlFor="dt-name">Type Name *</Label>
+                                    <Label htmlFor="dt-name">Type Name</Label>
                                     <Input
                                         id="dt-name"
                                         required
@@ -2525,7 +2577,7 @@ export default function VehicleDocumentsIndex({
                                     />
                                 </div>
                                 <div className="space-y-1">
-                                    <Label htmlFor="dt-policy">
+                                    <Label htmlFor="dt-policy" required>
                                         Compliance Policy
                                     </Label>
                                     <select

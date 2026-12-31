@@ -1,18 +1,17 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Eye, Filter, RotateCcw } from 'lucide-react';
-import { useState } from 'react';
+import { Head, router } from '@inertiajs/react';
+import { Eye } from 'lucide-react';
 import { AppIconAction } from '@/components/app-icon-action';
+import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
+import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
 import {
-    AppIndexFilters,
-    AppIndexListCard,
-    AppIndexPage,
-} from '@/components/app-index-page';
+    IndexFilterBar,
+    IndexFilterField,
+    IndexFilterSelect,
+} from '@/components/index-filter-bar';
 import { tripTypeLabel } from '@/components/ownfleet/ownfleet-trip-confirmation-shared';
 import { TablePagination } from '@/components/table-pagination';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { formatAmount } from '@/lib/display-format';
 
@@ -80,39 +79,14 @@ export default function TripsArchivedIndex({
     trips,
     urls,
 }: Props) {
-    const [q, setQ] = useState(filters.q);
-    const [workflow, setWorkflow] = useState(filters.workflow ?? '');
-    const [status, setStatus] = useState(filters.status);
-    const [fromDate, setFromDate] = useState(filters.from_date);
-    const [toDate, setToDate] = useState(filters.to_date);
-
     const mayViewFreight = permissions.can_view_freight;
-    const canFilterWorkflow = permissions.can_filter_workflow === true;
+    const canChooseWorkflow =
+        permissions.can_filter_workflow === true && workflowOptions.length > 1;
     const columnCount = mayViewFreight ? 8 : 7;
 
-    const applyFilters = (event: React.FormEvent) => {
-        event.preventDefault();
-        router.get(
-            urls.index,
-            {
-                q: q.trim() || undefined,
-                workflow: workflow || undefined,
-                status: status || undefined,
-                from_date: fromDate || undefined,
-                to_date: toDate || undefined,
-            },
-            { preserveState: true, replace: true },
-        );
-    };
-
-    const resetFilters = () => {
-        setQ('');
-        setWorkflow('');
-        setStatus('');
-        setFromDate('');
-        setToDate('');
-        router.get(urls.index, {}, { preserveState: true, replace: true });
-    };
+    /** Partload opens this shared register pre-scoped, so Reset returns there. */
+    const resetQuery =
+        filters.workflow === 'partload' ? { workflow: 'partload' } : {};
 
     return (
         <>
@@ -120,141 +94,71 @@ export default function TripsArchivedIndex({
             <AppIndexPage>
                 <AppIndexListCard
                     title="Archived Bilties"
-                    toolbar={
-                        <Link
-                            href={urls.bilty_register}
-                            className="app-index-header-btn gap-1.5"
-                        >
-                            <ArrowLeft className="size-3.5" aria-hidden />
-                            Back to Bilty Register
-                        </Link>
-                    }
+                    backHref={urls.bilty_register}
+                    backLabel="Back to Bilty Register"
                 >
-                    <AppIndexFilters
-                        onSubmit={applyFilters}
-                        className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap"
+                    <IndexFilterBar
+                        onApply={(read) =>
+                            router.get(
+                                urls.index,
+                                {
+                                    q: read('q').trim() || undefined,
+                                    workflow: canChooseWorkflow
+                                        ? read('workflow') || undefined
+                                        : filters.workflow || undefined,
+                                    status: read('status') || undefined,
+                                    from_date: read('from_date') || undefined,
+                                    to_date: read('to_date') || undefined,
+                                },
+                                { preserveState: true, replace: true },
+                            )
+                        }
+                        onReset={() =>
+                            router.get(urls.index, resetQuery, {
+                                replace: true,
+                            })
+                        }
                     >
-                        <div className="flex min-w-0 flex-col gap-1 sm:w-auto sm:min-w-[12rem]">
-                            <Label
-                                htmlFor="archived-trips-q"
-                                className="text-[11px] font-semibold text-slate-600"
-                            >
-                                Search
-                            </Label>
+                        <IndexFilterField
+                            label="Search"
+                            htmlFor="archived-trips-q"
+                        >
                             <Input
                                 id="archived-trips-q"
-                                value={q}
-                                onChange={(e) => setQ(e.target.value)}
+                                name="q"
+                                defaultValue={filters.q}
                                 placeholder="Bilty #, truck, party…"
-                                className="h-9 w-52"
+                                className="h-9"
                             />
-                        </div>
-                        {canFilterWorkflow && workflowOptions.length > 1 ? (
-                            <div className="flex min-w-0 flex-col gap-1 sm:w-auto sm:min-w-[8rem]">
-                                <Label
-                                    htmlFor="archived-trips-workflow"
-                                    className="text-[11px] font-semibold text-slate-600"
-                                >
-                                    Workflow
-                                </Label>
-                                <select
-                                    id="archived-trips-workflow"
-                                    value={workflow}
-                                    onChange={(e) =>
-                                        setWorkflow(e.target.value)
-                                    }
-                                    className="block h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                                >
-                                    <option value="">All workflows</option>
-                                    {workflowOptions.map((option) => (
-                                        <option
-                                            key={option.value}
-                                            value={option.value}
-                                        >
-                                            {option.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
+                        </IndexFilterField>
+                        <DateRangeFilterFields
+                            fromDefaultValue={filters.from_date}
+                            toDefaultValue={filters.to_date}
+                        />
+                        {canChooseWorkflow ? (
+                            <IndexFilterSelect
+                                id="archived-trips-workflow"
+                                name="workflow"
+                                label="Workflow"
+                                emptyLabel="All workflows"
+                                options={workflowOptions}
+                                defaultValue={filters.workflow ?? ''}
+                                className="sm:w-36"
+                            />
                         ) : null}
-                        <div className="flex min-w-0 flex-col gap-1 sm:w-auto sm:min-w-[8.5rem]">
-                            <Label
-                                htmlFor="archived-trips-status"
-                                className="text-[11px] font-semibold text-slate-600"
-                            >
-                                Status
-                            </Label>
-                            <select
-                                id="archived-trips-status"
-                                value={status}
-                                onChange={(e) => setStatus(e.target.value)}
-                                className="block h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                            >
-                                <option value="">All statuses</option>
-                                {statusOptions.map((option) => (
-                                    <option
-                                        key={option.value}
-                                        value={option.value}
-                                    >
-                                        {option.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="flex min-w-0 flex-col gap-1 sm:w-auto">
-                            <Label
-                                htmlFor="archived-trips-from"
-                                className="text-[11px] font-semibold text-slate-600"
-                            >
-                                From Date
-                            </Label>
-                            <Input
-                                id="archived-trips-from"
-                                type="date"
-                                value={fromDate}
-                                onChange={(e) => setFromDate(e.target.value)}
-                                className="h-8 text-xs"
-                            />
-                        </div>
-                        <div className="flex min-w-0 flex-col gap-1 sm:w-auto">
-                            <Label
-                                htmlFor="archived-trips-to"
-                                className="text-[11px] font-semibold text-slate-600"
-                            >
-                                To Date
-                            </Label>
-                            <Input
-                                id="archived-trips-to"
-                                type="date"
-                                value={toDate}
-                                onChange={(e) => setToDate(e.target.value)}
-                                className="h-8 text-xs"
-                            />
-                        </div>
-                        <div className="col-span-2 flex items-center gap-2 sm:col-span-1">
-                            <Button
-                                type="submit"
-                                size="sm"
-                                className="h-8 gap-1.5 bg-[#2FB36F] text-white hover:bg-[#279960]"
-                            >
-                                <Filter className="size-3.5" aria-hidden />
-                                Filter
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={resetFilters}
-                                className="h-8 gap-1.5"
-                            >
-                                <RotateCcw className="size-3.5" aria-hidden />
-                                Reset
-                            </Button>
-                        </div>
-                    </AppIndexFilters>
+                        <IndexFilterSelect
+                            id="archived-trips-status"
+                            name="status"
+                            label="Status"
+                            emptyLabel="All statuses"
+                            options={statusOptions}
+                            defaultValue={filters.status}
+                            className="sm:w-36"
+                        />
+                    </IndexFilterBar>
 
                     <div className="overflow-x-auto">
-                        <table className="app-index-table min-w-full">
+                        <table className="app-index-table min-w-full text-left">
                             <thead>
                                 <tr>
                                     <th>Trip / Bilty</th>
@@ -285,7 +189,13 @@ export default function TripsArchivedIndex({
                                         >
                                             <td className="whitespace-nowrap">
                                                 <div className="flex items-center gap-1.5 font-medium text-slate-900">
-                                                    <span>
+                                                    <span
+                                                        className="max-w-[14rem] truncate"
+                                                        title={
+                                                            row.lr_number ??
+                                                            undefined
+                                                        }
+                                                    >
                                                         {row.lr_number ?? '—'}
                                                     </span>
                                                     {row.workflow_label ? (
@@ -438,9 +348,15 @@ export default function TripsArchivedIndex({
                                                 <div className="flex justify-center">
                                                     <AppIconAction
                                                         icon={Eye}
-                                                        label="View archived trip"
+                                                        label={
+                                                            row.workflow_context ===
+                                                            'partload'
+                                                                ? 'View Archived Bilty'
+                                                                : 'View archived trip'
+                                                        }
                                                         href={row.show_url}
                                                         variant="info"
+                                                        size="sm"
                                                     />
                                                 </div>
                                             </td>
@@ -451,19 +367,17 @@ export default function TripsArchivedIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={trips.meta}
-                            query={{
-                                q: filters.q || undefined,
-                                workflow: filters.workflow || undefined,
-                                status: filters.status || undefined,
-                                from_date: filters.from_date || undefined,
-                                to_date: filters.to_date || undefined,
-                            }}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={trips.meta}
+                        query={{
+                            q: filters.q || undefined,
+                            workflow: filters.workflow || undefined,
+                            status: filters.status || undefined,
+                            from_date: filters.from_date || undefined,
+                            to_date: filters.to_date || undefined,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
         </>

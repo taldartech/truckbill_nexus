@@ -189,6 +189,41 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Customer invoice print templates and PDFs omit Status. Invoice registers, filters, reports, and payment tracking still show status.
 - Verification: `DocumentNumberConfigurationTest` 11/11; `InvoicePrintStatusRemovedTest` 1/1; `BiltyNumberSoftDeleteReuseTest` 5/5; `Phase4BatchAFoundationTest` 16/16; `FtlInvoiceTest` 18/18; `FinancialIntegrityAuditRegressionTest` 3/3. Browser QA of the configuration screen, Bilty suggested number, invoice print, and invoice PDF. Commits: `69902317`, `2bf0ad98`, `ebc6b0f0`. No push.
 
+## 2026-12-28 — Bulk Expense Upload date filter and skip rules
+
+- Match columns now requires a Fuel date, or a FASTag date range of at most 7 days. Preview keeps only those dates and counts rows on other dates separately.
+- Zero and negative amounts are skipped with the existing non-expense rows. Fuel and FASTag templates no longer include an Instructions sheet.
+- **Back** is on the right of the green header. Expense statements are read in full, and preview rejects more than 2,000 remaining expense rows.
+- See `docs/implementation/BULK_EXPENSE_UPLOAD.md`. No push.
+
+## 2026-12-28 — Fuel vendor due and expense edit consistency
+
+- Fuel uploads have an optional default fuel pump for blank Fuel Station rows and a Vendor Due column that records credit payable expenses.
+- Every upload now passes through the Match columns step before preview. The preview bar and table were simplified.
+- Manage Expenses remains available after an OwnFleet bilty is delivered or invoiced. Cancelled trips stay locked.
+- Diesel expense edits keep the stored amount while litres and rate are unchanged. Upload history labels edited and deleted expenses and shows the current total.
+- Transactions already imported by an earlier upload are shown as Imported in the preview and cannot be edited.
+- Deleted imported rows can be imported again from the same upload and return to Imported.
+- See `docs/implementation/BULK_EXPENSE_UPLOAD.md`. No push.
+
+## 2026-12-28 — Bulk Expense Upload simplified to Fuel and FASTag
+
+- Bulk upload now covers only Fuel and FASTag, each with its own upload option and Excel template. Trip, Vehicle and General bulk imports were removed; manual expense creation is unchanged.
+- Provider statements are recognised and previewed on upload. Trips are matched by vehicle and transaction time, and ambiguous trips are assigned in the preview.
+- See `docs/implementation/BULK_EXPENSE_UPLOAD.md`. No push.
+
+## 2026-12-28 — Bulk Expense Upload rebased onto development
+
+- Rebased Bulk Expense Upload onto current `development` without changing session-panel, timezone, or RBAC logic.
+- Trip matching and preview now use `CompanyBusinessClock`. Trip-linked amounts follow `FreightAmountPresentation` for No-Freight roles. Column suggestions reserve each uploaded header once.
+- See `docs/implementation/BULK_EXPENSE_UPLOAD.md`. No push.
+
+## 2026-12-23 — Bulk Expense Upload
+
+- Branch Bulk Expense Upload imports Fuel, FASTag, Trip, Vehicle and General expenses from CSV/XLS/XLSX with mapping, preview and commit.
+- Preview never writes expenses or vouchers. Commit reuses `TripExpenseService` and `GeneralExpenseService`, including existing accounting posts.
+- See `docs/implementation/BULK_EXPENSE_UPLOAD.md`. Local work is uncommitted. No push.
+
 ## 2026-12-23 — Custom document numbering patterns
 
 - Document Number Configuration now uses one Numbering Pattern field with clickable placeholders instead of Prefix, Suffix, Include Financial Year, and Include Branch Code.
@@ -379,3 +414,58 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Added `WorkflowDemoOperationsSeeder` for Broker, Partload, and OwnFleet masters already expanded by the company seeder, plus operational transactions, fleet assets, and accounting postings through domain services.
 - General Expenses remain OwnFleet-only. Partload payment activity is Delivery Receipt and invoice receipt collection. No Razorpay, ULIP, mail, or WhatsApp calls.
 - Verification: `WorkflowDemoCompanySeederTest.php` and the DatabaseSeeder inventory assertion. No push.
+
+## 2026-12-29 — Shared application footer
+
+- Added one reusable application footer for authenticated layouts and auth screens. Branding, policy URLs, Help & Support navigation, Contact Us details, copyright year and application version are controlled from `config/app-footer.php`, `config/app.php` and `AppFooterPresenter`.
+- The footer sits flush on the bottom edge of the layout. Help & Support is hidden on login and authentication screens. After sign-in it opens only a ticket page the current user can load: Internal support with `internal.support.view`, Branch My Tickets in a branch session, or Owner My Tickets for a company owner. Contact Us shows the support email, primary and secondary helpline numbers from `APP_FOOTER_PRIMARY_PHONE` and `APP_FOOTER_SECONDARY_PHONE`, working hours and Fleetezee product credit, and closes with the Close button. Privacy Policy and Terms & Conditions open the public TruckBill policy pages only when the configured URL is HTTPS. The footer uses one row when branding, links and version fit, two rows when only branding and version fit together, and three rows on narrower screens. Labels stay on one line.
+- Print layouts remain without the footer. Demo seeders were unchanged because the footer is layout chrome, not domain fixture data.
+- Verification: Playwright login footer journey 5/5 on the source branch; local `AppFooterShareTest` 8/8 on PostgreSQL `:5433`. See `docs/implementation/APP_FOOTER.md`. Local merge `a668bf9f` and Help routing fix `a5c58430`. No push.
+
+## 2026-12-30 — WhatsApp Cloud API integration, Phases 1 to 3
+
+- All Meta calls go through `App\Domains\WhatsApp\WhatsAppService`: template messages, media upload, template synchronization and phone numbers. Credentials come only from the environment. WhatsApp is off by default.
+- Signed webhook at `/api/webhooks/whatsapp` handles delivery updates, incoming messages, STOP requests and template changes. Duplicate and late events are safe.
+- Internal Portal: WhatsApp Settings, Templates, History and Usage. Owner Panel: alert number, automatic messages, available messages, authorized users, usage and history.
+- **Send via WhatsApp** for Bilty, Lorry Hire, Challan, Main Challan, Delivery Receipt, Memo/POD, Invoice, Payment Voucher and Payment Receipt, using the configured print PDF. Account Statement and Trip Summary are not available because they have no print template.
+- WhatsApp alerts for vehicle documents, maintenance, trial, subscription, payment and support events, plus daily reminders for driver licence, E-Way Bill, pending POD and outstanding payments.
+- Messages to companies' own contacts have a separate switch, `WHATSAPP_CUSTOMER_MESSAGES_ENABLED`. **Pending:** confirmation from Meta that a shared sender may be used this way.
+- **Pending:** reminder days before a paid subscription expires, Meta account setup, template approval and a live test. Credits (Phase 4) and customer-owned numbers (Phase 5) are not built.
+- Verification: focused Pest on PostgreSQL `:5433` with fake Meta responses, type and lint checks, and browser checks against a disposable database and a fake Meta server. No live WhatsApp message was sent. See `docs/WHATSAPP_INTEGRATION.md`.
+- Commits: `49e973dd`, `0bce5e12`, `b9553d93`, `5efe4c3a`, `58656d4b`, `4faf8fd6`, `991c6d90`, `c5bfa44a`. No push.
+
+## 2026-12-31 — Open pull requests reviewed and merged locally
+
+- PR #29 shared footer, PR #30 Fuel and FASTag bulk expense upload, PR #32 UI standardization, and PR #28 broker UI analysis were reviewed and merged into local `development`.
+- Reviewer corrections kept Help links on pages the user can open, bounded expense-statement parsing, restored required fleet dates and the partload bilty Reset, and rejected PR #28 deletions of register filters, badges, sort controls, Memo / POD navigation, and the lockfile rename.
+- Branch footer Help now requires `platform.support` and `support.view`, matching the ticket page and sidebar.
+- GitHub pull requests stay open until the Product Owner publishes. `main` was not changed. No push. See `docs/PRs/28.md`, `29.md`, `30.md` and `32.md`.
+
+## 2026-12-31 — TruckBill Admin CRM lead migration pipeline
+
+- Inspected legacy Admin lead, note, activity, invitation, and user schemas against Nexus `crm_leads`, follow-ups, and activities. Mapping is in `docs/migrations/TRUCKBILL_ADMIN_LEAD_MIGRATION.md`.
+- Added read-only `legacy` connection, source-map tables, and `php artisan crm:migrate-legacy-leads` with dry-run default, `--apply`, `--limit`, `--resume`, and `--verify`.
+- Import writes Nexus rows directly so capture mail, trial creation, and existing-lead overwrites do not run. Soft-deleted source leads stay deleted. Production migration was not executed. Commit `90031d05`. No push.
+
+## 2026-12-31 — CRM lead access, automatic assignment, Super Admin role, Internal User edit
+
+- Sales Executives now see and mutate only leads assigned to them. Restrictions cover register, details, dashboard, follow-ups, notes, invitations, ULIP MCA duplicates, billing lead pickers, CRM ticket attachment, and direct URLs.
+- CRM Settings can enable automatic assignment of newly created unassigned leads to one active Internal user. Explicit assignments, existing leads, and legacy ETL writes are left unchanged.
+- Super Admin privilege moved from `users.is_super_admin` to protected role `internal.super_admin`. The migration preserves user IDs, credentials, and CRM assignments, then drops the flag.
+- Internal Users gained Edit for name, email, role, optional password, and status, with session revoke, cache invalidation, and last Super Admin protection.
+- Targeted CRM, RBAC, identity, seeder, ULIP MCA, and Internal User Pest passed on PostgreSQL `:5433`. Browser QA covered Super Admin Settings, Internal Users, Roles, and Sales Executive assigned-only access. See `docs/CRM_RBAC_ENHANCEMENTS.md`. Commits `1bb5fae1`, `0500a02b`, `d89bcbc1`, `fce98968`, `9ea6c008`, `50506d2d`. No push.
+
+## 2026-12-31 — Due Date calendar icon visibility
+
+- Native date fields no longer shrink below the width needed for the date value and calendar icon. Shared `Input` / `DateInput` styles, filter-bar date fields, and invoice Due Date controls keep a 14rem minimum width.
+- Invoice Details uses a two-column layout so Due Date is not squeezed on laptop screens. Browser-verified on Create Custom Invoice and FTL Create Invoice at 1280×800 and 1366×768.
+- CRM Schedule follow-up Due at is a datetime-local field. It now uses a full-width row and an 18rem minimum so the date, time, and calendar icon stay visible. Browser-verified on the CRM lead page at 1081×555. No push.
+
+## 2026-12-31 — Main branch release integration
+
+- Local `main` integrated PR #33 (`celender_fix`) and `development` on `release/main-2026-12-31`. Conflicts in `IMPLEMENTATION_LOG.md`, `date-range-filter-fields.tsx`, and `input.tsx` kept development file-input highlighting, wrapping date-range filters, and PR #33 calendar visibility.
+- Date and datetime fields use overflow-safe minimum widths. Shared `DateRangeFilterFields` keeps From/To on one row from `sm` up and wraps on phones without horizontal overflow. Bilty Register and fleet document expiry filters use that shared control. File-input Choose File highlighting from development is preserved.
+- Frontend security updates: `vite-plus` 1.12.0, `@voidzero-dev/vite-plus-core` 8.4.5000, and `ws` 8.23.4. `npm audit --audit-level=high` and `composer audit --no-dev` reported no advisories. Composer patched transitive `egulias/email-validator`, `league/commonmark`, and `nette/utils`.
+- Larastan print/PDF errors were fixed in `DocumentPrintDataProvider`, `DocumentPrintAttachmentService`, `UnifiedPdfRenderer`, and `SignatureImageTrimmer`. Custom invoice lines without a Bilty keep nullable LR handling. No PHPStan ignore rules were added.
+- Production: run `php artisan migrate` so existing Super Admins move from `users.is_super_admin` to role `internal.super_admin`. Do not re-run `crm:migrate-legacy-leads`. Local existing database already has the Super Admin role migration applied, one Super Admin assignment, 12 users, and 5 CRM leads, with no pending migrations.
+- Targeted Pest on PostgreSQL `:5433` covered FTL invoices, bulk expense upload, WhatsApp messaging, RBAC, Super Admin migration, Internal Users, CRM access, legacy lead command tests, and print/PDF. Browser QA covered calendar icons, invoice dates, date-range wrap, CRM follow-up datetime, Internal User edit, and file-input highlighting at desktop, laptop, and mobile sizes. GitHub CI is not claimed until the Product Owner pushes. No push.

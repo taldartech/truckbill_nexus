@@ -18,6 +18,7 @@ require_once __DIR__.'/Support/Payments/bindsHarnessGateway.php';
 require_once __DIR__.'/Support/LeadTrialWorkspaceHelpers.php';
 require_once __DIR__.'/Support/PdfTextExtractor.php';
 require_once __DIR__.'/Support/UlipHttpFake.php';
+require_once __DIR__.'/Support/WhatsAppFake.php';
 
 /*
 |--------------------------------------------------------------------------

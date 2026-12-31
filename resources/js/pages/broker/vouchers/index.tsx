@@ -284,6 +284,14 @@ export default function VouchersIndex({
                         >
                             Filter
                         </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="h-8 px-3 text-xs"
+                            onClick={() => router.get(urls.index)}
+                        >
+                            Reset
+                        </Button>
                     </AppIndexFilters>
 
                     <div
@@ -394,13 +402,11 @@ export default function VouchersIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={vouchers.meta}
-                            query={filterQuery}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={vouchers.meta}
+                        query={filterQuery}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
             {rowTransition?.next_status && rowTransition.urls.status ? (

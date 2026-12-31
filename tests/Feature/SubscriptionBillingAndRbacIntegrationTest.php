@@ -86,8 +86,7 @@ function sbLoginAs(User $user, string $password = 'secret123'): void
 
 function sbCreateSuperAdmin(): User
 {
-    return User::factory()->internal()->create([
-        'is_super_admin' => true,
+    return User::factory()->superAdmin()->create([
         'password' => Hash::make('secret123'),
     ]);
 }

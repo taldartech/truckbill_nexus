@@ -184,13 +184,17 @@ export default function PartloadBiltyShow({
                 {is_archived ? (
                     <ArchivedRecordBanner
                         info={archived_info}
-                        backHref={urls.index}
-                        backLabel="Back to Archived Bilties"
                         recordLabel="partload bilty"
                     />
                 ) : null}
                 <AppIndexListCard
                     title={`Partload Bilty ${bilty.lr_number}`}
+                    backHref={urls.index}
+                    backLabel={
+                        is_archived
+                            ? 'Back to Archived Bilties'
+                            : 'Booking Register'
+                    }
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
                             {bilty.freight_payment_term_label ? (
@@ -198,13 +202,6 @@ export default function PartloadBiltyShow({
                                     {bilty.freight_payment_term_label}
                                 </Badge>
                             ) : null}
-                            <Button asChild variant="outline" size="sm">
-                                <Link href={urls.index}>
-                                    {is_archived
-                                        ? 'Back to Archived Bilties'
-                                        : 'Booking Register'}
-                                </Link>
-                            </Button>
                             {!is_archived && urls.print ? (
                                 <Button asChild variant="outline" size="sm">
                                     <Link href={urls.print}>Print</Link>

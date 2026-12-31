@@ -72,6 +72,7 @@ function seedIsolatedFixtures(): void {
     const php = `
 use App\\Domains\\Company\\CompanyWorkspaceService;
 use App\\Domains\\Rbac\\Enums\\PermissionDomain;
+use App\\Domains\\Rbac\\InternalSystemRoles;
 use App\\Domains\\Rbac\\PermissionCodes;
 use App\\Domains\\Rbac\\PermissionMasterService;
 use App\\Domains\\Rbac\\RoleAssignmentService;
@@ -130,11 +131,13 @@ $makeUser = static function (string $email, string $name, string $type, bool $su
         'name' => $name,
         'email' => $email,
         'identity_type' => $type,
-        'is_super_admin' => $superAdmin,
         'password' => $pw,
         'email_verified_at' => now(),
     ]);
     $user->save();
+    if ($superAdmin) {
+        InternalSystemRoles::assignSuperAdmin($user);
+    }
 
     return $user;
 };

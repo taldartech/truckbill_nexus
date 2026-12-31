@@ -1,5 +1,5 @@
 import { Head, usePage } from '@inertiajs/react';
-import { ArrowLeft, Pencil, Power, ReceiptText, RotateCcw } from 'lucide-react';
+import { Pencil, Power, ReceiptText, RotateCcw } from 'lucide-react';
 import { AppIconAction } from '@/components/app-icon-action';
 import { useState } from 'react';
 import {
@@ -105,14 +105,10 @@ export default function BillingProfileShow({
                         status={profile.is_active ? 'active' : 'inactive'}
                     />
                 }
+                backHref={links.index}
+                backLabel="All Profiles"
                 actions={
                     <>
-                        <AppIconAction
-                            icon={ArrowLeft}
-                            label="All Profiles"
-                            href={links.index}
-                            size="sm"
-                        />
                         <AppIconAction
                             icon={ReceiptText}
                             label="Linked Invoices"

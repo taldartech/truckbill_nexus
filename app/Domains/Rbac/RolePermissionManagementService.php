@@ -338,6 +338,10 @@ final class RolePermissionManagementService
 
         return $this->tx->run(function () use ($role, $input, $remark): Role {
             return $this->withInternalContext(function () use ($role, $input, $remark): Role {
+                if (InternalSystemRoles::isSuperAdminSlug($role->slug)) {
+                    throw new RbacDomainException('The Super Admin role cannot be modified.');
+                }
+
                 $before = $role->toArray();
                 $role->forceFill([
                     'name' => trim($input['name']),
@@ -365,6 +369,10 @@ final class RolePermissionManagementService
         $this->assertCanManage($actor);
         if (trim($remark) === '') {
             throw new InvalidArgumentException('Edit remark is required.');
+        }
+
+        if (InternalSystemRoles::isSuperAdminSlug($role->slug)) {
+            throw new RbacDomainException('The Super Admin role cannot be modified or deactivated.');
         }
 
         if ($role->is_system && $role->isActive()) {
@@ -409,6 +417,10 @@ final class RolePermissionManagementService
 
         if (! $role->isActive()) {
             throw new RbacDomainException('Inactive roles cannot have permissions modified.');
+        }
+
+        if (InternalSystemRoles::isSuperAdminSlug($role->slug)) {
+            throw new RbacDomainException('The Super Admin role cannot be modified.');
         }
 
         $uniqueIds = array_values(array_unique(array_map('strval', $permissionIds)));

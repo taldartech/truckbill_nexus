@@ -22,6 +22,8 @@ type Props = {
     selectionName?: string;
     partyName?: string;
     idPrefix?: string;
+    /** Match the searchable combobox label row when both share a line. */
+    alignWithCombobox?: boolean;
     onSelectionChange: (value: string) => void;
     onPartyChange: (value: string) => void;
     onPartySelected?: (party: PartyOption | null) => void;
@@ -53,6 +55,7 @@ export function GstPayableByFields({
     selectionName = 'gst_payable_by_selection',
     partyName = 'gst_payable_by_party_id',
     idPrefix = 'gst_payable_by',
+    alignWithCombobox = false,
     onSelectionChange,
     onPartyChange,
     onPartySelected,
@@ -61,10 +64,20 @@ export function GstPayableByFields({
         return null;
     }
 
+    const selectionLabel = (
+        <Label htmlFor={`${idPrefix}_selection`}>GST Payable By</Label>
+    );
+
     return (
-        <div className="space-y-3">
-            <div className="space-y-1">
-                <Label htmlFor={`${idPrefix}_selection`}>GST Payable By</Label>
+        <div className="min-w-0 space-y-3">
+            <div className={alignWithCombobox ? 'space-y-2' : 'space-y-1'}>
+                {alignWithCombobox ? (
+                    <div className="flex min-h-5 items-center">
+                        {selectionLabel}
+                    </div>
+                ) : (
+                    selectionLabel
+                )}
                 <select
                     id={`${idPrefix}_selection`}
                     name={selectionName}

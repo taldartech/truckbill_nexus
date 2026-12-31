@@ -475,6 +475,7 @@ final class CompanyCapabilityResolver
             'create_bilty' => $capMutate(CompanyCapabilities::LR_UNIFIED) && $perm(PermissionCodes::LR_CREATE),
             'ownfleet_trips' => $capRead(CompanyCapabilities::OWNFLEET_TRIPS) && $perm(PermissionCodes::TRIP_VIEW),
             'general_expenses' => $capRead(CompanyCapabilities::OWNFLEET_GENERAL_EXPENSES) && $perm(PermissionCodes::GENERAL_EXPENSE_VIEW),
+            'bulk_expense_upload' => $capRead(CompanyCapabilities::OWNFLEET_TRIP_EXPENSES) && $perm(PermissionCodes::TRIP_VIEW),
             'archived_trips' => ($capRead(CompanyCapabilities::OWNFLEET_TRIPS) && $perm(PermissionCodes::TRIP_VIEW))
                 || ($capRead(CompanyCapabilities::BROKER_LR) && $perm(PermissionCodes::LR_VIEW))
                 || ($canPartload && $perm(PermissionCodes::LR_VIEW)),

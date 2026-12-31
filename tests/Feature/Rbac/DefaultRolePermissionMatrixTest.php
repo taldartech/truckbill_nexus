@@ -84,7 +84,7 @@ test('fresh default roles receive the implemented matrix and internal domains st
         ->and(matrixActiveCodes('customer.viewer'))->not->toContain(PermissionCodes::LR_CREATE);
 
     $customerCodes = PermissionCodes::customerAllCodes();
-    foreach (['internal.admin', 'internal.sales_executive', 'internal.support_executive', 'internal.support_manager', 'internal.support_admin'] as $slug) {
+    foreach (['internal.super_admin', 'internal.admin', 'internal.sales_executive', 'internal.support_executive', 'internal.support_manager', 'internal.support_admin'] as $slug) {
         foreach (matrixActiveCodes($slug, PermissionDomain::Internal) as $code) {
             expect($customerCodes)->not->toContain($code);
         }

@@ -1,5 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowLeft, FileText, Route, Wallet } from 'lucide-react';
+import { FileText, Route, Wallet } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -405,12 +405,16 @@ export default function TripShow({
     return (
         <>
             <Head title={`Trip · ${trip.lr_number ?? trip.id}`} />
-            <TripDetailPage>
+            <TripDetailPage
+                title={`Trip · ${tripTitle}`}
+                backHref={is_archived ? urls.index : urls.lr_show}
+                backLabel={
+                    is_archived ? 'Back to Archived Bilties' : 'Back to Bilty'
+                }
+            >
                 {is_archived ? (
                     <ArchivedRecordBanner
                         info={archived_info}
-                        backHref={urls.index}
-                        backLabel="Back to Archived Bilties"
                         recordLabel="trip"
                         className="mb-3"
                     />
@@ -454,20 +458,6 @@ export default function TripShow({
                                 }
                                 actions={
                                     <>
-                                        <AppIconAction
-                                            icon={ArrowLeft}
-                                            label={
-                                                is_archived
-                                                    ? 'Back to Archived Bilties'
-                                                    : 'Back to Bilty'
-                                            }
-                                            href={
-                                                is_archived
-                                                    ? urls.index
-                                                    : urls.lr_show
-                                            }
-                                            variant="outline"
-                                        />
                                         {urls.multi_point ? (
                                             <AppIconAction
                                                 icon={Route}

@@ -1,6 +1,6 @@
-import { Link } from '@inertiajs/react';
 import { Package } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { PageHeaderBackActions } from '@/components/app-back-button';
 import { financialToneClass } from '@/lib/financial-tone';
 import type { FinancialTone } from '@/lib/financial-tone';
 import { cn } from '@/lib/utils';
@@ -42,23 +42,20 @@ export function LrfPage({
         <div className={cn('lrf-page lrf-page--wide', className)}>
             <div className="lrf-page__toolbar">
                 <div className="lrf-page__toolbar-left">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="lrf-page__toolbar-title">{title}</h1>
-                        {backHref ? (
-                            <Link
-                                href={backHref}
-                                className="lrf-toolbar-back-btn inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-50"
-                            >
-                                ← {backLabel}
-                            </Link>
-                        ) : null}
-                    </div>
+                    <h1 className="lrf-page__toolbar-title">{title}</h1>
                     {subtitle ? (
                         <p className="lrf-page__toolbar-sub">{subtitle}</p>
                     ) : null}
                 </div>
-                {actions ? (
-                    <div className="lrf-page__toolbar-actions">{actions}</div>
+                {actions || backHref ? (
+                    <div className="lrf-page__toolbar-actions">
+                        <PageHeaderBackActions
+                            actions={actions}
+                            backHref={backHref}
+                            backLabel={backLabel}
+                            backClassName="lrf-toolbar-back-btn"
+                        />
+                    </div>
                 ) : null}
             </div>
             {children}

@@ -1,5 +1,4 @@
-import { Form, Head, Link } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { Form, Head } from '@inertiajs/react';
 import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
 import InputError from '@/components/input-error';
 import { SearchableBankCashSelect } from '@/components/searchable-bank-cash-select';
@@ -99,15 +98,7 @@ export default function GeneralExpenseForm({
                         : 'Edit general expense'
                 }
                 subtitle="Business expenses not linked to a trip or truck."
-                actions={
-                    <Link
-                        href={links.index}
-                        className="lrf-toolbar-back-btn inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-50"
-                    >
-                        <ArrowLeft className="h-3.5 w-3.5" />
-                        Back
-                    </Link>
-                }
+                backHref={links.index}
             >
                 <Form
                     id={GENERAL_EXPENSE_FORM_ID}

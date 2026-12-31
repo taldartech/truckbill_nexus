@@ -8,6 +8,7 @@ use App\Domains\Crm\CrmSupportTicketCategoryMapper;
 use App\Domains\Crm\CrmSupportTicketPresenter;
 use App\Domains\Crm\CrmSupportTicketStatusMapper;
 use App\Domains\Crm\Enums\SupportTicketStatus as CrmSupportTicketStatus;
+use App\Domains\Crm\LeadAccess;
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Support\Enums\SupportMessageVisibility;
@@ -46,6 +47,7 @@ final class SupportTicketService
         private readonly AuditedTransaction $auditedTransaction = new AuditedTransaction,
         private readonly AuditWriter $auditWriter = new AuditWriter,
         private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
+        private readonly LeadAccess $leadAccess = new LeadAccess,
     ) {}
 
     /**
@@ -544,7 +546,7 @@ final class SupportTicketService
         }
 
         $lead = $leadId !== null ? Lead::query()->whereKey($leadId)->first() : null;
-        if ($leadId !== null && $lead === null) {
+        if ($leadId !== null && ($lead === null || ! $this->leadAccess->canView($actor, $lead))) {
             throw new SupportDomainException('CRM lead is invalid.');
         }
 

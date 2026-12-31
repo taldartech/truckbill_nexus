@@ -17,6 +17,7 @@ use App\Domains\Broker\Voucher\TransporterVoucherService;
 use App\Domains\Communications\CommunicationCreditService;
 use App\Domains\Communications\Enums\CommunicationChannel;
 use App\Domains\Communications\Enums\CommunicationCreditEntryType;
+use App\Domains\Communications\Enums\CommunicationDeliveryStatus;
 use App\Domains\Company\CompanyAccessService;
 use App\Domains\Company\CompanyWorkspaceService;
 use App\Domains\Company\Enums\DataVisibility;
@@ -50,6 +51,10 @@ use App\Domains\Master\Vehicle\Enums\VehicleOwnership;
 use App\Domains\Numbering\DocumentNumberConfigurationService;
 use App\Domains\Numbering\Enums\DocumentNumberScopeType;
 use App\Domains\Numbering\Enums\DocumentNumberType;
+use App\Domains\OwnFleet\ExpenseImport\Enums\ExpenseImportBatchStatus;
+use App\Domains\OwnFleet\ExpenseImport\Enums\ExpenseImportKind;
+use App\Domains\OwnFleet\ExpenseImport\ExpenseColumnMapper;
+use App\Domains\OwnFleet\ExpenseImport\ExpenseImportPreviewService;
 use App\Domains\OwnFleet\GeneralExpense\GeneralExpenseService;
 use App\Domains\OwnFleet\Toll\TollPlazaMatcher;
 use App\Domains\OwnFleet\Toll\TripTollSyncService;
@@ -81,6 +86,7 @@ use App\Domains\Partload\Inward\PartloadInwardService;
 use App\Domains\Partload\MainChallan\PartloadMainChallanService;
 use App\Domains\Print\InvoicePrintTerms;
 use App\Domains\Rbac\Enums\PermissionDomain;
+use App\Domains\Rbac\InternalSystemRoles;
 use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Rbac\RoleAssignmentService;
 use App\Domains\Subscription\Billing\PlatformBillingProfileService;
@@ -103,6 +109,7 @@ use App\Models\BranchRoleAssignment;
 use App\Models\BrokerInvoice;
 use App\Models\City;
 use App\Models\CommunicationConsent;
+use App\Models\CommunicationDeliveryRequest;
 use App\Models\Company;
 use App\Models\CompanyMembership;
 use App\Models\CompanySubscription;
@@ -110,6 +117,7 @@ use App\Models\Crm\Lead;
 use App\Models\DocumentNumberConfiguration;
 use App\Models\Enquiry;
 use App\Models\EnquiryExternalReference;
+use App\Models\ExpenseImportBatch;
 use App\Models\FleetStore;
 use App\Models\GeneralExpense;
 use App\Models\GstRate;
@@ -151,6 +159,7 @@ use App\Models\VehicleDriverAssignment;
 use App\Models\VehicleEchallan;
 use App\Models\VehicleFastag;
 use App\Models\VehicleMaintenanceRecord;
+use App\Models\WhatsAppCompanySetting;
 use App\Models\Workshop;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditEntry;
@@ -167,6 +176,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -818,6 +828,7 @@ class LocalDemoWorkspaceSeeder extends Seeder
                 $this->ensureCash($company, $head, 'demo-cash:'.$company->id.':1'),
             );
             $this->ensureExtendedPartyFixtures($parties, $owner, $company, $head);
+            $this->ensureDemoExpenseImportBatch($owner, $company, $head);
         }
 
         $manualCount = match ($profile) {
@@ -1406,10 +1417,11 @@ class LocalDemoWorkspaceSeeder extends Seeder
         $user->forceFill([
             'name' => $name,
             'password' => Hash::make($password),
-            'is_super_admin' => true,
             'email_verified_at' => $user->email_verified_at ?? now(),
             'deactivated_at' => null,
         ])->save();
+
+        InternalSystemRoles::assignSuperAdmin($user);
 
         return $user->refresh();
     }
@@ -1944,6 +1956,48 @@ class LocalDemoWorkspaceSeeder extends Seeder
             'paid_from_bank_cash_account_id' => $cashAccount->id,
             'paid_to' => 'Demo Landlord',
             'remarks' => 'Local demo general expense (office rent)',
+        ]);
+    }
+
+    private function ensureDemoExpenseImportBatch(User $owner, Company $company, Branch $branch): void
+    {
+        if (ExpenseImportBatch::query()->where('company_id', $company->id)->exists()) {
+            return;
+        }
+
+        $vehicle = Vehicle::query()
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->orderBy('registration_number')
+            ->first();
+        $registration = $vehicle->registration_number ?? 'MH12DEMO0001';
+        $vendors = (new ExpenseImportPreviewService)->vendors($company, $branch);
+        $vendorId = array_key_first($vendors);
+        $today = CompanyBusinessClock::today($company);
+        $headers = ['Date & Time', 'Vehicle Number', 'Litres', 'Rate', 'Amount', 'Transaction ID', 'Fuel Station', 'Vendor Due'];
+        $csv = implode(',', $headers)."\n"
+            .$today.' 09:30,'.$registration.",40,95.50,,DEMO-FUEL-1,Demo Fuel Station,No\n"
+            .$today.' 15:00,'.$registration.',20,95.50,,DEMO-FUEL-2,,'.($vendorId !== null ? 'Yes' : 'No')."\n";
+        $path = 'expense-imports/'.$company->id.'/demo-fuel-statement.csv';
+        Storage::disk('local')->put($path, $csv);
+
+        ExpenseImportBatch::query()->create([
+            'company_id' => $company->id,
+            'branch_id' => $branch->id,
+            'kind' => ExpenseImportKind::Fuel,
+            'status' => ExpenseImportBatchStatus::Uploaded,
+            'original_filename' => 'demo-fuel-statement.csv',
+            'stored_path' => $path,
+            'content_hash' => hash('sha256', $csv),
+            'header_row' => 0,
+            'column_map' => (new ExpenseColumnMapper)->suggest($headers, ExpenseImportKind::Fuel),
+            'defaults' => [
+                'headers' => $headers,
+                'vendor_party_id' => $vendorId,
+                'statement_date' => $today,
+                'statement_date_to' => $today,
+            ],
+            'created_by_user_id' => $owner->id,
         ]);
     }
 
@@ -5058,6 +5112,48 @@ class LocalDemoWorkspaceSeeder extends Seeder
                     settlementKey: 'demo_seed:'.$company->id.':'.$channel->value,
                 );
             }
+        }
+
+        $this->ensureDemoWhatsAppHistory($company, $owner);
+    }
+
+    /**
+     * Finished messages for the history and usage screens. They are stored
+     * directly and never queued, and WhatsApp stays switched off for the company.
+     */
+    private function ensureDemoWhatsAppHistory(Company $company, User $owner): void
+    {
+        WhatsAppCompanySetting::query()->firstOrCreate(['company_id' => $company->id]);
+
+        /** @var list<array{string, string, string, CommunicationDeliveryStatus, string|null}> $messages */
+        $messages = [
+            ['fleet.document.expiring', 'MH12-DEMO insurance', $owner->name, CommunicationDeliveryStatus::Read, null],
+            ['broker.invoice.issued', 'Invoice DEMO-WA-1', 'Demo Customer', CommunicationDeliveryStatus::Delivered, null],
+            ['broker.invoice.issued', 'Invoice DEMO-WA-2', 'Demo Customer', CommunicationDeliveryStatus::Failed, 'The number is not registered on WhatsApp.'],
+        ];
+
+        foreach ($messages as $index => [$eventCode, $reference, $recipientName, $status, $error]) {
+            $sentAt = CarbonImmutable::now();
+            CommunicationDeliveryRequest::query()->firstOrCreate(
+                ['company_id' => $company->id, 'dedupe_key' => 'demo-whatsapp:'.$company->id.':'.$index],
+                [
+                    'event_code' => $eventCode,
+                    'channel' => CommunicationChannel::WhatsApp->value,
+                    'provider_key' => 'meta_whatsapp',
+                    'status' => $status->value,
+                    'initiated_by_user_id' => $eventCode === 'broker.invoice.issued' ? $owner->id : null,
+                    'message_category' => 'UTILITY',
+                    'credit_micros' => 0,
+                    'payload' => ['to_whatsapp' => '+919800000001', 'subject' => $reference],
+                    'recipient_snapshot' => ['recipient_name' => $recipientName],
+                    'last_error_message' => $error,
+                    'queued_at' => $sentAt,
+                    'completed_at' => $sentAt,
+                    'sent_at' => $error === null ? $sentAt : null,
+                    'delivered_at' => $error === null ? $sentAt : null,
+                    'read_at' => $status === CommunicationDeliveryStatus::Read ? $sentAt : null,
+                ],
+            );
         }
     }
 

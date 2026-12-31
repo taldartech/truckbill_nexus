@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
  * text field; rigid widths like `w-36` clip the picker indicator.
  */
 const DATE_FIELD_CLASS =
-    'block h-9 w-full min-w-0 max-w-full shrink box-border pe-2 ' +
+    'block h-9 w-full min-w-[min(14rem,100%)] max-w-full shrink-0 box-border pe-2 ' +
     '[color-scheme:light] ' +
     '[&::-webkit-calendar-picker-indicator]:cursor-pointer ' +
     '[&::-webkit-calendar-picker-indicator]:opacity-100 ' +

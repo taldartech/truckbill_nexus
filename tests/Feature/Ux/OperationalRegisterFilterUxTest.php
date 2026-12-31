@@ -2,6 +2,7 @@
 
 use App\Domains\Broker\Enums\LorryHireStatus;
 use App\Domains\Consignment\Enums\LrStatus;
+use App\Domains\Subscription\Enums\SubscriptionModule;
 use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
@@ -48,6 +49,39 @@ test('bilty register filters market ownership and awaiting hire for dashboard de
             ->has('lorryReceipts.data', 1)
             ->where('lorryReceipts.data.0.id', $awaiting->id)
             ->where('lorryReceipts.data.0.id', fn (string $id): bool => $id !== $withHire->lorry_receipt_id));
+});
+
+test('awaiting hire register shows only pending broker bilties without a lorry hire', function (): void {
+    brokerGrantLorryHirePermissions();
+    brokerGrantInvoicePermissions();
+    $ctx = tripWorkspace(
+        [SubscriptionModule::Broker->value, SubscriptionModule::OwnFleet->value],
+        ['lorry_hire_voucher', 'invoice'],
+    );
+    tripActivate($ctx['company'], $ctx['branch']);
+
+    $awaiting = brokerCreateBrokerLr($ctx);
+    $withHire = brokerCreateLorryHire($ctx);
+    $pendingOwnFleet = tripCreateOwnFleetLr($ctx);
+    $deliveredOwnFleet = tripCreateOwnFleetLr($ctx);
+    $deliveredOwnFleet->forceFill(['status' => LrStatus::Delivered->value])->save();
+
+    seedBranchSession($ctx['company'], $ctx['branch']);
+    $this->actingAs($ctx['member']);
+
+    $this->get(route('branch.lorry-receipts.index', [
+        'without_lorry_hire' => 1,
+    ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('branch/lorry-receipts/index')
+            ->where('filters.without_lorry_hire', '1')
+            ->where('filters.status', LrStatus::Pending->value)
+            ->has('lorryReceipts.data', 1)
+            ->where('lorryReceipts.data.0.id', $awaiting->id)
+            ->where('lorryReceipts.data.0.id', fn (string $id): bool => $id !== $withHire->lorry_receipt_id)
+            ->where('lorryReceipts.data.0.id', fn (string $id): bool => $id !== $pendingOwnFleet->id)
+            ->where('lorryReceipts.data.0.id', fn (string $id): bool => $id !== $deliveredOwnFleet->id));
 });
 
 test('lorry hire register status open returns pending and active and excludes cancelled', function (): void {

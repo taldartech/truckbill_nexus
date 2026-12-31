@@ -1,5 +1,5 @@
-import { Form, Head, usePage } from '@inertiajs/react';
-import { Eye } from 'lucide-react';
+import { Form, Head, router, usePage } from '@inertiajs/react';
+import { Eye, Pencil, Trash2, UserCheck, UserX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
     InternalUserConfirmationDialog,
@@ -14,12 +14,14 @@ import {
     ResponsiveDataTable,
     type DataTableColumn,
 } from '@/components/data-table';
+import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
     formText,
     useFormConfirmation,
 } from '@/components/form-confirmation/use-form-confirmation';
 import { FormSection } from '@/components/form-section';
 import { PageShell } from '@/components/page-shell';
+import { SearchableCombobox } from '@/components/searchable-combobox';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -34,11 +36,18 @@ type InternalUserRow = {
     is_active: boolean;
     deactivated_at: string | null;
     show_url: string;
+    edit_url: string;
+    deactivate_url: string;
+    reactivate_url: string;
+    delete_url: string;
+    can_edit: boolean;
+    can_manage_lifecycle: boolean;
 };
 
 type Props = {
     note: string;
     store_url: string;
+    can_create?: boolean;
     roles: { id: string; name: string; slug: string }[];
     users: InternalUserRow[];
     filters?: { q: string; status: string; role: string };
@@ -50,6 +59,11 @@ const CREATE_USER_FORM_ID = 'internal-user-create-form';
 const selectClass =
     'flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
+type LifecycleAction = {
+    user: InternalUserRow;
+    action: 'deactivate' | 'reactivate' | 'delete';
+};
+
 function resolveRoleLabel(row: InternalUserRow): string {
     if (row.role_name) {
         return row.role_name;
@@ -60,6 +74,7 @@ function resolveRoleLabel(row: InternalUserRow): string {
 export default function AdminInternalUsersIndex({
     note,
     store_url,
+    can_create = true,
     roles,
     users,
     filters,
@@ -78,16 +93,24 @@ export default function AdminInternalUsersIndex({
         roleName: '',
         isSuperAdmin: false,
     });
-    const confirmation = useFormConfirmation(CREATE_USER_FORM_ID, (data) =>
+    const confirmation = useFormConfirmation(CREATE_USER_FORM_ID, (data) => {
+        const role = roles.find(
+            (item) => item.id === formText(data, 'role_id'),
+        );
         setReview({
             name: formText(data, 'name'),
             email: formText(data, 'email'),
-            roleName:
-                roles.find((role) => role.id === formText(data, 'role_id'))
-                    ?.name ?? '—',
-            isSuperAdmin: data.get('is_super_admin') === '1',
-        }),
-    );
+            roleName: role?.name ?? '—',
+            isSuperAdmin: role?.slug === 'internal.super_admin',
+        });
+    });
+    const [lifecycle, setLifecycle] = useState<LifecycleAction | null>(null);
+    const [lifecycleProcessing, setLifecycleProcessing] = useState(false);
+    const roleOptions = roles.map((role) => ({
+        id: role.id,
+        label: role.name,
+        keywords: [role.slug],
+    }));
 
     const columns = useMemo<DataTableColumn<InternalUserRow>[]>(
         () => [
@@ -123,6 +146,34 @@ export default function AdminInternalUsersIndex({
         [],
     );
 
+    const submitLifecycle = (remark?: string): void => {
+        if (lifecycle === null) {
+            return;
+        }
+        const payload = { remark: remark ?? '' };
+        const options = {
+            onFinish: () => {
+                setLifecycleProcessing(false);
+                setLifecycle(null);
+            },
+        };
+        setLifecycleProcessing(true);
+        if (lifecycle.action === 'delete') {
+            router.delete(lifecycle.user.delete_url, {
+                data: payload,
+                ...options,
+            });
+            return;
+        }
+        router.post(
+            lifecycle.action === 'deactivate'
+                ? lifecycle.user.deactivate_url
+                : lifecycle.user.reactivate_url,
+            payload,
+            options,
+        );
+    };
+
     return (
         <>
             <Head title="Users" />
@@ -130,7 +181,7 @@ export default function AdminInternalUsersIndex({
                 <PortalFlashBanner message={flash?.success} />
                 <PortalErrorList
                     errors={errors}
-                    keys={['email', 'password', 'role_id']}
+                    keys={['email', 'password', 'role_id', 'remark']}
                 />
 
                 {filters ? (
@@ -190,100 +241,100 @@ export default function AdminInternalUsersIndex({
                     </FormSection>
                 ) : null}
 
-                <Form
-                    {...confirmation.formProps}
-                    action={store_url}
-                    method="post"
-                >
-                    {({ processing }) => (
-                        <FormSection title="Create user" columns={2}>
-                            <div className="space-y-2">
-                                <Label htmlFor="name" required>
-                                    Name
-                                </Label>
-                                <Input id="name" name="name" required />
-                            </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="email" required>
-                                    Email
-                                </Label>
-                                <Input
-                                    id="email"
-                                    name="email"
-                                    type="email"
-                                    required
+                {can_create ? (
+                    <Form
+                        {...confirmation.formProps}
+                        action={store_url}
+                        method="post"
+                    >
+                        {({ processing }) => (
+                            <FormSection title="Create user" columns={2}>
+                                <div className="space-y-2">
+                                    <Label htmlFor="name" required>
+                                        Name
+                                    </Label>
+                                    <Input id="name" name="name" required />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="email" required>
+                                        Email
+                                    </Label>
+                                    <Input
+                                        id="email"
+                                        name="email"
+                                        type="email"
+                                        required
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="password" required>
+                                        Password
+                                    </Label>
+                                    <Input
+                                        id="password"
+                                        name="password"
+                                        type="password"
+                                        required
+                                        autoComplete="new-password"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label
+                                        htmlFor="password_confirmation"
+                                        required
+                                    >
+                                        Confirm password
+                                    </Label>
+                                    <Input
+                                        id="password_confirmation"
+                                        name="password_confirmation"
+                                        type="password"
+                                        required
+                                        autoComplete="new-password"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <SearchableCombobox
+                                        id="role_id"
+                                        name="role_id"
+                                        label="Role"
+                                        options={roleOptions}
+                                        required
+                                        placeholder="Search internal roles"
+                                        error={errors?.role_id}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="is_active" required>
+                                        Status
+                                    </Label>
+                                    <select
+                                        id="is_active"
+                                        name="is_active"
+                                        className={selectClass}
+                                        defaultValue="1"
+                                    >
+                                        <option value="1">Active</option>
+                                        <option value="0">Inactive</option>
+                                    </select>
+                                </div>
+                                <div className="md:col-span-2">
+                                    <Button type="submit" variant="default">
+                                        Create user
+                                    </Button>
+                                </div>
+                                <InternalUserConfirmationDialog
+                                    open={confirmation.open}
+                                    onOpenChange={confirmation.setOpen}
+                                    user={review}
+                                    processing={processing}
+                                    errors={confirmation.errors}
+                                    onConfirm={confirmation.confirm}
                                 />
-                            </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="password" required>
-                                    Password
-                                </Label>
-                                <Input
-                                    id="password"
-                                    name="password"
-                                    type="password"
-                                    required
-                                    autoComplete="new-password"
-                                />
-                            </div>
-                            <div className="space-y-2">
-                                <Label htmlFor="password_confirmation" required>
-                                    Confirm password
-                                </Label>
-                                <Input
-                                    id="password_confirmation"
-                                    name="password_confirmation"
-                                    type="password"
-                                    required
-                                    autoComplete="new-password"
-                                />
-                            </div>
-                            <div className="space-y-2 md:col-span-2">
-                                <Label htmlFor="role_id" required>
-                                    Role
-                                </Label>
-                                <select
-                                    id="role_id"
-                                    name="role_id"
-                                    required
-                                    className={selectClass}
-                                    defaultValue=""
-                                >
-                                    <option value="" disabled>
-                                        Select internal role
-                                    </option>
-                                    {roles.map((role) => (
-                                        <option key={role.id} value={role.id}>
-                                            {role.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            <label className="flex items-center gap-2 text-sm md:col-span-2">
-                                <input
-                                    type="checkbox"
-                                    name="is_super_admin"
-                                    value="1"
-                                    className="size-4 rounded border border-input"
-                                />
-                                Grant Super Admin
-                            </label>
-                            <div className="md:col-span-2">
-                                <Button type="submit" variant="default">
-                                    Create user
-                                </Button>
-                            </div>
-                            <InternalUserConfirmationDialog
-                                open={confirmation.open}
-                                onOpenChange={confirmation.setOpen}
-                                user={review}
-                                processing={processing}
-                                errors={confirmation.errors}
-                                onConfirm={confirmation.confirm}
-                            />
-                        </FormSection>
-                    )}
-                </Form>
+                            </FormSection>
+                        )}
+                    </Form>
+                ) : null}
 
                 <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
                     <ResponsiveDataTable
@@ -294,15 +345,99 @@ export default function AdminInternalUsersIndex({
                         emptyTitle="No users"
                         emptyDescription="Create a user using the form above."
                         actions={(user) => (
-                            <AppIconAction
-                                icon={Eye}
-                                label="View lifecycle"
-                                href={user.show_url}
-                                variant="info"
-                            />
+                            <div className="flex items-center gap-1">
+                                <AppIconAction
+                                    icon={Eye}
+                                    label="View lifecycle"
+                                    href={user.show_url}
+                                    variant="info"
+                                />
+                                <AppIconAction
+                                    icon={Pencil}
+                                    label="Edit"
+                                    href={user.edit_url}
+                                    visible={user.can_edit}
+                                />
+                                {user.is_active ? (
+                                    <AppIconAction
+                                        icon={UserX}
+                                        label="Deactivate"
+                                        variant="warning"
+                                        visible={user.can_manage_lifecycle}
+                                        onClick={() =>
+                                            setLifecycle({
+                                                user,
+                                                action: 'deactivate',
+                                            })
+                                        }
+                                    />
+                                ) : (
+                                    <AppIconAction
+                                        icon={UserCheck}
+                                        label="Activate"
+                                        visible={user.can_manage_lifecycle}
+                                        onClick={() =>
+                                            setLifecycle({
+                                                user,
+                                                action: 'reactivate',
+                                            })
+                                        }
+                                    />
+                                )}
+                                <AppIconAction
+                                    icon={Trash2}
+                                    label="Delete"
+                                    variant="destructive"
+                                    visible={user.can_manage_lifecycle}
+                                    onClick={() =>
+                                        setLifecycle({
+                                            user,
+                                            action: 'delete',
+                                        })
+                                    }
+                                />
+                            </div>
                         )}
                     />
                 </div>
+
+                <ConfirmationDialog
+                    open={lifecycle !== null}
+                    onOpenChange={(open) => {
+                        if (!open && !lifecycleProcessing) {
+                            setLifecycle(null);
+                        }
+                    }}
+                    tone={
+                        lifecycle?.action === 'delete'
+                            ? 'delete'
+                            : lifecycle?.action === 'deactivate'
+                              ? 'cancel'
+                              : 'status'
+                    }
+                    title={
+                        lifecycle?.action === 'delete'
+                            ? 'Delete user'
+                            : lifecycle?.action === 'deactivate'
+                              ? 'Deactivate user'
+                              : 'Activate user'
+                    }
+                    description={lifecycle?.user.email}
+                    confirmLabel={
+                        lifecycle?.action === 'delete'
+                            ? 'Confirm deletion'
+                            : lifecycle?.action === 'deactivate'
+                              ? 'Confirm deactivation'
+                              : 'Confirm activation'
+                    }
+                    processing={lifecycleProcessing}
+                    reason={{
+                        label: 'Remark',
+                        placeholder: 'Reason for this change',
+                        error: errors?.remark,
+                    }}
+                    onConfirm={submitLifecycle}
+                />
             </PageShell>
         </>
     );

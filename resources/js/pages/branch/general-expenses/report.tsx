@@ -44,7 +44,12 @@ type Props = {
     };
     expenses: {
         data: ExpenseRow[];
-        meta: { current_page: number; last_page: number; total: number };
+        meta: {
+            current_page: number;
+            last_page: number;
+            per_page: number;
+            total: number;
+        };
     };
     form_options: {
         payment_modes: Option[];

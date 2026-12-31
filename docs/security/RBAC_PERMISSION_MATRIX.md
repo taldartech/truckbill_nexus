@@ -45,6 +45,8 @@ These remain registered and are not assigned to a default customer role:
 
 Customer Admin receives operational Delete permissions by default. Delete still requires the matching Delete permission, module dependency checks, mandatory remarks, and audit logging. Role names never grant Delete at runtime.
 
+Sending WhatsApp documents requires `communications.whatsapp.send` and the owner's authorization for that user. `communications.whatsapp.history` shows WhatsApp messages on documents.
+
 Financial statements require `branch.accounting.view_financial` and freight visibility. Customer Admin receives `branch.accounting.view_financial` as part of accounting administration.
 
 ### Internal permissions that stay restricted
@@ -55,6 +57,7 @@ Super Admin may still customize internal role permissions. Default Internal Admi
 - Direct subscription payment verification
 - RBAC / system settings management
 - ULIP configuration
+- WhatsApp settings and template mapping (`internal.whatsapp.manage`)
 - Audit export
 - Promo-code management
 

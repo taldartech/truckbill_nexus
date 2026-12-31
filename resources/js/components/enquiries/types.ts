@@ -353,6 +353,11 @@ export type QuotationCommContext = {
         sms: ChannelAvailabilityInfo;
         email: ChannelAvailabilityInfo;
     };
+    pending_details_channel_availability: {
+        whatsapp: ChannelAvailabilityInfo;
+        sms: ChannelAvailabilityInfo;
+        email: ChannelAvailabilityInfo;
+    };
     available_credits: {
         whatsapp: number;
         sms: number;

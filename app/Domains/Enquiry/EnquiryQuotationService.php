@@ -21,6 +21,7 @@ use App\Domains\Master\Party\Enums\PartyRoleType;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
+use App\Domains\WhatsApp\WhatsAppDeliveryGate;
 use App\Models\Branch;
 use App\Models\CommunicationTemplate;
 use App\Models\Company;
@@ -578,6 +579,7 @@ final class EnquiryQuotationService
             enquiry: $enquiry,
             transporters: $transporters,
             channels: $normalizedChannels,
+            actor: $actor,
             templateIdsByChannel: $templateIdsByChannel,
             singleTemplateId: $singleTemplateId,
             customMessage: $customMessage,
@@ -782,6 +784,7 @@ final class EnquiryQuotationService
             enquiry: $enquiry,
             transporters: [$transporter],
             channels: [$channel],
+            actor: $actor,
             templateIdsByChannel: [],
             singleTemplateId: $this->optionalString($payload['template_id'] ?? null),
             customMessage: $this->optionalString($payload['message'] ?? null),
@@ -932,6 +935,7 @@ final class EnquiryQuotationService
         Enquiry $enquiry,
         array $transporters,
         array $channels,
+        User $actor,
         array $templateIdsByChannel,
         ?string $singleTemplateId,
         ?string $customMessage,
@@ -1022,6 +1026,16 @@ final class EnquiryQuotationService
                     );
 
                     continue;
+                }
+
+                if ($channel === CommunicationChannel::WhatsApp) {
+                    $blocked = app(WhatsAppDeliveryGate::class)
+                        ->blockReason($company, $branch, self::EVENT_QUOTATION_REQUESTED, $destination, $actor);
+                    if ($blocked !== null) {
+                        $errors['channels'][] = $transporter->name.': '.$blocked['message'];
+
+                        continue;
+                    }
                 }
 
                 $payload = array_filter([

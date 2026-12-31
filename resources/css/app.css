@@ -187,6 +187,38 @@
     :focus-visible {
         @apply outline-2 outline-offset-2 outline-ring;
     }
+
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--brand-green) 72%, #64748b)
+            transparent;
+    }
+
+    *::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+
+    *::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    *::-webkit-scrollbar-thumb {
+        background: color-mix(in srgb, var(--brand-green) 72%, #64748b);
+        border-radius: 999px;
+        border: 2px solid transparent;
+        background-clip: padding-box;
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+        background: var(--brand-green);
+        border: 2px solid transparent;
+        background-clip: padding-box;
+    }
+
+    *::-webkit-scrollbar-corner {
+        background: transparent;
+    }
 }
 
 @layer utilities {
@@ -202,21 +234,115 @@
     }
 }
 
-/* Native date fields: value + calendar indicator stay visible without a rigid 14rem min-width. */
+/* Native date fields: keep the value and calendar indicator visible. */
 @layer base {
-    input[type='date'] {
+    input[type='date'],
+    input[type='datetime-local'] {
         display: block;
         box-sizing: border-box;
         width: 100%;
-        min-width: 0;
         max-width: 100%;
-        overflow: visible;
+        overflow: visible !important;
+        color-scheme: light;
     }
 
-    input[type='date']::-webkit-calendar-picker-indicator {
+    input[type='date'] {
+        min-width: min(14rem, 100%);
+    }
+
+    input[type='datetime-local'] {
+        min-width: min(18rem, 100%);
+    }
+
+    input[type='date']::-webkit-calendar-picker-indicator,
+    input[type='datetime-local']::-webkit-calendar-picker-indicator {
         opacity: 1;
         cursor: pointer;
         flex-shrink: 0;
         margin-inline-start: auto;
+    }
+}
+
+/* Shared page Back control — top-right header placement. */
+.app-page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.app-page-header__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+.app-back-button {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 32px;
+    padding: 0.25rem 0.7rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.45rem;
+    background: #fff;
+    color: #334155;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-decoration: none;
+    box-shadow: none;
+}
+
+.app-back-button:hover {
+    background: #f8fafc;
+    color: #0f172a;
+}
+
+.app-back-button:focus-visible {
+    outline: 2px solid #2d8cff;
+    outline-offset: 2px;
+}
+
+.app-index-list-card__header .app-back-button {
+    min-height: 32px;
+    border-color: #fff;
+    background: #fff;
+    color: #2fb36f;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.app-index-list-card__header .app-back-button:hover {
+    background: rgba(255, 255, 255, 0.92);
+    color: #23965c;
+}
+
+.app-card-header__actions {
+    justify-content: flex-end;
+}
+
+.app-card-header__actions > .flex {
+    justify-content: flex-end;
+    max-width: 100%;
+}
+
+@media (max-width: 639.98px) {
+    .app-back-button {
+        min-height: 30px;
+        padding: 0.22rem 0.55rem;
+        font-size: 0.75rem;
+    }
+
+    .app-card-header__actions,
+    .app-page-header__actions {
+        width: 100%;
+        justify-content: flex-end;
     }
 }

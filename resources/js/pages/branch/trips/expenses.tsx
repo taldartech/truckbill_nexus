@@ -2350,7 +2350,7 @@ export default function TripExpensesWorkspace({
                                     </Label>
                                     <NumericInput
                                         id="edit_diesel_rate"
-                                        decimals={2}
+                                        decimals={4}
                                         className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                         value={
                                             editExpenseState.diesel_rate_per_litre

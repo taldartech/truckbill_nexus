@@ -2,6 +2,7 @@
 
 namespace App\Domains\Crm;
 
+use App\Domains\Rbac\InternalSystemRoles;
 use App\Mail\LeadCapturedMail;
 use App\Models\Crm\Lead;
 use App\Models\InternalRoleAssignment;
@@ -21,12 +22,13 @@ final class LeadCapturedNotifier
             ->internal()
             ->whereNull('deactivated_at')
             ->whereNotNull('email')
-            ->where(fn (Builder $query) => $query
-                ->where('is_super_admin', true)
-                ->orWhereIn('id', InternalRoleAssignment::query()
-                    ->select('user_id')
-                    ->whereNull('deactivated_at')
-                    ->whereHas('role', fn (Builder $role) => $role->where('slug', 'internal.admin'))))
+            ->whereIn('id', InternalRoleAssignment::query()
+                ->select('user_id')
+                ->whereNull('deactivated_at')
+                ->whereHas('role', fn (Builder $role) => $role->whereIn('slug', [
+                    InternalSystemRoles::SUPER_ADMIN,
+                    InternalSystemRoles::ADMIN,
+                ])))
             ->when($createdBy !== null, fn (Builder $query) => $query->whereKeyNot($createdBy?->id))
             ->get(['id', 'email']);
 

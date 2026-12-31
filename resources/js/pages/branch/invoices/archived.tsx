@@ -1,5 +1,5 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Eye, Filter, RotateCcw } from 'lucide-react';
+import { Head, router } from '@inertiajs/react';
+import { Eye, Filter, RotateCcw } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -190,15 +190,8 @@ export default function ArchivedInvoicesIndex({
             <AppIndexPage>
                 <AppIndexListCard
                     title="Archived Invoices"
-                    toolbar={
-                        <Link
-                            href={urls.active_index}
-                            className="app-index-header-btn gap-1"
-                        >
-                            <ArrowLeft className="size-3.5" aria-hidden />
-                            Back to Invoices
-                        </Link>
-                    }
+                    backHref={urls.active_index}
+                    backLabel="Back to Invoices"
                 >
                     <AppIndexFilters onSubmit={applyFilters}>
                         <div className="w-full space-y-1 sm:w-40">
@@ -209,7 +202,6 @@ export default function ArchivedInvoicesIndex({
                                 id="archived-inv-q"
                                 value={q}
                                 onChange={(e) => setQ(e.target.value)}
-                                className="h-9 w-52"
                             />
                         </div>
                         <div className="w-full min-w-[12rem] space-y-1 sm:w-52">
@@ -223,6 +215,7 @@ export default function ArchivedInvoicesIndex({
                                 value={customerId}
                                 onValueChange={setCustomerId}
                                 emptyMessage="No eligible Customers in this branch."
+                                className="flex flex-col gap-0.5 space-y-0"
                             />
                         </div>
                         <div className="w-full space-y-1 sm:w-40">

@@ -17,10 +17,11 @@ export default function AdminAuditShow({ entry, links }: Props) {
             <PageShell
                 title="Audit detail"
                 description="Structured previous / revised field changes for this platform audit entry."
+                backHref={links.index}
+                backLabel="Back to list"
             >
                 <AuditDetailPanel
                     entry={entry}
-                    indexUrl={links.index}
                     titlePrefix="Platform audit entry"
                 />
             </PageShell>

@@ -195,6 +195,8 @@ class RbacSeeder extends Seeder
             [PermissionCodes::SUPPORT_VIEW, 'support', 'tickets', 'View Support Tickets', 'View company/branch platform support tickets'],
             [PermissionCodes::SUPPORT_CREATE, 'support', 'tickets', 'Raise Support Tickets', 'Create platform support tickets'],
             [PermissionCodes::SUPPORT_REPLY, 'support', 'tickets', 'Reply to Support Tickets', 'Reply on platform support tickets'],
+            [PermissionCodes::WHATSAPP_SEND, 'communications', 'whatsapp', 'Send WhatsApp Messages', 'Send documents over WhatsApp when the company owner has authorized the user'],
+            [PermissionCodes::WHATSAPP_HISTORY, 'communications', 'whatsapp', 'View WhatsApp History', 'View WhatsApp messages sent for documents in the branch'],
         ]);
 
         $addGroup(PermissionDomain::Internal, [
@@ -208,6 +210,7 @@ class RbacSeeder extends Seeder
             [PermissionCodes::INTERNAL_CRM_CREATE, 'crm', 'leads', 'Create CRM Records', 'Create CRM leads and support tickets'],
             [PermissionCodes::INTERNAL_CRM_EDIT, 'crm', 'leads', 'Edit CRM Records', 'Edit CRM leads and support tickets'],
             [PermissionCodes::INTERNAL_CRM_MANAGE, 'crm', 'leads', 'Manage CRM', 'Assign, transition and manage CRM workflows'],
+            [PermissionCodes::INTERNAL_CRM_CONFIGURE, 'crm', 'settings', 'Configure CRM', 'Configure automatic CRM lead assignment'],
             [PermissionCodes::INTERNAL_USERS_VIEW, 'internal_users', 'users', 'View Internal Users', 'View internal staff register and role assignments'],
             [PermissionCodes::INTERNAL_USERS_CREATE, 'internal_users', 'users', 'Create Internal Users', 'Create new internal staff accounts'],
             [PermissionCodes::INTERNAL_USERS_EDIT, 'internal_users', 'users', 'Edit Internal Users', 'Modify internal staff details and role assignments'],
@@ -242,6 +245,9 @@ class RbacSeeder extends Seeder
             [PermissionCodes::INTERNAL_ULIP_MCA_EXECUTE, 'ulip', 'mca', 'Execute MCA APIs', 'Dispatch MCA ULIP API calls'],
             [PermissionCodes::INTERNAL_ULIP_MANAGE, 'ulip', 'configuration', 'Manage ULIP', 'Manage ULIP API enablement, limits and permissions'],
             [PermissionCodes::INTERNAL_ULIP_LOGS, 'ulip', 'logs', 'View ULIP Logs', 'View ULIP transaction metadata and usage logs'],
+            [PermissionCodes::INTERNAL_WHATSAPP_MANAGE, 'communications', 'whatsapp', 'Manage WhatsApp', 'Test the WhatsApp connection, synchronize templates and map them to messages'],
+            [PermissionCodes::INTERNAL_WHATSAPP_HISTORY, 'communications', 'whatsapp', 'View WhatsApp History', 'View WhatsApp messages and delivery results across companies'],
+            [PermissionCodes::INTERNAL_WHATSAPP_USAGE, 'communications', 'whatsapp', 'View WhatsApp Usage', 'View WhatsApp usage by company and date'],
         ]);
 
         return $definitions;
@@ -255,6 +261,7 @@ class RbacSeeder extends Seeder
         $descriptions = DefaultRolePermissionMatrix::defaultRoleDescriptions();
 
         return [
+            ['domain' => PermissionDomain::Internal, 'name' => 'Super Admin', 'slug' => 'internal.super_admin', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.super_admin']],
             ['domain' => PermissionDomain::Internal, 'name' => 'Admin', 'slug' => 'internal.admin', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.admin']],
             ['domain' => PermissionDomain::Internal, 'name' => 'Sales Executive', 'slug' => 'internal.sales_executive', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.sales_executive']],
             ['domain' => PermissionDomain::Internal, 'name' => 'Support Executive', 'slug' => 'internal.support_executive', 'is_default' => true, 'is_system' => true, 'description' => $descriptions['internal.support_executive']],

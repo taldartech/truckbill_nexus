@@ -114,11 +114,8 @@ export default function OwnerUsersAssignCompany({
             <Head title={`Assign company · ${targetUser.name}`} />
             <AppFormPage
                 title="Assign to another company"
-                actions={
-                    <Button asChild variant="outline">
-                        <Link href={links.back}>Back to user</Link>
-                    </Button>
-                }
+                backHref={links.back}
+                backLabel="Back to user"
             >
                 <form onSubmit={openConfirmation} className="space-y-6">
                     <AppFormCard>

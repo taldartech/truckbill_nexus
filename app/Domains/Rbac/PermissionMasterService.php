@@ -187,6 +187,8 @@ final class PermissionMasterService
                     throw new RbacDomainException('Role domain and slug cannot be changed after creation.');
                 }
 
+                $this->assertRoleMutable($role);
+
                 $role->forceFill([
                     'name' => $attributes['name'] ?? $role->name,
                     'description' => array_key_exists('description', $attributes) ? $attributes['description'] : $role->description,
@@ -216,6 +218,8 @@ final class PermissionMasterService
         if (! $role->isActive()) {
             throw new RbacDomainException('Role is already deactivated.');
         }
+
+        $this->assertRoleMutable($role);
 
         return $this->auditedTransaction->run(function () use ($role, $remark): Role {
             return $this->withInternalAuditContext(function () use ($role, $remark): Role {
@@ -318,6 +322,13 @@ final class PermissionMasterService
                 return $rolePermission;
             });
         });
+    }
+
+    private function assertRoleMutable(Role $role): void
+    {
+        if (InternalSystemRoles::isSuperAdminSlug($role->slug)) {
+            throw new RbacDomainException('The Super Admin role cannot be modified or deactivated.');
+        }
     }
 
     private function assertSuperAdmin(User $actor): void

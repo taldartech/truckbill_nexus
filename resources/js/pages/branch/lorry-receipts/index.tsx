@@ -24,6 +24,7 @@ import {
     AppIndexListCard,
     AppIndexPage,
 } from '@/components/app-index-page';
+import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
 import { formatAmount, formatKgAsMt, formatRate } from '@/lib/display-format';
 import { formatDisplayDate } from '@/lib/dates';
 import { workflowContextLabel } from '@/lib/workflow-context-label';
@@ -252,7 +253,7 @@ function CreateBiltyAction({ action }: { action: CreateAction }) {
             className="app-index-header-btn gap-1.5"
         >
             <Plus className="size-3.5" aria-hidden />
-            Add New Good Receipt (Bilty)
+            Add Bilty
         </Link>
     );
 }
@@ -610,36 +611,22 @@ export default function LorryReceiptsIndex({
                             />
                             Awaiting hire
                         </label>
-                        <div className="flex max-w-full min-w-0 flex-[1_1_12rem] flex-col gap-1 sm:max-w-[14rem] sm:flex-none">
-                            <Label
-                                htmlFor="lr-from-date"
-                                className="text-[11px] font-semibold text-slate-600"
-                            >
-                                From
-                            </Label>
-                            <Input
-                                id="lr-from-date"
-                                type="date"
-                                value={fromDate}
-                                onChange={(e) => setFromDate(e.target.value)}
-                                className="h-8 w-full text-xs"
-                            />
-                        </div>
-                        <div className="flex max-w-full min-w-0 flex-[1_1_12rem] flex-col gap-1 sm:max-w-[14rem] sm:flex-none">
-                            <Label
-                                htmlFor="lr-to-date"
-                                className="text-[11px] font-semibold text-slate-600"
-                            >
-                                To
-                            </Label>
-                            <Input
-                                id="lr-to-date"
-                                type="date"
-                                value={toDate}
-                                onChange={(e) => setToDate(e.target.value)}
-                                className="h-8 w-full text-xs"
-                            />
-                        </div>
+                        <DateRangeFilterFields
+                            fromId="lr-from-date"
+                            toId="lr-to-date"
+                            fromLabel="From"
+                            toLabel="To"
+                            fromValue={fromDate}
+                            toValue={toDate}
+                            onFromChange={(event) =>
+                                setFromDate(event.target.value)
+                            }
+                            onToChange={(event) =>
+                                setToDate(event.target.value)
+                            }
+                            fromClassName="h-8 text-xs"
+                            toClassName="h-8 text-xs"
+                        />
                         <div className="flex flex-wrap items-center gap-1.5">
                             <Button
                                 type="submit"
@@ -1077,32 +1064,30 @@ export default function LorryReceiptsIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={lorryReceipts.meta}
-                            query={{
-                                lr_number: filters.lr_number || undefined,
-                                customer_party_id:
-                                    filters.customer_party_id || undefined,
-                                transporter_party_id:
-                                    filters.transporter_party_id || undefined,
-                                vehicle_id: filters.vehicle_id || undefined,
-                                status: filters.status || undefined,
-                                workflow_context:
-                                    filters.workflow_context || undefined,
-                                ownership: filters.ownership || undefined,
-                                without_lorry_hire:
-                                    filters.without_lorry_hire === '1'
-                                        ? '1'
-                                        : undefined,
-                                from_date: filters.from_date || undefined,
-                                to_date: filters.to_date || undefined,
-                                sort_by: activeSortBy,
-                                sort_dir: activeSortDir,
-                            }}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={lorryReceipts.meta}
+                        query={{
+                            lr_number: filters.lr_number || undefined,
+                            customer_party_id:
+                                filters.customer_party_id || undefined,
+                            transporter_party_id:
+                                filters.transporter_party_id || undefined,
+                            vehicle_id: filters.vehicle_id || undefined,
+                            status: filters.status || undefined,
+                            workflow_context:
+                                filters.workflow_context || undefined,
+                            ownership: filters.ownership || undefined,
+                            without_lorry_hire:
+                                filters.without_lorry_hire === '1'
+                                    ? '1'
+                                    : undefined,
+                            from_date: filters.from_date || undefined,
+                            to_date: filters.to_date || undefined,
+                            sort_by: activeSortBy,
+                            sort_dir: activeSortDir,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
 

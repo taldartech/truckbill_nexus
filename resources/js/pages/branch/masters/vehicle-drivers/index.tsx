@@ -248,7 +248,7 @@ export default function VehicleDriversIndex({
                                 id="vd-status"
                                 value={status}
                                 onChange={(e) => setStatus(e.target.value)}
-                                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                className="block h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-auto sm:min-w-[9rem]"
                             >
                                 <option value="">All vehicles</option>
                                 <option value="assigned">Assigned</option>

@@ -216,13 +216,21 @@ export function DocumentSectionList({
     sections,
     attachments,
     renderActions,
+    layout = 'stack',
 }: {
     sections: DocumentSection[];
     attachments: DocumentDrawerAttachment[];
     renderActions?: (attachment: DocumentDrawerAttachment) => ReactNode;
+    layout?: 'stack' | 'columns';
 }) {
     return (
-        <div className="space-y-4">
+        <div
+            className={
+                layout === 'columns' && sections.length > 1
+                    ? 'grid gap-3 md:grid-cols-2'
+                    : 'space-y-4'
+            }
+        >
             {sections.map((section) => {
                 const rows = attachments.filter(
                     (attachment) => attachment.section === section.key,

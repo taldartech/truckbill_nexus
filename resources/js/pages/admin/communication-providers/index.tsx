@@ -55,20 +55,6 @@ const CREDENTIAL_FIELDS: Record<
             secret: true,
         },
     ],
-    meta_whatsapp: [
-        { key: 'graph_base_url', label: 'Meta Graph Base URL' },
-        { key: 'phone_number_id', label: 'Phone Number ID' },
-        {
-            key: 'access_token',
-            label: 'System User Access Token',
-            secret: true,
-        },
-        {
-            key: 'app_secret',
-            label: 'App Secret (X-Hub-Signature-256)',
-            secret: true,
-        },
-    ],
     laravel_mail: [
         { key: 'webhook_secret', label: 'Mail Webhook Secret', secret: true },
     ],

@@ -1,5 +1,11 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowRightLeft, CheckCircle2, Plus, XCircle } from 'lucide-react';
+import {
+    ArrowRightLeft,
+    CheckCircle2,
+    Plus,
+    RotateCcw,
+    XCircle,
+} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
     AppIndexFilters,
@@ -210,14 +216,20 @@ export default function StockTransfersIndex() {
                                 ))}
                             </select>
                         </div>
-                        <div className="flex items-end gap-2">
-                            <Button type="submit" size="sm" variant="secondary">
-                                Filter
+                        <div className="flex shrink-0 items-center gap-2">
+                            <Button
+                                type="submit"
+                                size="sm"
+                                variant="primary"
+                                className="h-9"
+                            >
+                                Apply
                             </Button>
                             <Button
                                 type="button"
                                 size="sm"
-                                variant="ghost"
+                                variant="outline"
+                                className="h-9"
                                 onClick={() =>
                                     router.get(
                                         '/fleet/stock-transfers',
@@ -226,6 +238,7 @@ export default function StockTransfersIndex() {
                                     )
                                 }
                             >
+                                <RotateCcw className="size-3.5" />
                                 Reset
                             </Button>
                         </div>
@@ -365,8 +378,8 @@ export default function StockTransfersIndex() {
                         <div className="grid gap-3 py-4">
                             <div className="grid grid-cols-3 gap-3">
                                 <div>
-                                    <Label htmlFor="dt-src">
-                                        Source Store *
+                                    <Label htmlFor="dt-src" required>
+                                        Source Store
                                     </Label>
                                     <select
                                         id="dt-src"
@@ -394,8 +407,8 @@ export default function StockTransfersIndex() {
                                     />
                                 </div>
                                 <div>
-                                    <Label htmlFor="dt-dst">
-                                        Destination Store *
+                                    <Label htmlFor="dt-dst" required>
+                                        Destination Store
                                     </Label>
                                     <select
                                         id="dt-dst"
@@ -425,8 +438,8 @@ export default function StockTransfersIndex() {
                                     />
                                 </div>
                                 <div>
-                                    <Label htmlFor="dt-date">
-                                        Transfer Date *
+                                    <Label htmlFor="dt-date" required>
+                                        Transfer Date
                                     </Label>
                                     <Input
                                         id="dt-date"
@@ -438,6 +451,7 @@ export default function StockTransfersIndex() {
                                                 e.target.value,
                                             )
                                         }
+                                        required
                                     />
                                 </div>
                             </div>
@@ -462,6 +476,20 @@ export default function StockTransfersIndex() {
                                         Add Line
                                     </Button>
                                 </div>
+                                <div className="grid grid-cols-12 gap-2">
+                                    <Label
+                                        required
+                                        className="col-span-7 text-xs"
+                                    >
+                                        Spare Part
+                                    </Label>
+                                    <Label
+                                        required
+                                        className="col-span-3 text-xs"
+                                    >
+                                        Quantity
+                                    </Label>
+                                </div>
                                 {dispatchForm.data.items.map((line, idx) => (
                                     <div
                                         key={idx}
@@ -470,6 +498,7 @@ export default function StockTransfersIndex() {
                                         <div className="col-span-7">
                                             <select
                                                 className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                                aria-label={`Spare part line ${idx + 1}`}
                                                 value={line.spare_part_id}
                                                 onChange={(e) => {
                                                     const next = [
@@ -504,6 +533,8 @@ export default function StockTransfersIndex() {
                                         <div className="col-span-3">
                                             <NumericInput
                                                 decimals={3}
+                                                aria-label={`Quantity line ${idx + 1}`}
+                                                required
                                                 value={line.quantity}
                                                 onChange={(value) => {
                                                     const next = [
@@ -598,7 +629,9 @@ export default function StockTransfersIndex() {
                         </DialogHeader>
                         <div className="grid gap-3 py-4">
                             <div>
-                                <Label htmlFor="rc-date">Receipt Date *</Label>
+                                <Label htmlFor="rc-date" required>
+                                    Receipt Date
+                                </Label>
                                 <Input
                                     id="rc-date"
                                     type="date"

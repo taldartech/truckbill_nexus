@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import {
     CheckCircle2,
     Download,
@@ -8,6 +8,7 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { AppBackButton } from '@/components/app-back-button';
 import { AppIndexPage } from '@/components/app-index-page';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
@@ -190,7 +191,7 @@ export default function JobCardShow({
     return (
         <AppIndexPage>
             <Head title={`Job Card ${job_card.job_card_number}`} />
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="app-page-header mb-3">
                 <div>
                     <h1 className="text-lg font-semibold">
                         Job Card {job_card.job_card_number}
@@ -199,10 +200,7 @@ export default function JobCardShow({
                         {job_card.vehicle_number} · {job_card.workshop_name}
                     </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button asChild variant="outline" size="sm">
-                        <Link href={links.index}>Back</Link>
-                    </Button>
+                <div className="app-page-header__actions">
                     <Button asChild variant="outline" size="sm">
                         <a href={links.print} data-testid="job-card-print">
                             <Printer className="mr-1 size-4" />
@@ -251,6 +249,7 @@ export default function JobCardShow({
                             Cancel
                         </Button>
                     ) : null}
+                    <AppBackButton href={links.index} />
                 </div>
             </div>
 
@@ -365,7 +364,7 @@ export default function JobCardShow({
                             onSubmit={addTask}
                         >
                             <div className="min-w-48 flex-1">
-                                <Label>Add task</Label>
+                                <Label required>Add task</Label>
                                 <Input
                                     value={taskForm.data.task_title}
                                     onChange={(e) =>
@@ -410,54 +409,68 @@ export default function JobCardShow({
                     {can_issue_parts && isOpen ? (
                         <form className="grid gap-2" onSubmit={addPart}>
                             <div className="grid gap-2 sm:grid-cols-3">
-                                <select
-                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                                    value={partForm.data.store_id}
-                                    onChange={(e) =>
-                                        partForm.setData(
-                                            'store_id',
-                                            e.target.value,
-                                        )
-                                    }
-                                    required
-                                    data-testid="job-card-part-store"
-                                >
-                                    <option value="">Store</option>
-                                    {options.stores.map((s) => (
-                                        <option key={s.id} value={s.id}>
-                                            {s.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                <select
-                                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                                    value={partForm.data.spare_part_id}
-                                    onChange={(e) =>
-                                        partForm.setData(
-                                            'spare_part_id',
-                                            e.target.value,
-                                        )
-                                    }
-                                    required
-                                    data-testid="job-card-part"
-                                >
-                                    <option value="">Part</option>
-                                    {options.parts.map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.part_code} · {p.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                <NumericInput
-                                    decimals={3}
-                                    value={partForm.data.quantity}
-                                    onChange={(value) =>
-                                        partForm.setData('quantity', value)
-                                    }
-                                    required
-                                    data-testid="job-card-part-qty"
-                                    aria-label="Issue part quantity"
-                                />
+                                <div className="space-y-1">
+                                    <Label htmlFor="jc-part-store">Store</Label>
+                                    <select
+                                        id="jc-part-store"
+                                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                        value={partForm.data.store_id}
+                                        onChange={(e) =>
+                                            partForm.setData(
+                                                'store_id',
+                                                e.target.value,
+                                            )
+                                        }
+                                        required
+                                        data-testid="job-card-part-store"
+                                    >
+                                        <option value="">Store</option>
+                                        {options.stores.map((s) => (
+                                            <option key={s.id} value={s.id}>
+                                                {s.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="jc-part">Part</Label>
+                                    <select
+                                        id="jc-part"
+                                        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                        value={partForm.data.spare_part_id}
+                                        onChange={(e) =>
+                                            partForm.setData(
+                                                'spare_part_id',
+                                                e.target.value,
+                                            )
+                                        }
+                                        required
+                                        data-testid="job-card-part"
+                                    >
+                                        <option value="">Part</option>
+                                        {options.parts.map((p) => (
+                                            <option key={p.id} value={p.id}>
+                                                {p.part_code} · {p.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="jc-part-qty">
+                                        Quantity
+                                    </Label>
+                                    <NumericInput
+                                        id="jc-part-qty"
+                                        decimals={3}
+                                        value={partForm.data.quantity}
+                                        onChange={(value) =>
+                                            partForm.setData('quantity', value)
+                                        }
+                                        required
+                                        data-testid="job-card-part-qty"
+                                        aria-label="Issue part quantity"
+                                    />
+                                </div>
                             </div>
                             <InputError message={partForm.errors.quantity} />
                             <Button type="submit" size="sm">
@@ -490,49 +503,65 @@ export default function JobCardShow({
                 </ul>
                 {can_manage && isOpen ? (
                     <form
-                        className="grid gap-2 sm:grid-cols-4"
+                        className="grid items-end gap-2 sm:grid-cols-4"
                         onSubmit={addLabour}
                     >
-                        <select
-                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                            value={labourForm.data.charge_type}
-                            onChange={(e) =>
-                                labourForm.setData(
-                                    'charge_type',
-                                    e.target.value,
-                                )
-                            }
-                        >
-                            <option value="internal_labour">
-                                Internal Labour
-                            </option>
-                            <option value="external_labour">
-                                External Labour
-                            </option>
-                            <option value="external_service">
-                                External Service
-                            </option>
-                            <option value="other">Other</option>
-                        </select>
-                        <Input
-                            placeholder="Description"
-                            value={labourForm.data.description}
-                            onChange={(e) =>
-                                labourForm.setData(
-                                    'description',
-                                    e.target.value,
-                                )
-                            }
-                            required
-                        />
-                        <NumericInput
-                            decimals={2}
-                            placeholder="Amount"
-                            value={labourForm.data.actual_amount}
-                            onChange={(value) =>
-                                labourForm.setData('actual_amount', value)
-                            }
-                        />
+                        <div className="space-y-1">
+                            <Label htmlFor="jc-labour-type" required>
+                                Charge Type
+                            </Label>
+                            <select
+                                id="jc-labour-type"
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                value={labourForm.data.charge_type}
+                                onChange={(e) =>
+                                    labourForm.setData(
+                                        'charge_type',
+                                        e.target.value,
+                                    )
+                                }
+                            >
+                                <option value="internal_labour">
+                                    Internal Labour
+                                </option>
+                                <option value="external_labour">
+                                    External Labour
+                                </option>
+                                <option value="external_service">
+                                    External Service
+                                </option>
+                                <option value="other">Other</option>
+                            </select>
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="jc-labour-description">
+                                Description
+                            </Label>
+                            <Input
+                                id="jc-labour-description"
+                                placeholder="Description"
+                                value={labourForm.data.description}
+                                onChange={(e) =>
+                                    labourForm.setData(
+                                        'description',
+                                        e.target.value,
+                                    )
+                                }
+                                required
+                            />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="jc-labour-amount">Amount</Label>
+                            <NumericInput
+                                id="jc-labour-amount"
+                                decimals={2}
+                                placeholder="Amount"
+                                value={labourForm.data.actual_amount}
+                                onChange={(value) =>
+                                    labourForm.setData('actual_amount', value)
+                                }
+                            />
+                        </div>
                         <Button type="submit" size="sm">
                             Add Charge
                         </Button>
@@ -569,7 +598,7 @@ export default function JobCardShow({
                     >
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div>
-                                <Label>Closing Odometer *</Label>
+                                <Label required>Closing Odometer</Label>
                                 <NumericInput
                                     decimals={1}
                                     value={
@@ -623,7 +652,8 @@ export default function JobCardShow({
                         {completeForm.data.schedule_next_service ? (
                             <div className="grid gap-2 sm:grid-cols-2">
                                 <NumericInput
-                                    decimals={2}
+                                    integer
+                                    min={1}
                                     placeholder="Interval days"
                                     value={
                                         completeForm.data.next_service
@@ -686,7 +716,7 @@ export default function JobCardShow({
                             });
                         }}
                     >
-                        <Label>Cancellation remarks *</Label>
+                        <Label required>Cancellation remarks</Label>
                         <textarea
                             className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                             value={cancelForm.data.cancelled_reason}

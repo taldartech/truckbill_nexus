@@ -6,6 +6,7 @@ use App\Domains\Consignment\Enums\LrStatus;
 use App\Domains\Consignment\Enums\LrWorkflowContext;
 use App\Domains\Partload\Enums\PartloadFreightPaymentTerm;
 use Database\Factories\LorryReceiptFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -237,5 +238,26 @@ class LorryReceipt extends Model
     public function brokerInvoiceLines(): HasMany
     {
         return $this->hasMany(BrokerInvoiceLine::class);
+    }
+
+    /**
+     * Delivered, but the Memo/POD has not been recorded yet.
+     *
+     * @param  Builder<LorryReceipt>  $query
+     */
+    public function scopeAwaitingPod(Builder $query): void
+    {
+        $query->where('status', LrStatus::Delivered->value)
+            ->where(function (Builder $outer): void {
+                $outer->whereDoesntHave('delivery', fn (Builder $delivery) => $delivery->whereNull('deleted_at'))
+                    ->orWhereHas('delivery', function (Builder $delivery): void {
+                        $delivery->whereNull('deleted_at')
+                            ->where(function (Builder $inner): void {
+                                $inner->whereNull('memo_number')
+                                    ->orWhere('memo_number', '')
+                                    ->orWhere('status', 'pending');
+                            });
+                    });
+            });
     }
 }

@@ -26,6 +26,7 @@ use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Entitlement\CompanyCapabilities;
 use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
 use App\Domains\Subscription\Entitlement\SubscriptionEntitlementGate;
+use App\Domains\WhatsApp\WhatsAppDeliveryGate;
 use App\Models\Branch;
 use App\Models\CommunicationTemplate;
 use App\Models\Company;
@@ -364,6 +365,14 @@ final class EnquiryBookingDetailsService
             throw ValidationException::withMessages([
                 'channel' => sprintf('%s has not granted %s communication consent.', $transporter->name, strtoupper($channel->value)),
             ]);
+        }
+
+        if ($channel === CommunicationChannel::WhatsApp) {
+            $blocked = app(WhatsAppDeliveryGate::class)
+                ->blockReason($company, $branch, self::EVENT_PENDING_DETAILS_REQUESTED, $destination, $actor);
+            if ($blocked !== null) {
+                throw ValidationException::withMessages(['channel' => $blocked['message']]);
+            }
         }
 
         $route = trim(sprintf(

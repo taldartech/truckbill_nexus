@@ -20,6 +20,7 @@ use App\Support\Tenant\TenantContextHolder;
 use Database\Seeders\PaymentModeSeeder;
 use Database\Seeders\RbacSeeder;
 use Database\Seeders\SubscriptionCatalogueSeeder;
+use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__.'/../../Support/AccountingHttpHelpers.php';
 require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
@@ -174,6 +175,30 @@ test('general expense report filters by paid to bank and payment mode', function
     expect($exportBody)->toContain('Landlord')
         ->and($exportBody)->not->toContain('Stationery');
 });
+
+test('general expense lists report the page size used by the server', function (string $routeName): void {
+    $fixtures = generalExpenseFixtures();
+    $ctx = $fixtures['ctx'];
+    foreach (['100.00', '200.00', '300.00'] as $amount) {
+        accountingActAs($ctx, $ctx['member'], 'member-secret');
+        test()->postJson(route('branch.general-expenses.store'), generalExpensePayload($fixtures, [
+            'amount' => $amount,
+        ]))->assertCreated();
+    }
+
+    accountingActAs($ctx, $ctx['member'], 'member-secret');
+    test()->get(route($routeName))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('expenses.meta.per_page', 25));
+
+    accountingActAs($ctx, $ctx['member'], 'member-secret');
+    test()->getJson(route($routeName, ['per_page' => 2, 'page' => 2]))
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('meta.per_page', 2)
+        ->assertJsonPath('meta.current_page', 2)
+        ->assertJsonPath('meta.last_page', 2);
+})->with(['branch.general-expenses.index', 'branch.general-expenses.report']);
 
 test('general expense routes deny without ownfleet module', function (): void {
     $ctx = tripWorkspace([SubscriptionModule::Broker->value], []);
