@@ -10,7 +10,6 @@ use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Support\Enums\SupportTicketStatus as PlatformSupportTicketStatus;
 use App\Models\Crm\Lead;
 use App\Models\Crm\LeadFollowUp;
-use App\Models\InternalRoleAssignment;
 use App\Models\Support\SupportTicket as PlatformSupportTicket;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -39,9 +38,8 @@ final class CrmDashboardService
      */
     public function metrics(User $actor): array
     {
-        $isAdmin = $actor->isSuperAdmin()
-            || $this->isInternalAdmin($actor)
-            || app(InternalAuthorization::class)->allows($actor, PermissionCodes::INTERNAL_CRM_MANAGE);
+        $leadAccess = app(LeadAccess::class);
+        $canViewAllLeads = $leadAccess->canViewAll($actor);
 
         $leadQuery = Lead::query();
         $followUpQuery = LeadFollowUp::query()->whereNull('completed_at');
@@ -49,9 +47,11 @@ final class CrmDashboardService
         $canViewSupportTicketMetrics = $actor->isSuperAdmin()
             || app(InternalAuthorization::class)->allows($actor, PermissionCodes::INTERNAL_SUPPORT_VIEW);
 
-        if (! $isAdmin) {
+        if (! $canViewAllLeads) {
             $leadQuery->where('assigned_to_user_id', $actor->id);
-            $followUpQuery->where('assigned_to_user_id', $actor->id);
+            $followUpQuery->whereHas('lead', function ($query) use ($leadAccess, $actor): void {
+                $leadAccess->scopeVisible($query, $actor);
+            });
             $ticketQuery->where('assigned_to_user_id', $actor->id);
         }
 
@@ -100,8 +100,7 @@ final class CrmDashboardService
         $pendingFollowUps = (clone $followUpQuery)->count();
         $overdueFollowUps = (clone $followUpQuery)->where('due_at', '<', $now)->count();
 
-        $actorFollowUps = LeadFollowUp::query()
-            ->whereNull('completed_at')
+        $actorFollowUps = (clone $followUpQuery)
             ->where('assigned_to_user_id', $actor->id);
         $followUpBreakdown = [
             'overdue' => (clone $actorFollowUps)->where('due_at', '<', $todayStart)->count(),
@@ -167,7 +166,7 @@ final class CrmDashboardService
         $recentTickets = array_values($recentTickets);
 
         return [
-            'scope' => $isAdmin ? 'team' : 'assigned',
+            'scope' => $canViewAllLeads ? 'team' : 'assigned',
             'leads_total' => array_sum($leadsByStatus),
             'leads_by_status' => $leadsByStatus,
             'by_product' => $byProduct,
@@ -181,14 +180,5 @@ final class CrmDashboardService
             'recent_leads' => $recentLeads,
             'recent_tickets' => $recentTickets,
         ];
-    }
-
-    private function isInternalAdmin(User $actor): bool
-    {
-        return InternalRoleAssignment::query()
-            ->where('user_id', $actor->id)
-            ->whereNull('deactivated_at')
-            ->whereHas('role', fn ($q) => $q->where('slug', 'internal.admin'))
-            ->exists();
     }
 }

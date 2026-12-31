@@ -8,6 +8,7 @@ use App\Domains\Crm\Enums\LeadSource;
 use App\Domains\Crm\Enums\LeadStatus;
 use App\Domains\Crm\Exceptions\CrmDomainException;
 use App\Domains\Crm\InterestedProductModules;
+use App\Domains\Crm\LeadAccess;
 use App\Domains\Crm\LeadService;
 use App\Domains\Crm\Onboarding\LeadOnboardingService;
 use App\Domains\Rbac\InternalAuthorization;
@@ -25,7 +26,6 @@ use App\Models\CompanySubscriptionTrial;
 use App\Models\Crm\Lead;
 use App\Models\Crm\LeadActivity;
 use App\Models\Crm\LeadFollowUp;
-use App\Models\InternalRoleAssignment;
 use App\Models\State;
 use App\Models\User;
 use App\Rules\IndianMobileNumber;
@@ -47,6 +47,7 @@ class LeadController extends Controller
         private readonly CrmLeadWorkspacePresenter $workspace = new CrmLeadWorkspacePresenter,
         private readonly SupportCrmSummaryService $supportSummary = new SupportCrmSummaryService,
         private readonly LeadTrialEntitlementSyncService $trialSync = new LeadTrialEntitlementSyncService,
+        private readonly LeadAccess $leadAccess = new LeadAccess,
     ) {}
 
     public function index(Request $request): Response
@@ -74,9 +75,7 @@ class LeadController extends Controller
             ->withMax('activities as last_action_at', 'created_at')
             ->withMin(['followUps as next_open_follow_up_at' => fn ($q) => $q->whereNull('completed_at')], 'due_at');
 
-        if (! $this->canViewAllLeads($actor)) {
-            $query->where('assigned_to_user_id', $actor->id);
-        }
+        $this->leadAccess->scopeVisible($query, $actor);
 
         if ($search !== '') {
             $query->where(function ($builder) use ($search): void {
@@ -138,7 +137,7 @@ class LeadController extends Controller
             }
         }
 
-        if ($this->canViewAllLeads($actor) && $assignedTo !== '' && $assignedTo !== 'all') {
+        if ($this->leadAccess->canViewAll($actor) && $assignedTo !== '' && $assignedTo !== 'all') {
             if ($assignedTo === 'unassigned') {
                 $query->whereNull('assigned_to_user_id');
             } elseif (ctype_digit($assignedTo)) {
@@ -274,14 +273,14 @@ class LeadController extends Controller
         return Inertia::render('admin/crm/leads/create', [
             'sources' => array_map(fn (LeadSource $s): string => $s->value, LeadSource::cases()),
             'products' => $this->selectableProductsPayload(),
-            'assignable_users' => $this->isAdmin($actor)
+            'assignable_users' => $this->leadAccess->canAssign($actor)
                 ? $this->leads->assignableInternalUsers()->map(fn (User $user): array => [
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
                 ])->values()->all()
                 : [],
-            'can_assign' => $this->isAdmin($actor),
+            'can_assign' => $this->leadAccess->canAssign($actor),
             'store_url' => route('admin.crm.leads.store'),
             'index_url' => route('admin.crm.leads.index'),
         ]);
@@ -291,13 +290,13 @@ class LeadController extends Controller
     {
         $actor = $this->authorizeCreateLead($request);
 
-        if ($request->filled('assigned_to_user_id') && ! $this->isAdmin($actor)) {
+        if ($request->filled('assigned_to_user_id') && ! $this->leadAccess->canAssign($actor)) {
             abort(403, 'You are not authorized to assign leads.');
         }
 
         $validated = $request->validate($this->leadFormRules());
 
-        if (! $this->isAdmin($actor) && empty($validated['assigned_to_user_id'])) {
+        if (! $this->leadAccess->canAssign($actor) && empty($validated['assigned_to_user_id'])) {
             $validated['assigned_to_user_id'] = $actor->id;
         }
 
@@ -353,14 +352,14 @@ class LeadController extends Controller
             ],
             'sources' => array_map(fn (LeadSource $s): string => $s->value, LeadSource::cases()),
             'products' => $this->selectableProductsPayload(),
-            'assignable_users' => $this->isAdmin($actor)
+            'assignable_users' => $this->leadAccess->canAssign($actor)
                 ? $this->leads->assignableInternalUsers()->map(fn (User $user): array => [
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
                 ])->values()->all()
                 : [],
-            'can_assign' => $this->isAdmin($actor),
+            'can_assign' => $this->leadAccess->canAssign($actor),
             'active_trial' => $activeTrial !== null,
             'trial' => $trialSummary,
             'product_removal_warnings' => $removalWarningsByEmpty,
@@ -377,7 +376,7 @@ class LeadController extends Controller
         if (
             $request->exists('assigned_to_user_id')
             && (int) $request->input('assigned_to_user_id') !== (int) $lead->assigned_to_user_id
-            && ! $this->isAdmin($actor)
+            && ! $this->leadAccess->canAssign($actor)
         ) {
             abort(403, 'You are not authorized to reassign leads.');
         }
@@ -428,7 +427,7 @@ class LeadController extends Controller
     public function show(Request $request, Lead $lead): Response
     {
         $actor = $this->authorizeAnyCrm($request);
-        $this->assertCanView($actor, $lead);
+        $this->leadAccess->assertCanView($actor, $lead);
 
         $lead->load([
             'assignee:id,name,email',
@@ -507,7 +506,7 @@ class LeadController extends Controller
                 ],
                 'can_invite' => $canInvite,
                 'can_update' => $canMutate,
-                'can_delete' => $this->isAdmin($actor),
+                'can_delete' => $this->leadAccess->canDelete($actor),
                 'edit_url' => $canMutate ? route('admin.crm.leads.edit', $lead) : null,
             ],
             'follow_ups' => $lead->followUps->map(fn (LeadFollowUp $followUp): array => [
@@ -532,7 +531,7 @@ class LeadController extends Controller
                     : null,
                 'created_at' => $activity->created_at?->timezone('Asia/Kolkata')->format('d-m-Y H:i'),
             ])->values()->all(),
-            'assignable_users' => $this->isAdmin($actor)
+            'assignable_users' => $this->leadAccess->canAssign($actor)
                 ? $this->leads->assignableInternalUsers()->map(fn (User $user): array => [
                     'id' => $user->id,
                     'name' => $user->name,
@@ -540,8 +539,8 @@ class LeadController extends Controller
                 ])->values()->all()
                 : [],
             'can_update' => $canMutate,
-            'can_assign' => $this->isAdmin($actor) && ! $lead->status->isTerminal(),
-            'can_delete' => $this->isAdmin($actor),
+            'can_assign' => $this->leadAccess->canAssign($actor) && ! $lead->status->isTerminal(),
+            'can_delete' => $this->leadAccess->canDelete($actor),
             'can_invite' => $canInvite,
             'onboarding' => $this->onboardingSummary($lead, $canSendOnboarding),
             'owner_workspace' => $ownerWorkspace,
@@ -612,7 +611,7 @@ class LeadController extends Controller
     public function assign(Request $request, Lead $lead): RedirectResponse
     {
         $actor = $this->assertInternal($request);
-        if (! $this->isAdmin($actor)) {
+        if (! $this->leadAccess->canAssign($actor)) {
             abort(403, 'You are not authorized to assign leads.');
         }
 
@@ -756,7 +755,7 @@ class LeadController extends Controller
     public function destroy(Request $request, Lead $lead): RedirectResponse
     {
         $actor = $this->assertInternal($request);
-        if (! $this->isAdmin($actor)) {
+        if (! $this->leadAccess->canDelete($actor)) {
             abort(403, 'You are not authorized to delete leads.');
         }
 
@@ -916,7 +915,7 @@ class LeadController extends Controller
     private function authorizeAnyCrm(Request $request): User
     {
         $actor = $this->assertInternal($request);
-        if (! $this->isAdmin($actor) && ! $this->internalAuth->allowsAny($actor, [
+        if (! $this->leadAccess->canManageLeads($actor) && ! $this->internalAuth->allowsAny($actor, [
             PermissionCodes::INTERNAL_CRM_VIEW,
             PermissionCodes::INTERNAL_CRM_CREATE,
             PermissionCodes::INTERNAL_CRM_EDIT,
@@ -931,7 +930,7 @@ class LeadController extends Controller
     private function authorizeCreateLead(Request $request): User
     {
         $actor = $this->assertInternal($request);
-        if (! $this->isAdmin($actor) && ! $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_CRM_CREATE)) {
+        if (! $this->leadAccess->canManageLeads($actor) && ! $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_CRM_CREATE)) {
             abort(403, 'CRM lead creation permission required.');
         }
 
@@ -964,77 +963,13 @@ class LeadController extends Controller
             return false;
         }
 
-        return $this->isAdmin($actor)
+        return $this->leadAccess->canManageLeads($actor)
             || $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_ONBOARDING_MANAGE);
-    }
-
-    private function isAdmin(User $actor): bool
-    {
-        if ($actor->isSuperAdmin() || $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_CRM_MANAGE)) {
-            return true;
-        }
-
-        return InternalRoleAssignment::query()
-            ->where('user_id', $actor->id)
-            ->whereNull('deactivated_at')
-            ->whereHas('role', fn ($q) => $q->where('slug', 'internal.admin'))
-            ->exists();
-    }
-
-    private function isReadOnlySupport(User $actor): bool
-    {
-        $isSupport = InternalRoleAssignment::query()
-            ->where('user_id', $actor->id)
-            ->whereNull('deactivated_at')
-            ->whereHas('role', fn ($q) => $q->where('slug', 'internal.support_executive'))
-            ->exists();
-
-        if (! $isSupport) {
-            return false;
-        }
-
-        return ! $this->internalAuth->allowsAny($actor, [
-            PermissionCodes::INTERNAL_CRM_CREATE,
-            PermissionCodes::INTERNAL_CRM_EDIT,
-            PermissionCodes::INTERNAL_CRM_MANAGE,
-        ]);
-    }
-
-    private function canViewAllLeads(User $actor): bool
-    {
-        if ($this->isAdmin($actor)) {
-            return true;
-        }
-
-        return $this->isReadOnlySupport($actor) && $this->internalAuth->allows($actor, PermissionCodes::INTERNAL_CRM_VIEW);
-    }
-
-    private function assertCanView(User $actor, Lead $lead): void
-    {
-        if ($this->canViewAllLeads($actor)) {
-            return;
-        }
-
-        if ((int) $lead->assigned_to_user_id !== (int) $actor->id) {
-            abort(403, 'You may only view leads assigned to you.');
-        }
     }
 
     private function canMutate(User $actor, Lead $lead): bool
     {
-        if ($this->isAdmin($actor)) {
-            return true;
-        }
-
-        if ($this->isReadOnlySupport($actor)) {
-            return false;
-        }
-
-        if (! $this->internalAuth->allowsAny($actor, [PermissionCodes::INTERNAL_CRM_EDIT, PermissionCodes::INTERNAL_CRM_CREATE])) {
-            return false;
-        }
-
-        return (int) $lead->assigned_to_user_id === (int) $actor->id;
+        return $this->leadAccess->canMutate($actor, $lead);
     }
 
     /**

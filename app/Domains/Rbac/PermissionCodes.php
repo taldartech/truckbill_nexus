@@ -284,6 +284,8 @@ final class PermissionCodes
 
     public const INTERNAL_CRM_MANAGE = 'internal.crm.manage';
 
+    public const INTERNAL_CRM_CONFIGURE = 'internal.crm.configure';
+
     public const INTERNAL_USERS_VIEW = 'internal.users.view';
 
     public const INTERNAL_USERS_CREATE = 'internal.users.create';
@@ -607,6 +609,7 @@ final class PermissionCodes
             self::INTERNAL_CRM_CREATE,
             self::INTERNAL_CRM_EDIT,
             self::INTERNAL_CRM_MANAGE,
+            self::INTERNAL_CRM_CONFIGURE,
             self::INTERNAL_USERS_VIEW,
             self::INTERNAL_USERS_CREATE,
             self::INTERNAL_USERS_EDIT,

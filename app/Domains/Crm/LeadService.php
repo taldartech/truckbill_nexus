@@ -7,15 +7,12 @@ use App\Domains\Crm\Enums\LeadSource;
 use App\Domains\Crm\Enums\LeadStatus;
 use App\Domains\Crm\Exceptions\CrmDomainException;
 use App\Domains\Identity\Enums\IdentityType;
-use App\Domains\Rbac\InternalAuthorization;
-use App\Domains\Rbac\PermissionCodes;
 use App\Domains\Subscription\Lifecycle\LeadTrialEntitlementSyncService;
 use App\Domains\Ulip\Support\CinNormalizer;
 use App\Models\Company;
 use App\Models\Crm\Lead;
 use App\Models\Crm\LeadActivity;
 use App\Models\Crm\LeadFollowUp;
-use App\Models\InternalRoleAssignment;
 use App\Models\User;
 use App\Support\Audit\AuditAction;
 use App\Support\Audit\AuditedTransaction;
@@ -36,6 +33,8 @@ final class LeadService
         private readonly AuditWriter $auditWriter = new AuditWriter,
         private readonly LeadCapturedNotifier $capturedNotifier = new LeadCapturedNotifier,
         private readonly LeadTrialEntitlementSyncService $trialSync = new LeadTrialEntitlementSyncService,
+        private readonly LeadAccess $leadAccess = new LeadAccess,
+        private readonly CrmLeadAssignmentSettings $assignmentSettings = new CrmLeadAssignmentSettings,
     ) {}
 
     /**
@@ -85,6 +84,9 @@ final class LeadService
         }
 
         $assigneeId = $attributes['assigned_to_user_id'] ?? null;
+        if ($assigneeId === null && ! $this->leadAccess->canAssign($actor)) {
+            $assigneeId = $actor->id;
+        }
         if ($assigneeId !== null) {
             $this->assertAssignableSalesUser((int) $assigneeId);
             if ((int) $assigneeId !== (int) $actor->id) {
@@ -123,6 +125,7 @@ final class LeadService
                 ]);
 
                 $this->recordActivity($lead, $actor, 'created', 'Lead created');
+                $lead = $this->assignmentSettings->applyToNewLead($lead, $actor);
                 $this->auditWriter->write(
                     AuditAction::Created,
                     Lead::class,
@@ -548,6 +551,7 @@ final class LeadService
                 $this->recordSystemActivity($lead, 'created', 'Lead captured from public website', [
                     'source_channel' => $channel,
                 ]);
+                $lead = $this->assignmentSettings->applyToNewLead($lead);
                 if ($remarks !== null && $remarks !== '') {
                     $this->recordSystemActivity($lead, 'website_enquiry', $remarks, [
                         'source_channel' => $channel,
@@ -868,7 +872,7 @@ final class LeadService
     private function assertCanAssign(User $actor): void
     {
         $this->assertInternalActor($actor);
-        if (! $this->isManagerOrAdmin($actor)) {
+        if (! $this->leadAccess->canAssign($actor)) {
             throw new CrmDomainException('Only Super Admin, Internal Admin, or CRM Managers may assign leads.');
         }
     }
@@ -876,8 +880,8 @@ final class LeadService
     private function assertCanDelete(User $actor): void
     {
         $this->assertInternalActor($actor);
-        if (! $this->isManagerOrAdmin($actor)) {
-            throw new CrmDomainException('Only Super Admin, Internal Admin, or CRM Managers may delete leads.');
+        if (! $this->leadAccess->canDelete($actor)) {
+            throw new CrmDomainException('Only Super Admin may delete leads.');
         }
     }
 
@@ -885,56 +889,15 @@ final class LeadService
     {
         $this->assertInternalActor($actor);
 
-        if ($this->isManagerOrAdmin($actor)) {
+        if ($this->leadAccess->canMutate($actor, $lead)) {
             return;
         }
 
-        if ($this->isReadOnlySupport($actor)) {
+        if ($this->leadAccess->isReadOnlySupport($actor)) {
             throw new CrmDomainException('Support users have read-only access to CRM leads.');
         }
 
-        if ((int) $lead->assigned_to_user_id !== (int) $actor->id) {
-            throw new CrmDomainException('Sales Executives may only mutate leads assigned to them.');
-        }
-    }
-
-    private function isManagerOrAdmin(User $actor): bool
-    {
-        if ($actor->isSuperAdmin() || $this->isInternalAdmin($actor)) {
-            return true;
-        }
-
-        return app(InternalAuthorization::class)->allows($actor, PermissionCodes::INTERNAL_CRM_MANAGE);
-    }
-
-    private function isReadOnlySupport(User $actor): bool
-    {
-        $auth = app(InternalAuthorization::class);
-
-        $isSupportRole = InternalRoleAssignment::query()
-            ->where('user_id', $actor->id)
-            ->whereNull('deactivated_at')
-            ->whereHas('role', fn ($q) => $q->where('slug', 'internal.support_executive'))
-            ->exists();
-
-        if (! $isSupportRole) {
-            return false;
-        }
-
-        return ! $auth->allowsAny($actor, [
-            PermissionCodes::INTERNAL_CRM_CREATE,
-            PermissionCodes::INTERNAL_CRM_EDIT,
-            PermissionCodes::INTERNAL_CRM_MANAGE,
-        ]);
-    }
-
-    private function isInternalAdmin(User $actor): bool
-    {
-        return InternalRoleAssignment::query()
-            ->where('user_id', $actor->id)
-            ->whereNull('deactivated_at')
-            ->whereHas('role', fn ($q) => $q->where('slug', 'internal.admin'))
-            ->exists();
+        throw new CrmDomainException('Sales Executives may only mutate leads assigned to them.');
     }
 
     private function assertAssignableSalesUser(int $userId): void
