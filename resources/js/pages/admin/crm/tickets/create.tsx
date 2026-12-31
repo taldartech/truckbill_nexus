@@ -95,7 +95,7 @@ export default function CrmTicketCreate({
                                 ))}
                             </select>
                         </div>
-                        <div className="space-y-2">
+                        <div className="space-y-2 md:col-span-2">
                             <Label htmlFor="due_at">Due date / time</Label>
                             <Input
                                 id="due_at"

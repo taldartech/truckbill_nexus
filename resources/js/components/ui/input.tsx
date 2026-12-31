@@ -35,11 +35,15 @@ function Input({
         // Prefer DateInput for filter bars; this keeps stray type="date" usable.
         type === "date" &&
           // Native date controls need block layout + visible overflow.
-          // Base `flex` / `overflow: clip` clips the calendar-picker indicator.
-          "block shrink-0 box-border overflow-visible pe-3 [color-scheme:light] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100",
+          // Base `flex` / `min-w-0` clips the calendar-picker indicator.
+          "block min-w-56 shrink-0 box-border overflow-visible pe-3 [color-scheme:light] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100",
+        type === "datetime-local" &&
+          "block min-w-72 shrink-0 box-border overflow-visible pe-3 [color-scheme:light] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100",
         className,
-        // Keep last so callers cannot clip date fields; width is fluid.
-        type === "date" && "block min-w-0 max-w-full overflow-visible",
+        // Keep last so callers cannot clip date fields with narrow widths.
+        type === "date" && "block min-w-56 max-w-full overflow-visible",
+        type === "datetime-local" &&
+          "block min-w-72 max-w-full overflow-visible",
       )}
       {...props}
     />

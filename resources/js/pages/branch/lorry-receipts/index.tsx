@@ -610,7 +610,7 @@ export default function LorryReceiptsIndex({
                             />
                             Awaiting hire
                         </label>
-                        <div className="flex max-w-full min-w-0 flex-[1_1_12rem] flex-col gap-1 sm:max-w-[14rem] sm:flex-none">
+                        <div className="flex max-w-full min-w-56 flex-[1_1_14rem] flex-col gap-1 sm:max-w-[14rem] sm:flex-none">
                             <Label
                                 htmlFor="lr-from-date"
                                 className="text-[11px] font-semibold text-slate-600"
@@ -625,7 +625,7 @@ export default function LorryReceiptsIndex({
                                 className="h-8 w-full text-xs"
                             />
                         </div>
-                        <div className="flex max-w-full min-w-0 flex-[1_1_12rem] flex-col gap-1 sm:max-w-[14rem] sm:flex-none">
+                        <div className="flex max-w-full min-w-56 flex-[1_1_14rem] flex-col gap-1 sm:max-w-[14rem] sm:flex-none">
                             <Label
                                 htmlFor="lr-to-date"
                                 className="text-[11px] font-semibold text-slate-600"

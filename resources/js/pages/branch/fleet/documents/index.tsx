@@ -985,7 +985,7 @@ export default function VehicleDocumentsIndex({
                                 ))}
                             </select>
                         </div>
-                        <div className="w-full max-w-full min-w-0 flex-[1_1_12rem] space-y-1 sm:max-w-[14rem]">
+                        <div className="w-full max-w-full min-w-56 flex-[1_1_14rem] space-y-1 sm:max-w-[14rem]">
                             <Label htmlFor="expiry_from">Expiry From</Label>
                             <Input
                                 id="expiry_from"
@@ -994,7 +994,7 @@ export default function VehicleDocumentsIndex({
                                 defaultValue={filters.expiry_from}
                             />
                         </div>
-                        <div className="w-full max-w-full min-w-0 flex-[1_1_12rem] space-y-1 sm:max-w-[14rem]">
+                        <div className="w-full max-w-full min-w-56 flex-[1_1_14rem] space-y-1 sm:max-w-[14rem]">
                             <Label htmlFor="expiry_to">Expiry To</Label>
                             <Input
                                 id="expiry_to"
