@@ -446,3 +446,11 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Inspected legacy Admin lead, note, activity, invitation, and user schemas against Nexus `crm_leads`, follow-ups, and activities. Mapping is in `docs/migrations/TRUCKBILL_ADMIN_LEAD_MIGRATION.md`.
 - Added read-only `legacy` connection, source-map tables, and `php artisan crm:migrate-legacy-leads` with dry-run default, `--apply`, `--limit`, `--resume`, and `--verify`.
 - Import writes Nexus rows directly so capture mail, trial creation, and existing-lead overwrites do not run. Soft-deleted source leads stay deleted. Production migration was not executed. Commit `90031d05`. No push.
+
+## 2026-12-31 — CRM lead access, automatic assignment, Super Admin role, Internal User edit
+
+- Sales Executives now see and mutate only leads assigned to them. Restrictions cover register, details, dashboard, follow-ups, notes, invitations, ULIP MCA duplicates, billing lead pickers, CRM ticket attachment, and direct URLs.
+- CRM Settings can enable automatic assignment of newly created unassigned leads to one active Internal user. Explicit assignments, existing leads, and legacy ETL writes are left unchanged.
+- Super Admin privilege moved from `users.is_super_admin` to protected role `internal.super_admin`. The migration preserves user IDs, credentials, and CRM assignments, then drops the flag.
+- Internal Users gained Edit for name, email, role, optional password, and status, with session revoke, cache invalidation, and last Super Admin protection.
+- Targeted CRM, RBAC, identity, seeder, ULIP MCA, and Internal User Pest passed on PostgreSQL `:5433`. Browser QA covered Super Admin Settings, Internal Users, Roles, and Sales Executive assigned-only access. See `docs/CRM_RBAC_ENHANCEMENTS.md`. Commits `1bb5fae1`, `0500a02b`, `d89bcbc1`, `fce98968`, `9ea6c008`, `50506d2d`. No push.
