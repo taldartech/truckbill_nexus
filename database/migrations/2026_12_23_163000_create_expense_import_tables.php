@@ -82,6 +82,7 @@ return new class extends Migration
 
             $table->foreign('company_id')->references('id')->on('companies')->restrictOnDelete();
             $table->unique(['company_id', 'fingerprint'], 'expense_import_fingerprints_unique');
+            $table->index('expense_id', 'expense_import_fingerprints_expense_idx');
         });
     }
 
