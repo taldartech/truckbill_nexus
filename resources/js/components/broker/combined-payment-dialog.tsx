@@ -882,6 +882,23 @@ export function CombinedPaymentDialog({ open, onOpenChange, urls }: Props) {
                                         />
                                     </div>
 
+                                    <div className="space-y-1">
+                                        <Label htmlFor="combined_remark">
+                                            Remarks / Reference
+                                        </Label>
+                                        <Input
+                                            id="combined_remark"
+                                            value={form.data.remark}
+                                            maxLength={2000}
+                                            onChange={(event) =>
+                                                form.setData(
+                                                    'remark',
+                                                    event.target.value,
+                                                )
+                                            }
+                                        />
+                                    </div>
+
                                     {isAdjustment ? (
                                         <p className="rounded-md border border-[#bae6fd] bg-[#f0f9ff] px-3 py-2 text-sm text-slate-700 sm:col-span-2 lg:col-span-3">
                                             Available Book Balance{' '}
@@ -987,23 +1004,6 @@ export function CombinedPaymentDialog({ open, onOpenChange, urls }: Props) {
                                             />
                                         </div>
                                     ) : null}
-
-                                    <div className="space-y-1 sm:col-span-2">
-                                        <Label htmlFor="combined_remark">
-                                            Remarks / Reference
-                                        </Label>
-                                        <Input
-                                            id="combined_remark"
-                                            value={form.data.remark}
-                                            maxLength={2000}
-                                            onChange={(event) =>
-                                                form.setData(
-                                                    'remark',
-                                                    event.target.value,
-                                                )
-                                            }
-                                        />
-                                    </div>
                                 </div>
 
                                 {form.errors.confirm_duplicate ? (

@@ -1,7 +1,8 @@
 /* Good Hires register — legacy freight_bookings/index density */
 .freight-bookings-index .app-index-table {
-    table-layout: fixed;
-    width: 100%;
+    table-layout: auto;
+    width: max-content;
+    min-width: 100%;
     font-size: 0.75rem;
 }
 
@@ -24,6 +25,12 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.freight-bookings-index .app-index-table thead th:last-child,
+.freight-bookings-index .app-index-table tbody td:last-child {
+    overflow: visible;
+    min-width: 8.5rem;
 }
 
 .freight-bookings-index .app-index-table tbody td.is-balance-due {
@@ -49,6 +56,7 @@
     align-items: center;
     justify-content: center;
     gap: 4px;
+    flex-wrap: nowrap;
 }
 
 .freight-bookings-index .app-index-filters--legacy {
@@ -85,9 +93,18 @@
     .app-index-filters--legacy
     input.broker-filter-control[type='date'] {
     box-sizing: border-box;
-    min-width: 14rem;
+    min-width: 10.25rem;
+    width: 10.25rem;
     max-width: 100%;
     padding-inline-end: 0.5rem;
+}
+
+.freight-bookings-index
+    .app-index-filters--legacy
+    .broker-filter-field--status
+    .broker-filter-control {
+    min-width: 7.25rem;
+    width: 7.25rem;
 }
 
 .freight-bookings-index
@@ -397,13 +414,6 @@
     padding: 0.65rem 1rem;
     border-top: 1px solid #e2e8f0;
     background: #fafafa;
-}
-
-@media (max-width: 1023.98px) {
-    .freight-bookings-index .app-index-table {
-        table-layout: auto;
-        min-width: 64rem;
-    }
 }
 
 @media (max-width: 639.98px) {

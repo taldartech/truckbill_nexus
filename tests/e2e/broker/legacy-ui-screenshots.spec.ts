@@ -134,7 +134,7 @@ test.describe('Broker legacy UI screenshots (Nexus)', () => {
         await checkbox.uncheck();
         const pendingMemoFilter = page.getByLabel('Pending Memo / POD');
         await pendingMemoFilter.check();
-        await page.getByRole('button', { name: 'Filter', exact: true }).click();
+        await page.getByRole('button', { name: 'Apply', exact: true }).click();
         await page
             .getByTestId('good-hires-register')
             .waitFor({ state: 'visible', timeout: 20_000 });

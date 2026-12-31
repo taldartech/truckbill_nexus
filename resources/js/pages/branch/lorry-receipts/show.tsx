@@ -1136,6 +1136,7 @@ export default function LorryReceiptShow({
                                             attachments={
                                                 documentDrawer.attachments
                                             }
+                                            layout="columns"
                                         />
                                     </div>
                                 </FbDetailCard>

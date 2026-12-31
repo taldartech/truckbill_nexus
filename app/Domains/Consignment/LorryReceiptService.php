@@ -238,7 +238,10 @@ final class LorryReceiptService
         }
 
         if ($withoutLorryHire) {
-            $builder->whereDoesntHave('lorryHire', fn ($query) => $query->whereNull('deleted_at'));
+            $builder
+                ->where('workflow_context', LrWorkflowContext::Broker->value)
+                ->where('status', LrStatus::Pending->value)
+                ->whereDoesntHave('lorryHire', fn ($query) => $query->whereNull('deleted_at'));
         }
 
         $direction = strtolower($sortDir) === 'asc' ? 'asc' : 'desc';

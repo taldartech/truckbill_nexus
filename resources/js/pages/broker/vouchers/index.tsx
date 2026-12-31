@@ -284,6 +284,14 @@ export default function VouchersIndex({
                         >
                             Filter
                         </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="h-8 px-3 text-xs"
+                            onClick={() => router.get(urls.index)}
+                        >
+                            Reset
+                        </Button>
                     </AppIndexFilters>
 
                     <div

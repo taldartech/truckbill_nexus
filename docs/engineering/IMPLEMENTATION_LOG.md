@@ -433,3 +433,9 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - **Pending:** reminder days before a paid subscription expires, Meta account setup, template approval and a live test. Credits (Phase 4) and customer-owned numbers (Phase 5) are not built.
 - Verification: focused Pest on PostgreSQL `:5433` with fake Meta responses, type and lint checks, and browser checks against a disposable database and a fake Meta server. No live WhatsApp message was sent. See `docs/WHATSAPP_INTEGRATION.md`.
 - Commits: `49e973dd`, `0bce5e12`, `b9553d93`, `5efe4c3a`, `58656d4b`, `4faf8fd6`, `991c6d90`, `c5bfa44a`. No push.
+
+## 2026-12-31 — PR #28 broker UI review
+
+- Kept Workflow and Ownership filters, register badges, Good Hires sort controls, Memo / POD navigation, and required voucher payment markers.
+- Accepted the awaiting-hire narrowing to pending Broker Bilties, GST Payable By alignment, Choose File highlight, voucher Reset, and layout-only Broker screens.
+- Discarded the renamed `package-lock.json`. Local merge only. No push.
