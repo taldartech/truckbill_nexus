@@ -30,7 +30,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
-use ZipArchive;
 
 require_once __DIR__.'/../../Support/AccountingHttpHelpers.php';
 require_once __DIR__.'/../../Support/OwnFleetTripHelpers.php';
@@ -806,4 +805,19 @@ test('expense statements above 5000 sheet rows are read and more than 2000 expen
     }
 
     bulkUpload($ctx, 'fastag', $tooMany)->assertStatus(422);
+});
+
+test('expense statements above 10000 sheet rows are rejected', function (): void {
+    $fx = bulkExpenseFixtures();
+    $ctx = $fx['ctx'];
+    $day = $fx['today'];
+
+    $csv = "Date & Time,Vehicle Number,Amount\n";
+    for ($i = 0; $i < 10000; $i++) {
+        $csv .= "{$day} 08:00,MH12TRIP0001,0\n";
+    }
+
+    bulkUpload($ctx, 'fastag', $csv)
+        ->assertStatus(422)
+        ->assertJsonPath('errors.file.0', 'The statement has more than 10000 rows. Split it into smaller files.');
 });
