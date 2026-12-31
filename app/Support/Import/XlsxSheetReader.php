@@ -360,6 +360,11 @@ final class XlsxSheetReader
 
     private function zipXml(ZipArchive $zip, string $name): ?SimpleXMLElement
     {
+        $stat = $zip->statName($name);
+        if (is_array($stat) && $stat['size'] > 15_000_000) {
+            return null;
+        }
+
         $contents = $zip->getFromName($name);
         if (! is_string($contents) || $contents === '') {
             return null;

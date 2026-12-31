@@ -17,6 +17,9 @@ final class SpreadsheetGridReader
 {
     public const int MAX_COLS = 80;
 
+    /** Sheet rows kept in memory, including skipped zero-amount lines. */
+    public const int MAX_ROWS = 10000;
+
     public function __construct(
         private readonly XlsxSheetReader $xlsx = new XlsxSheetReader,
         private readonly OleBiffSheetReader $biff = new OleBiffSheetReader,
@@ -41,12 +44,15 @@ final class SpreadsheetGridReader
 
         $grid = match ($extension) {
             'csv', 'txt' => $this->readCsv($path),
-            'xlsx' => $this->xlsx->grid($path, null),
+            'xlsx' => $this->xlsx->grid($path, self::MAX_ROWS + 1),
             default => $this->readXls($path),
         };
 
         if ($grid === null || $grid === []) {
             throw ValidationException::withMessages(['file' => 'The statement file is empty or could not be parsed.']);
+        }
+        if (count($grid) > self::MAX_ROWS) {
+            throw ValidationException::withMessages(['file' => 'The statement has more than '.self::MAX_ROWS.' rows. Split it into smaller files.']);
         }
 
         return $this->normalizeGrid($grid);
@@ -80,6 +86,9 @@ final class SpreadsheetGridReader
                     $row[] = trim((string) $cell);
                 }
                 $rows[] = $row;
+                if (count($rows) > self::MAX_ROWS) {
+                    throw ValidationException::withMessages(['file' => 'The statement has more than '.self::MAX_ROWS.' rows. Split it into smaller files.']);
+                }
             }
         } finally {
             fclose($handle);
@@ -95,10 +104,10 @@ final class SpreadsheetGridReader
     {
         $header = (string) file_get_contents($path, false, null, 0, 8);
         if (str_starts_with($header, 'PK')) {
-            return $this->xlsx->grid($path, null);
+            return $this->xlsx->grid($path, self::MAX_ROWS + 1);
         }
         if (str_starts_with($header, "\xD0\xCF\x11\xE0")) {
-            return $this->biff->grid($path, null);
+            return $this->biff->grid($path, self::MAX_ROWS + 1);
         }
 
         $contents = (string) file_get_contents($path);
@@ -114,7 +123,7 @@ final class SpreadsheetGridReader
             return $this->readCsv($path);
         }
 
-        return $this->biff->grid($path, null);
+        return $this->biff->grid($path, self::MAX_ROWS + 1);
     }
 
     /**
@@ -153,6 +162,9 @@ final class SpreadsheetGridReader
                 $col++;
             }
             $rows[] = $this->denseRow($cells);
+            if (count($rows) > self::MAX_ROWS) {
+                throw ValidationException::withMessages(['file' => 'The statement has more than '.self::MAX_ROWS.' rows. Split it into smaller files.']);
+            }
         }
 
         return $rows;
@@ -165,7 +177,7 @@ final class SpreadsheetGridReader
     {
         $previous = libxml_use_internal_errors(true);
         $dom = new DOMDocument;
-        $loaded = $dom->loadHTML($contents);
+        $loaded = $dom->loadHTML($contents, LIBXML_NONET);
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
         if (! $loaded) {
@@ -189,6 +201,9 @@ final class SpreadsheetGridReader
             }
             if ($cells !== []) {
                 $rows[] = $cells;
+            }
+            if (count($rows) > self::MAX_ROWS) {
+                throw ValidationException::withMessages(['file' => 'The statement has more than '.self::MAX_ROWS.' rows. Split it into smaller files.']);
             }
         }
 
