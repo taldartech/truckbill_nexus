@@ -1,6 +1,6 @@
 # Bulk Expense Upload
 
-**Status:** Implemented on `bulk_expense_upload`, rebased onto `development`  
+**Status:** Integrated onto `development` from PR #30  
 **Date:** 28 December 2026  
 **Authorization:** Product Owner request for Bulk Expense Upload, simplified to Fuel and FASTag.
 
@@ -24,7 +24,7 @@ Fuel needs Amount, or both Litres and Rate. When two of the three are given, the
 
 - **Provider statements:** header rows are found below statement preambles; common fuel-card and FASTag column names are recognised; totals, balances, recharges, credits, refunds, failed transactions and zero or negative amounts are ignored. Single-vehicle statements take the vehicle from the preamble. Mappings are reused for later files with identical headers.
 - **Dates:** DD/MM/YYYY by default; MM/DD/YYYY is used when the file proves it. Preview keeps only the chosen fuel date or FASTag date range. Rows on other dates are counted separately and are not shown.
-- **File size:** the statement is read in full. Preview is rejected when more than 2,000 expense rows remain after skipped rows and other dates are removed.
+- **File size:** uploads are limited to 10 MB. The statement is read up to 10,000 sheet rows, including skipped zero-amount lines. Preview is rejected when more than 2,000 expense rows remain after skipped rows and other dates are removed.
 - **Vehicles:** full registration, unique last four digits, or a masked registration.
 - **Trips:** eligible trips follow the `TripExpenseService` date window. Overlaps are narrowed by departure and arrival time, then expected end date, then active status. Remaining ambiguity is resolved by the user in the preview.
 - **Payment:** one optional **Paid from** account per upload, suggested from the previous upload of the same kind or a matching account name. The payment mode follows the account kind.
@@ -72,7 +72,7 @@ Fuel needs Amount, or both Litres and Rate. When two of the three are given, the
 1. Preview never creates financial records. Commit revalidates rows, then writes each expense, its fingerprint and the row status in one transaction.
 2. `TripExpenseService::add(..., keepStatementAmount: true)` is used only by bulk import, so new manual diesel expenses keep calculating amount from litres × rate.
 3. Only Fuel and FASTag batches are created.
-4. Spreadsheet reading uses existing Zip/CSV/OLE helpers. No new Composer package was added. Expense statements are not cut off at 5,000 sheet rows.
+4. Spreadsheet reading uses existing Zip/CSV/OLE helpers. No new Composer package was added. Expense statements may contain up to 10,000 sheet rows so skipped zero-amount lines can pass the previous 5,000-row master-import cutoff.
 5. More than 50 selected rows are committed on the existing queue. Preview rows, duplicate checks and selected-row updates run in chunks of 500.
 
 ## Verification

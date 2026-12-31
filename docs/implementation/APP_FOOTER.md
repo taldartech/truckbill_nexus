@@ -31,10 +31,10 @@ Print layouts remain footer-free.
 - Branding: **TruckBill — A Product of Fleetezee Private Limited**
 - Privacy Policy: `https://www.truckbill.in/policies/privacy-policy.html`
 - Terms & Conditions: `https://www.truckbill.in/policies/terms-and-conditions.html`
-- Help & Support: shown on authenticated layouts only; opens the panel My Tickets page
-    - Owner: `/help/tickets`
-    - Branch: `/support/tickets`
-    - Internal: `/admin/support/tickets`
+- Help & Support: shown on authenticated layouts only when the destination ticket page can be opened
+    - Owner outside a branch session: `/help/tickets`
+    - Branch: `/support/tickets` only with `platform.support` and `support.view`
+    - Internal: `/admin/support/tickets` only with `internal.support.view`
 - Contact Us: in-app modal with `SUPPORT_EMAIL`, primary phone `APP_FOOTER_PRIMARY_PHONE`, secondary phone `APP_FOOTER_SECONDARY_PHONE`, Mon – Sat 10:00 AM – 7:00 PM IST, and Product by Fleetezee Private Limited. The modal closes with the Close button.
 - Copyright: `© [current year] TruckBill. All rights reserved.`
 - Version: `v` plus the configured application version

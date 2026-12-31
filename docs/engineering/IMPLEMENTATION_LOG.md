@@ -380,13 +380,6 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Print preview, HTML print, and Unified PDF use the same header contact resolution. Company and branch master contacts are unchanged.
 - Verification: `InvoicePrintTermsTest.php` on PostgreSQL `:5433`; `npm run types:check`. Standard and classic print-preview HTML plus sample PDFs showed header contacts and Terms without phone or email lines. Authenticated browser login was not retried because developer DB demo hashes previously did not match `LOCAL_DEMO_PASSWORD`. Commit: `f2faa592`. No push.
 
-## 2026-12-29 — Shared application footer
-
-- Added one reusable application footer for authenticated layouts and auth screens. Branding, policy URLs, Help & Support navigation, Contact Us details, copyright year and application version are controlled from `config/app-footer.php`, `config/app.php` and `AppFooterPresenter`.
-- The footer sits flush on the bottom edge of the layout. Help & Support is hidden on login and authentication screens, and on authenticated layouts it opens the panel My Tickets page. Contact Us shows the support email, primary and secondary helpline numbers from `APP_FOOTER_PRIMARY_PHONE` and `APP_FOOTER_SECONDARY_PHONE`, working hours and Fleetezee product credit, and closes with the Close button. Privacy Policy and Terms & Conditions open the public TruckBill policy pages. The footer uses one row when branding, links and version fit, two rows when only branding and version fit together, and three rows on narrower screens. Labels stay on one line.
-- Print layouts remain without the footer. Demo seeders were unchanged because the footer is layout chrome, not domain fixture data.
-- Verification: Playwright login footer journey 5/5 (flush bottom edge, Help & Support hidden on login, Contact Us Close button without the header X, one-row / two-row / three-row layouts by available space); presenter Pest `no-db` passed; `npm run types:check` and `npm run build` passed. Full Pest needs disposable PostgreSQL, which was not running locally. `npm run check` still reports pre-existing format issues in `resources/js/lib/create-form-draft.ts` and `resources/js/pages/admin/ulip/mca/search.tsx`. See `docs/implementation/APP_FOOTER.md`.
-
 ## 2026-12-28 — Invoice print contacts and Bilty Client Reference Number
 
 - Invoice Print Configuration now stores optional phone and email for customer invoices. Values are company-level, snapshotted on issue, and printed under Terms & Conditions. Empty values are omitted. Company registered mobile and email are unchanged.
@@ -422,6 +415,13 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - General Expenses remain OwnFleet-only. Partload payment activity is Delivery Receipt and invoice receipt collection. No Razorpay, ULIP, mail, or WhatsApp calls.
 - Verification: `WorkflowDemoCompanySeederTest.php` and the DatabaseSeeder inventory assertion. No push.
 
+## 2026-12-29 — Shared application footer
+
+- Added one reusable application footer for authenticated layouts and auth screens. Branding, policy URLs, Help & Support navigation, Contact Us details, copyright year and application version are controlled from `config/app-footer.php`, `config/app.php` and `AppFooterPresenter`.
+- The footer sits flush on the bottom edge of the layout. Help & Support is hidden on login and authentication screens. After sign-in it opens only a ticket page the current user can load: Internal support with `internal.support.view`, Branch My Tickets in a branch session, or Owner My Tickets for a company owner. Contact Us shows the support email, primary and secondary helpline numbers from `APP_FOOTER_PRIMARY_PHONE` and `APP_FOOTER_SECONDARY_PHONE`, working hours and Fleetezee product credit, and closes with the Close button. Privacy Policy and Terms & Conditions open the public TruckBill policy pages only when the configured URL is HTTPS. The footer uses one row when branding, links and version fit, two rows when only branding and version fit together, and three rows on narrower screens. Labels stay on one line.
+- Print layouts remain without the footer. Demo seeders were unchanged because the footer is layout chrome, not domain fixture data.
+- Verification: Playwright login footer journey 5/5 on the source branch; local `AppFooterShareTest` 8/8 on PostgreSQL `:5433`. See `docs/implementation/APP_FOOTER.md`. Local merge `a668bf9f` and Help routing fix `a5c58430`. No push.
+
 ## 2026-12-30 — WhatsApp Cloud API integration, Phases 1 to 3
 
 - All Meta calls go through `App\Domains\WhatsApp\WhatsAppService`: template messages, media upload, template synchronization and phone numbers. Credentials come only from the environment. WhatsApp is off by default.
@@ -434,8 +434,9 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Verification: focused Pest on PostgreSQL `:5433` with fake Meta responses, type and lint checks, and browser checks against a disposable database and a fake Meta server. No live WhatsApp message was sent. See `docs/WHATSAPP_INTEGRATION.md`.
 - Commits: `49e973dd`, `0bce5e12`, `b9553d93`, `5efe4c3a`, `58656d4b`, `4faf8fd6`, `991c6d90`, `c5bfa44a`. No push.
 
-## 2026-12-31 — PR #28 broker UI review
+## 2026-12-31 — Open pull requests reviewed and merged locally
 
-- Kept Workflow and Ownership filters, register badges, Good Hires sort controls, Memo / POD navigation, and required voucher payment markers.
-- Accepted the awaiting-hire narrowing to pending Broker Bilties, GST Payable By alignment, Choose File highlight, voucher Reset, and layout-only Broker screens.
-- Discarded the renamed `package-lock.json`. Local merge only. No push.
+- PR #29 shared footer, PR #30 Fuel and FASTag bulk expense upload, PR #32 UI standardization, and PR #28 broker UI analysis were reviewed and merged into local `development`.
+- Reviewer corrections kept Help links on pages the user can open, bounded expense-statement parsing, restored required fleet dates and the partload bilty Reset, and rejected PR #28 deletions of register filters, badges, sort controls, Memo / POD navigation, and the lockfile rename.
+- Branch footer Help now requires `platform.support` and `support.view`, matching the ticket page and sidebar.
+- GitHub pull requests stay open until the Product Owner publishes. `main` was not changed. No push. See `docs/PRs/28.md`, `29.md`, `30.md` and `32.md`.

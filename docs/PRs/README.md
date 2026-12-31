@@ -86,3 +86,14 @@ Rohit Suthar’s `ulip_api_intigration` branch was merged locally into `developm
 ## Challan ULIP integration review — 24 December 2026
 
 charu’s `challan_ulip_integration` branch was merged locally into `development`. The developer review is [24.md](./24.md). GitHub PR #24 stays open until the Product Owner publishes. Absolute **no-push**.
+
+## Open PR local integration — 31 December 2026
+
+PRs #28, #29, #30 and #32 were reviewed and merged into local `development`. GitHub still shows them open until the Product Owner publishes. Absolute **no-push**. `main` was not changed.
+
+|  PR | Developer    | Review           | Local merge             |
+| --: | ------------ | ---------------- | ----------------------- |
+|  28 | charu        | [28.md](./28.md) | `8f1d95b1`              |
+|  29 | Rohit Suthar | [29.md](./29.md) | `a668bf9f` + `6d6382b4` |
+|  30 | Rohit Suthar | [30.md](./30.md) | `d564f293`              |
+|  32 | Rohit Suthar | [32.md](./32.md) | `7fb35537`              |
