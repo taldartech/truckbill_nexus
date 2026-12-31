@@ -75,6 +75,10 @@ export function buildAdminNavigation(options: {
             item('CRM Overview', '/admin/crm', LayoutDashboard, ['/admin/crm']),
         has('internal.crm.view', 'internal.crm.manage') &&
             item('Leads', '/admin/crm/leads', LifeBuoy, ['/admin/crm/leads']),
+        has('internal.crm.configure', 'internal.crm.manage') &&
+            item('Settings', '/admin/crm/settings', Settings, [
+                '/admin/crm/settings',
+            ]),
         // CRM ticket UI remains at /admin/crm/tickets (crm_compat) for bookmarks;
         // navigation consolidates into the platform Support workspace below.
     ]);

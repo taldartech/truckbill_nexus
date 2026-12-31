@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\CommunicationTemplateController;
 use App\Http\Controllers\Admin\CompanyEnquiryWebhookController;
 use App\Http\Controllers\Admin\CompanyLifecycleController;
 use App\Http\Controllers\Admin\Crm\CrmDashboardController;
+use App\Http\Controllers\Admin\Crm\CrmLeadAssignmentSettingsController;
 use App\Http\Controllers\Admin\Crm\LeadController as CrmLeadController;
 use App\Http\Controllers\Admin\Crm\LeadUlipVerificationController;
 use App\Http\Controllers\Admin\Crm\SupportTicketController as CrmSupportTicketController;
@@ -1314,6 +1315,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('/admin/crm', CrmDashboardController::class)
         ->name('admin.crm.dashboard');
+    Route::get('/admin/crm/settings', [CrmLeadAssignmentSettingsController::class, 'edit'])
+        ->name('admin.crm.settings.edit');
+    Route::put('/admin/crm/settings', [CrmLeadAssignmentSettingsController::class, 'update'])
+        ->name('admin.crm.settings.update');
     Route::get('/admin/summary-dashboard', SummaryDashboardController::class)
         ->name('admin.summary-dashboard');
     Route::get('/admin/crm/leads', [CrmLeadController::class, 'index'])
