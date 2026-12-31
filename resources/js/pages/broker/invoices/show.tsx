@@ -1,12 +1,13 @@
 import { Form, Head, Link, router } from '@inertiajs/react';
 import {
-    ArrowLeft,
     FileText,
+    Pencil,
     Printer,
     ReceiptText,
     RotateCcw,
+    Wallet,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
     ArchivedRecordBanner,
@@ -42,6 +43,7 @@ import InputError from '@/components/input-error';
 import { NumericInput } from '@/components/numeric-input';
 import { WorkspaceStatusBadge } from '@/components/workspace-status-badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDisplayToday, todayIsoDate } from '@/lib/dates';
 import { formatAmount, formatPercent } from '@/lib/display-format';
@@ -172,12 +174,16 @@ export default function BrokerInvoiceShow({
     return (
         <>
             <Head title={`Invoice ${invoice.invoice_number}`} />
-            <FbDetailPage title={`Invoice ${invoice.invoice_number}`}>
+            <FbDetailPage
+                title={`Invoice ${invoice.invoice_number}`}
+                backHref={urls.index}
+                backLabel={
+                    is_archived ? 'Back to Archived Invoices' : 'All invoices'
+                }
+            >
                 {is_archived ? (
                     <ArchivedRecordBanner
                         info={archived_info}
-                        backHref={urls.index}
-                        backLabel="Back to Archived Invoices"
                         recordLabel="invoice"
                         className="mb-3"
                     />
@@ -212,46 +218,32 @@ export default function BrokerInvoiceShow({
                                 }
                                 actions={
                                     <>
-                                        <AppIconAction
-                                            icon={ArrowLeft}
-                                            label={
-                                                is_archived
-                                                    ? 'Back to Archived Invoices'
-                                                    : 'All invoices'
-                                            }
-                                            href={urls.index}
-                                            variant="outline"
-                                            size="sm"
-                                        />
                                         {permissions.can_edit && urls.edit ? (
-                                            <Button
-                                                asChild
-                                                variant="outline"
+                                            <AppIconAction
+                                                icon={Pencil}
+                                                label="Edit invoice"
+                                                href={urls.edit}
+                                                variant="warning"
                                                 size="sm"
-                                            >
-                                                <Link href={urls.edit}>
-                                                    Edit invoice
-                                                </Link>
-                                            </Button>
+                                            />
                                         ) : null}
                                         {permissions.can_print && urls.print ? (
-                                            <Button
-                                                asChild
-                                                variant="info"
+                                            <AppIconAction
+                                                icon={Printer}
+                                                label="Print / Preview"
+                                                href={urls.print}
+                                                variant="outline"
                                                 size="sm"
-                                            >
-                                                <Link href={urls.print}>
-                                                    Print / Preview
-                                                </Link>
-                                            </Button>
+                                            />
                                         ) : null}
                                         {permissions.can_record_payment &&
                                         !cancelled &&
                                         Number(invoice.balance_due ?? 0) > 0 ? (
-                                            <Button
-                                                type="button"
+                                            <AppIconAction
+                                                icon={Wallet}
+                                                label="Receive Payment"
+                                                variant="default"
                                                 size="sm"
-                                                className="bg-[#2D8CFF] text-white hover:bg-[#2573d9]"
                                                 onClick={() => {
                                                     setTab('payments');
                                                     window.requestAnimationFrame(
@@ -270,9 +262,7 @@ export default function BrokerInvoiceShow({
                                                         },
                                                     );
                                                 }}
-                                            >
-                                                Receive Payment
-                                            </Button>
+                                            />
                                         ) : null}
                                     </>
                                 }
@@ -738,6 +728,36 @@ function InvoiceRemovalDialog({
     );
 }
 
+/** Payment form field; the fixed label row keeps side-by-side inputs level. */
+function PaymentField({
+    htmlFor,
+    label,
+    required,
+    action,
+    error,
+    children,
+}: {
+    htmlFor: string;
+    label: string;
+    required?: boolean;
+    action?: ReactNode;
+    error?: string;
+    children: ReactNode;
+}) {
+    return (
+        <div className="min-w-0 space-y-1.5">
+            <div className="flex min-h-6 items-center justify-between gap-2">
+                <Label htmlFor={htmlFor} required={required}>
+                    {label}
+                </Label>
+                {action}
+            </div>
+            {children}
+            <InputError message={error} />
+        </div>
+    );
+}
+
 function PaymentsPanel({
     invoice,
     permissions,
@@ -990,7 +1010,7 @@ function PaymentsPanel({
                     id="broker-invoice-payment-form"
                     action={urls.payment}
                     method="post"
-                    className="grid max-w-xl gap-3 rounded-lg border border-border p-4"
+                    className="grid gap-x-4 gap-y-3 rounded-lg border border-border p-4 sm:grid-cols-2"
                     onStart={() => setSubmitting(true)}
                     onFinish={() => setSubmitting(false)}
                     onSuccess={() => {
@@ -1015,7 +1035,7 @@ function PaymentsPanel({
                 >
                     {({ processing, errors }) => (
                         <>
-                            <div className="flex items-center justify-between">
+                            <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
                                 <h3 className="text-sm font-semibold">
                                     Receive Payment
                                 </h3>
@@ -1026,11 +1046,12 @@ function PaymentsPanel({
                                     )}
                                 </span>
                             </div>
-                            <div className="space-y-1.5">
-                                <div className="flex items-center justify-between gap-2">
-                                    <Label htmlFor="amount_received" required>
-                                        Amount received
-                                    </Label>
+                            <PaymentField
+                                htmlFor="amount_received"
+                                label="Amount received"
+                                required
+                                error={errors.amount_received}
+                                action={
                                     <button
                                         type="button"
                                         onClick={fillNetAmount}
@@ -1038,7 +1059,8 @@ function PaymentsPanel({
                                     >
                                         Fill Net
                                     </button>
-                                </div>
+                                }
+                            >
                                 <NumericInput
                                     id="amount_received"
                                     name="amount_received"
@@ -1047,28 +1069,25 @@ function PaymentsPanel({
                                     required
                                     value={amountReceived}
                                     onChange={setAmountReceived}
-                                    className="h-auto px-2 py-1.5 text-sm"
                                 />
-                                <InputError message={errors.amount_received} />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="payment_date">
-                                    Payment date
-                                </Label>
-                                <input
+                            </PaymentField>
+                            <PaymentField
+                                htmlFor="payment_date"
+                                label="Payment date"
+                                error={errors.payment_date}
+                            >
+                                <Input
                                     id="payment_date"
                                     name="payment_date"
                                     type="date"
                                     defaultValue={todayIso}
-                                    className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                 />
-                                <InputError message={errors.payment_date} />
-                            </div>
-                            <div className="space-y-1.5">
-                                <div className="flex items-center justify-between gap-2">
-                                    <Label htmlFor="tds_amount">
-                                        Customer TDS
-                                    </Label>
+                            </PaymentField>
+                            <PaymentField
+                                htmlFor="tds_amount"
+                                label="Customer TDS"
+                                error={errors.tds_amount}
+                                action={
                                     <div className="flex items-center gap-1.5 text-xs">
                                         <button
                                             type="button"
@@ -1085,7 +1104,8 @@ function PaymentsPanel({
                                             2%
                                         </button>
                                     </div>
-                                </div>
+                                }
+                            >
                                 <NumericInput
                                     id="tds_amount"
                                     name="tds_amount"
@@ -1093,14 +1113,13 @@ function PaymentsPanel({
                                     min={0}
                                     value={tdsAmount}
                                     onChange={setTdsAmount}
-                                    className="h-auto px-2 py-1.5 text-sm"
                                 />
-                                <InputError message={errors.tds_amount} />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="deduction_amount">
-                                    Deduction
-                                </Label>
+                            </PaymentField>
+                            <PaymentField
+                                htmlFor="deduction_amount"
+                                label="Deduction"
+                                error={errors.deduction_amount}
+                            >
                                 <NumericInput
                                     id="deduction_amount"
                                     name="deduction_amount"
@@ -1108,39 +1127,32 @@ function PaymentsPanel({
                                     min={0}
                                     value={deductionAmount}
                                     onChange={setDeductionAmount}
-                                    className="h-auto px-2 py-1.5 text-sm"
                                 />
-                                <InputError message={errors.deduction_amount} />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="deduction_reason">
-                                    Deduction reason
-                                </Label>
-                                <input
+                            </PaymentField>
+                            <PaymentField
+                                htmlFor="deduction_reason"
+                                label="Deduction reason"
+                                error={errors.deduction_reason}
+                            >
+                                <Input
                                     id="deduction_reason"
                                     name="deduction_reason"
-                                    className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
                                 />
-                                <InputError message={errors.deduction_reason} />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="payment_mode">
-                                    Payment mode
-                                </Label>
-                                <input
-                                    id="payment_mode"
-                                    name="payment_mode"
-                                    className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
-                                />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="bank_cash_account_id">
-                                    Bank / cash account
-                                </Label>
+                            </PaymentField>
+                            <PaymentField
+                                htmlFor="payment_mode"
+                                label="Payment mode"
+                            >
+                                <Input id="payment_mode" name="payment_mode" />
+                            </PaymentField>
+                            <PaymentField
+                                htmlFor="bank_cash_account_id"
+                                label="Bank / cash account"
+                            >
                                 <select
                                     id="bank_cash_account_id"
                                     name="bank_cash_account_id"
-                                    className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
+                                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                                 >
                                     <option value="">Optional</option>
                                     {bankCashAccounts.map((a) => (
@@ -1149,19 +1161,14 @@ function PaymentsPanel({
                                         </option>
                                     ))}
                                 </select>
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="reference">Reference</Label>
-                                <input
-                                    id="reference"
-                                    name="reference"
-                                    className="w-full rounded-md border border-border px-2 py-1.5 text-sm"
-                                />
-                            </div>
+                            </PaymentField>
+                            <PaymentField htmlFor="reference" label="Reference">
+                                <Input id="reference" name="reference" />
+                            </PaymentField>
                             <Button
                                 type="submit"
                                 disabled={processing}
-                                className="bg-[#2D8CFF] text-white hover:bg-[#2573d9]"
+                                className="bg-[#2D8CFF] text-white hover:bg-[#2573d9] sm:col-span-2 sm:justify-self-end"
                             >
                                 Receive Payment
                             </Button>

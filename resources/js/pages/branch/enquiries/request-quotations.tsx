@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Check, Loader2, Search, X } from 'lucide-react';
+import { Check, Loader2, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
@@ -258,14 +258,8 @@ export default function BranchEnquiryRequestQuotations({
             compact
             title={`Request Quotations — ${enquiry.enquiry_number}`}
             description={`${branch.name} · Select active Transporter masters only. Customer freight and internal pricing are not shared.`}
-            titleAddon={
-                <Button variant="outline" size="sm" asChild>
-                    <Link href={urls.show}>
-                        <ArrowLeft className="mr-1.5 size-3.5" />
-                        Back to Enquiry
-                    </Link>
-                </Button>
-            }
+            backHref={urls.show}
+            backLabel="Back to Enquiry"
             badges={<WorkspaceStatusBadge status={enquiry.status_label} />}
         >
             <Head title={`Request Quotations — ${enquiry.enquiry_number}`} />

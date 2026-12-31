@@ -55,10 +55,6 @@ import {
     type QuickCreatedCatalogueItem,
 } from '@/components/masters/quick-create-catalogue-sheet';
 import {
-    QuickCreatePartySheet,
-    type QuickCreatePartyRole,
-} from '@/components/masters/quick-create-party-sheet';
-import {
     QuickCreateStationSheet,
     type QuickCreatedStation,
 } from '@/components/masters/quick-create-station-sheet';
@@ -1030,8 +1026,6 @@ export default function LrForm({
     const [payeeConfirmOpen, setPayeeConfirmOpen] = useState(false);
     const suppressAgencyDefaultRef = useRef(false);
     const [payeeGateError, setPayeeGateError] = useState<string | null>(null);
-    const [headerQuickCreate, setHeaderQuickCreate] =
-        useState<QuickCreatePartyRole | null>(null);
     const [goodsTypes, setGoodsTypes] = useState<NamedOption[]>(
         () => formOptions.goodsTypes,
     );
@@ -3889,29 +3883,6 @@ export default function LrForm({
                 className={isOwnVehicle ? 'lrf-page--ownfleet' : undefined}
                 title={title}
                 backHref={urls.show ?? urls.index}
-                actions={
-                    urls.parties_store || urls.parties_create ? (
-                        <button
-                            type="button"
-                            className="text-xs font-medium text-[#2D8CFF] hover:underline"
-                            onClick={() => {
-                                if (urls.parties_store) {
-                                    setHeaderQuickCreate('customer');
-                                    return;
-                                }
-                                if (urls.parties_create) {
-                                    window.open(
-                                        urls.parties_create,
-                                        '_blank',
-                                        'noopener,noreferrer',
-                                    );
-                                }
-                            }}
-                        >
-                            + Add Customer
-                        </button>
-                    ) : undefined
-                }
             >
                 <datalist id="stations-list">
                     {stations.map((station) => (
@@ -6681,23 +6652,6 @@ export default function LrForm({
                         }
                     />
                 )}
-
-                {urls.parties_store && headerQuickCreate ? (
-                    <QuickCreatePartySheet
-                        open={headerQuickCreate !== null}
-                        onOpenChange={(open) => {
-                            if (!open) {
-                                setHeaderQuickCreate(null);
-                            }
-                        }}
-                        storeUrl={urls.parties_store}
-                        role={headerQuickCreate}
-                        onCreated={(party) => {
-                            setBillingCustomerId(party.id);
-                            setHeaderQuickCreate(null);
-                        }}
-                    />
-                ) : null}
 
                 {catalogueQuickCreate ? (
                     <QuickCreateCatalogueSheet

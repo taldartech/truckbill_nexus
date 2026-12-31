@@ -4,6 +4,7 @@ import {
     Disc,
     Plus,
     RefreshCw,
+    RotateCcw,
     Settings2,
     ShieldAlert,
     Trash2,
@@ -407,9 +408,32 @@ export default function FleetTyresIndex({
                                 </option>
                             ))}
                         </select>
-                        <Button type="submit" size="sm" variant="outline">
-                            Filter
-                        </Button>
+                        <div className="flex shrink-0 items-center gap-2">
+                            <Button
+                                type="submit"
+                                size="sm"
+                                variant="primary"
+                                className="h-9"
+                            >
+                                Apply
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-9"
+                                onClick={() =>
+                                    router.get(
+                                        links.index,
+                                        {},
+                                        { replace: true },
+                                    )
+                                }
+                            >
+                                <RotateCcw className="size-3.5" />
+                                Reset
+                            </Button>
+                        </div>
                     </AppIndexFilters>
 
                     <div className="overflow-x-auto rounded-lg border border-border">
@@ -848,7 +872,7 @@ export default function FleetTyresIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Serial Number *</Label>
+                                <Label required>Serial Number</Label>
                                 <Input
                                     value={registerForm.data.serial_number}
                                     onChange={(e) =>
@@ -887,7 +911,7 @@ export default function FleetTyresIndex({
                         </div>
                         <div className="grid grid-cols-3 gap-3">
                             <div className="space-y-1">
-                                <Label>Brand *</Label>
+                                <Label required>Brand</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={registerForm.data.brand}
@@ -919,7 +943,7 @@ export default function FleetTyresIndex({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label>Size *</Label>
+                                <Label required>Size</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={registerForm.data.size}
@@ -1196,7 +1220,7 @@ export default function FleetTyresIndex({
                         className="space-y-3"
                     >
                         <div className="space-y-1">
-                            <Label>Owned Vehicle *</Label>
+                            <Label required>Owned Vehicle</Label>
                             <select
                                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                 value={installForm.data.vehicle_id}
@@ -1224,7 +1248,7 @@ export default function FleetTyresIndex({
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Position *</Label>
+                                <Label required>Position</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={installForm.data.position_key}
@@ -1255,7 +1279,7 @@ export default function FleetTyresIndex({
                             </div>
                             <div className="space-y-1">
                                 <Label htmlFor="tyre-install-odometer">
-                                    Odometer (km) *
+                                    Odometer (km)
                                 </Label>
                                 <NumericInput
                                     id="tyre-install-odometer"
@@ -1322,7 +1346,7 @@ export default function FleetTyresIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Removal Date *</Label>
+                                <Label>Removal Date</Label>
                                 <Input
                                     type="date"
                                     value={removeForm.data.removed_at}
@@ -1332,12 +1356,11 @@ export default function FleetTyresIndex({
                                             e.target.value,
                                         )
                                     }
-                                    required
                                 />
                             </div>
                             <div className="space-y-1">
                                 <Label htmlFor="tyre-remove-odometer">
-                                    Odometer (km) *
+                                    Odometer (km)
                                 </Label>
                                 <NumericInput
                                     id="tyre-remove-odometer"
@@ -1354,7 +1377,7 @@ export default function FleetTyresIndex({
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Reason *</Label>
+                                <Label required>Reason</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={removeForm.data.removal_reason}
@@ -1373,7 +1396,7 @@ export default function FleetTyresIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Next Destination *</Label>
+                                <Label required>Next Destination</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={removeForm.data.next_destination}
@@ -1399,7 +1422,7 @@ export default function FleetTyresIndex({
                         </div>
                         {removeForm.data.next_destination === 'in_stock' ? (
                             <div className="space-y-1">
-                                <Label>Return Store *</Label>
+                                <Label required>Return Store</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={removeForm.data.return_store_id}
@@ -1465,7 +1488,7 @@ export default function FleetTyresIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Target Vehicle *</Label>
+                                <Label required>Target Vehicle</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={transferForm.data.target_vehicle_id}
@@ -1490,7 +1513,7 @@ export default function FleetTyresIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Target Position *</Label>
+                                <Label required>Target Position</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={
@@ -1520,7 +1543,7 @@ export default function FleetTyresIndex({
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Source Odometer (km) *</Label>
+                                <Label required>Source Odometer (km)</Label>
                                 <NumericInput
                                     decimals={1}
                                     value={transferForm.data.source_odometer_km}
@@ -1534,7 +1557,7 @@ export default function FleetTyresIndex({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label>Target Odometer (km) *</Label>
+                                <Label required>Target Odometer (km)</Label>
                                 <NumericInput
                                     decimals={1}
                                     value={transferForm.data.target_odometer_km}
@@ -1593,7 +1616,7 @@ export default function FleetTyresIndex({
                         className="space-y-3"
                     >
                         <div className="space-y-1">
-                            <Label>Retread Vendor *</Label>
+                            <Label required>Retread Vendor</Label>
                             <select
                                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                 value={sendRetreadForm.data.vendor_party_id}
@@ -1615,7 +1638,7 @@ export default function FleetTyresIndex({
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Retread Type *</Label>
+                                <Label required>Retread Type</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={sendRetreadForm.data.retread_type}
@@ -1634,7 +1657,7 @@ export default function FleetTyresIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Dispatch Date *</Label>
+                                <Label>Dispatch Date</Label>
                                 <Input
                                     type="date"
                                     value={sendRetreadForm.data.dispatch_date}
@@ -1644,7 +1667,6 @@ export default function FleetTyresIndex({
                                             e.target.value,
                                         )
                                     }
-                                    required
                                 />
                             </div>
                         </div>
@@ -1695,7 +1717,7 @@ export default function FleetTyresIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Return Store *</Label>
+                                <Label required>Return Store</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={
@@ -1717,7 +1739,7 @@ export default function FleetTyresIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Retread Cost *</Label>
+                                <Label required>Retread Cost</Label>
                                 <NumericInput
                                     decimals={2}
                                     min={0}
@@ -1777,7 +1799,7 @@ export default function FleetTyresIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Repair Type *</Label>
+                                <Label required>Repair Type</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={repairForm.data.repair_type}
@@ -1799,7 +1821,7 @@ export default function FleetTyresIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Repair Cost *</Label>
+                                <Label required>Repair Cost</Label>
                                 <NumericInput
                                     decimals={2}
                                     min={0}
@@ -1812,7 +1834,7 @@ export default function FleetTyresIndex({
                             </div>
                         </div>
                         <div className="space-y-1">
-                            <Label>Work Description *</Label>
+                            <Label required>Work Description</Label>
                             <Input
                                 value={repairForm.data.description}
                                 onChange={(e) =>
@@ -1870,7 +1892,7 @@ export default function FleetTyresIndex({
                         className="space-y-3"
                     >
                         <div className="space-y-1">
-                            <Label>Claim Reason *</Label>
+                            <Label required>Claim Reason</Label>
                             <Input
                                 value={submitWarrantyForm.data.claim_reason}
                                 onChange={(e) =>
@@ -1944,7 +1966,7 @@ export default function FleetTyresIndex({
                         className="space-y-3"
                     >
                         <div className="space-y-1">
-                            <Label>Outcome *</Label>
+                            <Label required>Outcome</Label>
                             <select
                                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                 value={resolveWarrantyForm.data.status}
@@ -1988,7 +2010,7 @@ export default function FleetTyresIndex({
                         ) : null}
                         {resolveWarrantyForm.data.status === 'rejected' ? (
                             <div className="space-y-1">
-                                <Label>Return Store *</Label>
+                                <Label>Return Store</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={
@@ -2060,7 +2082,7 @@ export default function FleetTyresIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Disposal Type *</Label>
+                                <Label required>Disposal Type</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={disposeForm.data.disposal_type}
@@ -2094,7 +2116,7 @@ export default function FleetTyresIndex({
                             </div>
                         </div>
                         <div className="space-y-1">
-                            <Label>Reason *</Label>
+                            <Label required>Reason</Label>
                             <select
                                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                 value={disposeForm.data.disposal_reason}
@@ -2113,7 +2135,7 @@ export default function FleetTyresIndex({
                             </select>
                         </div>
                         <div className="space-y-1">
-                            <Label>Supporting Document (Optional)</Label>
+                            <Label>Supporting Document</Label>
                             <Input
                                 type="file"
                                 onChange={(e) =>

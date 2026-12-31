@@ -461,11 +461,13 @@ export function snapshotNamedForm(
     const elements = Array.from(element.elements);
 
     for (const node of elements) {
-        if (!(
-            node instanceof HTMLInputElement ||
-            node instanceof HTMLSelectElement ||
-            node instanceof HTMLTextAreaElement
-        )) {
+        if (
+            !(
+                node instanceof HTMLInputElement ||
+                node instanceof HTMLSelectElement ||
+                node instanceof HTMLTextAreaElement
+            )
+        ) {
             continue;
         }
 

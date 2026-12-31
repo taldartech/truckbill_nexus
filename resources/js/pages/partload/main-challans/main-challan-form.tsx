@@ -622,19 +622,13 @@ export default function PartloadMainChallanForm({
             <AppIndexPage>
                 <AppIndexListCard
                     title={title}
+                    backHref={urls.index}
                     toolbar={
-                        <div className="flex gap-2">
-                            {mode === 'edit' && urls.show ? (
-                                <Button asChild variant="outline" size="sm">
-                                    <Link href={urls.show}>
-                                        View Main Challan
-                                    </Link>
-                                </Button>
-                            ) : null}
+                        mode === 'edit' && urls.show ? (
                             <Button asChild variant="outline" size="sm">
-                                <Link href={urls.index}>Back</Link>
+                                <Link href={urls.show}>View Main Challan</Link>
                             </Button>
-                        </div>
+                        ) : null
                     }
                 >
                     <Form

@@ -252,7 +252,7 @@ function CreateBiltyAction({ action }: { action: CreateAction }) {
             className="app-index-header-btn gap-1.5"
         >
             <Plus className="size-3.5" aria-hidden />
-            Add New Good Receipt (Bilty)
+            Add Bilty
         </Link>
     );
 }
@@ -1077,32 +1077,30 @@ export default function LorryReceiptsIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={lorryReceipts.meta}
-                            query={{
-                                lr_number: filters.lr_number || undefined,
-                                customer_party_id:
-                                    filters.customer_party_id || undefined,
-                                transporter_party_id:
-                                    filters.transporter_party_id || undefined,
-                                vehicle_id: filters.vehicle_id || undefined,
-                                status: filters.status || undefined,
-                                workflow_context:
-                                    filters.workflow_context || undefined,
-                                ownership: filters.ownership || undefined,
-                                without_lorry_hire:
-                                    filters.without_lorry_hire === '1'
-                                        ? '1'
-                                        : undefined,
-                                from_date: filters.from_date || undefined,
-                                to_date: filters.to_date || undefined,
-                                sort_by: activeSortBy,
-                                sort_dir: activeSortDir,
-                            }}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={lorryReceipts.meta}
+                        query={{
+                            lr_number: filters.lr_number || undefined,
+                            customer_party_id:
+                                filters.customer_party_id || undefined,
+                            transporter_party_id:
+                                filters.transporter_party_id || undefined,
+                            vehicle_id: filters.vehicle_id || undefined,
+                            status: filters.status || undefined,
+                            workflow_context:
+                                filters.workflow_context || undefined,
+                            ownership: filters.ownership || undefined,
+                            without_lorry_hire:
+                                filters.without_lorry_hire === '1'
+                                    ? '1'
+                                    : undefined,
+                            from_date: filters.from_date || undefined,
+                            to_date: filters.to_date || undefined,
+                            sort_by: activeSortBy,
+                            sort_dir: activeSortDir,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
 

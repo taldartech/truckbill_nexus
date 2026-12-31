@@ -4,8 +4,8 @@ import {
     CalendarClock,
     CheckCircle2,
     Plus,
+    RotateCcw,
     Settings2,
-    Wrench,
     XCircle,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -409,120 +409,133 @@ export default function MaintenanceIndex({
                 </p>
             ) : null}
 
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h1 className="flex items-center gap-2 text-base font-semibold md:text-lg">
-                        <Wrench className="size-5 text-primary" />
-                        Maintenance
-                    </h1>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                    <Button asChild size="sm" variant="outline">
-                        <Link href={links.schedules}>
-                            <CalendarClock className="mr-1.5 size-3.5" />
-                            Service Schedules
-                        </Link>
-                    </Button>
-                    {can_schedule ? (
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setMastersOpen(true)}
-                        >
-                            <Settings2 className="mr-1.5 size-3.5" />
-                            Categories &amp; Tasks
-                        </Button>
-                    ) : null}
-                    {can_schedule ? (
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openNewMaintenance('breakdown')}
-                        >
-                            <AlertTriangle className="mr-1.5 size-3.5 text-amber-600" />
-                            Report Breakdown
-                        </Button>
-                    ) : null}
-                    {can_complete || can_schedule ? (
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="primary"
-                            onClick={() => openNewMaintenance('quick')}
-                        >
-                            <Plus className="mr-1.5 size-3.5" />
-                            Quick Maintenance
-                        </Button>
-                    ) : null}
-                </div>
-            </div>
-
-            <AppIndexFilters onSubmit={applyFilter}>
-                <div className="min-w-[200px] flex-1 space-y-1">
-                    <Label className="text-xs">
-                        Search Record / Vehicle / Work
-                    </Label>
-                    <Input
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="MNT-00001, vehicle, invoice..."
-                    />
-                </div>
-                <div className="w-40 space-y-1">
-                    <Label className="text-xs">Workflow</Label>
-                    <select
-                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                        value={modeFilter}
-                        onChange={(e) => setModeFilter(e.target.value)}
-                    >
-                        <option value="">All Workflows</option>
-                        {options.workflow_modes.map((m) => (
-                            <option key={m.value} value={m.value}>
-                                {m.label}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-                <div className="w-40 space-y-1">
-                    <Label className="text-xs">Status</Label>
-                    <select
-                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                    >
-                        <option value="">All Statuses</option>
-                        {options.statuses.map((s) => (
-                            <option key={s.value} value={s.value}>
-                                {s.label}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-                <div className="w-44 space-y-1">
-                    <Label className="text-xs">Vehicle</Label>
-                    <select
-                        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-                        value={vehicleFilter}
-                        onChange={(e) => setVehicleFilter(e.target.value)}
-                    >
-                        <option value="">All vehicles</option>
-                        {options.vehicles.map((v) => (
-                            <option key={v.id} value={v.id}>
-                                {v.registration_number}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-                <Button type="submit" size="sm" variant="secondary">
-                    Apply
-                </Button>
-            </AppIndexFilters>
-
             <AppIndexListCard
                 title={`Maintenance Register (${records.meta.total})`}
+                titleAs="h1"
+                toolbar={
+                    <div className="flex flex-wrap gap-2">
+                        <Button asChild size="sm" variant="outline">
+                            <Link href={links.schedules}>
+                                <CalendarClock className="mr-1.5 size-3.5" />
+                                Service Schedules
+                            </Link>
+                        </Button>
+                        {can_schedule ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setMastersOpen(true)}
+                            >
+                                <Settings2 className="mr-1.5 size-3.5" />
+                                Categories &amp; Tasks
+                            </Button>
+                        ) : null}
+                        {can_schedule ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => openNewMaintenance('breakdown')}
+                            >
+                                <AlertTriangle className="mr-1.5 size-3.5 text-amber-600" />
+                                Report Breakdown
+                            </Button>
+                        ) : null}
+                        {can_complete || can_schedule ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="primary"
+                                onClick={() => openNewMaintenance('quick')}
+                            >
+                                <Plus className="mr-1.5 size-3.5" />
+                                Quick Maintenance
+                            </Button>
+                        ) : null}
+                    </div>
+                }
             >
+                <AppIndexFilters onSubmit={applyFilter}>
+                    <div className="min-w-[200px] flex-1 space-y-1">
+                        <Label className="text-xs">
+                            Search Record / Vehicle / Work
+                        </Label>
+                        <Input
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="MNT-00001, vehicle, invoice..."
+                        />
+                    </div>
+                    <div className="w-40 space-y-1">
+                        <Label className="text-xs">Workflow</Label>
+                        <select
+                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                            value={modeFilter}
+                            onChange={(e) => setModeFilter(e.target.value)}
+                        >
+                            <option value="">All Workflows</option>
+                            {options.workflow_modes.map((m) => (
+                                <option key={m.value} value={m.value}>
+                                    {m.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="w-40 space-y-1">
+                        <Label className="text-xs">Status</Label>
+                        <select
+                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value)}
+                        >
+                            <option value="">All Statuses</option>
+                            {options.statuses.map((s) => (
+                                <option key={s.value} value={s.value}>
+                                    {s.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="w-44 space-y-1">
+                        <Label className="text-xs">Vehicle</Label>
+                        <select
+                            className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                            value={vehicleFilter}
+                            onChange={(e) => setVehicleFilter(e.target.value)}
+                        >
+                            <option value="">All vehicles</option>
+                            {options.vehicles.map((v) => (
+                                <option key={v.id} value={v.id}>
+                                    {v.registration_number}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                        <Button
+                            type="submit"
+                            size="sm"
+                            variant="primary"
+                            className="h-9"
+                        >
+                            Apply
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-9"
+                            onClick={() =>
+                                router.get(links.index, {}, { replace: true })
+                            }
+                        >
+                            <RotateCcw className="size-3.5" />
+                            Reset
+                        </Button>
+                    </div>
+                </AppIndexFilters>
+
                 <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-left text-xs">
                         <thead className="bg-muted/40 text-muted-foreground uppercase">
@@ -779,7 +792,7 @@ export default function MaintenanceIndex({
                     >
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                             <div className="space-y-1">
-                                <Label>Workflow Type *</Label>
+                                <Label required>Workflow Type</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={entryForm.data.workflow_mode}
@@ -812,7 +825,7 @@ export default function MaintenanceIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Vehicle *</Label>
+                                <Label required>Vehicle</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={entryForm.data.vehicle_id}
@@ -842,7 +855,7 @@ export default function MaintenanceIndex({
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label>Odometer (km) *</Label>
+                                <Label required>Odometer (km)</Label>
                                 <NumericInput
                                     decimals={1}
                                     min={0}
@@ -860,7 +873,7 @@ export default function MaintenanceIndex({
 
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                             <div className="space-y-1">
-                                <Label>Date *</Label>
+                                <Label>Date</Label>
                                 <Input
                                     type="date"
                                     value={entryForm.data.maintenance_date}
@@ -870,7 +883,6 @@ export default function MaintenanceIndex({
                                             e.target.value,
                                         )
                                     }
-                                    required
                                 />
                             </div>
                             <div className="space-y-1">
@@ -897,7 +909,7 @@ export default function MaintenanceIndex({
                                 </select>
                             </div>
                             <div className="space-y-1">
-                                <Label>Reusable Task Package</Label>
+                                <Label>Reusable Package</Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={entryForm.data.maintenance_task_id}
@@ -986,7 +998,7 @@ export default function MaintenanceIndex({
                         ) : null}
 
                         <div className="space-y-1">
-                            <Label>Work / Service Description *</Label>
+                            <Label required>Work / Service Description</Label>
                             <Input
                                 value={entryForm.data.work_description}
                                 onChange={(e) =>
@@ -1079,12 +1091,36 @@ export default function MaintenanceIndex({
                                         Part
                                     </Button>
                                 </div>
+                                {entryForm.data.parts.length > 0 ? (
+                                    <div className="grid grid-cols-12 gap-2">
+                                        <Label
+                                            required
+                                            className="col-span-4 text-xs"
+                                        >
+                                            Store
+                                        </Label>
+                                        <Label
+                                            required
+                                            className="col-span-5 text-xs"
+                                        >
+                                            Spare Part
+                                        </Label>
+                                        <Label
+                                            required
+                                            className="col-span-2 text-xs"
+                                        >
+                                            Qty
+                                        </Label>
+                                    </div>
+                                ) : null}
                                 {entryForm.data.parts.map((row, idx) => (
                                     <div
                                         key={idx}
                                         className="grid grid-cols-12 gap-2"
                                     >
                                         <select
+                                            aria-label="Part store"
+                                            required
                                             className="col-span-4 h-8 rounded border border-input bg-background px-1.5 text-xs"
                                             value={row.store_id}
                                             onChange={(e) => {
@@ -1108,6 +1144,8 @@ export default function MaintenanceIndex({
                                             ))}
                                         </select>
                                         <select
+                                            aria-label="Spare part"
+                                            required
                                             className="col-span-5 h-8 rounded border border-input bg-background px-1.5 text-xs"
                                             value={row.spare_part_id}
                                             onChange={(e) => {
@@ -1135,6 +1173,8 @@ export default function MaintenanceIndex({
                                             decimals={3}
                                             min={0.001}
                                             className="col-span-2 h-8 text-xs"
+                                            aria-label="Part quantity"
+                                            required
                                             value={row.quantity}
                                             onChange={(value) => {
                                                 const next = [
@@ -1308,7 +1348,9 @@ export default function MaintenanceIndex({
                         {entryForm.data.expense_attribution ===
                         'driver_paid' ? (
                             <div className="space-y-1">
-                                <Label className="text-xs">Driver *</Label>
+                                <Label required className="text-xs">
+                                    Driver
+                                </Label>
                                 <select
                                     className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                                     value={entryForm.data.driver_party_id}
@@ -1400,7 +1442,7 @@ export default function MaintenanceIndex({
                                                     Interval Days
                                                 </Label>
                                                 <NumericInput
-                                                    decimals={2}
+                                                    integer
                                                     min={1}
                                                     value={
                                                         entryForm.data
@@ -1594,7 +1636,7 @@ export default function MaintenanceIndex({
                     >
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label>Completion Date *</Label>
+                                <Label>Completion Date</Label>
                                 <Input
                                     type="date"
                                     value={completeForm.data.completed_date}
@@ -1604,11 +1646,10 @@ export default function MaintenanceIndex({
                                             e.target.value,
                                         )
                                     }
-                                    required
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label>Closing Odometer (km) *</Label>
+                                <Label required>Closing Odometer (km)</Label>
                                 <NumericInput
                                     decimals={1}
                                     min={0}
@@ -1680,7 +1721,7 @@ export default function MaintenanceIndex({
                                             Interval Days
                                         </Label>
                                         <NumericInput
-                                            decimals={2}
+                                            integer
                                             min={1}
                                             value={
                                                 completeForm.data.next_service
@@ -1776,7 +1817,9 @@ export default function MaintenanceIndex({
                         className="space-y-3"
                     >
                         <div className="space-y-1">
-                            <Label>Mandatory Cancellation Remark *</Label>
+                            <Label required>
+                                Mandatory Cancellation Remark
+                            </Label>
                             <Input
                                 value={cancelForm.data.cancelled_reason}
                                 onChange={(e) =>
@@ -1808,7 +1851,7 @@ export default function MaintenanceIndex({
                 </DialogContent>
             </Dialog>
 
-            {/* Categories & Reusable Task Masters Dialog */}
+            {/* Categories & Reusable  Masters Dialog */}
             <Dialog open={mastersOpen} onOpenChange={setMastersOpen}>
                 <DialogContent className="max-w-xl">
                     <DialogHeader>
@@ -1837,8 +1880,8 @@ export default function MaintenanceIndex({
                             className="flex flex-wrap items-end gap-2"
                         >
                             <div className="flex-1 space-y-1">
-                                <Label className="text-xs">
-                                    New Category Name *
+                                <Label required className="text-xs">
+                                    New Category Name
                                 </Label>
                                 <Input
                                     value={catForm.data.name}
@@ -1872,8 +1915,8 @@ export default function MaintenanceIndex({
                             className="grid grid-cols-2 gap-2 rounded-md border border-border p-3"
                         >
                             <div className="space-y-1">
-                                <Label className="text-xs">
-                                    Task Package Name *
+                                <Label required className="text-xs">
+                                    Task Package Name
                                 </Label>
                                 <Input
                                     value={taskForm.data.name}
@@ -1909,7 +1952,7 @@ export default function MaintenanceIndex({
                                     Suggested Days
                                 </Label>
                                 <NumericInput
-                                    decimals={2}
+                                    integer
                                     min={1}
                                     value={
                                         taskForm.data.recommended_interval_days

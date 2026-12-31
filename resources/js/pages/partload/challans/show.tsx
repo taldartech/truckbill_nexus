@@ -157,11 +157,10 @@ export default function PartloadChallanShow({
             <AppIndexPage>
                 <AppIndexListCard
                     title={`Challan ${challan.challan_number}`}
+                    backHref={urls.index}
+                    backLabel="Register"
                     toolbar={
                         <div className="flex flex-wrap gap-2">
-                            <Button asChild variant="outline" size="sm">
-                                <Link href={urls.index}>Register</Link>
-                            </Button>
                             {urls.edit ? (
                                 <Button asChild variant="outline" size="sm">
                                     <Link href={urls.edit}>Edit</Link>

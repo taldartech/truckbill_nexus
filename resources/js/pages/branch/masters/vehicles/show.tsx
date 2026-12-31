@@ -372,12 +372,13 @@ export default function VehicleShow({
     return (
         <>
             <Head title={vehicle.registration_number} />
-            <FbDetailPage>
+            <FbDetailPage
+                backHref={is_archived ? links.index : undefined}
+                backLabel="Back to Archived Trucks"
+            >
                 {is_archived ? (
                     <ArchivedRecordBanner
                         info={archived_info}
-                        backHref={links.index}
-                        backLabel="Back to Archived Trucks"
                         recordLabel="truck"
                         className="mb-3"
                     />

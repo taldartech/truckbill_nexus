@@ -354,13 +354,11 @@ export default function DriversIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={links.index}
-                            meta={drivers.meta}
-                            query={activeQuery(filters)}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={links.index}
+                        meta={drivers.meta}
+                        query={activeQuery(filters)}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
 

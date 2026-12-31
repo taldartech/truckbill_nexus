@@ -122,12 +122,11 @@ export default function SubscriptionInvoices({
                 company={company}
                 ownerPanelScope={ownerPanelScope}
                 section="Subscription invoices"
+                backHref={links.overview}
+                backLabel="Back to subscription"
             >
                 <p className="text-sm text-muted-foreground">{issuer_note}</p>
                 <div className="flex flex-wrap gap-2">
-                    <Button asChild variant="outline">
-                        <Link href={links.overview}>Back to subscription</Link>
-                    </Button>
                     {links.payments ? (
                         <Button asChild variant="outline">
                             <Link href={links.payments}>Payment History</Link>

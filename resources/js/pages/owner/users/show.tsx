@@ -100,6 +100,8 @@ export default function OwnerUsersShow({
                         </Button>
                     ) : null
                 }
+                backHref={links.index}
+                backLabel="Back to users"
             >
                 {flash?.success ? (
                     <p
@@ -368,9 +370,6 @@ export default function OwnerUsersShow({
                 ) : null}
 
                 <div className="flex flex-wrap gap-3">
-                    <Button asChild variant="secondary">
-                        <Link href={links.index}>Back to users</Link>
-                    </Button>
                     <Button asChild variant="ghost">
                         <Link href={links.dashboard}>Owner Panel</Link>
                     </Button>

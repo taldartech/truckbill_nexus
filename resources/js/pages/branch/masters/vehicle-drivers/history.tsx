@@ -1,5 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowLeft, RefreshCw, Truck, UserMinus, UserPlus } from 'lucide-react';
+import { RefreshCw, Truck, UserMinus, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import {
@@ -69,25 +69,18 @@ export default function VehicleDriverHistory({
         <>
             <Head title={`Driver History · ${vehicle.registration_number}`} />
             <AppIndexPage>
-                <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <Button asChild variant="outline" size="sm">
-                        <Link href={urls.index}>
-                            <ArrowLeft className="size-4" />
-                            Vehicle Drivers
-                        </Link>
-                    </Button>
-                    <Button asChild variant="outline" size="sm">
-                        <Link href={urls.vehicle}>
-                            <Truck className="size-4" />
-                            Vehicle Detail
-                        </Link>
-                    </Button>
-                </div>
-
                 <AppIndexListCard
                     title={`Driver Assignment History · ${vehicle.registration_number}`}
+                    backHref={urls.index}
+                    backLabel="Vehicle Drivers"
                     toolbar={
                         <div className="flex flex-wrap items-center gap-2">
+                            <Button asChild variant="outline" size="sm">
+                                <Link href={urls.vehicle}>
+                                    <Truck className="size-4" />
+                                    Vehicle Detail
+                                </Link>
+                            </Button>
                             {permissions.can_assign ? (
                                 <Button
                                     type="button"

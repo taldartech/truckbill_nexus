@@ -49,7 +49,12 @@ type Props = {
     page_total_amount: string;
     expenses: {
         data: ExpenseRow[];
-        meta: { current_page: number; last_page: number; total: number };
+        meta: {
+            current_page: number;
+            last_page: number;
+            per_page: number;
+            total: number;
+        };
     };
     form_options: {
         payment_modes: Option[];
@@ -280,13 +285,13 @@ export default function GeneralExpensesIndex({
                         </table>
                     </div>
 
-                    <div className="px-3 pb-3 sm:px-4 [&_nav]:items-center">
+                    {expenses.meta.total > 0 ? (
                         <TablePagination
                             baseUrl={links.index}
                             meta={expenses.meta}
                             query={filters}
                         />
-                    </div>
+                    ) : null}
                 </AppIndexListCard>
             </AppIndexPage>
 

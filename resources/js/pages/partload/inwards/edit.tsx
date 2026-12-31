@@ -1,9 +1,8 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import type { PartyOption } from '@/components/searchable-party-select';
 import type { StationSelectOption } from '@/components/searchable-station-select';
 import type { VehicleSelectOption } from '@/components/searchable-vehicle-select';
-import { Button } from '@/components/ui/button';
 import {
     PartloadInwardRegisterForm,
     type InwardRegisterDetail,
@@ -39,11 +38,7 @@ export default function PartloadInwardEdit({
             <AppIndexPage>
                 <AppIndexListCard
                     title={`Edit Inward ${inward.inward_number}`}
-                    toolbar={
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={urls.show}>Back</Link>
-                        </Button>
-                    }
+                    backHref={urls.show}
                 >
                     <PartloadInwardRegisterForm
                         mode="edit"

@@ -1,5 +1,5 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Eye, Filter, RotateCcw } from 'lucide-react';
+import { Head, router } from '@inertiajs/react';
+import { Eye, Filter, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { AppIconAction } from '@/components/app-icon-action';
 import {
@@ -83,15 +83,8 @@ export default function VehiclesArchivedIndex({
             <AppIndexPage>
                 <AppIndexListCard
                     title="Archived Trucks"
-                    toolbar={
-                        <Link
-                            href={links.active_index}
-                            className="app-index-header-btn gap-1.5"
-                        >
-                            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-                            Back to Vehicles
-                        </Link>
-                    }
+                    backHref={links.active_index}
+                    backLabel="Back to Vehicles"
                 >
                     <AppIndexFilters onSubmit={applyFilters}>
                         <div className="w-full space-y-1 sm:w-auto">
@@ -220,16 +213,14 @@ export default function VehiclesArchivedIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={links.index}
-                            meta={vehicles.meta}
-                            query={{
-                                q: filters.q || undefined,
-                                ownership: filters.ownership || undefined,
-                            }}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={links.index}
+                        meta={vehicles.meta}
+                        query={{
+                            q: filters.q || undefined,
+                            ownership: filters.ownership || undefined,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
         </>

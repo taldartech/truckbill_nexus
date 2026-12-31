@@ -889,17 +889,13 @@ export default function PartloadChallanForm({
             <AppIndexPage>
                 <AppIndexListCard
                     title={title}
+                    backHref={urls.index}
                     toolbar={
-                        <div className="flex gap-2">
-                            {mode === 'edit' && urls.show ? (
-                                <Button asChild variant="outline" size="sm">
-                                    <Link href={urls.show}>View Challan</Link>
-                                </Button>
-                            ) : null}
+                        mode === 'edit' && urls.show ? (
                             <Button asChild variant="outline" size="sm">
-                                <Link href={urls.index}>Back</Link>
+                                <Link href={urls.show}>View Challan</Link>
                             </Button>
-                        </div>
+                        ) : null
                     }
                 >
                     <Form
@@ -1240,7 +1236,7 @@ export default function PartloadChallanForm({
                                                                         id={`gr_${line.lineId}`}
                                                                         name={`gr_${line.lineId}`}
                                                                         label="GR / Bilty"
-                                                                        className="[&_label]:sr-only"
+                                                                        className="space-y-0 [&_[data-searchable-combobox-label-row]]:sr-only"
                                                                         options={optionsForLine(
                                                                             line.optionKey,
                                                                         )}

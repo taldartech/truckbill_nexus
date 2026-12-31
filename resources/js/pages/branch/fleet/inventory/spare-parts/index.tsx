@@ -1,5 +1,5 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Package, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Package, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
     AppIndexFilters,
@@ -278,14 +278,20 @@ export default function SparePartsIndex() {
                                 ))}
                             </select>
                         </div>
-                        <div className="flex items-end gap-2">
-                            <Button type="submit" size="sm" variant="secondary">
-                                Filter
+                        <div className="flex shrink-0 items-center gap-2">
+                            <Button
+                                type="submit"
+                                size="sm"
+                                variant="primary"
+                                className="h-9"
+                            >
+                                Apply
                             </Button>
                             <Button
                                 type="button"
                                 size="sm"
-                                variant="ghost"
+                                variant="outline"
+                                className="h-9"
                                 onClick={() => {
                                     setSearch('');
                                     setClassification('');
@@ -297,6 +303,7 @@ export default function SparePartsIndex() {
                                     );
                                 }}
                             >
+                                <RotateCcw className="size-3.5" />
                                 Reset
                             </Button>
                         </div>
@@ -437,9 +444,7 @@ export default function SparePartsIndex() {
                         <div className="grid gap-3 py-4">
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <Label htmlFor="sp-c-code">
-                                        Part Code *
-                                    </Label>
+                                    <Label htmlFor="sp-c-code">Part Code</Label>
                                     <Input
                                         id="sp-c-code"
                                         value={createForm.data.part_code}
@@ -457,9 +462,7 @@ export default function SparePartsIndex() {
                                     />
                                 </div>
                                 <div>
-                                    <Label htmlFor="sp-c-name">
-                                        Part Name *
-                                    </Label>
+                                    <Label htmlFor="sp-c-name">Part Name</Label>
                                     <Input
                                         id="sp-c-name"
                                         value={createForm.data.name}
@@ -479,8 +482,8 @@ export default function SparePartsIndex() {
                             </div>
                             <div className="grid grid-cols-3 gap-3">
                                 <div>
-                                    <Label htmlFor="sp-c-cls">
-                                        Classification *
+                                    <Label htmlFor="sp-c-cls" required>
+                                        Classification
                                     </Label>
                                     <select
                                         id="sp-c-cls"
@@ -506,7 +509,9 @@ export default function SparePartsIndex() {
                                     </select>
                                 </div>
                                 <div>
-                                    <Label htmlFor="sp-c-uom">UOM *</Label>
+                                    <Label htmlFor="sp-c-uom" required>
+                                        UOM
+                                    </Label>
                                     <select
                                         id="sp-c-uom"
                                         className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -737,9 +742,7 @@ export default function SparePartsIndex() {
                         <div className="grid gap-3 py-4">
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <Label htmlFor="sp-e-code">
-                                        Part Code *
-                                    </Label>
+                                    <Label htmlFor="sp-e-code">Part Code</Label>
                                     <Input
                                         id="sp-e-code"
                                         value={editForm.data.part_code}
@@ -756,9 +759,7 @@ export default function SparePartsIndex() {
                                     />
                                 </div>
                                 <div>
-                                    <Label htmlFor="sp-e-name">
-                                        Part Name *
-                                    </Label>
+                                    <Label htmlFor="sp-e-name">Part Name</Label>
                                     <Input
                                         id="sp-e-name"
                                         value={editForm.data.name}
@@ -837,7 +838,7 @@ export default function SparePartsIndex() {
                             </div>
                             <div>
                                 <Label htmlFor="sp-e-remark">
-                                    Audit Remark *
+                                    Audit Remark
                                 </Label>
                                 <Input
                                     id="sp-e-remark"

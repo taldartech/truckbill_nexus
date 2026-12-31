@@ -61,6 +61,8 @@ type Props = {
     buildSearchParams?: (query: string, selectedId: string) => URLSearchParams;
     mapResponse?: (json: unknown) => ComboboxOption[];
     required?: boolean;
+    /** Shows the required star without native validation (form checks it itself). */
+    requiredMark?: boolean;
     disabled?: boolean;
     clearable?: boolean;
     emptyMessage?: string;
@@ -192,6 +194,7 @@ export function SearchableCombobox({
     buildSearchParams,
     mapResponse,
     required = false,
+    requiredMark = false,
     disabled = false,
     clearable = true,
     emptyMessage = 'No options available.',
@@ -921,7 +924,7 @@ export function SearchableCombobox({
         >
             <Label
                 htmlFor={id}
-                required={required}
+                required={required || requiredMark}
                 className="min-w-0 truncate"
             >
                 {label}
@@ -969,7 +972,9 @@ export function SearchableCombobox({
                         aria-controls={listboxId}
                         aria-haspopup="listbox"
                         aria-labelledby={`${id}-label`}
-                        aria-required={required ? 'true' : undefined}
+                        aria-required={
+                            required || requiredMark ? 'true' : undefined
+                        }
                         aria-invalid={error ? 'true' : undefined}
                         aria-describedby={error ? `${id}-error` : undefined}
                         className={cn(

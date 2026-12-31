@@ -1,5 +1,5 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Pencil, Plus, Trash2, Warehouse } from 'lucide-react';
+import { Pencil, Plus, RotateCcw, Trash2, Warehouse } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
     AppIndexFilters,
@@ -191,14 +191,20 @@ export default function FleetStoresIndex() {
                                 Active stores only
                             </label>
                         </div>
-                        <div className="flex items-end gap-2">
-                            <Button type="submit" size="sm" variant="secondary">
+                        <div className="flex shrink-0 items-center gap-2">
+                            <Button
+                                type="submit"
+                                size="sm"
+                                variant="primary"
+                                className="h-9"
+                            >
                                 Apply
                             </Button>
                             <Button
                                 type="button"
                                 size="sm"
-                                variant="ghost"
+                                variant="outline"
+                                className="h-9"
                                 onClick={() => {
                                     setSearch('');
                                     setActiveOnly(false);
@@ -209,6 +215,7 @@ export default function FleetStoresIndex() {
                                     );
                                 }}
                             >
+                                <RotateCcw className="size-3.5" />
                                 Reset
                             </Button>
                         </div>
@@ -319,7 +326,7 @@ export default function FleetStoresIndex() {
                         <div className="grid gap-3 py-4">
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <Label htmlFor="c-code">Store Code *</Label>
+                                    <Label htmlFor="c-code">Store Code</Label>
                                     <Input
                                         id="c-code"
                                         value={createForm.data.store_code}
@@ -337,7 +344,7 @@ export default function FleetStoresIndex() {
                                     />
                                 </div>
                                 <div>
-                                    <Label htmlFor="c-name">Store Name *</Label>
+                                    <Label htmlFor="c-name">Store Name</Label>
                                     <Input
                                         id="c-name"
                                         value={createForm.data.name}
@@ -476,7 +483,7 @@ export default function FleetStoresIndex() {
                         <div className="grid gap-3 py-4">
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
-                                    <Label htmlFor="e-code">Store Code *</Label>
+                                    <Label htmlFor="e-code">Store Code</Label>
                                     <Input
                                         id="e-code"
                                         value={editForm.data.store_code}
@@ -493,7 +500,7 @@ export default function FleetStoresIndex() {
                                     />
                                 </div>
                                 <div>
-                                    <Label htmlFor="e-name">Store Name *</Label>
+                                    <Label htmlFor="e-name">Store Name</Label>
                                     <Input
                                         id="e-name"
                                         value={editForm.data.name}
@@ -585,7 +592,7 @@ export default function FleetStoresIndex() {
                                 Active
                             </label>
                             <div>
-                                <Label htmlFor="e-remark">Audit Remark *</Label>
+                                <Label htmlFor="e-remark">Audit Remark</Label>
                                 <Input
                                     id="e-remark"
                                     value={editForm.data.remark}

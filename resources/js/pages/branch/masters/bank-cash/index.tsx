@@ -175,16 +175,14 @@ export default function BankCashIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={links.index}
-                            meta={accounts.meta}
-                            query={{
-                                q: filters.q || undefined,
-                                kind: filters.kind || undefined,
-                            }}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={links.index}
+                        meta={accounts.meta}
+                        query={{
+                            q: filters.q || undefined,
+                            kind: filters.kind || undefined,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
         </>

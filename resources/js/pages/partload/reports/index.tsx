@@ -1,15 +1,16 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Download } from 'lucide-react';
-import {
-    AppIndexFilters,
-    AppIndexListCard,
-    AppIndexPage,
-} from '@/components/app-index-page';
+import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { DateRangeFilterFields } from '@/components/date-range-filter-fields';
+import {
+    IndexFilterBar,
+    IndexFilterField,
+    IndexFilterSelect,
+} from '@/components/index-filter-bar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { formatDisplayDate } from '@/lib/dates';
 import { formatAmount, formatWeightKg } from '@/lib/display-format';
 
 type SummaryMetric = {
@@ -116,6 +117,9 @@ export default function PartloadReportsIndex({
         if (col.format === 'weight_kg') {
             return formatWeightKg(raw);
         }
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+            return formatDisplayDate(raw);
+        }
         return raw;
     };
 
@@ -164,7 +168,7 @@ export default function PartloadReportsIndex({
                         </div>
                     }
                 >
-                    <div className="grid gap-3 border-b bg-muted/15 p-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-3 border-b bg-muted/15 p-4 lg:grid-cols-4">
                         {report.summary.map((metric) => (
                             <div
                                 key={metric.label}
@@ -180,111 +184,88 @@ export default function PartloadReportsIndex({
                         ))}
                     </div>
 
-                    <AppIndexFilters
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            const form = event.currentTarget;
-                            const val = (name: string) =>
-                                (
-                                    form.elements.namedItem(name) as
-                                        | HTMLInputElement
-                                        | HTMLSelectElement
-                                        | null
-                                )?.value ?? '';
+                    <IndexFilterBar
+                        onApply={(read) =>
                             router.get(
                                 urls.index,
                                 buildQuery({
-                                    from_date: val('from_date') || undefined,
-                                    to_date: val('to_date') || undefined,
-                                    station_id: val('station_id') || undefined,
-                                    party_id: val('party_id') || undefined,
+                                    from_date: read('from_date') || undefined,
+                                    to_date: read('to_date') || undefined,
+                                    station_id: read('station_id') || undefined,
+                                    party_id: read('party_id') || undefined,
                                     payment_term:
-                                        val('payment_term') || undefined,
-                                    search: val('search') || undefined,
+                                        read('payment_term') || undefined,
+                                    search: read('search') || undefined,
                                 }),
                                 { preserveState: true },
-                            );
-                        }}
+                            )
+                        }
+                        onReset={() =>
+                            router.get(
+                                urls.index,
+                                { report: filters.report },
+                                { replace: true },
+                            )
+                        }
                     >
-                        <DateRangeFilterFields
-                            fromDefaultValue={filters.from_date}
-                            toDefaultValue={filters.to_date}
-                        />
-                        <div className="space-y-1">
-                            <Label htmlFor="station_id">Station</Label>
-                            <select
-                                id="station_id"
-                                name="station_id"
-                                defaultValue={filters.station_id}
-                                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                            >
-                                <option value="">All Stations</option>
-                                {options.stations.map((s) => (
-                                    <option key={s.id} value={s.id}>
-                                        {s.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="party_id">Party</Label>
-                            <select
-                                id="party_id"
-                                name="party_id"
-                                defaultValue={filters.party_id}
-                                className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                            >
-                                <option value="">All Parties</option>
-                                {options.parties.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                        {p.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        {filters.report === 'bilty_register' ? (
-                            <div className="space-y-1">
-                                <Label htmlFor="payment_term">
-                                    Payment Term
-                                </Label>
-                                <select
-                                    id="payment_term"
-                                    name="payment_term"
-                                    defaultValue={filters.payment_term}
-                                    className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                                >
-                                    <option value="">All</option>
-                                    {options.paymentTerms.map((t) => (
-                                        <option key={t.value} value={t.value}>
-                                            {t.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        ) : null}
-                        <div className="space-y-1">
-                            <Label htmlFor="search">Search</Label>
+                        <IndexFilterField label="Search" htmlFor="search">
                             <Input
                                 id="search"
                                 name="search"
                                 defaultValue={filters.search}
                                 placeholder="No. / Party / Vehicle"
-                                className="h-9 w-44"
+                                className="h-9"
                             />
-                        </div>
-                        <Button type="submit" variant="outline" className="h-9">
-                            Apply
-                        </Button>
-                    </AppIndexFilters>
+                        </IndexFilterField>
+                        <DateRangeFilterFields
+                            fromDefaultValue={filters.from_date}
+                            toDefaultValue={filters.to_date}
+                        />
+                        <IndexFilterSelect
+                            id="station_id"
+                            label="Station"
+                            emptyLabel="All Stations"
+                            options={options.stations.map((station) => ({
+                                value: station.id,
+                                label: station.name,
+                            }))}
+                            defaultValue={filters.station_id}
+                            className="sm:w-40"
+                        />
+                        <IndexFilterSelect
+                            id="party_id"
+                            label="Party"
+                            emptyLabel="All Parties"
+                            options={options.parties.map((party) => ({
+                                value: party.id,
+                                label: party.name,
+                            }))}
+                            defaultValue={filters.party_id}
+                            className="sm:w-40"
+                        />
+                        {filters.report === 'bilty_register' ? (
+                            <IndexFilterSelect
+                                id="payment_term"
+                                label="Payment Term"
+                                emptyLabel="All"
+                                options={options.paymentTerms}
+                                defaultValue={filters.payment_term}
+                            />
+                        ) : null}
+                    </IndexFilterBar>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[920px] text-left text-sm">
-                            <thead className="border-b text-muted-foreground">
+                        <table className="app-index-table min-w-[920px] text-left [&_th]:whitespace-normal!">
+                            <thead>
                                 <tr>
                                     {report.columns.map((col) => (
                                         <th
                                             key={col.key}
-                                            className={`px-3 py-2 font-medium ${col.align === 'right' ? 'text-right' : 'text-left'}`}
+                                            className={
+                                                col.align === 'right'
+                                                    ? 'text-right'
+                                                    : undefined
+                                            }
                                         >
                                             {col.label}
                                         </th>
@@ -294,12 +275,11 @@ export default function PartloadReportsIndex({
                             <tbody>
                                 {report.rows.length === 0 ? (
                                     <tr>
-                                        <td
-                                            colSpan={report.columns.length}
-                                            className="px-3 py-8 text-center text-muted-foreground"
-                                        >
-                                            No Partload records match the
-                                            selected criteria.
+                                        <td colSpan={report.columns.length}>
+                                            <p className="app-index-empty">
+                                                No Partload records match the
+                                                selected criteria.
+                                            </p>
                                         </td>
                                     </tr>
                                 ) : (
@@ -311,7 +291,6 @@ export default function PartloadReportsIndex({
                                                     ? String(row.id)
                                                     : String(idx)
                                             }
-                                            className="border-b last:border-0"
                                         >
                                             {report.columns.map((col) => {
                                                 const val = formatCell(
@@ -329,7 +308,12 @@ export default function PartloadReportsIndex({
                                                 return (
                                                     <td
                                                         key={col.key}
-                                                        className={`px-3 py-2 ${col.align === 'right' ? 'text-right' : 'text-left'}`}
+                                                        className={
+                                                            col.align ===
+                                                            'right'
+                                                                ? 'text-right'
+                                                                : undefined
+                                                        }
                                                     >
                                                         {linkUrl ? (
                                                             <Link

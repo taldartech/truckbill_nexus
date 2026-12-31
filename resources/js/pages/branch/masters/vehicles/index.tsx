@@ -268,16 +268,14 @@ export default function VehiclesIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={links.index}
-                            meta={vehicles.meta}
-                            query={{
-                                q: filters.q || undefined,
-                                active: filters.active || undefined,
-                            }}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={links.index}
+                        meta={vehicles.meta}
+                        query={{
+                            q: filters.q || undefined,
+                            active: filters.active || undefined,
+                        }}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
             {links.bulk_upload && links.bulk_upload_template && bulkUpload ? (

@@ -394,13 +394,11 @@ export default function VouchersIndex({
                         </table>
                     </div>
 
-                    <div className="border-t border-[#e5e7eb] px-4 py-3">
-                        <TablePagination
-                            baseUrl={urls.index}
-                            meta={vouchers.meta}
-                            query={filterQuery}
-                        />
-                    </div>
+                    <TablePagination
+                        baseUrl={urls.index}
+                        meta={vouchers.meta}
+                        query={filterQuery}
+                    />
                 </AppIndexListCard>
             </AppIndexPage>
             {rowTransition?.next_status && rowTransition.urls.status ? (

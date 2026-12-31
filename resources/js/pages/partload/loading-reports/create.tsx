@@ -1,4 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Plus, Printer } from 'lucide-react';
 import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import { AppIndexListCard, AppIndexPage } from '@/components/app-index-page';
 import { CreateFormDraftClearButton } from '@/components/create-form-draft-actions';
@@ -608,13 +609,8 @@ export default function PartloadLoadingReportCreate({
             <AppIndexPage>
                 <AppIndexListCard
                     title="Generate Loading Report"
-                    toolbar={
-                        <Button asChild variant="outline" size="sm">
-                            <Link href={urls.pending_loading}>
-                                Pending Loading
-                            </Link>
-                        </Button>
-                    }
+                    backHref={urls.pending_loading}
+                    backLabel="Pending Loading"
                 >
                     <form
                         id={FORM_ID}
@@ -942,7 +938,7 @@ export default function PartloadLoadingReportCreate({
                                                             id={`gr_${line.lineId}`}
                                                             name={`gr_${line.lineId}`}
                                                             label="GR / Bilty"
-                                                            className="[&_label]:sr-only"
+                                                            className="space-y-0 [&_[data-searchable-combobox-label-row]]:sr-only"
                                                             options={optionsForLine(
                                                                 line.optionKey,
                                                             )}
@@ -1036,6 +1032,7 @@ export default function PartloadLoadingReportCreate({
                                     onClick={addEmptyLine}
                                     disabled={poolRows.length === 0}
                                 >
+                                    <Plus className="size-3.5" aria-hidden />
                                     Add Line
                                 </Button>
                             </div>
@@ -1097,6 +1094,7 @@ export default function PartloadLoadingReportCreate({
                                         submitting || filledLines.length === 0
                                     }
                                 >
+                                    <Printer className="size-4" aria-hidden />
                                     Print
                                 </Button>
                             </PartloadBiltyFormActions>

@@ -120,7 +120,7 @@ export function TablePagination({
 
     return (
         <nav
-            className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 sm:gap-4 sm:pt-4"
+            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-4"
             aria-label="Table pagination"
         >
             <p className="text-xs text-muted-foreground sm:text-sm">
@@ -137,7 +137,7 @@ export function TablePagination({
                     </Label>
                     <select
                         id="table-pagination-per-page"
-                        className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                        className="h-8 rounded-md border border-input bg-background px-2 text-sm"
                         value={perPage}
                         onChange={(event) =>
                             visit(1, Number(event.target.value))

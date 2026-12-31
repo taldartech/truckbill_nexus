@@ -1,18 +1,41 @@
 import type { ReactNode } from 'react';
 import { Gauge } from 'lucide-react';
+import { AppBackButton } from '@/components/app-back-button';
 import { formatPercent } from '@/lib/display-format';
 import { formatInr } from '@/lib/money';
 import { cn } from '@/lib/utils';
 
 export function TripDetailPage({
+    title,
+    backHref,
+    backLabel = 'Back',
     children,
     className,
 }: {
+    title?: string;
+    backHref?: string | null;
+    backLabel?: string;
     children: ReactNode;
     className?: string;
 }) {
     return (
         <div className={cn('trip-detail-page app-index-page', className)}>
+            {title || backHref ? (
+                <div className="app-page-header mb-3">
+                    {title ? (
+                        <h1 className="text-lg font-semibold text-slate-900">
+                            {title}
+                        </h1>
+                    ) : (
+                        <span />
+                    )}
+                    {backHref ? (
+                        <div className="app-page-header__actions">
+                            <AppBackButton href={backHref} label={backLabel} />
+                        </div>
+                    ) : null}
+                </div>
+            ) : null}
             {children}
         </div>
     );

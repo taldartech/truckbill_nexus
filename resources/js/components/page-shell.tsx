@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
+import { PageHeaderBackActions } from '@/components/app-back-button';
 import { AppCardHeader } from '@/components/app-card-header';
 import { FormSection as SharedFormSection } from '@/components/form-section';
 import { cn } from '@/lib/utils';
@@ -9,6 +10,8 @@ type PageShellProps = {
     /** Status badges rendered beside the title (never in the actions area). */
     badges?: ReactNode;
     actions?: ReactNode;
+    backHref?: string | null;
+    backLabel?: string;
     children: ReactNode;
     className?: string;
     /** Prefer full content width for operational pages. */
@@ -36,6 +39,8 @@ export function PageShell({
     description,
     badges,
     actions,
+    backHref,
+    backLabel = 'Back',
     children,
     className,
     width = 'full',
@@ -43,6 +48,14 @@ export function PageShell({
     compact = false,
     titleAddon,
 }: PageShellProps) {
+    const headerActions = (
+        <PageHeaderBackActions
+            actions={actions}
+            backHref={backHref}
+            backLabel={backLabel}
+        />
+    );
+
     return (
         <div
             className={cn(
@@ -54,7 +67,7 @@ export function PageShell({
                 className,
             )}
         >
-            {(title || actions) &&
+            {(title || actions || backHref) &&
                 (chrome === 'compact' ? (
                     <AppCardHeader
                         className="mb-1"
@@ -71,7 +84,9 @@ export function PageShell({
                         }
                         meta={description}
                         metaClassName="max-w-3xl text-[0.78rem]"
-                        actions={actions}
+                        actions={
+                            actions || backHref ? headerActions : undefined
+                        }
                         actionsClassName="gap-2"
                     />
                 ) : (
@@ -92,7 +107,9 @@ export function PageShell({
                         metaClassName={
                             compact ? 'max-w-3xl text-xs' : 'max-w-3xl'
                         }
-                        actions={actions}
+                        actions={
+                            actions || backHref ? headerActions : undefined
+                        }
                         actionsClassName="gap-2"
                     />
                 ))}

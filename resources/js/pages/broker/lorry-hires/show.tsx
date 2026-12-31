@@ -15,7 +15,6 @@ import {
     FbRouteCard,
 } from '@/components/fb-detail';
 import {
-    ArrowLeft,
     ExternalLink,
     FileText,
     PackageCheck,
@@ -374,7 +373,12 @@ export default function LorryHireShow({
     return (
         <>
             <Head title={`Lorry Hire ${lorryHire.hire_number}`} />
-            <FbDetailPage className="freight-booking-show">
+            <FbDetailPage
+                className="freight-booking-show"
+                title={`Lorry Hire ${lorryHire.hire_number}`}
+                backHref={urls.index}
+                backLabel="Back to list"
+            >
                 {lorryHire.status === 'cancelled' ? (
                     <div
                         className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
@@ -395,13 +399,6 @@ export default function LorryHireShow({
                                 title={`Good hire ${lorryHire.hire_number}`}
                                 actions={
                                     <>
-                                        <AppIconAction
-                                            icon={ArrowLeft}
-                                            label="Back to list"
-                                            href={urls.index}
-                                            variant="outline"
-                                            size="sm"
-                                        />
                                         <AppIconAction
                                             icon={FileText}
                                             label="Open bilty"

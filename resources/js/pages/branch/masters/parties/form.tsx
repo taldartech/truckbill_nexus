@@ -424,14 +424,9 @@ export default function PartyForm({
                         ? 'Enter driver contact details, licence information, and location.'
                         : 'Choose roles first, then enter contact details and only the information that applies to those roles.'
                 }
-                actions={
-                    <Button asChild variant="outline">
-                        <Link href={links.index}>
-                            {driverMasterContext
-                                ? 'Back to drivers'
-                                : 'Back to parties'}
-                        </Link>
-                    </Button>
+                backHref={links.index}
+                backLabel={
+                    driverMasterContext ? 'Back to drivers' : 'Back to parties'
                 }
             >
                 <Form
