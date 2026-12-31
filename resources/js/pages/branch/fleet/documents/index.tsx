@@ -201,8 +201,7 @@ function expiryCountdownLabel(row: VehicleDocumentRow): string {
     return `${row.days_until_expiry}d left`;
 }
 
-const ATTACHMENT_HINT =
-    'PDF / image files. Max file size: 2 MB.';
+const ATTACHMENT_HINT = 'PDF / image files. Max file size: 2 MB.';
 
 /**
  * Payment fields the server requires, depending on payment status and amount.
