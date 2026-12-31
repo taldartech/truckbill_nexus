@@ -84,6 +84,8 @@ Record date, fact, reason, affected modules and ADR/PR/issue when technology/ver
 
 ## Current status
 
+- **Legacy CRM lead migration pipeline (31 Dec 2026, local):** Nexus can dry-run, apply, resume, and verify a one-way import of `truckbill_admin` leads through `php artisan crm:migrate-legacy-leads`. Source access is a read-only `legacy` connection. Production apply is not executed. Mapping and runbook: `docs/migrations/TRUCKBILL_ADMIN_LEAD_MIGRATION.md`. Commit `90031d05`. No push.
+
 - Phase 0 is **formally approved and closed** (PO-APPROVE-001, 21 November 2026).
 - The six governing documents and supporting Phase 0 engineering package are the **approved implementation baseline**, subject to PO-EXCEPT-001.
 - PO-EXCEPT-001 **accepted**: Pending, Deferred and Proposed items remain open with existing statuses (not reclassified).

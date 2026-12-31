@@ -440,3 +440,9 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Reviewer corrections kept Help links on pages the user can open, bounded expense-statement parsing, restored required fleet dates and the partload bilty Reset, and rejected PR #28 deletions of register filters, badges, sort controls, Memo / POD navigation, and the lockfile rename.
 - Branch footer Help now requires `platform.support` and `support.view`, matching the ticket page and sidebar.
 - GitHub pull requests stay open until the Product Owner publishes. `main` was not changed. No push. See `docs/PRs/28.md`, `29.md`, `30.md` and `32.md`.
+
+## 2026-12-31 — TruckBill Admin CRM lead migration pipeline
+
+- Inspected legacy Admin lead, note, activity, invitation, and user schemas against Nexus `crm_leads`, follow-ups, and activities. Mapping is in `docs/migrations/TRUCKBILL_ADMIN_LEAD_MIGRATION.md`.
+- Added read-only `legacy` connection, source-map tables, and `php artisan crm:migrate-legacy-leads` with dry-run default, `--apply`, `--limit`, `--resume`, and `--verify`.
+- Import writes Nexus rows directly so capture mail, trial creation, and existing-lead overwrites do not run. Soft-deleted source leads stay deleted. Production migration was not executed. Commit `90031d05`. No push.
