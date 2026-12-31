@@ -4,7 +4,7 @@ import { ContactUsDialog } from '@/components/app-footer/contact-us-dialog';
 import { cn } from '@/lib/utils';
 
 const footerLinkClassName =
-    'shrink-0 font-medium whitespace-nowrap text-slate-600 hover:text-foreground';
+    'shrink-0 font-medium whitespace-nowrap text-muted-foreground hover:text-foreground';
 
 type FooterLayout = 'single' | 'double' | 'triple';
 
@@ -80,7 +80,7 @@ export function AppFooter({
                 data-testid="app-footer"
                 data-layout={layout}
                 className={cn(
-                    'sticky bottom-0 z-20 mt-auto shrink-0 border-t border-border bg-white px-2 py-1.5 text-slate-600 sm:px-3 md:px-4 md:py-2 print:hidden',
+                    'sticky bottom-0 z-20 mt-auto shrink-0 border-t border-border bg-background px-2 py-1.5 text-muted-foreground sm:px-3 md:px-4 md:py-2 print:hidden',
                     className,
                 )}
             >
@@ -142,7 +142,7 @@ export function AppFooter({
                                 'inline-flex shrink-0 flex-nowrap items-center gap-x-1 text-[0.6875rem] leading-none sm:gap-x-1.5 sm:text-xs',
                             )}
                         >
-                            {showHelp ? (
+                            {showHelp && footer.help.tickets_url ? (
                                 <>
                                     <Link
                                         href={footer.help.tickets_url}

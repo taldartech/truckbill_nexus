@@ -98,7 +98,11 @@ export function ContactUsDialog({
                     <div className="flex flex-col gap-3 rounded-lg border border-blue-200 bg-blue-50 p-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex min-w-0 items-center gap-3">
                             <a
-                                href={`tel:${contact.phones[0]?.tel ?? ''}`}
+                                href={
+                                    contact.phones[0]
+                                        ? `tel:${contact.phones[0].tel}`
+                                        : undefined
+                                }
                                 className="flex size-10 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-sm"
                                 title="Call helpline"
                             >

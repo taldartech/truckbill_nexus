@@ -28,7 +28,10 @@ test.describe('application footer', () => {
             'https://www.truckbill.in/policies/terms-and-conditions.html',
         );
 
-        const year = new Date().getFullYear();
+        const year = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Kolkata',
+            year: 'numeric',
+        }).format(new Date());
         await expect(
             footer.getByText(`© ${year} TruckBill. All rights reserved.`),
         ).toBeVisible();

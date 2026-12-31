@@ -4,7 +4,7 @@ export type AppFooterPhone = {
 };
 
 export type AppFooterHelp = {
-    tickets_url: string;
+    tickets_url: string | null;
 };
 
 export type AppFooterContact = {

@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace App\Support\Presentation;
 
+use App\Domains\Rbac\PermissionAuthorizer;
+use App\Domains\Rbac\PermissionCodes;
+use App\Models\Company;
 use App\Models\User;
 use App\Support\Workspace\WorkspaceSession;
 use Illuminate\Http\Request;
 
 final class AppFooterPresenter
 {
+    public function __construct(
+        private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
+    ) {}
+
     /**
      * @return array{
      *     product_name: string,
@@ -21,7 +28,7 @@ final class AppFooterPresenter
      *     version: string,
      *     version_label: string,
      *     help: array{
-     *         tickets_url: string
+     *         tickets_url: string|null
      *     },
      *     contact: array{
      *         subtitle: string,
@@ -40,13 +47,15 @@ final class AppFooterPresenter
         return [
             'product_name' => (string) config('app-footer.product_name', 'TruckBill'),
             'company_name' => (string) config('app-footer.company_name', 'Fleetezee Private Limited'),
-            'company_url' => (string) config('app-footer.company_url', 'https://fleetezee.com/'),
-            'privacy_url' => (string) config('app-footer.privacy_url'),
-            'terms_url' => (string) config('app-footer.terms_url'),
+            'company_url' => $this->httpsUrl((string) config('app-footer.company_url'), 'https://fleetezee.com/'),
+            'privacy_url' => $this->httpsUrl((string) config('app-footer.privacy_url'), 'https://www.truckbill.in/policies/privacy-policy.html'),
+            'terms_url' => $this->httpsUrl((string) config('app-footer.terms_url'), 'https://www.truckbill.in/policies/terms-and-conditions.html'),
             'copyright_year' => (int) now()->timezone((string) config('app.timezone'))->year,
             'version' => $version,
             'version_label' => 'v'.$version,
-            'help' => $this->helpLinks($request),
+            'help' => [
+                'tickets_url' => $this->helpTicketsUrl($request),
+            ],
             'contact' => [
                 'subtitle' => (string) config('app-footer.contact.subtitle'),
                 'intro' => (string) config('app-footer.contact.intro'),
@@ -59,27 +68,45 @@ final class AppFooterPresenter
     }
 
     /**
-     * @return array{tickets_url: string}
+     * Help opens the ticket list the current panel can actually show.
+     * Null hides the link when that page would return 403.
      */
-    private function helpLinks(Request $request): array
+    private function helpTicketsUrl(Request $request): ?string
     {
         $user = $request->user();
-
-        if ($user instanceof User && $user->isInternal()) {
-            return [
-                'tickets_url' => route('admin.support.tickets.index', absolute: false),
-            ];
+        if (! $user instanceof User || ! $user->isActive()) {
+            return null;
         }
 
-        if ($user instanceof User && $user->isCustomer() && WorkspaceSession::branchId($request) !== null) {
-            return [
-                'tickets_url' => route('branch.support.tickets.index', absolute: false),
-            ];
+        if ($user->isInternal()) {
+            return $this->authorizer->allowsInternal($user, PermissionCodes::INTERNAL_SUPPORT_VIEW)
+                ? route('admin.support.tickets.index', absolute: false)
+                : null;
         }
 
-        return [
-            'tickets_url' => route('owner.support.tickets.index', absolute: false),
-        ];
+        if (! $user->isCustomer()) {
+            return null;
+        }
+
+        if (WorkspaceSession::branchId($request) !== null) {
+            return route('branch.support.tickets.index', absolute: false);
+        }
+
+        $ownsCompany = Company::query()
+            ->where('owner_user_id', $user->id)
+            ->whereNull('deleted_at')
+            ->exists();
+
+        return $ownsCompany
+            ? route('owner.support.tickets.index', absolute: false)
+            : null;
+    }
+
+    private function httpsUrl(string $url, string $fallback): string
+    {
+        $url = trim($url);
+
+        return str_starts_with(strtolower($url), 'https://') ? $url : $fallback;
     }
 
     /**
