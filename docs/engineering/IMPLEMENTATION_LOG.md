@@ -345,6 +345,13 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Print preview, HTML print, and Unified PDF use the same header contact resolution. Company and branch master contacts are unchanged.
 - Verification: `InvoicePrintTermsTest.php` on PostgreSQL `:5433`; `npm run types:check`. Standard and classic print-preview HTML plus sample PDFs showed header contacts and Terms without phone or email lines. Authenticated browser login was not retried because developer DB demo hashes previously did not match `LOCAL_DEMO_PASSWORD`. Commit: `f2faa592`. No push.
 
+## 2026-12-29 — Shared application footer
+
+- Added one reusable application footer for authenticated layouts and auth screens. Branding, policy URLs, Help & Support navigation, Contact Us details, copyright year and application version are controlled from `config/app-footer.php`, `config/app.php` and `AppFooterPresenter`.
+- The footer sits flush on the bottom edge of the layout. Help & Support is hidden on login and authentication screens, and on authenticated layouts it opens the panel My Tickets page. Contact Us shows the support email, primary and secondary helpline numbers from `APP_FOOTER_PRIMARY_PHONE` and `APP_FOOTER_SECONDARY_PHONE`, working hours and Fleetezee product credit, and closes with the Close button. Privacy Policy and Terms & Conditions open the public TruckBill policy pages. The footer uses one row when branding, links and version fit, two rows when only branding and version fit together, and three rows on narrower screens. Labels stay on one line.
+- Print layouts remain without the footer. Demo seeders were unchanged because the footer is layout chrome, not domain fixture data.
+- Verification: Playwright login footer journey 5/5 (flush bottom edge, Help & Support hidden on login, Contact Us Close button without the header X, one-row / two-row / three-row layouts by available space); presenter Pest `no-db` passed; `npm run types:check` and `npm run build` passed. Full Pest needs disposable PostgreSQL, which was not running locally. `npm run check` still reports pre-existing format issues in `resources/js/lib/create-form-draft.ts` and `resources/js/pages/admin/ulip/mca/search.tsx`. See `docs/implementation/APP_FOOTER.md`.
+
 ## 2026-12-28 — Invoice print contacts and Bilty Client Reference Number
 
 - Invoice Print Configuration now stores optional phone and email for customer invoices. Values are company-level, snapshotted on issue, and printed under Terms & Conditions. Empty values are omitted. Company registered mobile and email are unchanged.

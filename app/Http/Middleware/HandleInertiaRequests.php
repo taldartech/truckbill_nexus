@@ -18,6 +18,7 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\InAppNotification;
 use App\Models\User;
+use App\Support\Presentation\AppFooterPresenter;
 use App\Support\Workspace\WorkspaceSession;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -93,6 +94,7 @@ class HandleInertiaRequests extends Middleware
             'workspace' => $this->workspaceShare($request, $user),
             'ulip' => app(UlipFeatureAvailability::class)->share(),
             'whatsapp' => ['enabled' => app(WhatsAppFeatureAvailability::class)->moduleEnabled()],
+            'appFooter' => app(AppFooterPresenter::class)->share($request),
         ];
     }
 
