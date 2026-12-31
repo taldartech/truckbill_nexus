@@ -49,6 +49,8 @@ Restrictions are applied on lead register and search, lead details, CRM dashboar
 
 No dedicated CRM lead report, export, or global lead search surface exists. Lead register search is the current report surface.
 
+Lead listing filters, including assignee and unassigned, are applied after `LeadAccess` visibility. Sales Executives cannot use query parameters to view another executive's leads or unassigned leads.
+
 ### Automatic lead assignment
 
 Internal Portal → CRM → Settings stores one singleton row in `crm_lead_assignment_settings`.
