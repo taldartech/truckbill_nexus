@@ -107,6 +107,7 @@ final class DefaultRolePermissionMatrix
     public static function internalDefaults(): array
     {
         return [
+            'internal.super_admin' => PermissionCodes::internalTeamCatalogue(),
             'internal.admin' => self::internalAdminCodes(),
             'internal.sales_executive' => self::salesExecutiveCodes(),
             'internal.support_executive' => [
@@ -141,6 +142,7 @@ final class DefaultRolePermissionMatrix
         $current = self::internalDefaults();
 
         return [
+            'internal.super_admin' => [],
             'internal.admin' => [],
             'internal.sales_executive' => [],
             'internal.support_executive' => $current['internal.support_executive'],
@@ -163,6 +165,7 @@ final class DefaultRolePermissionMatrix
     public static function defaultRoleDescriptions(): array
     {
         return [
+            'internal.super_admin' => 'Protected system role with complete Internal administrative access, including permissions introduced in future releases.',
             'internal.admin' => 'Day-to-day CRM, customer management, support, authorized subscription administration, and platform masters.',
             'internal.sales_executive' => 'CRM lead creation, updates, follow-ups, and permitted onboarding visibility.',
             'internal.support_executive' => 'View and respond to platform support tickets.',
@@ -196,6 +199,13 @@ final class DefaultRolePermissionMatrix
 
         if ($slug === 'internal.admin') {
             $matrices[] = self::except(self::internalAdminCodes(), self::whatsAppCodes());
+            $matrices[] = self::except(self::internalAdminCodes(), [
+                PermissionCodes::INTERNAL_CRM_CONFIGURE,
+            ]);
+            $matrices[] = self::except(self::internalAdminCodes(), [
+                PermissionCodes::INTERNAL_CRM_CONFIGURE,
+                PermissionCodes::INTERNAL_USERS_EDIT,
+            ]);
         }
 
         if (isset(self::customerLegacyBaseline()[$slug])) {
@@ -419,6 +429,7 @@ final class DefaultRolePermissionMatrix
             PermissionCodes::INTERNAL_CRM_CREATE,
             PermissionCodes::INTERNAL_CRM_EDIT,
             PermissionCodes::INTERNAL_CRM_MANAGE,
+            PermissionCodes::INTERNAL_CRM_CONFIGURE,
             PermissionCodes::INTERNAL_ONBOARDING_VIEW,
             PermissionCodes::INTERNAL_ONBOARDING_MANAGE,
             PermissionCodes::INTERNAL_SUPPORT_VIEW,
@@ -427,6 +438,7 @@ final class DefaultRolePermissionMatrix
             PermissionCodes::INTERNAL_SUPPORT_MANAGE,
             PermissionCodes::INTERNAL_SUPPORT_REPORTS,
             PermissionCodes::INTERNAL_USERS_VIEW,
+            PermissionCodes::INTERNAL_USERS_EDIT,
             PermissionCodes::INTERNAL_MASTERS_VIEW,
             PermissionCodes::INTERNAL_MASTERS_CREATE,
             PermissionCodes::INTERNAL_MASTERS_EDIT,
