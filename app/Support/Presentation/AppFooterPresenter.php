@@ -6,6 +6,9 @@ namespace App\Support\Presentation;
 
 use App\Domains\Rbac\PermissionAuthorizer;
 use App\Domains\Rbac\PermissionCodes;
+use App\Domains\Subscription\Entitlement\CompanyCapabilities;
+use App\Domains\Subscription\Entitlement\CompanyCapabilityResolver;
+use App\Models\Branch;
 use App\Models\Company;
 use App\Models\User;
 use App\Support\Workspace\WorkspaceSession;
@@ -15,6 +18,7 @@ final class AppFooterPresenter
 {
     public function __construct(
         private readonly PermissionAuthorizer $authorizer = new PermissionAuthorizer,
+        private readonly CompanyCapabilityResolver $capabilities = new CompanyCapabilityResolver,
     ) {}
 
     /**
@@ -88,8 +92,9 @@ final class AppFooterPresenter
             return null;
         }
 
-        if (WorkspaceSession::branchId($request) !== null) {
-            return route('branch.support.tickets.index', absolute: false);
+        $branch = WorkspaceSession::branch($request);
+        if ($branch instanceof Branch) {
+            return $this->branchHelpTicketsUrl($user, $branch);
         }
 
         $ownsCompany = Company::query()
@@ -99,6 +104,26 @@ final class AppFooterPresenter
 
         return $ownsCompany
             ? route('owner.support.tickets.index', absolute: false)
+            : null;
+    }
+
+    private function branchHelpTicketsUrl(User $user, Branch $branch): ?string
+    {
+        $company = Company::query()
+            ->whereKey($branch->company_id)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if (! $company instanceof Company) {
+            return null;
+        }
+
+        if (! $this->capabilities->allowsRead($company, CompanyCapabilities::PLATFORM_SUPPORT)) {
+            return null;
+        }
+
+        return $this->authorizer->allowsCustomer($user, PermissionCodes::SUPPORT_VIEW, $company, $branch)
+            ? route('branch.support.tickets.index', absolute: false)
             : null;
     }
 
