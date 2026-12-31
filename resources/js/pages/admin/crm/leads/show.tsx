@@ -1212,7 +1212,7 @@ export default function CrmLeadShow({
                             <FormSection
                                 title="Schedule follow-up"
                                 description="Schedule the next touchpoint."
-                                columns={2}
+                                columns={1}
                                 compact
                             >
                                 <div className="space-y-1">
@@ -1257,7 +1257,7 @@ export default function CrmLeadShow({
                                         </select>
                                     </div>
                                 ) : null}
-                                <div className="space-y-1 sm:col-span-2">
+                                <div className="space-y-1">
                                     <Label
                                         htmlFor="followup-notes"
                                         className="text-xs"
@@ -1271,7 +1271,7 @@ export default function CrmLeadShow({
                                         className={textareaClass}
                                     />
                                 </div>
-                                <div className="sm:col-span-2">
+                                <div>
                                     <Button
                                         type="submit"
                                         variant="default"

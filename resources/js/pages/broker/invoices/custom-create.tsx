@@ -7,6 +7,7 @@ import type { ConfirmationInfoItem } from '@/components/form-confirmation/confir
 import InputError from '@/components/input-error';
 import { SearchablePartySelect } from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
+import { DateInput } from '@/components/ui/date-input';
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
@@ -458,10 +459,9 @@ export default function BrokerCustomInvoiceCreate({
                                 <Label htmlFor="invoice_date">
                                     Invoice date
                                 </Label>
-                                <Input
+                                <DateInput
                                     id="invoice_date"
                                     name="invoice_date"
-                                    type="date"
                                     value={form.data.invoice_date}
                                     onChange={(e) =>
                                         form.setData(
@@ -476,10 +476,9 @@ export default function BrokerCustomInvoiceCreate({
                             </div>
                             <div className="space-y-2">
                                 <Label htmlFor="due_date">Due date</Label>
-                                <Input
+                                <DateInput
                                     id="due_date"
                                     name="due_date"
-                                    type="date"
                                     value={form.data.due_date}
                                     onChange={(e) =>
                                         form.setData('due_date', e.target.value)

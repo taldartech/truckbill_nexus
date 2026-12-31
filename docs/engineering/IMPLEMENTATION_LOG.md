@@ -379,3 +379,9 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Added `WorkflowDemoOperationsSeeder` for Broker, Partload, and OwnFleet masters already expanded by the company seeder, plus operational transactions, fleet assets, and accounting postings through domain services.
 - General Expenses remain OwnFleet-only. Partload payment activity is Delivery Receipt and invoice receipt collection. No Razorpay, ULIP, mail, or WhatsApp calls.
 - Verification: `WorkflowDemoCompanySeederTest.php` and the DatabaseSeeder inventory assertion. No push.
+
+## 2026-12-31 — Due Date calendar icon visibility
+
+- Native date fields no longer shrink below the width needed for the date value and calendar icon. Shared `Input` / `DateInput` styles, filter-bar date fields, and invoice Due Date controls keep a 14rem minimum width.
+- Invoice Details uses a two-column layout so Due Date is not squeezed on laptop screens. Browser-verified on Create Custom Invoice and FTL Create Invoice at 1280×800 and 1366×768.
+- CRM Schedule follow-up Due at is a datetime-local field. It now uses a full-width row and an 18rem minimum so the date, time, and calendar icon stay visible. Browser-verified on the CRM lead page at 1081×555. No push.

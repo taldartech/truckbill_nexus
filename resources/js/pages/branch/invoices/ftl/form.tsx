@@ -20,6 +20,7 @@ import {
     type PartyOption,
 } from '@/components/searchable-party-select';
 import { Button } from '@/components/ui/button';
+import { DateInput } from '@/components/ui/date-input';
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/numeric-input';
 import { Label } from '@/components/ui/label';
@@ -524,14 +525,13 @@ function InvoiceWorkspace({
                         description="Invoice Number is generated automatically; edit it to use a manual number."
                         tone="goods"
                     >
-                        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                        <div className="grid gap-4 sm:grid-cols-2">
                             <div className="space-y-1.5">
                                 <Label htmlFor="invoice_date" required>
                                     Invoice Date
                                 </Label>
-                                <Input
+                                <DateInput
                                     id="invoice_date"
-                                    type="date"
                                     value={details.invoice_date}
                                     required
                                     aria-invalid={
@@ -584,9 +584,8 @@ function InvoiceWorkspace({
                             </div>
                             <div className="space-y-1.5">
                                 <Label htmlFor="due_date">Due Date</Label>
-                                <Input
+                                <DateInput
                                     id="due_date"
-                                    type="date"
                                     value={details.due_date}
                                     min={details.invoice_date || undefined}
                                     aria-describedby="due_date_hint"

@@ -202,18 +202,28 @@
     }
 }
 
-/* Native date fields: value + calendar indicator stay visible without a rigid 14rem min-width. */
+/* Native date fields: keep the value and calendar indicator visible. */
 @layer base {
-    input[type='date'] {
+    input[type='date'],
+    input[type='datetime-local'] {
         display: block;
         box-sizing: border-box;
         width: 100%;
-        min-width: 0;
         max-width: 100%;
-        overflow: visible;
+        overflow: visible !important;
+        color-scheme: light;
     }
 
-    input[type='date']::-webkit-calendar-picker-indicator {
+    input[type='date'] {
+        min-width: 14rem;
+    }
+
+    input[type='datetime-local'] {
+        min-width: 18rem;
+    }
+
+    input[type='date']::-webkit-calendar-picker-indicator,
+    input[type='datetime-local']::-webkit-calendar-picker-indicator {
         opacity: 1;
         cursor: pointer;
         flex-shrink: 0;
