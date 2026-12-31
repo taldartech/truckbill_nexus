@@ -1305,6 +1305,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('admin.internal-users.index');
     Route::post('/admin/internal-users', [InternalUserController::class, 'store'])
         ->name('admin.internal-users.store');
+    Route::get('/admin/internal-users/{user}/edit', [InternalUserController::class, 'edit'])
+        ->name('admin.internal-users.edit');
+    Route::put('/admin/internal-users/{user}', [InternalUserController::class, 'update'])
+        ->name('admin.internal-users.update');
+    Route::post('/admin/internal-users/{user}/deactivate', [InternalUserController::class, 'deactivate'])
+        ->name('admin.internal-users.deactivate');
+    Route::post('/admin/internal-users/{user}/reactivate', [InternalUserController::class, 'reactivate'])
+        ->name('admin.internal-users.reactivate');
+    Route::delete('/admin/internal-users/{user}', [InternalUserController::class, 'destroy'])
+        ->name('admin.internal-users.destroy');
 
     Route::get('/admin/audit', [PlatformAuditController::class, 'index'])
         ->name('admin.audit.index');
