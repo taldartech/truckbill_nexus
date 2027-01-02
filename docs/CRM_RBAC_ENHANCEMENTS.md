@@ -62,6 +62,7 @@ Internal Portal → CRM → Settings stores one singleton row in `crm_lead_assig
 - An explicit authorized assignment is kept. Existing leads and legacy ETL writes are not rewritten.
 - If the configured user is inactive, deleted, or no longer eligible, new website leads stay unassigned and Settings shows a warning.
 - Automatic assignment is recorded as CRM activity `assigned` with `meta.automatic = true`.
+- After a website or webhook lead is created and automatically assigned, the assignee also receives the existing new-lead email. Super Admin and Internal Admin recipients stay the same. If the assignee is already one of those recipients, they receive one email. Unassigned website leads keep the previous admin-only recipients. Manual CRM create still sends no new-lead email. Mail dispatch failure does not undo lead creation or assignment.
 - Missing configuration or a missing table does not block lead creation.
 - Round-robin, workload, and territory rules are not included.
 

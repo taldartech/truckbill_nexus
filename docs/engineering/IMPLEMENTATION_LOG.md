@@ -481,3 +481,9 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - Manual CRM lead creation through `LeadService::create()` no longer queues `LeadCapturedMail`. Website enquiry and webhook capture still notify Super Admins and Internal Admins. Legacy migration writes still send no capture mail. Identification is by creation workflow, not the Lead Source field.
 - When a manually created lead has no selected executive, it is assigned to the logged-in creator. An authorized explicit assignee is kept. Sales Executives still cannot assign another user. Configurable automatic assignment remains for website and external capture only. Existing lead assignments are not rewritten.
 - Targeted Pest on PostgreSQL `:5433` covered manual create without notifications, self-assignment, authorized assignment, unauthorized sales assignment, website webhook notification and automatic assignment, follow-up scheduling, transactional email, public capture, legacy migration, CRM lead management, and listing parity. Commit `6eea09d0`. No push.
+
+## 2027-01-02 — CRM automatic assignment executive email
+
+- Website enquiry and webhook capture still notify Super Admins and Internal Admins with `LeadCapturedMail`. When automatic assignment assigns the new lead, the assigned executive is added to that recipient list unless they already receive the same alert.
+- Unassigned website leads keep the previous admin recipients. Manual CRM create still sends no new-lead email. Notification runs after lead creation and assignment commit. Mail dispatch failure is reported and does not roll back the lead or assignment.
+- Targeted Pest on PostgreSQL `:5433` covered assignee notification, admin duplicate prevention, unassigned website recipients, mail-dispatch failure, manual create silence, public capture, and automatic assignment. Commit `c7cdd3c7`. No push.
