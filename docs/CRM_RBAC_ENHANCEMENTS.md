@@ -41,6 +41,7 @@ Local commits:
 - Unassigned leads are hidden from Sales Executives.
 - Reassignment immediately removes the previous executive's access.
 - Assign or reassign remains Super Admin / Internal Admin / CRM manage.
+- Converted leads can be assigned or reassigned. Lost and Disqualified leads stay blocked. Assignment does not change lead status or the linked company, subscription, invoice, or payment records.
 - Delete remains Super Admin only.
 - Manual CRM create assigns the logged-in creator when no executive is selected. Sales Executives still cannot assign another user.
 - Duplicate detection still blocks conflicting emails. Sales Executives receive a generic duplicate or CIN conflict message, without the other lead's name or identifier.

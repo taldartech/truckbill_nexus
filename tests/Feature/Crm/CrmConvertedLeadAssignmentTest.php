@@ -129,7 +129,10 @@ test('authorized users can reassign a converted lead without changing customer r
     crmConvertedLogin($admin);
     $this->get(route('admin.crm.leads.show', $fixture['lead']))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->where('can_assign', true));
+        ->assertInertia(fn ($page) => $page
+            ->where('can_assign', true)
+            ->where('can_schedule_follow_up', false)
+            ->where('lead.status', 'converted'));
 
     $this->post(route('admin.crm.leads.assign', $fixture['lead']), [
         'assigned_to_user_id' => $salesB->id,
@@ -180,7 +183,9 @@ test('lost and disqualified leads cannot be reassigned', function (): void {
     crmConvertedLogin($sa);
     $this->get(route('admin.crm.leads.show', $lost->fresh()))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->where('can_assign', false));
+        ->assertInertia(fn ($page) => $page
+            ->where('can_assign', false)
+            ->where('can_schedule_follow_up', false));
     $this->post(route('admin.crm.leads.assign', $lost->fresh()), [
         'assigned_to_user_id' => $sales->id,
         'remark' => 'Should fail',

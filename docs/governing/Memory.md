@@ -84,6 +84,8 @@ Record date, fact, reason, affected modules and ADR/PR/issue when technology/ver
 
 ## Current status
 
+- **CRM converted lead assignment and lead view (2 Jan 2027, local):** Authorized CRM managers can assign or reassign Converted leads with the existing mandatory remark and audit. Lost and Disqualified remain blocked. `LeadStatus::isTerminal()` is unchanged. The lead view is a compact tabbed workspace with assignment, status, and follow-up in dialogs. Assignment commit `2c8c110a`. No push.
+
 - **CRM automatic assignment email (2 Jan 2027, local):** When a website or webhook lead is automatically assigned, the assignee also receives the existing new-lead email unless they are already an admin recipient. Unassigned website leads keep admin-only alerts. Manual CRM create still sends no new-lead email. Mail dispatch failure does not undo lead creation or assignment. Commit `c7cdd3c7`. No push.
 
 - **CRM manual lead create (2 Jan 2027, local):** Manual Internal CRM lead creation assigns the creator when no executive is selected and does not send new-lead notifications. Website enquiry and webhook capture keep `LeadCapturedMail` and configurable automatic assignment. Legacy migration still writes leads without capture side effects. Commit `6eea09d0`. No push.

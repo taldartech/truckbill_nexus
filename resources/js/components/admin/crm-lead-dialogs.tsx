@@ -1,4 +1,5 @@
 import { UserRound } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { ConfirmationBadge } from '@/components/form-confirmation/confirmation-badges';
 import { ConfirmationDialog } from '@/components/form-confirmation/confirmation-dialog';
 import {
@@ -14,8 +15,18 @@ import {
     useConfirmationVisit,
 } from '@/components/form-confirmation/use-confirmation-visit';
 import { MasterAuditRemarkDialog } from '@/components/masters/master-audit-remark-dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 const CLOSED_STATUSES = ['lost', 'disqualified'];
+
+const selectClass =
+    'flex h-8 w-full rounded-md border border-input bg-transparent px-2.5 text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
+
+const textareaClass =
+    'min-h-14 w-full rounded-md border border-input bg-transparent px-2.5 py-1.5 text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
+
+type AssignableUser = { id: number; name: string; email: string };
 
 export function leadStatusLabel(status: string): string {
     return status
@@ -108,18 +119,27 @@ export function LeadStatusDialog({
     url,
     lead,
     currentStatus,
-    nextStatus,
-    remark,
-    onChanged,
+    allowedTransitions,
 }: DialogBaseProps & {
     currentStatus: string;
-    nextStatus: string;
-    remark: string;
-    onChanged: () => void;
+    allowedTransitions: string[];
 }) {
     const { visit, handleOpenChange, close } = useLeadVisit(onOpenChange);
-    const closing = CLOSED_STATUSES.includes(nextStatus);
+    const [nextStatus, setNextStatus] = useState(allowedTransitions[0] ?? '');
+    const [remark, setRemark] = useState('');
+    const selectedStatus = allowedTransitions.includes(nextStatus)
+        ? nextStatus
+        : (allowedTransitions[0] ?? '');
+    const closing = CLOSED_STATUSES.includes(selectedStatus);
     const errors = errorMessages(visit.errors);
+
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+        setNextStatus(allowedTransitions[0] ?? '');
+        setRemark('');
+    }, [open, allowedTransitions]);
 
     return (
         <ConfirmationDialog
@@ -130,7 +150,9 @@ export function LeadStatusDialog({
             title="Change Lead Status"
             confirmLabel="Confirm Status Change"
             processing={visit.processing}
-            confirmDisabled={closing && remark.trim() === ''}
+            confirmDisabled={
+                selectedStatus === '' || (closing && remark.trim() === '')
+            }
             error={
                 errors.length > 0 ? (
                     <ConfirmationErrorSummary
@@ -144,17 +166,46 @@ export function LeadStatusDialog({
                 visit.submit(
                     'post',
                     url,
-                    { status: nextStatus, remark },
-                    {
-                        onSuccess: () => {
-                            close();
-                            onChanged();
-                        },
-                    },
+                    { status: selectedStatus, remark },
+                    { onSuccess: close },
                 )
             }
         >
             <LeadSection lead={lead} />
+            <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="space-y-1">
+                    <Label htmlFor="lead-status-dialog" className="text-xs">
+                        New status
+                    </Label>
+                    <select
+                        id="lead-status-dialog"
+                        className={selectClass}
+                        value={selectedStatus}
+                        onChange={(event) => setNextStatus(event.target.value)}
+                    >
+                        {allowedTransitions.map((status) => (
+                            <option key={status} value={status}>
+                                {leadStatusLabel(status)}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+                <div className="space-y-1">
+                    <Label
+                        htmlFor="lead-status-remark-dialog"
+                        className="text-xs"
+                    >
+                        Remark
+                    </Label>
+                    <Input
+                        id="lead-status-remark-dialog"
+                        className="h-8 text-xs"
+                        placeholder="Required for Disqualified/Lost"
+                        value={remark}
+                        onChange={(event) => setRemark(event.target.value)}
+                    />
+                </div>
+            </div>
             <ConfirmationStatusChange
                 current={
                     <ConfirmationBadge tone="neutral">
@@ -163,13 +214,9 @@ export function LeadStatusDialog({
                 }
                 next={
                     <ConfirmationBadge tone={closing ? 'danger' : 'info'}>
-                        {leadStatusLabel(nextStatus)}
+                        {leadStatusLabel(selectedStatus)}
                     </ConfirmationBadge>
                 }
-            />
-            <ConfirmationInfoGrid
-                columns={1}
-                items={[{ label: 'Remark', value: remark.trim() || '—' }]}
             />
             {closing ? (
                 <ConfirmationNotice
@@ -179,13 +226,231 @@ export function LeadStatusDialog({
                         'The lead leaves the active sales pipeline.',
                         ...(remark.trim() === ''
                             ? [
-                                  'A remark is required for this status. Go back and enter one.',
+                                  'A remark is required for this status. Enter one to continue.',
                               ]
                             : []),
                     ]}
                     testId="confirmation-consequences"
                 />
             ) : null}
+        </ConfirmationDialog>
+    );
+}
+
+/** Assign or reassign a CRM lead with a mandatory handover remark. */
+export function LeadAssignDialog({
+    open,
+    onOpenChange,
+    url,
+    lead,
+    assignableUsers,
+    currentAssigneeId,
+}: DialogBaseProps & {
+    assignableUsers: AssignableUser[];
+    currentAssigneeId: number | null;
+}) {
+    const { visit, handleOpenChange, close } = useLeadVisit(onOpenChange);
+    const [assigneeId, setAssigneeId] = useState(
+        currentAssigneeId !== null ? String(currentAssigneeId) : '',
+    );
+    const otherErrors = errorMessages(visit.errors, ['remark']);
+
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+        setAssigneeId(
+            currentAssigneeId !== null ? String(currentAssigneeId) : '',
+        );
+    }, [open, currentAssigneeId]);
+
+    return (
+        <ConfirmationDialog
+            open={open}
+            onOpenChange={handleOpenChange}
+            tone="update"
+            size="compact"
+            title="Assign Lead"
+            description="Route ownership with a mandatory remark."
+            confirmLabel="Confirm Assignment"
+            dismissLabel="Cancel"
+            processing={visit.processing}
+            confirmDisabled={assigneeId === ''}
+            error={
+                otherErrors.length > 0 ? (
+                    <ConfirmationErrorSummary
+                        subject="The assignment"
+                        errors={otherErrors}
+                        outcome="saved"
+                        hint={null}
+                    />
+                ) : undefined
+            }
+            reason={{
+                label: 'Assignment remark',
+                placeholder: 'Mandatory handover remark',
+                error: visit.errors.remark,
+            }}
+            onConfirm={(remark) =>
+                visit.submit(
+                    'post',
+                    url,
+                    {
+                        assigned_to_user_id: Number(assigneeId),
+                        remark: remark ?? '',
+                    },
+                    { onSuccess: close },
+                )
+            }
+        >
+            <LeadSection lead={lead} />
+            <div className="space-y-1">
+                <Label htmlFor="lead-assign-dialog" className="text-xs">
+                    Assignee
+                </Label>
+                <select
+                    id="lead-assign-dialog"
+                    className={selectClass}
+                    value={assigneeId}
+                    onChange={(event) => setAssigneeId(event.target.value)}
+                    required
+                >
+                    <option value="" disabled>
+                        Select internal user
+                    </option>
+                    {assignableUsers.map((user) => (
+                        <option key={user.id} value={user.id}>
+                            {user.name} ({user.email})
+                        </option>
+                    ))}
+                </select>
+            </div>
+        </ConfirmationDialog>
+    );
+}
+
+/** Schedule the next CRM follow-up. */
+export function LeadFollowUpDialog({
+    open,
+    onOpenChange,
+    url,
+    lead,
+    assignableUsers,
+    currentAssigneeId,
+    canChooseAssignee,
+}: DialogBaseProps & {
+    assignableUsers: AssignableUser[];
+    currentAssigneeId: number | null;
+    canChooseAssignee: boolean;
+}) {
+    const { visit, handleOpenChange, close } = useLeadVisit(onOpenChange);
+    const [dueAt, setDueAt] = useState('');
+    const [assigneeId, setAssigneeId] = useState(
+        currentAssigneeId !== null ? String(currentAssigneeId) : '',
+    );
+    const [notes, setNotes] = useState('');
+    const errors = errorMessages(visit.errors);
+
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+        setDueAt('');
+        setAssigneeId(
+            currentAssigneeId !== null ? String(currentAssigneeId) : '',
+        );
+        setNotes('');
+    }, [open, currentAssigneeId]);
+
+    return (
+        <ConfirmationDialog
+            open={open}
+            onOpenChange={handleOpenChange}
+            tone="create"
+            size="compact"
+            title="Schedule Follow-up"
+            description="Schedule the next touchpoint."
+            confirmLabel="Schedule Follow-up"
+            dismissLabel="Cancel"
+            processing={visit.processing}
+            confirmDisabled={dueAt.trim() === ''}
+            error={
+                errors.length > 0 ? (
+                    <ConfirmationErrorSummary
+                        subject="The follow-up"
+                        errors={errors}
+                        hint={null}
+                    />
+                ) : undefined
+            }
+            onConfirm={() =>
+                visit.submit(
+                    'post',
+                    url,
+                    {
+                        due_at: dueAt,
+                        notes,
+                        ...(canChooseAssignee && assigneeId !== ''
+                            ? { assigned_to_user_id: Number(assigneeId) }
+                            : {}),
+                    },
+                    { onSuccess: close },
+                )
+            }
+        >
+            <LeadSection lead={lead} />
+            <div className="space-y-2.5">
+                <div className="space-y-1">
+                    <Label htmlFor="lead-follow-up-due" className="text-xs">
+                        Due at
+                    </Label>
+                    <Input
+                        id="lead-follow-up-due"
+                        type="datetime-local"
+                        className="h-8 text-xs"
+                        value={dueAt}
+                        onChange={(event) => setDueAt(event.target.value)}
+                        required
+                    />
+                </div>
+                {canChooseAssignee ? (
+                    <div className="space-y-1">
+                        <Label
+                            htmlFor="lead-follow-up-assignee"
+                            className="text-xs"
+                        >
+                            Assignee
+                        </Label>
+                        <select
+                            id="lead-follow-up-assignee"
+                            className={selectClass}
+                            value={assigneeId}
+                            onChange={(event) =>
+                                setAssigneeId(event.target.value)
+                            }
+                        >
+                            <option value="">Lead assignee / me</option>
+                            {assignableUsers.map((user) => (
+                                <option key={user.id} value={user.id}>
+                                    {user.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                ) : null}
+                <div className="space-y-1">
+                    <Label htmlFor="lead-follow-up-notes" className="text-xs">
+                        Notes
+                    </Label>
+                    <textarea
+                        id="lead-follow-up-notes"
+                        rows={2}
+                        className={textareaClass}
+                        value={notes}
+                        onChange={(event) => setNotes(event.target.value)}
+                    />
+                </div>
+            </div>
         </ConfirmationDialog>
     );
 }

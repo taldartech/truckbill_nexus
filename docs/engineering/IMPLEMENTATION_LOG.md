@@ -482,6 +482,12 @@ Dated workstream records with verified local commit SHAs. Living product Memory 
 - When a manually created lead has no selected executive, it is assigned to the logged-in creator. An authorized explicit assignee is kept. Sales Executives still cannot assign another user. Configurable automatic assignment remains for website and external capture only. Existing lead assignments are not rewritten.
 - Targeted Pest on PostgreSQL `:5433` covered manual create without notifications, self-assignment, authorized assignment, unauthorized sales assignment, website webhook notification and automatic assignment, follow-up scheduling, transactional email, public capture, legacy migration, CRM lead management, and listing parity. Commit `6eea09d0`. No push.
 
+## 2027-01-02 — CRM converted lead assignment and compact lead view
+
+- Authorized Super Admin, Internal Admin, and CRM managers can assign previously unassigned Converted leads and reassign Converted leads. Lost and Disqualified remain blocked. Assignment still requires a remark and writes activity plus audit. Reassignment immediately updates Sales Executive visibility. Lead status and linked company, subscription, invoice, and payment records stay unchanged. `LeadStatus::isTerminal()` is unchanged and still blocks follow-up scheduling and other terminal workflows.
+- The CRM lead view is a compact workspace: header identity, status badge, assignee, and quick actions; tabs for Overview, Follow-ups, Activity, Onboarding, and Billing; assignment, status update, and follow-up creation in dialogs; Add Note stays in the header; campaign/UTM details are collapsible; converted customer and subscription details appear on Overview. ULIP verification and existing RBAC remain.
+- Targeted Pest on PostgreSQL `:5433` covered converted assignment, unassigned converted assignment, lost/disqualified blocks, sales visibility after reassignment, remark requirement, sales/access assignment, lead management actions, company workspace show props, and legacy CRM auth parity. Browser QA on `https://nexus.truckbill.test` covered Super Admin and Sales Executive lead view, dialogs, tabs, and RBAC. Assignment commit `2c8c110a`. No push.
+
 ## 2027-01-02 — CRM automatic assignment executive email
 
 - Website enquiry and webhook capture still notify Super Admins and Internal Admins with `LeadCapturedMail`. When automatic assignment assigns the new lead, the assigned executive is added to that recipient list unless they already receive the same alert.
