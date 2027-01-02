@@ -434,6 +434,8 @@ test('[LEG-ADM-01353..01362] leads index pagination sorting filtering follow-ups
         'source' => LeadSource::Referral->value,
         'interested_product' => InterestedProduct::OwnFleet->value,
     ]);
+    $service->update($sa, $alpha, ['assigned_to_user_id' => null]);
+    $alpha = $alpha->fresh();
     $service->transition($sa, $alpha, LeadStatus::Contacted, 'Called');
 
     $lost = $service->create($sa, [

@@ -134,9 +134,9 @@ test('replayed and appended website enquiries send no further lead alerts', func
     Mail::assertQueuedCount(2);
 });
 
-test('manual lead creation alerts other admins; updates and rejected duplicates send nothing', function () {
+test('manual lead creation sends no new-lead alerts; updates and rejected duplicates send nothing', function () {
     Mail::fake();
-    ['super' => $super, 'admin' => $admin] = mailRecipients();
+    ['super' => $super] = mailRecipients();
     $service = app(LeadService::class);
 
     $lead = $service->create($super, [
@@ -146,9 +146,7 @@ test('manual lead creation alerts other admins; updates and rejected duplicates 
         'interested_product' => InterestedProduct::OwnFleet,
     ]);
 
-    Mail::assertQueuedCount(1);
-    Mail::assertQueued(LeadCapturedMail::class, fn (LeadCapturedMail $mail) => $mail->hasTo($admin->email)
-        && $mail->createdByName === $super->name);
+    Mail::assertNothingQueued();
 
     $service->update($super, $lead, ['contact_name' => 'Manual Lead Renamed']);
     expect(fn () => $service->create($super, [
@@ -158,7 +156,7 @@ test('manual lead creation alerts other admins; updates and rejected duplicates 
         'interested_product' => InterestedProduct::OwnFleet,
     ]))->toThrow(CrmDomainException::class);
 
-    Mail::assertQueuedCount(1);
+    Mail::assertNothingQueued();
 });
 
 test('queued mail is released only after the business transaction commits', function () {

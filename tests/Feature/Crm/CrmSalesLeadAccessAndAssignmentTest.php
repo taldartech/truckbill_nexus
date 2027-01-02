@@ -133,28 +133,26 @@ test('internal admin cannot delete leads and sales executive cannot assign', fun
     $this->get(route('admin.crm.settings.edit'))->assertForbidden();
 });
 
-test('automatic assignment assigns new unassigned leads and leaves them unassigned when disabled or assignee inactive', function (): void {
+test('automatic assignment assigns new website leads and leaves them unassigned when disabled or assignee inactive', function (): void {
     $sa = User::factory()->superAdmin()->create();
     $sales = crmAccessSales($sa, 'auto.assign.'.uniqid().'@example.com');
     $settings = app(CrmLeadAssignmentSettings::class);
     $service = app(LeadService::class);
 
     $settings->update($sa, false, $sales->id);
-    $disabled = $service->create($sa, [
+    $disabled = $service->captureFromWebsite([
         'contact_name' => 'Disabled Auto',
         'email' => 'disabled.auto.'.uniqid().'@example.com',
-        'source' => LeadSource::Website->value,
         'interested_product' => InterestedProduct::Broker->value,
-    ]);
+    ])['lead'];
     expect($disabled->assigned_to_user_id)->toBeNull();
 
     $settings->update($sa, true, $sales->id);
-    $enabled = $service->create($sa, [
+    $enabled = $service->captureFromWebsite([
         'contact_name' => 'Enabled Auto',
         'email' => 'enabled.auto.'.uniqid().'@example.com',
-        'source' => LeadSource::Website->value,
         'interested_product' => InterestedProduct::Broker->value,
-    ]);
+    ])['lead'];
     expect($enabled->assigned_to_user_id)->toBe($sales->id)
         ->and($enabled->activities()->where('activity_type', 'assigned')->exists())->toBeTrue();
 
@@ -167,15 +165,22 @@ test('automatic assignment assigns new unassigned leads and leaves them unassign
     ]);
     expect($explicit->assigned_to_user_id)->toBe($sa->id);
 
+    $manual = $service->create($sa, [
+        'contact_name' => 'Manual Self',
+        'email' => 'manual.self.'.uniqid().'@example.com',
+        'source' => LeadSource::Referral->value,
+        'interested_product' => InterestedProduct::Broker->value,
+    ]);
+    expect($manual->assigned_to_user_id)->toBe($sa->id);
+
     $sales->forceFill(['deactivated_at' => now()])->save();
     expect($settings->snapshot()['warning'])->not->toBeNull();
 
-    $inactiveDefault = $service->create($sa, [
+    $inactiveDefault = $service->captureFromWebsite([
         'contact_name' => 'Inactive Default',
         'email' => 'inactive.auto.'.uniqid().'@example.com',
-        'source' => LeadSource::Website->value,
         'interested_product' => InterestedProduct::Broker->value,
-    ]);
+    ])['lead'];
     expect($inactiveDefault->assigned_to_user_id)->toBeNull();
 });
 

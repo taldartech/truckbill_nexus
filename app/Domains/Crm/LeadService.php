@@ -83,15 +83,13 @@ final class LeadService
             }
         }
 
-        $assigneeId = $attributes['assigned_to_user_id'] ?? null;
-        if ($assigneeId === null && ! $this->leadAccess->canAssign($actor)) {
-            $assigneeId = $actor->id;
-        }
-        if ($assigneeId !== null) {
-            $this->assertAssignableSalesUser((int) $assigneeId);
-            if ((int) $assigneeId !== (int) $actor->id) {
-                $this->assertCanAssign($actor);
-            }
+        $requestedAssigneeId = $attributes['assigned_to_user_id'] ?? null;
+        $assigneeId = $requestedAssigneeId === null
+            ? (int) $actor->id
+            : (int) $requestedAssigneeId;
+        $this->assertAssignableSalesUser($assigneeId);
+        if ($assigneeId !== (int) $actor->id) {
+            $this->assertCanAssign($actor);
         }
 
         $state = $this->normalizeGeoText($attributes['state'] ?? null);
@@ -125,7 +123,6 @@ final class LeadService
                 ]);
 
                 $this->recordActivity($lead, $actor, 'created', 'Lead created');
-                $lead = $this->assignmentSettings->applyToNewLead($lead, $actor);
                 $this->auditWriter->write(
                     AuditAction::Created,
                     Lead::class,
@@ -134,7 +131,6 @@ final class LeadService
                     before: null,
                     after: $this->snapshot($lead),
                 );
-                $this->capturedNotifier->notify($lead, $actor);
 
                 return $lead->refresh();
             });
