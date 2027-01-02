@@ -425,7 +425,7 @@ class LeadController extends Controller
                 ])->values()->all()
                 : [],
             'can_update' => $canMutate,
-            'can_assign' => $this->leadAccess->canAssign($actor) && ! $lead->status->isTerminal(),
+            'can_assign' => $this->leadAccess->canAssign($actor) && $lead->status->allowsAssignment(),
             'can_delete' => $this->leadAccess->canDelete($actor),
             'can_invite' => $canInvite,
             'onboarding' => $this->onboardingSummary($lead, $canSendOnboarding),

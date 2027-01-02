@@ -39,6 +39,11 @@ enum LeadStatus: string
         return in_array($this, [self::Converted, self::Disqualified, self::Lost], true);
     }
 
+    public function allowsAssignment(): bool
+    {
+        return ! $this->isTerminal() || $this === self::Converted;
+    }
+
     public function canReceiveOnboardingInvite(): bool
     {
         return in_array($this, [

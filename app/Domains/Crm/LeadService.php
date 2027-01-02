@@ -586,8 +586,8 @@ final class LeadService
         $this->assertCanAssign($actor);
         $this->assertAssignableSalesUser($assignee->id);
 
-        if ($lead->status->isTerminal()) {
-            throw new CrmDomainException('Terminal leads cannot be reassigned.');
+        if (! $lead->status->allowsAssignment()) {
+            throw new CrmDomainException('Lost and disqualified leads cannot be reassigned.');
         }
 
         if (trim($remark) === '') {
