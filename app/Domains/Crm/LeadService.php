@@ -488,7 +488,7 @@ final class LeadService
             }
         }
 
-        return $this->withPlatformTenant(function () use (
+        $result = $this->withPlatformTenant(function () use (
             $contactName,
             $email,
             $normalized,
@@ -562,7 +562,6 @@ final class LeadService
                     before: null,
                     after: $this->snapshot($lead),
                 );
-                $this->capturedNotifier->notify($lead);
 
                 $receipt = $this->receiptFor($lead);
                 Cache::put($cacheKey, ['lead_id' => $lead->id, 'receipt' => $receipt], $ttl);
@@ -576,6 +575,10 @@ final class LeadService
                 ];
             });
         });
+
+        $this->capturedNotifier->notify($result['lead']);
+
+        return $result;
     }
 
     public function assign(User $actor, Lead $lead, User $assignee, string $remark): Lead

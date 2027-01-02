@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Crm\CrmLeadAssignmentSettings;
 use App\Domains\Crm\Enums\InterestedProduct;
 use App\Domains\Crm\Enums\LeadSource;
 use App\Domains\Crm\Enums\LeadStatus;
@@ -119,6 +120,63 @@ test('website lead queues internal alerts for super and internal admins only', f
     Mail::assertQueued(LeadCapturedMail::class, fn (LeadCapturedMail $mail) => $mail->hasTo($admin->email));
     Mail::assertNotQueued(LeadCapturedMail::class, fn (LeadCapturedMail $mail) => $mail->hasTo($sales->email)
         || $mail->hasTo('visitor@example.com'));
+});
+
+test('automatically assigned website lead also queues the new-lead alert for the assignee', function () {
+    Mail::fake();
+    ['super' => $super, 'admin' => $admin, 'sales' => $sales] = mailRecipients();
+    app(CrmLeadAssignmentSettings::class)->update($super, true, $sales->id);
+
+    postWebsiteLead()->assertCreated();
+
+    $lead = Lead::query()->where('email', 'visitor@example.com')->firstOrFail();
+    expect($lead->assigned_to_user_id)->toBe($sales->id);
+    Mail::assertQueuedCount(3);
+    Mail::assertQueued(LeadCapturedMail::class, fn (LeadCapturedMail $mail) => $mail->hasTo($super->email));
+    Mail::assertQueued(LeadCapturedMail::class, fn (LeadCapturedMail $mail) => $mail->hasTo($admin->email));
+    Mail::assertQueued(LeadCapturedMail::class, fn (LeadCapturedMail $mail) => $mail->hasTo($sales->email));
+});
+
+test('automatically assigned admin receives only one new-lead alert', function () {
+    Mail::fake();
+    ['super' => $super, 'admin' => $admin] = mailRecipients();
+    app(CrmLeadAssignmentSettings::class)->update($super, true, $admin->id);
+
+    postWebsiteLead()->assertCreated();
+
+    Mail::assertQueuedCount(2);
+    expect(Mail::queued(LeadCapturedMail::class)->filter(
+        fn (LeadCapturedMail $mail): bool => $mail->hasTo($admin->email)
+    ))->toHaveCount(1);
+    expect(Mail::queued(LeadCapturedMail::class)->filter(
+        fn (LeadCapturedMail $mail): bool => $mail->hasTo($super->email)
+    ))->toHaveCount(1);
+});
+
+test('unassigned website lead keeps the existing admin notification recipients', function () {
+    Mail::fake();
+    ['super' => $super, 'admin' => $admin, 'sales' => $sales] = mailRecipients();
+    app(CrmLeadAssignmentSettings::class)->update($super, false, $sales->id);
+
+    postWebsiteLead()->assertCreated();
+
+    $lead = Lead::query()->where('email', 'visitor@example.com')->firstOrFail();
+    expect($lead->assigned_to_user_id)->toBeNull();
+    Mail::assertQueuedCount(2);
+    Mail::assertQueued(LeadCapturedMail::class, fn (LeadCapturedMail $mail) => $mail->hasTo($super->email));
+    Mail::assertQueued(LeadCapturedMail::class, fn (LeadCapturedMail $mail) => $mail->hasTo($admin->email));
+    Mail::assertNotQueued(LeadCapturedMail::class, fn (LeadCapturedMail $mail) => $mail->hasTo($sales->email));
+});
+
+test('website lead capture succeeds when new-lead mail dispatch fails', function () {
+    ['super' => $super, 'sales' => $sales] = mailRecipients();
+    app(CrmLeadAssignmentSettings::class)->update($super, true, $sales->id);
+    Mail::shouldReceive('to')->andThrow(new RuntimeException('Mail dispatch failed'));
+
+    postWebsiteLead()->assertCreated();
+
+    $lead = Lead::query()->where('email', 'visitor@example.com')->firstOrFail();
+    expect($lead->assigned_to_user_id)->toBe($sales->id);
 });
 
 test('replayed and appended website enquiries send no further lead alerts', function () {

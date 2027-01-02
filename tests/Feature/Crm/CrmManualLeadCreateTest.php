@@ -169,9 +169,10 @@ test('website webhook still notifies admins and uses configured automatic assign
 
     $lead = Lead::query()->where('contact_name', 'Website Visitor')->latest('created_at')->firstOrFail();
     expect($lead->assigned_to_user_id)->toBe($sales->id);
-    Mail::assertQueuedCount(2);
+    Mail::assertQueuedCount(3);
     Mail::assertQueued(LeadCapturedMail::class, fn (LeadCapturedMail $mail) => $mail->hasTo($sa->email));
     Mail::assertQueued(LeadCapturedMail::class, fn (LeadCapturedMail $mail) => $mail->hasTo($admin->email));
+    Mail::assertQueued(LeadCapturedMail::class, fn (LeadCapturedMail $mail) => $mail->hasTo($sales->email));
 });
 
 test('scheduling a follow-up does not send a new-lead capture notification', function (): void {
