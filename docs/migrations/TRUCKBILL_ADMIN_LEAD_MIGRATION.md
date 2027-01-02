@@ -87,7 +87,7 @@ Inspected Nexus tables and models:
 - `crm_lead_activities` — `activity_type`, `body`, `meta`; `sequence` is database-generated
 - Soft deletes on leads and follow-ups; hard delete is forbidden
 
-Nexus **does not** call `LeadService::create()` for this import. That path always creates status `New`, applies the 30-day duplicate window, and sends `LeadCapturedNotifier` mail.
+Nexus **does not** call `LeadService::create()` for this import. That path always creates status `New`, applies the 30-day duplicate window, and assigns the creating Internal user when no executive is selected. Manual CRM create does not send `LeadCapturedNotifier` mail.
 
 ### 3.1 Nexus lead statuses
 

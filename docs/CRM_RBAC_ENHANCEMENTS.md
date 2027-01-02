@@ -42,7 +42,7 @@ Local commits:
 - Reassignment immediately removes the previous executive's access.
 - Assign or reassign remains Super Admin / Internal Admin / CRM manage.
 - Delete remains Super Admin only.
-- Sales Executive create self-assigns when the actor cannot assign.
+- Manual CRM create assigns the logged-in creator when no executive is selected. Sales Executives still cannot assign another user.
 - Duplicate detection still blocks conflicting emails. Sales Executives receive a generic duplicate or CIN conflict message, without the other lead's name or identifier.
 
 Restrictions are applied on lead register and search, lead details, CRM dashboard statistics, follow-ups, notes, activities, onboarding invitation actions, ULIP MCA lead open/apply, subscription lead pickers, CRM ticket attachment, and direct URLs.
@@ -57,10 +57,10 @@ Internal Portal → CRM → Settings stores one singleton row in `crm_lead_assig
 
 - Automatic Lead Assignment: Enable / Disable. Default is disabled.
 - Assign Leads To: searchable list of active Internal users, using the existing CRM assignee list.
-- When enabled, newly created leads with no assignee are assigned to the configured user.
-- Sources covered: manual CRM create, website enquiry and webhook capture, ULIP MCA create, and other `LeadService` capture paths.
+- When enabled, newly captured website or webhook leads with no assignee are assigned to the configured user.
+- Sources covered: website enquiry and webhook capture. Manual CRM create, including ULIP MCA add-to-lead through `LeadService::create()`, assigns the creator when no executive is selected and does not use this setting.
 - An explicit authorized assignment is kept. Existing leads and legacy ETL writes are not rewritten.
-- If the configured user is inactive, deleted, or no longer eligible, new leads stay unassigned and Settings shows a warning.
+- If the configured user is inactive, deleted, or no longer eligible, new website leads stay unassigned and Settings shows a warning.
 - Automatic assignment is recorded as CRM activity `assigned` with `meta.automatic = true`.
 - Missing configuration or a missing table does not block lead creation.
 - Round-robin, workload, and territory rules are not included.
@@ -200,9 +200,10 @@ Acceptance coverage:
 - Sales Executive A sees only assigned leads.
 - Direct access to another executive's lead is denied.
 - Reassignment hides the lead from the previous executive.
-- Automatic assignment assigns a new unassigned lead when enabled.
-- Disabled automatic assignment leaves the previous create behaviour.
-- An inactive default assignee leaves the new lead unassigned.
+- Automatic assignment assigns a new website lead when enabled.
+- Disabled automatic assignment leaves website leads unassigned.
+- An inactive default assignee leaves the new website lead unassigned.
+- Manual CRM create without an executive assigns the creator.
 - Production-like migration keeps Super Admin access.
 - Editing without a password keeps the existing password.
 - A password change revokes sessions.
@@ -221,7 +222,7 @@ Browser verification on `https://nexus.truckbill.test`:
 
 - No round-robin, workload, or territory assignment.
 - No dedicated CRM lead report or export module exists to scope separately from the lead register.
-- Sales Executive default grants still do not include ULIP MCA. If a custom role later grants create without assign, `LeadService` self-assigns the creator.
+- Sales Executive default grants still do not include ULIP MCA. Manual CRM create, including a later custom role that can create without assign, assigns the logged-in creator when no executive is selected.
 - Full Larastan currently reports pre-existing issues in unrelated Print services. Changed CRM, RBAC, and Internal User files analysed clean.
 - Full Pest and Playwright suites were not run.
 - On this local demo database, Internal Admin is currently treated as a customized role because it is also missing WhatsApp history and usage grants. An unmodified Internal Admin that still matches the previous default matrix receives `internal.crm.configure` and `internal.users.edit` when `RbacSeeder` runs.
